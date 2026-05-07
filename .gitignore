@@ -13,7 +13,16 @@ hugosite/.hugo_build.lock
 
 # Python
 __pycache__/
+*.egg-info/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Per-episode artifacts
+# Environment
+.env
+
+# Per-episode artifacts (audio + transcripts; large + per-machine)
 Episode*/artifacts/
+
+# Brainstorming visual companion (transient mockups)
+.superpowers/
