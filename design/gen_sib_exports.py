@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
 """Generate C1 and C3 thumbnail exports at standard ad/social sizes.
 
-Each export is a standalone HTML file rendered at exact target W×H, then
+Per-episode design assets live at:
+  design/episodes/Episode<N>/
+      headshots/<slug>-nobg.png        # rembg outputs, committed to git
+      thumbnails/{c1,c3}/<size>.png    # final exports, committed to git
+
+Usage:
+  python3 design/gen_sib_exports.py [EPISODE_NUM] [GUEST_SLUG]
+
+Defaults: EPISODE_NUM=45, GUEST_SLUG=robertakang.
+
+Each export is a standalone HTML rendered at exact target W×H, then
 screenshotted by headless Chrome. Layout dispatches on aspect ratio:
   ratio < 1.05 → 1:1 stack
   ratio < 2.0  → 16:9 magazine split
@@ -12,18 +22,26 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
-OUT_DIR = Path("/Users/ctindel/src/softwareinblue.com/design/images")
+EPISODE_NUM = int(sys.argv[1]) if len(sys.argv) > 1 else 45
+GUEST_SLUG = sys.argv[2] if len(sys.argv) > 2 else "robertakang"
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+EPISODE_DIR = REPO_ROOT / "design" / "episodes" / f"Episode{EPISODE_NUM}"
+OUT_DIR = EPISODE_DIR / "thumbnails"
 TMP_DIR = Path("/tmp/sib-exports-html")
 TMP_DIR.mkdir(parents=True, exist_ok=True)
 
-# Local copy of the BG-removed Roberta photo for HTML to reference.
-PHOTO_SRC = Path(
-    "/Users/ctindel/src/softwareinblue.com.podcast/.superpowers/brainstorm/"
-    "17443-1778113459/content/robertakang-nobg.png"
-)
-PHOTO_DST = TMP_DIR / "robertakang-nobg.png"
+# Per-episode BG-removed guest headshot, committed to git.
+PHOTO_SRC = EPISODE_DIR / "headshots" / f"{GUEST_SLUG}-nobg.png"
+if not PHOTO_SRC.exists():
+    raise SystemExit(
+        f"Missing headshot at {PHOTO_SRC}. Run rembg on the guest photo first "
+        f"(see design/sib-thumbnail-spec-prompt.md §7)."
+    )
+PHOTO_DST = TMP_DIR / f"{GUEST_SLUG}-nobg.png"
 shutil.copy2(PHOTO_SRC, PHOTO_DST)
 
 # Standard target sizes the user requested.
@@ -43,13 +61,13 @@ TARGETS = [
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
-PALETTE = """
+_PALETTE_TEMPLATE = """
 :root {
   --sib-blue:      #6495ED;
   --sib-blue-dark: #3b6cc0;
   --sib-navy:      #0a1f3d;
   --sib-cream:     #f4f1ea;
-  --photo: url('robertakang-nobg.png');
+  --photo: url('__SLUG__-nobg.png');
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; }
@@ -83,6 +101,8 @@ body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; overflow
 .footer .url { font-weight: 700; }
 .footer .handle { font-weight: 500; opacity: 0.85; }
 """
+
+PALETTE = _PALETTE_TEMPLATE.replace("__SLUG__", GUEST_SLUG)
 
 
 def aspect_kind(w: int, h: int) -> str:
