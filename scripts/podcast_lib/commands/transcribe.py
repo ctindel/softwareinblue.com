@@ -19,6 +19,7 @@ from ..config import (
     DEFAULT_MIN_SPEAKERS,
     DEFAULT_MODEL,
     PROMPT_TOKEN_BUDGET,
+    episode_number_from_folder,
 )
 from ..correct import correct_transcript
 from ..episode import EpisodeError, discover_master_video, resolve_episode_folder
@@ -60,17 +61,22 @@ def run(
     try:
         folder = resolve_episode_folder(episode)
         master = discover_master_video(folder, override=file_override)
-    except EpisodeError as e:
+        episode_num = episode_number_from_folder(folder)
+    except (EpisodeError, ValueError) as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(2)
 
-    paths = ArtifactPaths(root=folder)
+    # Allocate a run dir under /tmp/sib/artifacts/Episode<N>/<timestamp>/.
+    # Resume into the latest run if it never produced a final transcript.json
+    # (so a crash mid-run can be resumed). --force always allocates a new run.
+    paths = ArtifactPaths.latest_or_new(episode_num, force_new=force)
     paths.ensure()
+    console.print(f"[cyan]Run dir:[/cyan] {paths.artifacts_dir}")
 
     if paths.transcript_json.exists() and not force:
         console.print(
             f"[yellow]transcript.json already exists at {paths.transcript_json}. "
-            "Pass --force to overwrite.[/yellow]"
+            "Pass --force to start a new run.[/yellow]"
         )
         raise typer.Exit(0)
 
