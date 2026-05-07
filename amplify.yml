@@ -13,7 +13,10 @@ frontend:
         - rm -rf hugo_extended_0.161.1_linux-amd64.tar.gz
     build:
       commands:
-        #- git submodule update --init --recursive --depth 1
+        # Hugo source lives under hugosite/ after the 2026-05 monorepo split
+        # (hugosite/ for the website, design/ for thumbnail spec + assets,
+        # docs/ for project specs, scripts/+podcast.py for podcast tooling).
+        - cd hugosite
         # Pinned to ctindel fork branch with Hugo 0.144/0.158 deprecation fixes.
         # Once upstream PR https://github.com/mattstratton/castanet/pull/519
         # is merged, revert this to:
@@ -30,7 +33,7 @@ frontend:
         - curl -o /tmp/anchor_rss.xml 'https://anchor.fm/s/554c0a2c/podcast/rss'
         - xsltproc anchor-podtrac-rss-transform.xsl /tmp/anchor_rss.xml > public/anchor_podtrac_rss.xml
   artifacts:
-    baseDirectory: public
+    baseDirectory: hugosite/public
     files:
       - '**/*'
   cache:

@@ -5,5 +5,15 @@
 .DS_Store
 *.lock
 dev_publish
-public
-themes
+
+# Hugo build outputs (now under hugosite/)
+hugosite/public
+hugosite/themes
+hugosite/.hugo_build.lock
+
+# Python
+__pycache__/
+.pytest_cache/
+
+# Per-episode artifacts
+Episode*/artifacts/
