@@ -123,19 +123,51 @@ For canvases ≥ 600 px in their shortest dimension, every variant must include:
 
 > Exception: simplified profile-pic layout (< 600 px square) uses `background-size: cover` on the canvas itself — face is allowed to crop near the edges since the canvas is too small to honor the contain rule.
 
-## 8. Five design directions
+## 8. Design directions
 
-### A1 — Navy + cornflower highlight
+Eight base variants plus three emblem variants (suffix `w` = whimsical balloon emblem in lower-right). The compositor renders **every** variant × every standard size for every episode so the producer can pick per-channel.
+
+### A1 — Navy + cornflower highlight (face-forward)
 - Background: solid navy (`#0a1f3d`). Text: white.
 - One keyword in the quote may be highlighted in cornflower for emphasis.
 - Photo: circular, bordered in cornflower, on the right (16:9) or top-center (1:1, 9:16).
 - Vibe: face-forward, dramatic, Huberman-Lab adjacent.
 
-### A2 — Full cornflower
+### A2 — Full cornflower (face-forward)
 - Background: linear gradient `#6495ED → #3b6cc0`. Text: white.
 - Quote uses no keyword highlight (already on cornflower).
 - Photo: circular, bordered in white.
 - Vibe: brand-color-forward, very recognizable.
+
+### A3 — Face-forward, source-at-bottom
+- Same palette as A1 (navy + cornflower highlight). Reordered stack: quote → guest name+title → show wordmark + episode # → footer.
+- Vibe: A1 with the source attribution moved to the bottom so the quote reads first.
+
+### W1 — Whimsical balloon, cornflower panel
+- 16:9: cornflower-gradient text panel left, AI-generated balloon cartoon (with-overlay version) full-bleed right.
+- 1:1 / 9:16: balloon (no-overlay version) fills the canvas; navy-gradient scrim across the top hosts episode badge + quote box; smoky guest strip pinned to the bottom.
+- Quote box bordered white, navy translucent fill.
+
+### W2 — Whimsical balloon, navy panel (W1 with palette inverted)
+- W1 with the navy and cornflower swapped on the text side; quote-box border becomes cornflower; episode-badge becomes cornflower.
+- Use when the cornflower pairs better with the guest's wardrobe / cartoon palette than navy does.
+
+### A1w / A2w / A3w — Face-forward + balloon emblem
+- Same layout as A1 / A2 / A3 plus a small circular crop of the no-overlay balloon image inset in the lower-right corner (≈12% of canvas height, 4% margin, white ring).
+- Use when the producer wants the recognizable brand cartoon to read alongside the photo, without committing to the full whimsical layout.
+
+### D1 — Hot Take (red highlight, DOAC-style)
+- **Square + vertical (1:1, 9:16):** face-as-backdrop. The rembg'd guest photo is `cover`-fit on a navy canvas; a bottom-up navy gradient scrim covers ~65% of the canvas for text legibility.
+- **Wide + banner (16:9, banners):** split layout. Left ~58% navy text panel; right ~42% photo panel `cover`-fit on navy.
+- "NEW" red pill badge top-left.
+- Tagline auto-split into 3-5 short lines (greedy word-wrap targeting balanced length per line). Line type is huge SF Pro Black, white, left-aligned.
+- The configured `tagline_highlight` word gets a solid **red `#dc2626`** rectangle behind it (no border, no padding rounding). Same word still rendered white on top.
+- Footer pinned to bottom-left: small `Can I get that software in blue?` wordmark (cornflower on `in blue`) + `EPISODE #N` faded white.
+- Vibe: punchy, signature DOAC look. Best for shorts and per-episode promo art that has to read at thumbnail scale.
+
+### D2 — Hot Take (cornflower highlight, on-brand)
+- Identical layout to D1, with the highlight rectangle in **cornflower (`#6495ED`)** instead of red. The "NEW" badge stays red.
+- Use when the producer wants the bold-text style without departing from the brand palette.
 
 ### C1 — Magazine split, cream + cornflower accent
 - Background: cream (`#f4f1ea`) on the text side, **cornflower** on the photo side. Text: navy.
@@ -155,7 +187,7 @@ For canvases ≥ 600 px in their shortest dimension, every variant must include:
 - Quote enclosed in a **cornflower-stroked rounded box**.
 - Vibe: same magazine feel as C2, inverted polarity. Pick when a guest's photo reads better on cornflower than navy.
 
-**Recommended pair to ship: C1 + C3.** C1 reads warm and editorial on light surfaces; C3 mirrors it on dark. Compositor produces both variants × all 10 standard sizes per episode = 20 assets. A1, A2, C2 remain available alternates.
+**Generation policy: render every variant for every episode.** All 13 variants (A1, A2, A3, A1w, A2w, A3w, C1, C2, C3, W1, W2, D1, D2) × all 10 standard sizes = 130 assets per episode. The producer picks per-channel from the full set rather than committing to a fixed pair up front.
 
 ## 9. Multi-host / multi-guest (16:9 only)
 
@@ -265,6 +297,9 @@ For other export sizes (3000 × 3000, 1920 × 1080, banners): scale every value 
 14. **Text-on-photo readability.** Wherever text sits over a photo region, give it a translucent dark pill (`rgba(10, 31, 61, 0.85)`) or brand-color backdrop.
 15. **`hosts` and `guests` are lists** (always). Multi-host / multi-guest scales accordingly.
 16. **Sub-600-px squares use the simplified profile-pic layout** (full-bleed photo + EP badge), no full magazine layout.
+17. **Bottom-row photo panels in 1:1 and 9:16 use `contain`, not `cover`** — wider-than-tall panels crop the chin off `cover`-fit photos. Use `contain` and fill the cornflower / navy side gap with a vertical `softwareinblue.com` element (`writing-mode: vertical-rl`). 16:9 right-column panels stay on `cover`.
+18. **Internal CSS class names must be namespaced.** Brainstorming-wrapper / host pages inject rules for `.header`, `.option`, `.card`, etc. Use `.mag-header`, `.tn-card` style prefixes — never bare `.header`.
+19. **After every render, screenshot and verify the guest's face is not cropped.** The compositor reads the PNG back, locates the photo panel, and confirms ≥ 8% padding around the face bbox. If cropped, fall back to `contain` (or shrink the panel) and re-render.
 
 ## 14. Visual QA loop (mandatory, every render)
 

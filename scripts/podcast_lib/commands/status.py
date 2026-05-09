@@ -1,12 +1,15 @@
 """`podcast status` — show which artifacts exist."""
 from __future__ import annotations
 
+import json
+
 import typer
 from rich.console import Console
 from rich.table import Table
 
 from ..config import ArtifactPaths, episode_number_from_folder, latest_run_dir
 from ..episode import EpisodeError, resolve_episode_folder
+from ..progress import fmt_progress_line
 
 
 def run(episode: str = typer.Argument(...)) -> None:
@@ -41,3 +44,16 @@ def run(episode: str = typer.Argument(...)) -> None:
         marker = "[green]yes[/green]" if p.exists() else "[red]no[/red]"
         table.add_row(label, str(p), marker)
     console.print(table)
+
+    # Show in-flight progress for the transcribe / align stages, if metadata
+    # has been written. Useful for peeking at long-running background jobs.
+    if paths.metadata.exists():
+        try:
+            md = json.loads(paths.metadata.read_text())
+        except Exception:
+            md = {}
+        for label, key in (("transcribe", "transcribe_progress"),
+                            ("align",      "align_progress")):
+            prog = md.get(key)
+            if prog:
+                console.print(f"  [cyan]{fmt_progress_line(prog, label)}[/cyan]")

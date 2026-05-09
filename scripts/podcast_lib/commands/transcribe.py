@@ -29,16 +29,20 @@ from ..formatters.txt import render_txt
 from ..formatters.vtt import render_vtt
 from ..jargon import build_initial_prompt
 from ..metadata import load_metadata
+from ..progress import ProgressTracker, default_progress_file_path
 from ..speakers import load_speakers
 from ..transcribe.aws_backend import AWSTranscribeBackend
 from ..transcribe.base import TranscriptionOptions
 from ..transcribe.deepgram_backend import DeepgramBackend
+from ..transcribe.mlx_backend import MLXWhisperBackend
 from ..transcribe.whisperx_backend import WhisperXBackend
 
 
 def _backend(name: str):
     if name == "whisperx":
         return WhisperXBackend()
+    if name == "mlx":
+        return MLXWhisperBackend()
     if name == "deepgram":
         return DeepgramBackend()
     if name == "aws":
@@ -54,6 +58,13 @@ def run(
     backend: str = typer.Option(DEFAULT_BACKEND, "--backend"),
     file_override: Optional[Path] = typer.Option(None, "--file", help="Path to a non-standard MP4."),
     force: bool = typer.Option(False, "--force", help="Overwrite existing transcript.json."),
+    progress_file: Optional[Path] = typer.Option(
+        None, "--progress-file",
+        help="Path to a single-line progress file that's overwritten on each "
+             "WhisperX progress callback. Defaults to "
+             "/tmp/sib_transcribe_progress_episode<N>_<pid>.txt. Use --progress-file '' "
+             "to disable.",
+    ),
 ) -> None:
     load_dotenv()
     console = Console()
@@ -72,6 +83,16 @@ def run(
     paths = ArtifactPaths.latest_or_new(episode_num, force_new=force)
     paths.ensure()
     console.print(f"[cyan]Run dir:[/cyan] {paths.artifacts_dir}")
+
+    # Resolve progress-file path. None (the typer default) → auto-generate.
+    # Empty string → opt out entirely (no file).
+    if progress_file is None:
+        progress_file = default_progress_file_path(episode_num)
+    elif str(progress_file) == "":
+        progress_file = None
+    if progress_file is not None:
+        console.print(f"[cyan]Progress file:[/cyan] {progress_file}  "
+                      f"(tail or `cat` from another shell to watch)")
 
     if paths.transcript_json.exists() and not force:
         console.print(
@@ -140,8 +161,10 @@ def run(
             raw = json.loads(paths.transcript_raw.read_text())
             console.print(f"[cyan]Aligning words[/cyan]")
             t0 = time.monotonic()
+            align_progress = ProgressTracker("align", console, md_state, "align_progress",
+                                              progress_file=progress_file)
             try:
-                aligned = bk.align_words(paths.audio, raw)
+                aligned = bk.align_words(paths.audio, raw, on_progress=align_progress)
             except Exception as e:
                 console.print(f"[red]Alignment failed: {e}[/red]")
                 md_state.record_stage("align", duration_s=round(time.monotonic() - t0, 2), ok=False, error=str(e))
@@ -153,8 +176,10 @@ def run(
         else:
             console.print(f"[cyan]Transcribing[/cyan] backend={backend} model={model}")
             t0 = time.monotonic()
+            tx_progress = ProgressTracker("transcribe", console, md_state, "transcribe_progress",
+                                           progress_file=progress_file)
             try:
-                raw = bk.transcribe_raw(paths.audio, opts)
+                raw = bk.transcribe_raw(paths.audio, opts, on_progress=tx_progress)
             except Exception as e:
                 console.print(f"[red]Transcription failed: {e}[/red]")
                 md_state.record_stage("transcribe", duration_s=round(time.monotonic() - t0, 2), ok=False, error=str(e))
@@ -166,8 +191,10 @@ def run(
 
             console.print(f"[cyan]Aligning words[/cyan]")
             t0 = time.monotonic()
+            align_progress = ProgressTracker("align", console, md_state, "align_progress",
+                                              progress_file=progress_file)
             try:
-                aligned = bk.align_words(paths.audio, raw)
+                aligned = bk.align_words(paths.audio, raw, on_progress=align_progress)
             except Exception as e:
                 console.print(f"[red]Alignment failed: {e}[/red]")
                 md_state.record_stage("align", duration_s=round(time.monotonic() - t0, 2), ok=False, error=str(e))

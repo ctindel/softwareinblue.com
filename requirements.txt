@@ -11,5 +11,9 @@ pyannote.audio>=3.1
 # Fuzzy correction
 rapidfuzz>=3.6
 
+# Publishing pipeline (Postiz API + Spotify browser automation)
+httpx>=0.27
+PyYAML>=6.0
+
 # Tests
 pytest>=8.0

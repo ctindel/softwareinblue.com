@@ -34,10 +34,11 @@ PY="${PYTHON:-python3}"
 "$PY" -m pip install -r requirements.txt
 
 # --- 3. .env -----------------------------------------------------------------
-if [ ! -f .env ]; then
-  say "Creating .env from .env.example (you must paste your HF token before first transcribe run)"
-  cp .env.example .env
-  echo "  Edit $(pwd)/.env and set HF_TOKEN=hf_xxx (read scope is enough)."
+ENV_DIR="scripts/podcast_lib"
+if [ ! -f "$ENV_DIR/.env" ]; then
+  say "Creating $ENV_DIR/.env from $ENV_DIR/.env.example (you must paste your HF token before first transcribe run)"
+  cp "$ENV_DIR/.env.example" "$ENV_DIR/.env"
+  echo "  Edit $(pwd)/$ENV_DIR/.env and set HF_TOKEN=hf_xxx (read scope is enough)."
   echo "  Accept gated model terms at https://huggingface.co/pyannote/speaker-diarization-community-1"
 fi
 
@@ -54,7 +55,7 @@ say "Smoke test: importing the podcast library"
 say "Setup complete."
 echo
 echo "Next steps:"
-echo "  1. Edit .env to set HF_TOKEN."
+echo "  1. Edit $ENV_DIR/.env to set HF_TOKEN."
 echo "  2. Place an episode video at EpisodeN/SIB_E<N>_Final.mp4 (or anywhere; pass the path)."
 echo "  3. Run: $PY podcast.py transcribe /path/to/EpisodeN"
 echo "     ...or: ./scripts/run.sh /path/to/EpisodeN"

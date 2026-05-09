@@ -12,10 +12,13 @@ from typing import Any
 def diarize(audio_path: Path, *, hf_token: str, min_speakers: int, max_speakers: int,
             device: str = "cpu") -> Any:
     """Run pyannote/speaker-diarization-community-1. Returns the pipeline output."""
-    if not hf_token:
+    import os
+    offline = os.environ.get("HF_HUB_OFFLINE") in ("1", "true", "True")
+    if not hf_token and not offline:
         raise RuntimeError(
             "HF_TOKEN not set. Diarization requires a Hugging Face token. "
-            "See .env.example."
+            "See .env.example. If the model is already cached locally, "
+            "re-run with HF_HUB_OFFLINE=1 to use the cached copy."
         )
     try:
         from pyannote.audio import Pipeline  # type: ignore

@@ -53,8 +53,18 @@ class WhisperXBackend:
         aligned = self.align_words(audio_path, raw)
         return self.assign_speakers(audio_path, aligned, opts)
 
-    def transcribe_raw(self, audio_path: Path, opts: TranscriptionOptions) -> dict[str, Any]:
-        """Whisper transcription pass. Returns dict with 'language' + 'segments' (no word ts yet)."""
+    def transcribe_raw(
+        self,
+        audio_path: Path,
+        opts: TranscriptionOptions,
+        on_progress=None,
+    ) -> dict[str, Any]:
+        """Whisper transcription pass. Returns dict with 'language' + 'segments' (no word ts yet).
+
+        `on_progress` (optional) is a callable invoked by WhisperX after every
+        internal batch with the percent-complete (0..100). Plumbed through to
+        `model.transcribe(progress_callback=...)`.
+        """
         import whisperx  # type: ignore
 
         audio = whisperx.load_audio(str(audio_path))
@@ -64,15 +74,26 @@ class WhisperXBackend:
             compute_type=self._tx_compute,
             asr_options={"initial_prompt": opts.initial_prompt} if opts.initial_prompt else None,
         )
-        result = model.transcribe(audio, batch_size=16)
+        result = model.transcribe(
+            audio, batch_size=16,
+            progress_callback=on_progress,
+        )
         del model
         self._free_memory()
         # Stash language at top level for downstream stages.
         return {"language": result["language"], "segments": result["segments"]}
 
-    def align_words(self, audio_path: Path, raw: dict[str, Any]) -> dict[str, Any]:
+    def align_words(
+        self,
+        audio_path: Path,
+        raw: dict[str, Any],
+        on_progress=None,
+    ) -> dict[str, Any]:
         """Word-level forced alignment. Returns dict with 'segments' (now with word timestamps)
-        and 'language' preserved."""
+        and 'language' preserved.
+
+        `on_progress` (optional) is a percent-complete callback for the alignment loop.
+        """
         import whisperx  # type: ignore
 
         audio = whisperx.load_audio(str(audio_path))
@@ -82,6 +103,7 @@ class WhisperXBackend:
         aligned = whisperx.align(
             raw["segments"], align_model, align_meta, audio,
             self._align_dev, return_char_alignments=False,
+            progress_callback=on_progress,
         )
         del align_model
         self._free_memory()
@@ -92,11 +114,19 @@ class WhisperXBackend:
         """Run pyannote diarization and merge speaker labels into aligned segments."""
         import whisperx  # type: ignore
 
-        if not opts.hf_token:
+        # HF_TOKEN is only required to *download* the gated pyannote model.
+        # If the model is already in the local HF cache (or HF_HUB_OFFLINE=1
+        # is set), the token is unnecessary — pyannote loads from disk and
+        # never hits the hub.
+        import os
+        offline = os.environ.get("HF_HUB_OFFLINE") in ("1", "true", "True")
+        if not opts.hf_token and not offline:
             raise RuntimeError(
                 "HF_TOKEN not set. Diarization requires a Hugging Face token "
                 "with access to pyannote/speaker-diarization-community-1 and "
-                "pyannote/segmentation-community-1. See .env.example for setup."
+                "pyannote/segmentation-community-1. See .env.example for setup. "
+                "If you've already downloaded the model on this machine, "
+                "re-run with HF_HUB_OFFLINE=1 to use the cached copy."
             )
         try:
             from whisperx.diarize import DiarizationPipeline
