@@ -94,11 +94,20 @@ def render_overlay(input_path: Path, output_path: Path) -> None:
     print(f"wrote {output_path}  ({output_path.stat().st_size:,} bytes)")
 
 
-def default_paths(episode_num: int) -> tuple[Path, Path]:
-    base = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{episode_num:02d}" / "illustrations"
+def default_paths(episode_num) -> tuple[Path, Path]:
+    """Build the in/out balloon paths for an episode. Accepts int episode
+    numbers (zero-padded as Episode01..Episode99 / SIB_E01..SIB_E99) AND
+    string episode IDs like "23.5" for half-episode interludes (used
+    literally in the path/filename slots so they line up with the rest of
+    the design pipeline)."""
+    if isinstance(episode_num, int):
+        ep_id = f"{episode_num:02d}"
+    else:
+        ep_id = str(episode_num)
+    base = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{ep_id}" / "illustrations"
     return (
-        base / f"SIB_E{episode_num:02d}_Balloon_no_overlay.png",
-        base / f"SIB_E{episode_num:02d}_Balloon_with_overlay.png",
+        base / f"SIB_E{ep_id}_Balloon_no_overlay.png",
+        base / f"SIB_E{ep_id}_Balloon_with_overlay.png",
     )
 
 
@@ -108,7 +117,10 @@ def main() -> None:
         ep = 45
         in_path, out_path = default_paths(ep)
     elif len(args) == 1:
-        ep = int(args[0])
+        try:
+            ep = int(args[0])
+        except ValueError:
+            ep = args[0]                  # non-int ID like "23.5"
         in_path, out_path = default_paths(ep)
     elif len(args) == 3:
         ep, in_arg, out_arg = args

@@ -30,19 +30,32 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # ---------------- args + paths -----------------------------------------------
 
-EPISODE_NUM = int(sys.argv[1]) if len(sys.argv) > 1 else 45
+# Episode arg accepts integers (1, 23, 45) AND non-int IDs like "23.5" for
+# half-episode interludes. EPISODE_ID is the canonical string used in folder
+# and filename slots ("01", "23", "23.5", "45"); EPISODE_DISPLAY is the
+# human-facing form rendered onto thumbnails ("EPISODE #1", "#23.5", etc).
+_ep_arg = sys.argv[1] if len(sys.argv) > 1 else "45"
+try:
+    _ep_int = int(_ep_arg)
+    EPISODE_ID = f"{_ep_int:02d}"
+    EPISODE_DISPLAY = str(_ep_int)
+    EPISODE_NUM = _ep_int                 # int for backward-compat / arithmetic
+except ValueError:
+    EPISODE_ID = _ep_arg                  # e.g. "23.5"
+    EPISODE_DISPLAY = _ep_arg
+    EPISODE_NUM = _ep_arg                 # str when non-int
 GUEST_SLUG = sys.argv[2] if len(sys.argv) > 2 else "robertakang"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EPISODE_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EPISODE_NUM:02d}"
+EPISODE_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EPISODE_ID}"
 # Variant subdirectories live directly under EPISODE_DIR (no thumbnails/
 # wrapper) so Hugo can reference e.g. img/episode/Episode44/w1/podcast-cover.png
 # directly from front-matter and templates.
 OUT_DIR = EPISODE_DIR
 
 PHOTO_SRC = EPISODE_DIR / "headshots" / f"{GUEST_SLUG}-nobg.png"
-BALLOON_NO_SRC = EPISODE_DIR / "illustrations" / f"SIB_E{EPISODE_NUM:02d}_Balloon_no_overlay.png"
-BALLOON_WITH_SRC = EPISODE_DIR / "illustrations" / f"SIB_E{EPISODE_NUM:02d}_Balloon_with_overlay.png"
+BALLOON_NO_SRC = EPISODE_DIR / "illustrations" / f"SIB_E{EPISODE_ID}_Balloon_no_overlay.png"
+BALLOON_WITH_SRC = EPISODE_DIR / "illustrations" / f"SIB_E{EPISODE_ID}_Balloon_with_overlay.png"
 
 if not PHOTO_SRC.exists():
     raise SystemExit(f"Missing headshot at {PHOTO_SRC}.")
@@ -112,7 +125,7 @@ def _read_guest_meta(slug: str) -> tuple[str, str, str]:
         m = re.search(r'^Title\s*=\s*"([^"]+)"', text, re.MULTILINE)
         if m:
             name = m.group(1)
-    ep_md = REPO_ROOT / "hugosite" / "content" / "episode" / f"episode{EPISODE_NUM}.md"
+    ep_md = REPO_ROOT / "hugosite" / "content" / "episode" / f"episode{EPISODE_DISPLAY}.md"
     if ep_md.exists():
         et = ep_md.read_text()
         tm = re.search(r'^title\s*=\s*"Episode\s*\d+\s*\|\s*[^|]+\|\s*([^"]+)"', et, re.MULTILINE)
@@ -140,8 +153,8 @@ def _read_episode_tagline() -> tuple[str, list[str]]:
     etc.). Empty string → no highlights."""
     yaml_path = (
         REPO_ROOT / "episodes"
-        / f"Episode{EPISODE_NUM:02d}"
-        / f"SIB_E{EPISODE_NUM:02d}_metadata.yaml"
+        / f"Episode{EPISODE_ID}"
+        / f"SIB_E{EPISODE_ID}_metadata.yaml"
     )
     tagline = "(missing tagline)"
     highlights: list[str] = []
@@ -493,7 +506,7 @@ def render_face_forward(variant, w, h):
             ]
         draw_runs(draw, (text_x, pad_v), runs_brand)
         ep_y = pad_v + f_title.getmetrics()[0] + max(round(6 * s), 4)
-        draw.text((text_x, ep_y), f"EPISODE #{EPISODE_NUM}", font=f_ep, fill=WHITE, anchor="lt")
+        draw.text((text_x, ep_y), f"EPISODE #{EPISODE_DISPLAY}", font=f_ep, fill=WHITE, anchor="lt")
         brand_bottom = ep_y + f_ep.getmetrics()[0]
 
         # footer at bottom
@@ -608,7 +621,7 @@ def render_face_forward(variant, w, h):
     bw, _ = measure_runs(draw, runs_brand)
     draw_runs(draw, ((w - bw) // 2, brand_top), runs_brand)
     ep_y = brand_top + f_title.getmetrics()[0] + max(round(6 * s), 4)
-    ep_text = f"EPISODE #{EPISODE_NUM}"
+    ep_text = f"EPISODE #{EPISODE_DISPLAY}"
     ep_w, _ = text_size(draw, ep_text, f_ep)
     draw.text(((w - ep_w) // 2, ep_y), ep_text, font=f_ep, fill=WHITE, anchor="lt")
     brand_bottom = brand_top + brand_h
@@ -703,7 +716,7 @@ def render_face_forward_bottom(variant, w, h):
             title_size -= 1
             f_title = font(HN_BOLD, title_size)
             runs_brand = [("Can I get that software ", f_title, WHITE), ("in blue?", f_title, CORN)]
-        ep_text = f"EPISODE #{EPISODE_NUM}"
+        ep_text = f"EPISODE #{EPISODE_DISPLAY}"
         ep_h    = f_ep.getmetrics()[0]
         title_h = f_title.getmetrics()[0]
         src_block_h = title_h + max(round(6 * s), 4) + ep_h
@@ -821,7 +834,7 @@ def render_face_forward_bottom(variant, w, h):
     # Source (brand title + episode #)
     bw, _ = measure_runs(draw, runs_brand)
     draw_runs(draw, ((w - bw) // 2, y), runs_brand)
-    ep_text = f"EPISODE #{EPISODE_NUM}"
+    ep_text = f"EPISODE #{EPISODE_DISPLAY}"
     epw, _ = text_size(draw, ep_text, f_ep)
     draw.text(((w - epw) // 2, y + title_h + ep_gap), ep_text, font=f_ep, fill=WHITE, anchor="lt")
 
@@ -883,7 +896,7 @@ def render_magazine(variant, w, h):
         draw = ImageDraw.Draw(canvas)
         draw_runs(draw, (pad_h, pad_v), runs_brand)
         ep_y = pad_v + f_title.getmetrics()[0] + max(round(6*s), 4)
-        draw.text((pad_h, ep_y), f"EPISODE #{EPISODE_NUM}", font=f_ep, fill=text_color, anchor="lt")
+        draw.text((pad_h, ep_y), f"EPISODE #{EPISODE_DISPLAY}", font=f_ep, fill=text_color, anchor="lt")
 
         # quote box (centered horizontally in text panel)
         quote_text = QUOTE_FULL_TEXT
@@ -956,7 +969,7 @@ def render_magazine(variant, w, h):
     draw_runs(draw, (pad_h, pad), runs_brand)
     title_h = f_title.getmetrics()[0]
     ep_y = pad + title_h + max(round(6*s), 4)
-    draw.text((pad_h, ep_y), f"EPISODE #{EPISODE_NUM}", font=f_ep, fill=text_color, anchor="lt")
+    draw.text((pad_h, ep_y), f"EPISODE #{EPISODE_DISPLAY}", font=f_ep, fill=text_color, anchor="lt")
     brand_bottom = ep_y + f_ep.getmetrics()[0]
 
     # quote box (centered), nestles in middle of text panel
@@ -1037,7 +1050,7 @@ def render_whimsical(variant, w, h):
         # episode badge top
         ep_size = max(round(10 * s), 8)
         f_ep = font(HN_BOLD, ep_size)
-        ep_text = f"EPISODE #{EPISODE_NUM}"
+        ep_text = f"EPISODE #{EPISODE_DISPLAY}"
         ew, eh = text_size(ImageDraw.Draw(canvas), ep_text, f_ep)
         bpad_v = max(round(4 * s), 3)
         bpad_h = max(round(10 * s), 6)
@@ -1130,7 +1143,7 @@ def render_whimsical(variant, w, h):
         # Episode badge top
         ep_size = max(round(9 * s), 8)
         f_ep = font(HN_BOLD, ep_size)
-        ep_text = f"EPISODE #{EPISODE_NUM}"
+        ep_text = f"EPISODE #{EPISODE_DISPLAY}"
         ew, eh = text_size(draw, ep_text, f_ep)
         bpad_v = max(round(4 * s), 3)
         bpad_h = max(round(9 * s), 6)
@@ -1231,7 +1244,7 @@ def render_whimsical(variant, w, h):
     # Bigger sizes for legibility on phone screens.
     ep_size = max(round(13 * s), 11)
     f_ep = font(HN_BOLD, ep_size)
-    ep_text = f"EPISODE #{EPISODE_NUM}"
+    ep_text = f"EPISODE #{EPISODE_DISPLAY}"
     ew, eh = text_size(draw, ep_text, f_ep)
     bpad_v = max(round(6 * s), 5)
     bpad_h = max(round(13 * s), 9)
@@ -1474,7 +1487,7 @@ def render_diary(variant, w, h):
 
         draw_runs(draw, (pad_h, foot_y), title_runs)
         draw.text((pad_h, foot_y + title_h + max(round(4*s), 3)),
-                  f"EPISODE #{EPISODE_NUM}", font=f_ep, fill=(220, 220, 230), anchor="lt")
+                  f"EPISODE #{EPISODE_DISPLAY}", font=f_ep, fill=(220, 220, 230), anchor="lt")
         return canvas
 
     # ---- square / vertical: face-as-backdrop ----
@@ -1560,7 +1573,7 @@ def render_diary(variant, w, h):
 
     draw_runs(draw, (pad_h, foot_y), title_runs)
     draw.text((pad_h, foot_y + title_h + max(round(4*s), 3)),
-              f"EPISODE #{EPISODE_NUM}", font=f_ep, fill=(220, 220, 230), anchor="lt")
+              f"EPISODE #{EPISODE_DISPLAY}", font=f_ep, fill=(220, 220, 230), anchor="lt")
     return canvas
 
 # ---------------- variant dispatch ------------------------------------------
