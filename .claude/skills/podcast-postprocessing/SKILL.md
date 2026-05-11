@@ -143,11 +143,21 @@ when an episode genuinely has no links. Default is to refuse.
 **Spotify ~4000-char description ceiling.** Spotify rejects saves whose
 rendered description exceeds about 4000 chars (the limit isn't exposed
 via HTML `maxLength` but the form-Save handler silently no-ops the
-commit). The renderer omits `target="_blank" rel="ugc noopener noreferrer"`
-on `<a>` tags to save ~35 chars/link (Spotify reapplies them server-
-side). If a render still goes over the ceiling, trim show notes
-manually in the YAML (combine related links under one heading, drop
-secondary references, shorten paragraph prose) until the render fits.
+commit). The renderer therefore emits raw `<p>URL</p>` paragraphs for
+links instead of wrapping them in `<a href="…">…</a>` — Spotify and
+Apple Podcasts auto-linkify raw URLs, and the markup savings (~80
+chars/link) keep most episodes well under the ceiling. If a render
+still goes over, trim show notes manually in the YAML (combine related
+links under one heading, drop secondary references, shorten paragraph
+prose) until the render fits.
+
+**Episode art (the per-episode square Spotify cover) uses the D2
+variant — `hugosite/static/img/episode/Episode<NN>/d2/podcast-cover-3000x3000.png`.**
+The script uploads that file as Spotify's "show art" on each episode
+to match the D-series (DOAC-style) branding used on YouTube thumbnails.
+Hugo's `episode_image` front-matter still points at the W1 variant for
+the website — only Spotify gets D2. The video thumbnail (1920×1080) is
+the D1 variant: `hugosite/static/img/episode/Episode<NN>/d1/thumbnail-youtube-1920x1080.png`.
 
 ### Phase B — Clip drip (6–12 months later, per-clip)
 

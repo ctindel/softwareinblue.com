@@ -1,10 +1,12 @@
-# Auto-generated SIB metadata stub. Hand-fill the rest as needed (clips,
-# templates, links). The tagline + highlight here drive the design pipeline
-# (gen_sib_exports.py) — do NOT duplicate them in the Hugo episode<N>.md.
-
 schema_version: 1
-
 episode:
   number: 15
-  tagline: "SaaS is the Silicon Valley Tax"
-  tagline_highlight: "Silicon Valley Tax"
+  tagline: SaaS is the Silicon Valley Tax
+  tagline_highlight: Silicon Valley Tax
+  show_notes:
+  - heading: Jeff Lawson's Book
+    urls:
+    - https://www.amazon.com/Ask-Your-Developer-Software-Developers/dp/0063018292
+  - heading: The Line in Saudi Arabia
+    urls:
+    - https://en.wikipedia.org/wiki/The_Line,_Saudi_Arabia

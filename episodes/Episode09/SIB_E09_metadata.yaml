@@ -1,10 +1,21 @@
-# Auto-generated SIB metadata stub. Hand-fill the rest as needed (clips,
-# templates, links). The tagline + highlight here drive the design pipeline
-# (gen_sib_exports.py) — do NOT duplicate them in the Hugo episode<N>.md.
-
 schema_version: 1
-
 episode:
   number: 9
-  tagline: "AI will be in every device"
-  tagline_highlight: "every device"
+  tagline: AI will be in every device
+  tagline_highlight: every device
+  show_notes:
+  - heading: Rephonic graph
+    urls:
+    - https://rephonic.com/graph/can-i-get-that-software-in-blue
+  - heading: Neural Magic Series A
+    urls:
+    - https://neuralmagic.com/blog/neural-magic-series-a/
+  - heading: NYC AI bias audits
+    urls:
+    - https://www.protocol.com/bulletins/nyc-ai-hiring-tools
+  - heading: Ray-Ban Stories Glasses
+    urls:
+    - https://www.ray-ban.com/usa/discover-ray-ban-stories/clp
+  - heading: Ireland Tax Deal
+    urls:
+    - https://www.cnbc.com/2021/10/08/oecd-reaches-deal-on-corporate-tax-after-ireland-agrees.html

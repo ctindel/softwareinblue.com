@@ -1,10 +1,18 @@
-# Auto-generated SIB metadata stub. Hand-fill the rest as needed (clips,
-# templates, links). The tagline + highlight here drive the design pipeline
-# (gen_sib_exports.py) — do NOT duplicate them in the Hugo episode<N>.md.
-
 schema_version: 1
-
 episode:
   number: 42
-  tagline: "True leadership spans reporting lines"
-  tagline_highlight: "True leadership"
+  tagline: True leadership spans reporting lines
+  tagline_highlight: True leadership
+  show_notes:
+  - heading: Clickhouse HyperDX acquisition
+    urls:
+    - https://clickhouse.com/blog/clickhouse-acquires-hyperdx-the-future-of-open-source-observability
+  - heading: Clickhouse PeerDB acquisition
+    urls:
+    - https://clickhouse.com/blog/clickhouse-acquires-peerdb-to-boost-real-time-analytics-with-postgres-cdc-integration
+  - heading: Debugging story from Clickhouse SRE
+    urls:
+    - https://clickhouse.com/blog/a-case-of-the-vanishing-cpu-a-linux-kernel-debugging-story
+  - heading: Essentialism Book
+    urls:
+    - https://www.amazon.com/Essentialism-Disciplined-Pursuit-Greg-McKeown/dp/0804137382

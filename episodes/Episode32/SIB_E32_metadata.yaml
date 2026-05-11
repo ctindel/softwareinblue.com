@@ -1,10 +1,12 @@
-# Auto-generated SIB metadata stub. Hand-fill the rest as needed (clips,
-# templates, links). The tagline + highlight here drive the design pipeline
-# (gen_sib_exports.py) — do NOT duplicate them in the Hugo episode<N>.md.
-
 schema_version: 1
-
 episode:
   number: 32
-  tagline: "Vector search is not enough"
-  tagline_highlight: "not enough"
+  tagline: Vector search is not enough
+  tagline_highlight: not enough
+  show_notes:
+  - heading: Elastic Search Relevant Engine Announcement
+    urls:
+    - https://www.sdxcentral.com/articles/news/new-elastic-search-tool-allows-enterprises-to-harness-generative-ai/2023/05/
+  - heading: Demo of ESRE
+    urls:
+    - https://www.youtube.com/watch?v=qJmJTz0Luj0

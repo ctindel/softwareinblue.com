@@ -1,10 +1,9 @@
-# Auto-generated SIB metadata stub. Hand-fill the rest as needed (clips,
-# templates, links). The tagline + highlight here drive the design pipeline
-# (gen_sib_exports.py) — do NOT duplicate them in the Hugo episode<N>.md.
-
 schema_version: 1
-
 episode:
   number: 28
-  tagline: "The software is not the secret sauce"
-  tagline_highlight: "secret sauce"
+  tagline: The software is not the secret sauce
+  tagline_highlight: secret sauce
+  show_notes:
+  - heading: ''
+    urls:
+    - https://www.kidsoncomputers.org/

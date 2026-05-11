@@ -35,9 +35,24 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 # follow / subscribe section, NOT a show note.
 BOILERPLATE_PREFIXES = (
     "Twitter:", "LinkedIn:", "Youtube:", "Apple Podcasts:",
-    "Spotify:", "Stitcher:",
+    "Spotify:", "Stitcher:", "Our website:",
+    "Contact us on Twitter",
+    "Make sure to subscribe",
 )
-SHOW_NOTES_MARKER = "show notes and links mentioned"
+# Phrases that mark the start of the show-notes section. Case insensitive
+# substring match — any of these in a paragraph flips us into show-notes
+# mode.
+SHOW_NOTES_MARKERS = (
+    "show notes and links mentioned",
+    "links mentioned in the episode",
+    "links mentioned",
+    "show notes",
+)
+# Subscribe-section anchors that signal "show notes follow" when we
+# transition from a subscribe paragraph to a non-boilerplate paragraph.
+SUBSCRIBE_ANCHORS = (
+    "Stitcher:", "Spotify:", "Apple Podcasts:", "Youtube:",
+)
 
 
 def _hugo_youtube_id(episode_num: int) -> Optional[str]:
@@ -85,6 +100,7 @@ def parse_show_notes(description: str) -> list[dict]:
     show_notes: list[dict] = []
     current: Optional[dict] = None
     in_notes = False
+    seen_subscribe_anchor = False
 
     def flush():
         nonlocal current
@@ -94,20 +110,24 @@ def parse_show_notes(description: str) -> list[dict]:
 
     for p in paragraphs:
         low = p.lower()
-        if SHOW_NOTES_MARKER in low:
+        if any(marker in low for marker in SHOW_NOTES_MARKERS):
             in_notes = True
             continue
-        if any(p.startswith(prefix) for prefix in BOILERPLATE_PREFIXES):
-            # Boilerplate line. Stitcher closes the subscribe block —
-            # everything after it is show notes (some episodes omit
-            # the "Show Notes" header).
-            if p.startswith("Stitcher:"):
-                in_notes = True
+        is_boilerplate = any(p.startswith(prefix) for prefix in BOILERPLATE_PREFIXES)
+        if is_boilerplate:
+            if any(p.startswith(anchor) for anchor in SUBSCRIBE_ANCHORS):
+                seen_subscribe_anchor = True
             continue
         if not in_notes:
-            # Intro / guest paragraphs — caller likely already has them
-            # in description_paragraphs; skip.
-            continue
+            # After we've passed the subscribe block (saw Spotify/Stitcher/
+            # Apple Podcasts/Youtube link), the next non-boilerplate
+            # paragraph kicks off the show notes — handles episodes that
+            # don't include an explicit "Show Notes" header.
+            if seen_subscribe_anchor:
+                in_notes = True
+            else:
+                # Still in intro/guest paragraphs.
+                continue
 
         # Show-notes paragraph: heading-only, inline heading+url, or url-only.
         if re.match(r"^https?://", p):

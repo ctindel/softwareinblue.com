@@ -1,10 +1,12 @@
-# Auto-generated SIB metadata stub. Hand-fill the rest as needed (clips,
-# templates, links). The tagline + highlight here drive the design pipeline
-# (gen_sib_exports.py) — do NOT duplicate them in the Hugo episode<N>.md.
-
 schema_version: 1
-
 episode:
   number: 34
-  tagline: "The truth changes over time"
-  tagline_highlight: "truth changes"
+  tagline: The truth changes over time
+  tagline_highlight: truth changes
+  show_notes:
+  - heading: History of Lucene
+    urls:
+    - https://www.elastic.co/celebrating-lucene
+  - heading: Attention is all you need
+    urls:
+    - https://arxiv.org/abs/1706.03762
