@@ -96,6 +96,7 @@ commands so the producer can stagger them as needed.
 
 | Step | Command | What it does |
 |------|---------|--------------|
+| A0 | (manual) | **Reverse-engineer the show notes** — see below |
 | A1 | `publish-episode-spotify <N>` | Browser-uploads master video → Spotify for Creators (host). Spotify auto-distributes to Apple/Amazon/iHeart via RSS. |
 | A2 | `publish-episode-youtube <N>` | Postiz uploads master video → YouTube long-form with the D1 thumbnail and tags. |
 | A3 | `publish-episode-socials <N>` | Postiz fans the announcement (text + cover image) out to LinkedIn / X / IG / FB. TikTok skipped automatically (image-only). Refuses to run if `episode.links.youtube_full` or `.spotify` are unset (unless `--allow-tbd`). |
@@ -103,6 +104,50 @@ commands so the producer can stagger them as needed.
 A typical day-0 flow: A1 first (waits up to 10 min for transcode →
 saves Spotify URL into metadata YAML), A2 next (saves YT URL into
 metadata YAML), then A3.
+
+### Step A0 — Capture show notes BEFORE editing Spotify (mandatory, automated)
+
+**The Spotify dashboard description field is destructive on save** — the
+edit script replaces the entire description with whatever it renders
+from the metadata YAML. There is no version history, no undo. If
+`episode.show_notes` is empty when the script runs, all existing show
+notes / links in Spotify are gone after the save.
+
+`publish-episode-spotify` (and the underlying `spotify_cloak.py`) hard-
+**gate on this**: if `episode.show_notes` is empty in the YAML when the
+script starts, it:
+
+1. Reads the `youtube` id from the matching Hugo `episode<N>.md` and
+   fetches the YouTube video description (extracts
+   `ytInitialPlayerResponse.videoDetails.shortDescription`).
+2. Parses the description's "Show Notes and Links Mentioned" section
+   (or the block after the Stitcher subscribe link, for episodes that
+   skipped the header) into `{heading, urls: [...]}` entries.
+3. Writes the parsed entries back into the YAML under
+   `episode.show_notes:`.
+4. If parsing finds **zero** show notes, the script ABORTS with a
+   clear error. Every SIB episode is expected to have show notes; an
+   empty result is almost always a parser miss, not a real empty.
+
+Library: `scripts/podcast_lib/fetch_show_notes.py` — `populate_show_notes(num)`
+is the entry point. CLI for ad-hoc use:
+
+```bash
+python3 -m scripts.podcast_lib.fetch_show_notes 2          # auto-populate
+python3 -m scripts.podcast_lib.fetch_show_notes 2 --force  # overwrite existing
+```
+
+Override (rare): pass `--allow-empty-show-notes` to `publish-episode-spotify`
+when an episode genuinely has no links. Default is to refuse.
+
+**Spotify ~4000-char description ceiling.** Spotify rejects saves whose
+rendered description exceeds about 4000 chars (the limit isn't exposed
+via HTML `maxLength` but the form-Save handler silently no-ops the
+commit). The renderer omits `target="_blank" rel="ugc noopener noreferrer"`
+on `<a>` tags to save ~35 chars/link (Spotify reapplies them server-
+side). If a render still goes over the ceiling, trim show notes
+manually in the YAML (combine related links under one heading, drop
+secondary references, shorten paragraph prose) until the render fits.
 
 ### Phase B — Clip drip (6–12 months later, per-clip)
 

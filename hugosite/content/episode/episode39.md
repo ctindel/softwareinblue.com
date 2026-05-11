@@ -38,7 +38,7 @@ LinkedIn: https://www.linkedin.com/showcase/softwareinblue
 Make sure to subscribe or follow us to get notified about our upcoming
 episodes: 
 
-Youtube: https://www.youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg 
+Youtube: https://www.youtube.com/@softwareinblue 
 
 Apple Podcasts:
 https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125 

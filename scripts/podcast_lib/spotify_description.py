@@ -53,13 +53,10 @@ FOLLOW_LINKS = [
     ("LinkedIn", "https://www.linkedin.com/showcase/softwareinblue"),
 ]
 SUBSCRIBE_LINKS = [
-    ("Youtube",        "https://www.youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg"),
+    ("Youtube",        "https://www.youtube.com/@softwareinblue"),
     ("Apple Podcasts", "https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125"),
     ("Spotify",        "https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"),
 ]
-LINK_REL = 'target="_blank" rel="ugc noopener noreferrer"'
-
-
 def _p(s: str) -> str:
     """One paragraph. quote=False keeps `"` literal inside the body —
     Spotify's HTML editor displays the entity-encoded form verbatim."""
@@ -67,17 +64,15 @@ def _p(s: str) -> str:
 
 
 def _link_p(label: str, url: str) -> str:
-    """`<p>{label}: <a href="{url}" …>{url}</a></p>`."""
-    safe_url_attr = escape(url, quote=True)
-    return (
-        f"<p>{escape(label, quote=False)}: "
-        f'<a href="{safe_url_attr}" {LINK_REL}>{escape(url, quote=False)}</a></p>'
-    )
+    """`<p>{label}: {url}</p>` — Spotify and Apple Podcasts auto-linkify
+    raw URLs in description fields, so we skip the `<a href>` markup
+    entirely. Saves ~80 chars per link, which matters because Spotify
+    rejects saves over ~4000 chars total."""
+    return f"<p>{escape(label, quote=False)}: {escape(url, quote=False)}</p>"
 
 
 def _link_only_p(url: str) -> str:
-    safe_url_attr = escape(url, quote=True)
-    return f'<p><a href="{safe_url_attr}" {LINK_REL}>{escape(url, quote=False)}</a></p>'
+    return f"<p>{escape(url, quote=False)}</p>"
 
 
 def render_description_html(meta: dict) -> str:
