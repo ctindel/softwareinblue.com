@@ -38,7 +38,7 @@ ENV_DIR="scripts/podcast_lib"
 if [ ! -f "$ENV_DIR/.env" ]; then
   say "Creating $ENV_DIR/.env from $ENV_DIR/.env.example (you must paste your HF token before first transcribe run)"
   cp "$ENV_DIR/.env.example" "$ENV_DIR/.env"
-  echo "  Edit $(pwd)/$ENV_DIR/.env and set HF_TOKEN=hf_xxx (read scope is enough)."
+  echo "  Edit $(pwd)/$ENV_DIR/.env and set HF_TOKEN=hf_xxx (read scope is enough)."  # secret-guard: allow (placeholder text)
   echo "  Accept gated model terms at https://huggingface.co/pyannote/speaker-diarization-community-1"
 fi
 

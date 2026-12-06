@@ -174,14 +174,21 @@ QUOTE_FULL_TEXT = f'"{QUOTE_TAGLINE}"'
 print(f"Tagline: {QUOTE_FULL_TEXT}   highlights={QUOTE_HIGHLIGHTS!r}")
 
 
+def _hl_re(phrase: str) -> "re.Pattern[str]":
+    """Matcher for a highlight phrase. Uses (?<!\\w)/(?!\\w) rather than \\b:
+    \\b needs a word character on the phrase's edge, so a phrase such as '6%'
+    never matched. Identical to \\b for phrases that start and end with word
+    characters."""
+    return re.compile(r'(?<!\w)' + re.escape(phrase) + r'(?!\w)', re.IGNORECASE)
+
+
 def _highlight_match_spans() -> list[tuple[int, int]]:
     """Return non-overlapping (start, end) byte spans in QUOTE_TAGLINE for
     every configured highlight, sorted by start. Earlier highlights win when
     spans overlap (later one is dropped)."""
     spans: list[tuple[int, int]] = []
     for phrase in QUOTE_HIGHLIGHTS:
-        for m in re.finditer(r'\b' + re.escape(phrase) + r'\b',
-                              QUOTE_TAGLINE, re.IGNORECASE):
+        for m in _hl_re(phrase).finditer(QUOTE_TAGLINE):
             spans.append((m.start(), m.end()))
     # Sort by start, drop any overlapping with an earlier kept span.
     spans.sort()
@@ -1368,7 +1375,7 @@ def _draw_diary_line(draw, xy, line, fnt, hl_phrases, hl_color, text_color,
         def overlaps(s, e):
             return any(not (e <= ps or s >= pe) for ps, pe in painted_spans)
         for phrase in hl_phrases:
-            m_full = re.search(r'\b' + re.escape(phrase) + r'\b', line, re.IGNORECASE)
+            m_full = _hl_re(phrase).search(line)
             if m_full and not overlaps(m_full.start(), m_full.end()):
                 _diary_paint_rect(draw, x, y, line, fnt,
                                   m_full.start(), m_full.end(),
@@ -1376,7 +1383,7 @@ def _draw_diary_line(draw, xy, line, fnt, hl_phrases, hl_color, text_color,
                 painted_spans.append((m_full.start(), m_full.end()))
             else:
                 for word in phrase.split():
-                    m = re.search(r'\b' + re.escape(word) + r'\b', line, re.IGNORECASE)
+                    m = _hl_re(word).search(line)
                     if m and not overlaps(m.start(), m.end()):
                         _diary_paint_rect(draw, x, y, line, fnt,
                                           m.start(), m.end(),

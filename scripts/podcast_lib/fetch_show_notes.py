@@ -25,7 +25,19 @@ import urllib.request
 from pathlib import Path
 from typing import Optional
 
-import yaml
+
+try:  # package import (python3 -m scripts.podcast_lib.fetch_show_notes)
+    from .yaml_io import load_mapping, update_yaml
+except ImportError:  # top-level import (spotify_cloak puts podcast_lib on sys.path)
+    from yaml_io import load_mapping, update_yaml
+
+
+class _AlreadyHasShowNotes(Exception):
+    """Raised inside the locked update to skip the write (update_yaml writes only on return)."""
+
+    def __init__(self, count: int) -> None:
+        super().__init__(count)
+        self.count = count
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -178,9 +190,11 @@ def populate_show_notes(episode_num: int, force: bool = False) -> dict:
     yaml_path = yaml_metadata_path(episode_num)
     if not yaml_path.exists():
         raise FileNotFoundError(yaml_path)
-    meta = yaml.safe_load(yaml_path.read_text())
-    ep = meta.setdefault("episode", {})
-    existing = ep.get("show_notes") or []
+    try:
+        meta = load_mapping(yaml_path)
+    except ValueError as e:
+        return {"action": "fail", "reason": str(e)}
+    existing = (meta.get("episode") or {}).get("show_notes") or []
     if existing and not force:
         return {"action": "skip", "reason": "already has show_notes", "count": len(existing)}
 
@@ -193,11 +207,19 @@ def populate_show_notes(episode_num: int, force: bool = False) -> dict:
     if not parsed:
         return {"action": "fail", "reason": "no show notes parsed from YT description"}
 
-    ep["show_notes"] = parsed
-    # Write back preserving comments would require ruamel.yaml; PyYAML is
-    # destructive about comments. The auto-generated stubs we ship today
-    # already have placeholder comments that are fine to drop here.
-    yaml_path.write_text(yaml.safe_dump(meta, sort_keys=False, allow_unicode=True))
+    # The fetch above is slow. Re-read under lock, recheck "already set", and set
+    # only show_notes, so a hand edit or another writer during the fetch is kept.
+    # PyYAML drops comments; the stubs' placeholder comments are fine to lose.
+    def set_show_notes(current: dict) -> None:
+        ep_now = current.setdefault("episode", {})
+        if ep_now.get("show_notes") and not force:
+            raise _AlreadyHasShowNotes(len(ep_now["show_notes"]))
+        ep_now["show_notes"] = parsed
+
+    try:
+        update_yaml(yaml_path, set_show_notes)
+    except _AlreadyHasShowNotes as e:
+        return {"action": "skip", "reason": "show_notes were set while this ran", "count": e.count}
     return {"action": "wrote", "count": len(parsed), "headings": [s["heading"] for s in parsed]}
 
 

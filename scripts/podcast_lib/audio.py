@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from .config import TARGET_CHANNELS, TARGET_SAMPLE_RATE
+from .secrets_env import subprocess_env
 
 
 class AudioError(Exception):
@@ -37,7 +38,7 @@ def extract_audio(video: Path, dest_wav: Path, *, force: bool = False) -> Path:
         "-vn",
         str(dest_wav),
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=subprocess_env())
     if proc.returncode != 0:
         raise AudioError(
             f"ffmpeg failed (exit {proc.returncode}):\n{proc.stderr}"
