@@ -1,0 +1,2101 @@
+{
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "channelId": {
+      "type": "string",
+      "pattern": "^[a-f\\d]{24}$",
+      "description": "Must be an exact ID returned by list_channels for the selected organization; never guess. Ask the user if organization or channel selection is unclear."
+    },
+    "schedulingType": {
+      "type": "string",
+      "enum": [
+        "notification",
+        "automatic"
+      ],
+      "description": "notification: Buffer reminds the user to publish the post by hand. Required for Facebook Groups (type group) and Instagram personal profiles (type profile). Also allowed for Instagram, TikTok and YouTube, only when the user asks for a reminder. Use automatic everywhere else."
+    },
+    "mode": {
+      "description": "addToQueue (default), shareNow (publish immediately), shareNext (next scheduled slot), customScheduled (requires dueAt). Use addToQueue unless the user explicitly asks otherwise.",
+      "default": "addToQueue",
+      "type": "string",
+      "enum": [
+        "addToQueue",
+        "shareNow",
+        "shareNext",
+        "customScheduled"
+      ]
+    },
+    "text": {
+      "type": "string"
+    },
+    "dueAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+      "description": "ISO 8601 with timezone offset (YYYY-MM-DDThh:mm:ss±hh:mm); required for customScheduled. Build the offset from the get_account timezone and anchor relative times (\"tomorrow\") on its currentTime; must be in the future."
+    },
+    "tagIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-f\\d]{24}$",
+        "description": "Tag ID for categorization."
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "image": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "thumbnailUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      {
+                        "type": "string",
+                        "const": ""
+                      }
+                    ]
+                  },
+                  "metadata": {
+                    "type": "object",
+                    "properties": {
+                      "altText": {
+                        "type": "string"
+                      },
+                      "animatedThumbnail": {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      "userTags": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "handle": {
+                              "type": "string"
+                            },
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "handle",
+                            "x",
+                            "y"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "altText"
+                    ]
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            },
+            "required": [
+              "image"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "video": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "metadata": {
+                    "type": "object",
+                    "properties": {
+                      "thumbnailOffset": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            },
+            "required": [
+              "video"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "document": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "thumbnailUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      {
+                        "type": "string",
+                        "const": ""
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "url",
+                  "title",
+                  "thumbnailUrl"
+                ]
+              }
+            },
+            "required": [
+              "document"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "description": "Each item is exactly one of: { image }, { video }, or { document } (LinkedIn only). In each shape, url: Direct http(s) file URL that is publicly downloadable: not a local file path, not a share or preview page, not a temporary host that expires. Image metadata: altText is accessibility text; animatedThumbnail is the animated-image thumbnail URL; userTags is for Instagram with x/y normalized 0-1. Video metadata.thumbnailOffset is in milliseconds. A link preview card is not an asset. Use metadata.{platform}.linkAttachment for it, and do not send it with a non-empty assets array."
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "instagram": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "story",
+                "reel",
+                "post"
+              ]
+            },
+            "firstComment": {
+              "description": "On edit, omit to preserve; null or an empty string clears.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "link": {
+              "description": "Link sticker URL for stories.",
+              "type": "string"
+            },
+            "geolocation": {
+              "description": "On edit, omit to preserve; null clears.",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "description": "Location name.",
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "shouldShareToFeed": {
+              "type": "boolean",
+              "description": "Share reel to feed; use true for reels."
+            },
+            "stickerFields": {
+              "description": "Story stickers.",
+              "type": "object",
+              "properties": {
+                "text": {
+                  "description": "Text for the Story or Reel.",
+                  "type": "string"
+                }
+              }
+            },
+            "isAiGenerated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "shouldShareToFeed"
+          ]
+        },
+        "facebook": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "post",
+                "reel",
+                "story"
+              ]
+            },
+            "firstComment": {
+              "description": "On edit, omit to preserve; null or an empty string clears.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "annotations": {
+              "description": "Tags/mentions in text.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "description": "Annotation content (e.g., page ID)."
+                  },
+                  "indices": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "description": "Character indices [start, end] in text."
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "content",
+                  "indices",
+                  "text",
+                  "url"
+                ]
+              }
+            },
+            "linkAttachment": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Alias of description, as get_post returns it.",
+                  "type": "string"
+                },
+                "thumbnail": {
+                  "description": "Image shown on the link card.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    {
+                      "type": "string",
+                      "const": ""
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            {
+                              "type": "string",
+                              "const": ""
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "url"
+              ]
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        "linkedin": {
+          "type": "object",
+          "properties": {
+            "firstComment": {
+              "description": "On edit, omit to preserve; null or an empty string clears.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "annotations": {
+              "description": "Tags/mentions in text. On edit, omit or [] to preserve; null clears.",
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "Entity ID (e.g., 1521226)."
+                      },
+                      "link": {
+                        "type": "string",
+                        "description": "Link to entity (e.g., https://www.linkedin.com/company/...)."
+                      },
+                      "entity": {
+                        "type": "string",
+                        "description": "Entity URN (e.g., urn:li:organization:...)."
+                      },
+                      "vanityName": {
+                        "type": "string",
+                        "description": "Vanity name (e.g., bufferapp)."
+                      },
+                      "localizedName": {
+                        "type": "string",
+                        "description": "Localized name (e.g., Buffer)."
+                      },
+                      "start": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647,
+                        "description": "Start index in text."
+                      },
+                      "length": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "link",
+                      "entity",
+                      "vanityName",
+                      "localizedName",
+                      "start",
+                      "length"
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "linkAttachment": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Alias of description, as get_post returns it.",
+                  "type": "string"
+                },
+                "thumbnail": {
+                  "description": "Image shown on the link card.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    {
+                      "type": "string",
+                      "const": ""
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            {
+                              "type": "string",
+                              "const": ""
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "url"
+              ]
+            }
+          }
+        },
+        "twitter": {
+          "type": "object",
+          "properties": {
+            "retweet": {
+              "description": "With text: quote post, text is the commentary. Without: plain repost. On edit, omit to preserve; null clears.",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Tweet ID to retweet."
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "thread": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "assets": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "image": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "thumbnailUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": ""
+                                    }
+                                  ]
+                                },
+                                "metadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "altText": {
+                                      "type": "string"
+                                    },
+                                    "animatedThumbnail": {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    "userTags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "handle": {
+                                            "type": "string"
+                                          },
+                                          "x": {
+                                            "type": "number"
+                                          },
+                                          "y": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "handle",
+                                          "x",
+                                          "y"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "altText"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "image"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "video": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "metadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "thumbnailOffset": {
+                                      "type": "integer",
+                                      "minimum": -2147483648,
+                                      "maximum": 2147483647
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "required": [
+                                "url"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "video"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "document": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "thumbnailUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": ""
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "title",
+                                "thumbnailUrl"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "document"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "metadata": {
+                    "description": "The key must match the channel's service.",
+                    "type": "object",
+                    "properties": {
+                      "threads": {
+                        "type": "object",
+                        "properties": {
+                          "linkAttachment": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "description": "Alias of description, as get_post returns it.",
+                                "type": "string"
+                              },
+                              "thumbnail": {
+                                "description": "Image shown on the link card.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uri"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "const": ""
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "url"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ]
+                          }
+                        }
+                      },
+                      "bluesky": {
+                        "type": "object",
+                        "properties": {
+                          "linkAttachment": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "description": "Alias of description, as get_post returns it.",
+                                "type": "string"
+                              },
+                              "thumbnail": {
+                                "description": "Image shown on the link card.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uri"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "const": ""
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "url"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "isAiGenerated": {
+              "description": "Supported on original tweets only.",
+              "type": "boolean"
+            }
+          }
+        },
+        "pinterest": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "url": {
+              "description": "Pin destination URL.",
+              "type": "string"
+            },
+            "boardServiceId": {
+              "description": "Get from get_channel metadata.boards[].serviceId.",
+              "type": "string"
+            }
+          }
+        },
+        "google": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "event",
+                "offer",
+                "whats_new"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "detailsOffer": {
+              "description": "For type=offer.",
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "startDate": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "description": "ISO 8601."
+                },
+                "endDate": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "description": "ISO 8601."
+                },
+                "code": {
+                  "description": "Coupon code.",
+                  "type": "string"
+                },
+                "link": {
+                  "type": "string"
+                },
+                "terms": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "startDate",
+                "endDate"
+              ]
+            },
+            "detailsEvent": {
+              "description": "For type=event.",
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "startDate": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "description": "ISO 8601."
+                },
+                "endDate": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "description": "ISO 8601."
+                },
+                "isFullDayEvent": {
+                  "type": "boolean"
+                },
+                "button": {
+                  "description": "Omit for a post with no call-to-action.",
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "book",
+                    "order",
+                    "shop",
+                    "learn_more",
+                    "signup",
+                    "call"
+                  ]
+                },
+                "link": {
+                  "description": "Target URL of the button action.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "startDate",
+                "endDate",
+                "isFullDayEvent"
+              ]
+            },
+            "detailsWhatsNew": {
+              "description": "For type=whats_new.",
+              "type": "object",
+              "properties": {
+                "button": {
+                  "description": "Omit for a post with no call-to-action.",
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "book",
+                    "order",
+                    "shop",
+                    "learn_more",
+                    "signup",
+                    "call"
+                  ]
+                },
+                "link": {
+                  "description": "Target URL of the button action.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        "youtube": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "short",
+                "regularVideo"
+              ],
+              "description": "short: 1 s to 3 min, vertical or square. regularVideo: 1 s to 15 min, any shape; use it for a landscape video or a video longer than 3 min. YouTube publishes a vertical or square video of 3 min or less as a Short."
+            },
+            "title": {
+              "type": "string"
+            },
+            "categoryId": {
+              "type": "string"
+            },
+            "privacy": {
+              "description": "Default: public.",
+              "type": "string",
+              "enum": [
+                "public",
+                "private",
+                "unlisted"
+              ]
+            },
+            "license": {
+              "type": "string",
+              "enum": [
+                "youtube",
+                "creativeCommon"
+              ]
+            },
+            "notifySubscribers": {
+              "description": "Default: true.",
+              "type": "boolean"
+            },
+            "embeddable": {
+              "description": "Default: true.",
+              "type": "boolean"
+            },
+            "madeForKids": {
+              "type": "boolean"
+            },
+            "isAiGenerated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "title",
+            "categoryId"
+          ]
+        },
+        "mastodon": {
+          "type": "object",
+          "properties": {
+            "thread": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "assets": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "image": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "thumbnailUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": ""
+                                    }
+                                  ]
+                                },
+                                "metadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "altText": {
+                                      "type": "string"
+                                    },
+                                    "animatedThumbnail": {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    "userTags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "handle": {
+                                            "type": "string"
+                                          },
+                                          "x": {
+                                            "type": "number"
+                                          },
+                                          "y": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "handle",
+                                          "x",
+                                          "y"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "altText"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "image"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "video": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "metadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "thumbnailOffset": {
+                                      "type": "integer",
+                                      "minimum": -2147483648,
+                                      "maximum": 2147483647
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "required": [
+                                "url"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "video"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "document": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "thumbnailUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": ""
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "title",
+                                "thumbnailUrl"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "document"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "metadata": {
+                    "description": "The key must match the channel's service.",
+                    "type": "object",
+                    "properties": {
+                      "threads": {
+                        "type": "object",
+                        "properties": {
+                          "linkAttachment": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "description": "Alias of description, as get_post returns it.",
+                                "type": "string"
+                              },
+                              "thumbnail": {
+                                "description": "Image shown on the link card.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uri"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "const": ""
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "url"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ]
+                          }
+                        }
+                      },
+                      "bluesky": {
+                        "type": "object",
+                        "properties": {
+                          "linkAttachment": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "description": "Alias of description, as get_post returns it.",
+                                "type": "string"
+                              },
+                              "thumbnail": {
+                                "description": "Image shown on the link card.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uri"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "const": ""
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "url"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "spoilerText": {
+              "description": "Content warning text.",
+              "type": "string"
+            }
+          }
+        },
+        "threads": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "description": "Use `ghost_post` for a Ghost post (no link attachment, location, or topic). Threads does not support reels.",
+              "type": "string",
+              "enum": [
+                "post",
+                "ghost_post"
+              ]
+            },
+            "thread": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "assets": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "image": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "thumbnailUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": ""
+                                    }
+                                  ]
+                                },
+                                "metadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "altText": {
+                                      "type": "string"
+                                    },
+                                    "animatedThumbnail": {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    "userTags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "handle": {
+                                            "type": "string"
+                                          },
+                                          "x": {
+                                            "type": "number"
+                                          },
+                                          "y": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "handle",
+                                          "x",
+                                          "y"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "altText"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "image"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "video": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "metadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "thumbnailOffset": {
+                                      "type": "integer",
+                                      "minimum": -2147483648,
+                                      "maximum": 2147483647
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "required": [
+                                "url"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "video"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "document": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "thumbnailUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": ""
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "title",
+                                "thumbnailUrl"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "document"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "metadata": {
+                    "description": "The key must match the channel's service.",
+                    "type": "object",
+                    "properties": {
+                      "threads": {
+                        "type": "object",
+                        "properties": {
+                          "linkAttachment": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "description": "Alias of description, as get_post returns it.",
+                                "type": "string"
+                              },
+                              "thumbnail": {
+                                "description": "Image shown on the link card.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uri"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "const": ""
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "url"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ]
+                          }
+                        }
+                      },
+                      "bluesky": {
+                        "type": "object",
+                        "properties": {
+                          "linkAttachment": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "description": "Alias of description, as get_post returns it.",
+                                "type": "string"
+                              },
+                              "thumbnail": {
+                                "description": "Image shown on the link card.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uri"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "const": ""
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "url"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "linkAttachment": {
+              "description": "On edit, omit to preserve; null clears.",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "description": "Alias of description, as get_post returns it.",
+                      "type": "string"
+                    },
+                    "thumbnail": {
+                      "description": "Image shown on the link card.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        {
+                          "type": "string",
+                          "const": ""
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "url"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "topic": {
+              "type": "string"
+            },
+            "locationId": {
+              "type": "string"
+            },
+            "locationName": {
+              "type": "string"
+            }
+          }
+        },
+        "bluesky": {
+          "type": "object",
+          "properties": {
+            "thread": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "assets": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "image": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "thumbnailUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": ""
+                                    }
+                                  ]
+                                },
+                                "metadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "altText": {
+                                      "type": "string"
+                                    },
+                                    "animatedThumbnail": {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    "userTags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "handle": {
+                                            "type": "string"
+                                          },
+                                          "x": {
+                                            "type": "number"
+                                          },
+                                          "y": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "handle",
+                                          "x",
+                                          "y"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "altText"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "image"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "video": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "metadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "thumbnailOffset": {
+                                      "type": "integer",
+                                      "minimum": -2147483648,
+                                      "maximum": 2147483647
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "required": [
+                                "url"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "video"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "document": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "thumbnailUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": ""
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "title",
+                                "thumbnailUrl"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "document"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "metadata": {
+                    "description": "The key must match the channel's service.",
+                    "type": "object",
+                    "properties": {
+                      "threads": {
+                        "type": "object",
+                        "properties": {
+                          "linkAttachment": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "description": "Alias of description, as get_post returns it.",
+                                "type": "string"
+                              },
+                              "thumbnail": {
+                                "description": "Image shown on the link card.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uri"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "const": ""
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "url"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ]
+                          }
+                        }
+                      },
+                      "bluesky": {
+                        "type": "object",
+                        "properties": {
+                          "linkAttachment": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "description": "Alias of description, as get_post returns it.",
+                                "type": "string"
+                              },
+                              "thumbnail": {
+                                "description": "Image shown on the link card.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uri"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "const": ""
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "url"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "linkAttachment": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Alias of description, as get_post returns it.",
+                  "type": "string"
+                },
+                "thumbnail": {
+                  "description": "Image shown on the link card.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    {
+                      "type": "string",
+                      "const": ""
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            {
+                              "type": "string",
+                              "const": ""
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "url"
+              ]
+            }
+          }
+        },
+        "tiktok": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "isAiGenerated": {
+              "description": "Supported on video posts only.",
+              "type": "boolean"
+            }
+          }
+        },
+        "substack": {
+          "type": "object",
+          "properties": {
+            "linkAttachment": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Alias of description, as get_post returns it.",
+                  "type": "string"
+                },
+                "thumbnail": {
+                  "description": "Image shown on the link card.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    {
+                      "type": "string",
+                      "const": ""
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            {
+                              "type": "string",
+                              "const": ""
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "url"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "saveToDraft": {
+      "description": "Save as draft instead of scheduling.",
+      "type": "boolean"
+    },
+    "ideaId": {
+      "type": "string",
+      "pattern": "^[a-f\\d]{24}$",
+      "description": "Source idea ID if converting from idea."
+    },
+    "draftId": {
+      "type": "string",
+      "pattern": "^[a-f\\d]{24}$",
+      "description": "Source draft ID if converting from draft."
+    }
+  },
+  "required": [
+    "channelId",
+    "schedulingType"
+  ]
+}
