@@ -25,7 +25,7 @@ The site uses only two of the renders: `w1/podcast-cover-3000x3000.png` and `w1/
 python3 podcast.py publish-site-assets <EPISODE> [--dry-run]
 ```
 
-It is also the `publish_site_assets` release step, which runs after thumbnails and before the deploy. Exit 0 when each file is `copied` or `unchanged`; `--dry-run` reports `would copy` and writes nothing. Exit 2 when a render is missing (the message names its path, for example the Episode46 profile picture until it is rendered) or a path is a link. A refusal writes nothing, so re-run after rendering.
+It is also the `publish_site_assets` release step, which runs after thumbnails and before the deploy. The `sync_assets` release step (the archive and Drive copy, see `podcast-postprocessing`) runs after both and nothing waits for it. Exit 0 when each file is `copied` or `unchanged`; `--dry-run` reports `would copy` and writes nothing. Exit 2 when a render is missing (the message names its path, for example the Episode46 profile picture until it is rendered) or a path is a link. A refusal writes nothing, so re-run after rendering.
 
 
 ## Exit codes

@@ -182,6 +182,13 @@ def ensure_episode_folder(episode: int, *, create: bool) -> Optional[str]:
     return _check_id(made.get("id", ""))
 
 
+def upload_location(path: Path) -> tuple[str, str]:
+    """(working directory, --upload value) for one local file. gws takes --upload only for a path inside its working
+    directory (an absolute path is refused), so the directory is the file's real parent and the value is ./<basename>.
+    The ./ also keeps a name that starts with '-' from being read as a flag."""
+    return os.path.realpath(path.parent), f"./{path.name}"
+
+
 def ensure_uploaded(local: Path, folder_id: str, *, expect_md5: Optional[str] = None) -> str:
     """The Drive id of `local` under `folder_id`. Reused only when size, md5 and owner all match this file.
 
@@ -202,10 +209,11 @@ def ensure_uploaded(local: Path, folder_id: str, *, expect_md5: Optional[str] = 
             raise DriveError(f"{local.name} already exists in the Episode folder but is not this file "
                              "(size, md5 or owner differ); resolve it in Drive by hand")
         return _check_id(found.get("id", ""))
+    cwd, upload = upload_location(local)
     made = _gws(["drive", "files", "create",
                  "--json", json.dumps({"name": local.name, "parents": [folder_id]}),
-                 "--upload", str(local), "--upload-content-type", clip_files.mime_for(local)],
-                timeout=upload_timeout(size))
+                 "--upload", upload, "--upload-content-type", clip_files.mime_for(local)],
+                timeout=upload_timeout(size), cwd=cwd)
     file_id = _check_id(made.get("id", ""))
     stored = _drive_meta(file_id).get("md5Checksum")
     if stored != md5:

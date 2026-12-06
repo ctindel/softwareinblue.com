@@ -6,6 +6,7 @@ reimplemented. Steps whose command is not final yet report `blocked` with
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import re
@@ -13,10 +14,11 @@ import secrets
 import sys
 import urllib.parse
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
 from typing import Callable, Optional
 
-from .. import config, outbound, youtube_studio
+from .. import asset_sync, config, outbound, youtube_studio
 from . import amplify, feed, pages, site_assets
 from .advance import NotReadyToApprove, Outcome, Step
 from .context import Context, clear_secret, read_secret
@@ -232,6 +234,42 @@ def publish_site_assets(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     except site_assets.SiteAssetError as e:
         return Outcome("failed", f"site images: {e}")
     return Outcome("done", "site images: " + ", ".join(f"{name} {status}" for name, status in results))
+
+
+def _sync_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
+    """Done when a fresh plan has nothing to copy locally and nothing to upload (the ledger is the Drive record)."""
+    try:
+        plan = asset_sync.plan_episode(str(ctx.episode), local=True, drive=True)
+    except Exception:  # not done: sync_assets reports why, labelled and scrubbed (the engine's generic handler would not)
+        return None
+    if plan.copies or any(not asset_sync.up_to_date(plan.ledger.get(s.rel), s) for s in plan.sources):
+        return None
+    return Outcome("done", f"{len(plan.sources)} generated files match the local archive and the Drive ledger")
+
+
+def sync_assets(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
+    """Copy the episode's generated folder to the local archive and to the private Drive folder (one way, never deletes).
+
+    Nothing depends on this step. A failure is reported with the link it broke and holds nothing else.
+    """
+    if not go:
+        return Outcome("blocked", f"sync-assets {ctx.episode}: copy the generated folder to the local archive and "
+                                  "upload it to Drive (private, one way)")
+    out = StringIO()
+    try:
+        with contextlib.redirect_stdout(out):  # the sync's progress lines go into the message, not into --json output
+            asset_sync.sync_episode(str(ctx.episode), go=True)
+    except asset_sync.SyncBusy as e:
+        return Outcome("waiting", asset_sync.scrub(f"sync-assets: {e}"), next_check_in=300)
+    except asset_sync.SyncFailed as e:  # the link is named; its message has no local path (see asset_sync.scrub)
+        return Outcome("failed", asset_sync.scrub(f"sync-assets: {e}"))
+    except asset_sync.SyncRefused as e:
+        return Outcome("failed", asset_sync.scrub(f"sync-assets: refused: {e}"))
+    except Exception as e:  # any other error: labelled "unexpected", and an OSError gives only its strerror, never its path
+        detail = e.strerror if isinstance(e, OSError) and e.strerror else str(e)
+        return Outcome("failed", asset_sync.scrub(f"sync-assets: unexpected: {type(e).__name__}: {detail}"))
+    lines = [ln.strip() for ln in out.getvalue().splitlines() if ln.strip()]
+    return Outcome("done", asset_sync.scrub("sync-assets: " + (" | ".join(lines) or "nothing to do")))
 
 
 def _guest_page_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
@@ -900,4 +938,7 @@ def build_steps() -> list[Step]:
              link="Amplify build"),
         Step("verify_podtrac_feed", S, verify_podtrac_feed, deps=("wait_amplify_build",), poll_s=120,
              link="Podtrac feed"),
+        # Last, and depended on by nothing: a Drive problem is reported, never a reason to hold a publish or deploy.
+        Step("sync_assets", S, sync_assets, deps=("thumbnails", "publish_site_assets"), probe=_sync_done,
+             timeout_s=3600, poll_s=300, link="sync-assets"),
     ]

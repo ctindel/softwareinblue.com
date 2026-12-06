@@ -166,6 +166,19 @@ def add_media(io: "FakeIO") -> str:
     return str(video)
 
 
+def isolate_asset_sync(io: "FakeIO", monkeypatch, tmp_path: Path):
+    """The real asset sync aimed at the test repo, a test archive and a FakeDrive. Nothing outside tmp_path is read
+    or written: without this, the sync would scan the real design/generated folder."""
+    from scripts.podcast_lib import asset_sync
+    from tests.test_asset_sync_drive import ROOT, FakeDrive
+    monkeypatch.setattr(asset_sync, "REPO_ROOT", io.repo)
+    monkeypatch.setenv(asset_sync.LOCAL_ROOT_ENV, str(tmp_path / "archive"))
+    monkeypatch.setenv(asset_sync.DRIVE_ROOT_ENV, ROOT)
+    drive = FakeDrive()
+    monkeypatch.setattr(asset_sync, "_gws_runner", drive)
+    return drive
+
+
 def new_state(io: "FakeIO", done: tuple[str, ...] = (), media: bool | None = None, **facts):
     """`media` (default: whenever thumbnails or the YouTube wait is done) also makes the files those steps leave."""
     from scripts.podcast_lib.release.state import ReleaseState, state_path
