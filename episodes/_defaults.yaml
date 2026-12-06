@@ -1,0 +1,22 @@
+# Channel-wide defaults for the per-episode `youtube:` block (see docs/podcast-episode-metadata.md).
+# The loader merges these UNDER each episode's own values: the episode wins; an empty value counts as missing.
+# Deliberately absent: episode.recorded_on (a fact about one recording, always asked), youtube.publish_at,
+# youtube.title and youtube.thumbnail (resolved from the episode itself).
+youtube:
+  visibility: public
+  comments: 'off'            # 'off' | 'on' | 'hold' (quote them: bare off/on are YAML booleans)
+  made_for_kids: false
+  age_restricted: false
+  category: Science & Technology
+  language: en-US
+  altered_content: false     # YouTube "altered content" (AI disclosure)
+  paid_promotion: false
+  license: youtube           # youtube | creative_commons
+  allow_embedding: true
+  notify_subscribers: true
+  automatic_chapters: true
+  automatic_places: true
+  automatic_concepts: true
+  shorts_remixing: allow     # allow | audio_only | 'off'
+  tags: []
+  description_extra: []

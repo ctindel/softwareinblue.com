@@ -85,7 +85,9 @@ def test_recorded_on_has_no_default():
 
 
 def test_custom_defaults_mapping_is_merged_under_the_episode():
-    s = youtube_settings(_meta(youtube={"comments": "on"}), defaults={"youtube": {"comments": "hold", "category": "Education"}})
+    d = episode_schema.load_defaults()
+    d["youtube"].update({"comments": "hold", "category": "Education"})
+    s = youtube_settings(_meta(youtube={"comments": "on"}), defaults=d)
     assert s.comments == "on" and s.category == "Education"
 
 
