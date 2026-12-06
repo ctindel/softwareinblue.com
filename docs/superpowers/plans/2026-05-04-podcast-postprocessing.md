@@ -283,7 +283,7 @@ MAX_CUE_SECONDS = 3.0
 MAX_CUE_WORDS = 7
 
 # Whisper initial_prompt token cap. Whisper's prompt is ~224 tokens.
-PROMPT_TOKEN_BUDGET = 200
+PROMPT_TOKEN_BUDGET = 200  # secret-guard: allow (token-count setting)
 
 # Fuzzy correction threshold (rapidfuzz ratio, 0-100). Higher = stricter.
 FUZZY_MATCH_THRESHOLD = 88
@@ -2541,7 +2541,7 @@ If neither exists, ask the user where the file lives and stage it (copy or symli
 
 - [ ] **Step 2: Confirm `.env` has `HF_TOKEN`**
 
-Run: `grep -q '^HF_TOKEN=hf_' /Users/ctindel/src/softwareinblue.com/.env && echo ok || echo MISSING`
+Run: `grep -q '^HF_TOKEN=hf_' /Users/ctindel/src/softwareinblue.com/.env && echo ok || echo MISSING` <!-- secret-guard: allow (grep pattern, not a value) -->
 
 If MISSING, ask the user to populate `.env` from `.env.example`.
 
