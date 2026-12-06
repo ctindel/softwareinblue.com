@@ -9,10 +9,13 @@ means, and make a missing tagline a hard failure instead of a silent placeholder
 from __future__ import annotations
 
 import logging
+import os
 import re
 import stat
 import sys
+import threading
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -291,17 +294,41 @@ def test_quoted_tracked_values_match_the_old_parser(path: Path) -> None:
 
 # ---- untrusted or unreadable files --------------------------------------------------------
 
+def _os_shim(monkeypatch: pytest.MonkeyPatch, **overrides: object) -> None:
+    """Replace the loader's module-level `os` with a namespace that delegates to the real os unless overridden.
+
+    Only the loader's reference changes; pytest keeps the real os module.
+    """
+    names = ("open", "fstat", "read", "close", "O_RDONLY", "O_NONBLOCK")
+    shim = types.SimpleNamespace(**{n: getattr(os, n) for n in names})
+    for name, value in overrides.items():
+        setattr(shim, name, value)
+    monkeypatch.setattr(episode_meta, "os", shim)
+
+
+def _lying_fstat(size: int):
+    """An fstat that reports `size` for the open file, to simulate growth after a small size was seen."""
+    real_fstat = os.fstat
+
+    def fstat(fd: int) -> types.SimpleNamespace:
+        return types.SimpleNamespace(st_mode=real_fstat(fd).st_mode, st_size=size)
+
+    return fstat
+
+
 def test_file_over_the_cap_is_refused_before_it_is_parsed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Why: a 60 MB metadata file took about 11 s to parse; it must be refused before any YAML is read.
+    # Why: a 60 MB metadata file took about 11 s to parse; an over-cap file must be refused before any read or parse.
     path = tmp_path / "SIB_E46_metadata.yaml"
     with path.open("wb") as f:
         f.truncate(60 * 1024 * 1024)  # sparse: no disk blocks are allocated
+    reads: list[int] = []
     parsed: list[object] = []
+    real_read = os.read
+    _os_shim(monkeypatch, read=lambda fd, n: reads.append(n) or real_read(fd, n))
     monkeypatch.setattr(yaml, "safe_load", lambda *a, **k: parsed.append(a))
-    monkeypatch.setattr(episode_meta, "load_mapping", lambda p: parsed.append(p))
     with pytest.raises(EpisodeMetaError, match=re.escape(str(path))) as exc:
         load_episode_meta(path)
-    assert parsed == []
+    assert reads == [] and parsed == []
     assert str(episode_meta.MAX_METADATA_BYTES) in str(exc.value)
 
 
@@ -310,6 +337,38 @@ def _padded(tmp_path: Path, size: int) -> Path:
     path = tmp_path / "SIB_E46_metadata.yaml"
     path.write_bytes(body + b"x" * (size - len(body)))
     return path
+
+
+def test_growth_between_the_size_check_and_the_read_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Why: a file that looked small at the size check but holds more when read must not be parsed past the cap.
+    path = _padded(tmp_path, episode_meta.MAX_METADATA_BYTES + 100)
+    _os_shim(monkeypatch, fstat=_lying_fstat(10))
+    parsed: list[object] = []
+    monkeypatch.setattr(yaml, "safe_load", lambda *a, **k: parsed.append(a))
+    with pytest.raises(EpisodeMetaError, match=re.escape(str(path))) as exc:
+        load_episode_meta(path)
+    assert "grew past" in str(exc.value)
+    assert parsed == []
+
+
+def test_every_read_is_bounded_by_the_cap_plus_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Why: the cap bounds memory only if each read asks for a bounded size and the total returned stays bounded.
+    path = _padded(tmp_path, episode_meta.MAX_METADATA_BYTES + 100)
+    real_read = os.read
+    requested: list[int] = []
+    returned: list[int] = []
+
+    def spy(fd: int, n: int) -> bytes:
+        requested.append(n)
+        out = real_read(fd, n)
+        returned.append(len(out))
+        return out
+
+    _os_shim(monkeypatch, fstat=_lying_fstat(10), read=spy)
+    with pytest.raises(EpisodeMetaError, match="grew past"):
+        load_episode_meta(path)
+    assert max(requested) <= episode_meta.MAX_METADATA_BYTES + 1
+    assert sum(returned) <= episode_meta.MAX_METADATA_BYTES + 1
 
 
 def test_file_exactly_at_the_cap_is_accepted(tmp_path: Path) -> None:
@@ -351,36 +410,81 @@ def test_deeply_nested_yaml_fails_as_an_episode_meta_error(tmp_path: Path) -> No
         load_episode_meta(path)
 
 
+@pytest.mark.parametrize("stage", ["open", "fstat", "read"])
 @pytest.mark.parametrize("exc_type", [PermissionError, IsADirectoryError, FileNotFoundError, OSError],
                          ids=lambda t: t.__name__)
 def test_unreadable_file_raises_an_episode_meta_error_naming_the_file(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exc_type: type[OSError]) -> None:
-    # Why: the documented contract is EpisodeMetaError naming the file, not a bare OSError.
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str, exc_type: type[OSError]) -> None:
+    # Why: the documented contract is EpisodeMetaError naming the file, not a bare OSError, at every read step.
     path = _meta_file(tmp_path, "Content is king")
 
-    def unreadable(_path: Path) -> dict:
-        raise exc_type(13, "simulated read failure")
+    def unreadable(*_args: object, **_kwargs: object) -> object:
+        raise exc_type(13, "simulated failure")
 
-    monkeypatch.setattr(episode_meta, "load_mapping", unreadable)
+    _os_shim(monkeypatch, **{stage: unreadable})
     with pytest.raises(EpisodeMetaError, match=re.escape(str(path))) as exc:
         load_episode_meta(path)
     assert isinstance(exc.value.__cause__, exc_type)
 
 
-def test_fifo_or_device_is_refused_without_being_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Why: reading a FIFO blocks until a writer appears, so a non-regular file must be refused before any open.
-    # The stat result is faked so no real FIFO is created.
-    import types
+def test_fifo_is_refused_without_blocking(tmp_path: Path) -> None:
+    # Why: opening a FIFO for reading blocks until a writer appears; the loader must refuse it without hanging.
+    fifo = tmp_path / "SIB_E46_metadata.yaml"
+    os.mkfifo(fifo)
+    outcome: dict[str, BaseException] = {}
 
+    def run() -> None:
+        try:
+            load_episode_meta(fifo)
+        except BaseException as exc:  # recorded and asserted below, not swallowed
+            outcome["exc"] = exc
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(timeout=5)
+    assert not worker.is_alive(), "the loader blocked on a FIFO"
+    assert isinstance(outcome.get("exc"), EpisodeMetaError) and "regular file" in str(outcome["exc"])
+
+
+def test_character_device_is_refused_without_being_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Why: a device can be unbounded or block on read; a non-regular descriptor is refused before any read.
     path = _meta_file(tmp_path, "Content is king")
-    fake = types.SimpleNamespace(st_mode=stat.S_IFIFO | 0o600, st_size=0)
-    opened: list[object] = []
-    # Swap the loader's module-level reference only; the global os module stays intact for pytest.
-    monkeypatch.setattr(episode_meta, "os", types.SimpleNamespace(stat=lambda *a, **k: fake))
-    monkeypatch.setattr(episode_meta, "load_mapping", lambda p: opened.append(p))
+    reads: list[int] = []
+    real_read = os.read
+    _os_shim(monkeypatch,
+             fstat=lambda fd: types.SimpleNamespace(st_mode=stat.S_IFCHR | 0o600, st_size=0),
+             read=lambda fd, n: reads.append(n) or real_read(fd, n))
     with pytest.raises(EpisodeMetaError, match="regular file"):
         load_episode_meta(path)
-    assert opened == []
+    assert reads == []
+
+
+def test_symlink_to_a_regular_file_is_read_as_before(tmp_path: Path) -> None:
+    # Why: tracked metadata may be a symlink (tests/test_yaml_io.py writes through one), so links must keep working.
+    store = tmp_path / "store"
+    store.mkdir()
+    real = store / "SIB_E46_metadata.yaml"
+    real.write_text(E46_TEXT, encoding="utf-8")
+    link = tmp_path / "SIB_E46_metadata.yaml"
+    link.symlink_to(real)
+    assert load_episode_meta(link, expected_number="46").tagline == "I went for the money, and found a career"
+
+
+def test_non_utf8_file_fails_naming_the_file(tmp_path: Path) -> None:
+    # Why: undecodable bytes must surface as EpisodeMetaError naming the file, not a raw UnicodeDecodeError.
+    path = tmp_path / "SIB_E46_metadata.yaml"
+    path.write_bytes(b"episode: {number: 46, tagline: caf\xe9}\n")
+    with pytest.raises(EpisodeMetaError, match=re.escape(str(path))) as exc:
+        load_episode_meta(path)
+    assert "UTF-8" in str(exc.value)
+
+
+def test_empty_file_fails_naming_the_file(tmp_path: Path) -> None:
+    # Why: an empty file has no episode mapping; it must fail with the file named, not return an empty meta.
+    path = tmp_path / "SIB_E46_metadata.yaml"
+    path.write_bytes(b"")
+    with pytest.raises(EpisodeMetaError, match=re.escape(str(path))):
+        load_episode_meta(path)
 
 
 def test_directory_in_place_of_the_file_fails_naming_it(tmp_path: Path) -> None:
