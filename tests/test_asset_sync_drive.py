@@ -450,3 +450,55 @@ def test_the_probe_and_writes_use_the_elastic_account_first(env, drive):
     assert go(drive) == 0
     assert asset_sync.ACCOUNTS[0] == ELASTIC
     assert {acct for _, acct in drive.calls} == {ELASTIC}
+
+
+def corrupt_ledger(folder: str = "Episode46") -> None:
+    path = asset_sync.ledger_path(folder)
+    asset_sync.write_ledger(folder, {})
+    path.write_text("{not json")  # the file keeps its 0600 mode; its content is not a ledger
+
+
+def archive_files(env) -> list[Path]:
+    root = env.home.parent / "SIB-archive"
+    return [p for p in root.rglob("*") if p.is_file()] if root.exists() else []
+
+
+def test_a_corrupt_drive_ledger_refuses_before_any_local_copy(env, drive, capsys):
+    """Why: with --go and both targets, the ledger is read and validated before the first byte reaches the local
+    archive. A refusal after a local copy would exit 2 with 'nothing changed' while files had in fact been written."""
+    make_gen(env, {"a.txt": b"a", "b/c.txt": b"c"})
+    corrupt_ledger()
+    assert sync_assets.run("46", local=True, drive=True, go=True, runner=drive, sleep=[].append) == 2
+    assert "not valid JSON" in capsys.readouterr().err
+    assert archive_files(env) == []
+    assert drive.calls == []
+
+
+def test_an_all_run_with_a_bad_later_ledger_writes_no_local_file_for_the_earlier_episode(env, drive):
+    """Why: --all validates every episode before it copies any, so episode 46's bad ledger cannot leave episode 23.5
+    half-synced on the local archive."""
+    make_gen(env, {"a.txt": b"a"}, episode="23.5")
+    make_gen(env, {"b.txt": b"b"}, episode="46")
+    corrupt_ledger("Episode46")
+    assert sync_assets.run(None, local=True, drive=True, go=True, runner=drive, sleep=[].append) == 2
+    assert archive_files(env) == []
+    assert drive.calls == []
+
+
+def test_a_bad_drive_root_refuses_before_any_local_copy(env, drive, monkeypatch):
+    """Why: the Drive root id is an argument of the Drive target; a malformed one must refuse the run before the local
+    copy, not after it."""
+    make_gen(env, {"a.txt": b"a"})
+    monkeypatch.setenv(asset_sync.DRIVE_ROOT_ENV, "../etc")
+    assert sync_assets.run("46", local=True, drive=True, go=True, runner=drive, sleep=[].append) == 2
+    assert archive_files(env) == []
+    assert drive.calls == []
+
+
+def test_local_only_does_not_read_the_ledger_at_all(env, drive):
+    """Why: --local-only is a separate target; a corrupt Drive ledger must not block or change a local-only copy."""
+    make_gen(env, {"a.txt": b"a"})
+    corrupt_ledger()
+    assert sync_assets.run("46", local=True, drive=False, go=True, runner=drive, sleep=[].append) == 0
+    assert [p.name for p in archive_files(env)] == ["a.txt"]
+    assert drive.calls == []
