@@ -15,6 +15,8 @@ import pytest
 from scripts.podcast_lib import asset_sync, config
 from scripts.podcast_lib.commands import sync_assets as cmd
 from scripts.podcast_lib.release import steps
+from scripts.podcast_lib.release.steps import build_steps
+from scripts.podcast_lib.release.advance import advance
 from tests.release_fakes import FakeIO, isolate_asset_sync, new_state
 from tests.test_release_steps import SYNC_INPUTS
 
@@ -168,4 +170,17 @@ def test_the_cli_scrubs_a_refusal_that_carries_a_path(io, drive, tmp_path, monke
     err = capsys.readouterr().err
     assert "refused: the folder <path> is wrong" in err
     assert_no_local_path(err, tmp_path)
+
+
+def test_an_os_error_while_planning_reaches_the_status_labelled_and_scrubbed(io, drive, tmp_path, monkeypatch):
+    """Why: the engine checks "already done?" by planning first. An OS error there must not reach the status through the
+    engine's generic handler (which prints the raw message): it is labelled and scrubbed like any other failure."""
+    def unreadable(*args, **kwargs):
+        raise OSError(f"cannot read {tmp_path / 'home' / 'ledger.json'}")
+    monkeypatch.setattr(asset_sync, "plan_episode", unreadable)
+    state = new_state(io, done=SYNC_INPUTS)
+    r = advance(state, build_steps(), io.ctx, only=["sync_assets"])
+    message = r.steps[0]["message"]
+    assert message.startswith("sync-assets: unexpected: OSError"), message
+    assert_no_local_path(message, tmp_path)
 
