@@ -7,13 +7,13 @@ from datetime import timedelta
 
 import pytest
 
-from scripts.podcast_lib import config
+from scripts.podcast_lib import asset_sync, config
 from scripts.podcast_lib.release import feed, steps
 from scripts.podcast_lib.release.advance import advance
 from scripts.podcast_lib.release.context import Context, RunResult
 from scripts.podcast_lib.release.grants import GrantStore
 from scripts.podcast_lib.release.state import ReleaseState
-from tests.release_fakes import T0, FakeIO, anchor_items, new_state, podtrac, rss, write_meta
+from tests.release_fakes import T0, FakeIO, anchor_items, isolate_asset_sync, new_state, podtrac, rss, write_meta
 
 STEPS = steps.build_steps()
 BASE = 47
@@ -1108,3 +1108,154 @@ def test_a_sign_in_refusal_forgets_the_cached_login(io, rc):
     advance(state, STEPS, io.ctx, only=["youtube_publish"])
     assert state.status("youtube_publish") == "blocked_on_user"
     assert not cache.exists(), f"exit {rc} left the cached sign-in in place"
+
+
+# ---- generated assets sync (sync_assets) ----------------------------------------------------------------------
+
+@pytest.fixture
+def sync(io, monkeypatch, tmp_path):
+    return isolate_asset_sync(io, monkeypatch, tmp_path)
+
+
+def record_sync(monkeypatch, *, raises: Exception | None = None) -> list[tuple[str, bool]]:
+    """Replace the sync entry point with a fake that records (episode, go) and optionally fails."""
+    calls: list[tuple[str, bool]] = []
+
+    def fake(episode: str, *, go: bool, **_: object) -> None:
+        calls.append((episode, go))
+        if raises:
+            raise raises
+    monkeypatch.setattr(asset_sync, "sync_episode", fake)
+    return calls
+
+
+def only_sync(io, state):
+    return advance(state, STEPS, io.ctx, only=["sync_assets"])
+
+
+SYNC_INPUTS = ("thumbnails", "publish_site_assets")
+
+
+def test_sync_assets_waits_for_its_inputs_and_nothing_waits_for_it():
+    """Why: a Drive hiccup must never hold the release. The sync needs the renders (thumbnails) and the site images
+    (publish_site_assets), so it runs after both. No step depends on it, so the page, the deploy and the publishes go
+    ahead whatever it did. It is last in the table, so a long first sync never delays a publish in the same tick."""
+    by = {s.name: s for s in STEPS}
+    assert by["sync_assets"].deps == ("thumbnails", "publish_site_assets")
+    assert not by["sync_assets"].external and by["sync_assets"].group == "publish-site"
+    assert [s.name for s in STEPS][-1] == "sync_assets"
+    assert all("sync_assets" not in s.deps for s in STEPS)
+
+
+def test_the_sync_stays_pending_until_the_site_images_it_runs_after_are_done(io, monkeypatch, sync):
+    """Why: ordering after publish_site_assets is a real dependency, so a pending site copy keeps the sync from
+    starting (and the sync function is not called)."""
+    calls = record_sync(monkeypatch)
+    r = only_sync(io, new_state(io, done=("thumbnails",)))
+    assert calls == [] and r.steps[0]["status"] == "pending"
+    assert "publish_site_assets" in r.steps[0]["message"]
+
+
+def test_the_sync_is_called_once_per_episode_with_go_and_never_again_once_done(io, monkeypatch, sync):
+    """Why: the copy and the upload are one action per episode. The step calls the sync once, for this episode, with
+    the go, and a later tick must not call it again once it is done."""
+    calls = record_sync(monkeypatch)
+    state = new_state(io, done=SYNC_INPUTS)
+    assert only_sync(io, state).steps[0]["status"] == "done"
+    assert only_sync(io, state).steps[0]["status"] == "done"
+    assert calls == [("46", True)]
+
+
+def test_a_finished_sync_is_recognised_by_the_done_check_and_not_run_again(io, monkeypatch, sync):
+    """Why: with the archive and the ledger already matching the generated folder, a fresh state must be marked done
+    without the sync being called. Without this check every new tick would re-run the copy and the upload."""
+    assert steps.sync_assets(io.ctx, new_state(io, done=SYNC_INPUTS), True).status == "done"
+    assert len(sync.writes()) == 4                     # the real sync uploaded the four generated files
+    calls = record_sync(monkeypatch)
+    sync.calls.clear()
+    assert only_sync(io, new_state(io, done=SYNC_INPUTS)).steps[0]["status"] == "done"
+    assert calls == [] and sync.calls == []
+
+
+def test_a_second_real_run_uploads_nothing_and_asks_drive_nothing(io, sync):
+    """Why: the ledger holds every file, so a rerun is free: no copy, no upload, no Drive call."""
+    state = new_state(io, done=SYNC_INPUTS)
+    assert steps.sync_assets(io.ctx, state, True).status == "done"
+    sync.calls.clear()
+    assert steps.sync_assets(io.ctx, state, True).status == "done"
+    assert sync.calls == []
+
+
+def test_the_done_check_reopens_when_a_render_changes_or_an_archive_copy_goes(io, tmp_path, sync):
+    """Why: done means nothing is left to copy or upload. A re-rendered cover, or a deleted archive copy, must reopen
+    the step, and the next run must bring both back in line."""
+    state = new_state(io, done=SYNC_INPUTS)
+    steps.sync_assets(io.ctx, state, True)
+    assert steps._sync_done(io.ctx, state).status == "done"
+    (io.repo / "design/generated/Episode46/w1/podcast-cover-3000x3000.png").write_bytes(b"re-rendered")
+    assert steps._sync_done(io.ctx, state) is None
+    assert steps.sync_assets(io.ctx, state, True).status == "done"   # updates that Drive file in place
+    assert steps._sync_done(io.ctx, state).status == "done"
+    (tmp_path / "archive/Episode46/generated/d1/thumbnail-youtube-1920x1080.png").unlink()
+    assert steps._sync_done(io.ctx, state) is None
+
+
+@pytest.mark.parametrize("link", ["local_copy", "drive_auth", "drive_folder", "drive_upload:d1/", "verify:w1/",
+                                  "ledger"])
+def test_a_broken_link_fails_the_step_and_names_that_link(io, monkeypatch, tmp_path, sync, link):
+    """Why: a Drive problem must be loud and say which link broke, so the person knows what to fix. Each link is broken
+    for real here (a symlink in the source, a refused login, a folder that cannot be read, a failed upload, a wrong
+    md5 back from Drive, a ledger that cannot be written)."""
+    state = new_state(io, done=SYNC_INPUTS)  # writes the generated files the links below point into
+    gen = io.repo / "design/generated/Episode46"
+    if link == "local_copy":
+        (gen / "d1/link.png").symlink_to(gen / "d2/podcast-cover-3000x3000.png")
+    elif link == "drive_auth":
+        sync.fail_next.append(("drive files get", "401 invalid credentials"))
+    elif link == "drive_folder":
+        sync.fail_next.append(("drive files list", "400 bad request"))
+    elif link == "drive_upload:d1/":
+        sync.fail_names.add("thumbnail-youtube-1920x1080.png")
+    elif link == "verify:w1/":
+        sync.corrupt_names.add("profilepic-instagram-320x320.png")
+    else:
+        def broken(folder, data):
+            raise OSError("disk full")
+        monkeypatch.setattr(asset_sync, "write_ledger", broken)
+    r = only_sync(io, state)
+    assert r.steps[0]["status"] == "failed" and r.exit_code == 1
+    assert link in r.steps[0]["message"], r.steps[0]["message"]
+
+
+def test_a_failed_sync_holds_neither_the_deploy_nor_the_other_steps_and_stays_in_the_report(io, monkeypatch, sync):
+    """Why: the Drive copy is a backup. A broken link must be reported loudly, and the deploy must still go out.
+    The final report keeps the failure (exit 1), so nobody reads the release as clean."""
+    record_sync(monkeypatch, raises=asset_sync.SyncFailed("drive_upload:d1/thumbnail-youtube-1920x1080.png",
+                                                          "400 bad request"))
+    state = _deploy_state(io)
+    for name in ("thumbnails", "wait_anchor_feed", "publish_site_assets"):
+        state.transition(name, "done", T0)
+    state.save()
+    _git_script(io)
+    r = advance(state, STEPS, io.ctx, only=["sync_assets", "site_deploy"], go=["site_deploy"])
+    rows = {row["step"]: row for row in r.steps}
+    assert rows["sync_assets"]["status"] == "failed"
+    assert "drive_upload:d1/thumbnail-youtube-1920x1080.png" in rows["sync_assets"]["message"]
+    assert rows["site_deploy"]["status"] != "pending" and "sync_assets" not in rows["site_deploy"]["message"]
+    assert any("git push" in c for c in _cmds(io))
+    assert r.exit_code == 1
+
+
+def test_a_busy_sync_lock_is_a_wait_not_a_broken_link(io, monkeypatch, sync):
+    """Why: another asset sync holding the run lock is not a fault. The step waits and tries again."""
+    record_sync(monkeypatch, raises=asset_sync.SyncBusy("another asset sync is running"))
+    r = only_sync(io, new_state(io, done=SYNC_INPUTS))
+    assert r.steps[0]["status"] == "waiting" and r.exit_code == 3
+
+
+def test_the_sync_describes_and_never_acts_without_a_go(io, monkeypatch, sync):
+    """Why: the engine calls a step with go=False only to describe it. That must never copy or upload."""
+    calls = record_sync(monkeypatch)
+    out = steps.sync_assets(io.ctx, new_state(io, done=SYNC_INPUTS), False)
+    assert calls == [] and out.message
+

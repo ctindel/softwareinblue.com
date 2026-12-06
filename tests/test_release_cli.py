@@ -16,7 +16,7 @@ from scripts.podcast_lib.release.advance import approval_digest
 from scripts.podcast_lib.release.context import RunResult
 from scripts.podcast_lib.release.state import ReleaseState, lock, state_path
 from scripts.podcast_lib.release.steps import build_steps
-from tests.release_fakes import T0, FakeIO, anchor_items, new_state, rss, write_meta
+from tests.release_fakes import T0, FakeIO, anchor_items, isolate_asset_sync, new_state, rss, write_meta
 
 runner = CliRunner()
 
@@ -612,6 +612,35 @@ def test_a_forced_retry_of_thumbnails_sends_the_site_images_back_through_their_p
     _human(monkeypatch)
     assert runner.invoke(cli.app, ["retry", "46", "thumbnails", "--force"]).exit_code == 0
     assert _load(io).status("publish_site_assets") == "pending"
+
+
+def test_a_forced_retry_of_thumbnails_reopens_the_sync_as_well(io, monkeypatch):
+    """Why: the sync copies the renders to the archive and to Drive. A re-rendered cover left as done would never be
+    synced again, so the archive and Drive would keep the old image."""
+    new_state(io, done=("thumbnails", "publish_site_assets", "sync_assets"))
+    _human(monkeypatch)
+    assert runner.invoke(cli.app, ["retry", "46", "thumbnails", "--force"]).exit_code == 0
+    assert _load(io).status("publish_site_assets") == "pending"
+    assert _load(io).status("sync_assets") == "pending"
+
+
+def test_a_forced_retry_of_publish_site_assets_reopens_the_sync(io, monkeypatch):
+    """Why: the sync is ordered after the site images, so a forced re-copy of them must send the sync through again."""
+    new_state(io, done=("thumbnails", "publish_site_assets", "sync_assets"))
+    _human(monkeypatch)
+    assert runner.invoke(cli.app, ["retry", "46", "publish_site_assets", "--force"]).exit_code == 0
+    assert _load(io).status("sync_assets") == "pending"
+
+
+def test_a_failed_sync_is_named_in_the_advance_report_and_exits_1(io, monkeypatch, tmp_path):
+    """Why: a non-blocking step must still be loud. The failure, with the link it broke, is in the report a person reads,
+    and the exit code is 1, so no one reads the release as clean."""
+    drive = isolate_asset_sync(io, monkeypatch, tmp_path)
+    drive.fail_names.add("thumbnail-youtube-1920x1080.png")
+    new_state(io, done=("thumbnails", "publish_site_assets"))
+    r = runner.invoke(cli.app, ["advance", "46", "--only", "sync_assets"])
+    assert r.exit_code == 1
+    assert "failed" in r.stdout and "drive_upload:d1/thumbnail-youtube-1920x1080.png" in r.stdout
 
 
 def test_mark_of_a_step_an_outward_facing_step_depends_on_needs_a_human(io, monkeypatch):
