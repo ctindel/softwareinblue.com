@@ -711,3 +711,416 @@ def test_an_error_message_is_redacted_before_it_is_printed():
     """S-G: exception text that carries a secret is scrubbed where the error is built, not only in files."""
     err = StudioError("upload", "failed with POSTIZ_TOKEN=abc123secretvalue in the page")
     assert "abc123secretvalue" not in str(err) and "<redacted>" in str(err)
+
+
+# ---------------------------------------------------------------------------
+# --video-root: one extra root for the master video (the real one lives outside the repo)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def masters(tmp_path, monkeypatch):
+    """A folder outside the repo holding a Final video, the way ~/Documents/... holds the real master."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    d = tmp_path / "Business" / "Software_in_Blue" / "Episode46"
+    d.mkdir(parents=True)
+    video = d / "SIB_E46_Final.mp4"
+    video.write_bytes(b"v" * 10)
+    return d
+
+
+@pytest.mark.parametrize("name", ["relative/dir", "Documents", "./masters"])
+def test_a_video_root_must_be_an_absolute_path(name):
+    """Why: a relative root depends on the working directory, so what is allowed would change with the shell."""
+    with pytest.raises(ys.SpecError, match="absolute"):
+        ys.check_video_root(name)
+
+
+def test_a_video_root_must_be_an_existing_directory(tmp_path):
+    f = tmp_path / "afile.txt"
+    f.write_text("x")
+    with pytest.raises(ys.SpecError, match="existing directory"):
+        ys.check_video_root(str(tmp_path / "missing"))
+    with pytest.raises(ys.SpecError, match="existing directory"):
+        ys.check_video_root(str(f))
+
+
+def test_a_video_root_that_is_a_symlink_is_refused(masters, tmp_path):
+    """Why: a symlink root can be re-pointed after the operator approved it."""
+    link = tmp_path / "masters-link"
+    link.symlink_to(masters)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.check_video_root(str(link))
+
+
+def test_a_video_root_owned_by_another_user_is_refused(masters, monkeypatch):
+    monkeypatch.setattr(ys, "_current_uid", lambda: os.getuid() + 1)
+    with pytest.raises(ys.SpecError, match="owned by"):
+        ys.check_video_root(str(masters))
+
+
+@pytest.mark.parametrize("name", ["/", "/Users", "/tmp", "/private/tmp", "/usr", "/usr/bin"])
+def test_system_roots_and_shallow_paths_are_refused(name):
+    """Why: a root like / or /Users would let any file under it be uploaded. The list and the three-component
+    depth rule both stop these; /usr/bin is shallow but not on the list, so only the depth rule refuses it."""
+    with pytest.raises(ys.SpecError):
+        ys.check_video_root(name)
+
+
+def test_the_home_directory_itself_is_refused_but_a_folder_in_it_is_not(masters, tmp_path):
+    """Why: the home directory holds everything; a folder under it is an ordinary, narrower root."""
+    home = tmp_path / "home"
+    with pytest.raises(ys.SpecError, match="home directory"):
+        ys.check_video_root(str(home))
+    assert ys.check_video_root(str(masters)) == masters.resolve()
+
+
+def test_a_final_mp4_in_the_video_root_is_accepted(paths, masters):
+    ys.validate(_spec(paths, video=masters / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_a_final_mov_in_the_video_root_is_accepted(paths, masters):
+    mov = masters / "SIB_E46_final.MOV"
+    mov.write_bytes(b"x")
+    ys.validate(_spec(paths, video=mov, video_root=masters))
+
+
+def test_the_video_root_needs_final_in_the_name(paths, masters):
+    """Why: the root admits only the master video, the same rule discovery uses for the repo folder."""
+    cut = masters / "SIB_E46_cut.mp4"
+    cut.write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="Final"):
+        ys.validate(_spec(paths, video=cut, video_root=masters))
+
+
+@pytest.mark.parametrize("suffix", [".m4a", ".webm", ".avi"])
+def test_the_video_root_admits_only_mp4_and_mov(paths, masters, suffix):
+    f = masters / f"SIB_E46_Final{suffix}"
+    f.write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match=r"\.mp4 or \.mov"):
+        ys.validate(_spec(paths, video=f, video_root=masters))
+
+
+def test_a_symlinked_video_is_refused_even_inside_the_root(paths, masters):
+    """Why: a link can be swapped for other bytes between the approval and the upload."""
+    link = masters / "SIB_E46_link_Final.mp4"
+    link.symlink_to(masters / "SIB_E46_Final.mp4")
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, video=link, video_root=masters))
+
+
+def test_a_symlinked_folder_inside_the_root_cannot_lead_outside_it(paths, masters, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "SIB_E46_Final.mp4").write_bytes(b"x")
+    (masters / "sub").symlink_to(elsewhere)
+    with pytest.raises(ys.SpecError, match="symlink"):  # F-3: refused at the symlinked component, nothing followed
+        ys.validate(_spec(paths, video=masters / "sub" / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_dot_dot_cannot_lead_out_of_the_root(paths, masters):
+    other = masters.parent / "Other"
+    other.mkdir()
+    (other / "SIB_E46_Final.mp4").write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="must be under"):
+        ys.validate(_spec(paths, video=masters / ".." / "Other" / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_a_video_outside_the_root_is_refused(paths, masters, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "SIB_E46_Final.mp4").write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="must be under"):
+        ys.validate(_spec(paths, video=elsewhere / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_a_folder_named_like_a_video_is_not_a_video(paths, masters):
+    (masters / "SIB_E46_Final.mp4").unlink()
+    (masters / "SIB_E46_Final.mp4").mkdir()
+    with pytest.raises(ys.SpecError, match="not a file"):
+        ys.validate(_spec(paths, video=masters / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_the_repo_episodes_folder_stays_allowed_when_a_video_root_is_also_given(paths, masters):
+    """Why: --video-root adds a root; it must not take away the repo's episodes/ folder."""
+    ys.validate(_spec(paths, video_root=masters))  # the fixture's video is under repo/episodes/
+
+
+def test_validate_refuses_a_bad_video_root_before_anything_else(paths, masters, tmp_path):
+    link = tmp_path / "masters-link"
+    link.symlink_to(masters)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, video=masters / "SIB_E46_Final.mp4", video_root=link))
+
+
+def test_the_env_root_is_read_only_when_set(monkeypatch):
+    monkeypatch.delenv("SIB_VIDEO_ROOT", raising=False)
+    assert ys.video_root_from_env() is None
+    monkeypatch.setenv("SIB_VIDEO_ROOT", "  /Users/ctindel/Documents/x  ")
+    assert ys.video_root_from_env() == "/Users/ctindel/Documents/x"
+
+
+def test_a_shallow_folder_is_refused_even_when_the_user_owns_it(monkeypatch):
+    """Why: the depth rule must hold on its own. On a normal machine /usr/bin is also refused by the owner rule,
+    so this makes the user the owner and checks that depth still refuses it."""
+    shallow = Path("/usr/bin")
+    assert shallow.is_dir()  # fail loud rather than pass on a missing folder
+    monkeypatch.setattr(ys, "_current_uid", lambda: shallow.stat().st_uid)
+    with pytest.raises(ys.SpecError, match="too shallow"):
+        ys.check_video_root(str(shallow))
+
+
+# ---- --video-root: a root may not contain the repo, may not sit inside it (except episodes/), and may not be
+# writable by group or others. Each rule has its own test and its own mutation check.
+
+def test_a_video_root_that_is_the_repo_root_is_refused(paths):
+    """Why: the repo root would make every file in the repo, including unpublished drafts, an upload candidate."""
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(paths["repo"]))
+
+
+@pytest.mark.parametrize("which", ["parent", "grandparent"])
+def test_a_video_root_that_contains_the_repo_is_refused(paths, which):
+    """Why: an ancestor such as ~/src contains the repo, so it is refused like the repo root itself."""
+    ancestor = paths["repo"].parent if which == "parent" else paths["repo"].parent.parent
+    assert ancestor.is_dir()
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(ancestor))
+
+
+def test_a_subfolder_of_the_repo_other_than_episodes_is_refused(paths):
+    """Why: inside the repo the only folder that is allowed is episodes/, which needs no option at all."""
+    hugo = paths["repo"] / "hugosite"
+    hugo.mkdir()
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(hugo))
+    deep = paths["repo"] / "episodes" / "Episode46"
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(deep))
+
+
+def test_the_repo_episodes_folder_is_accepted_as_a_root_without_widening_anything(paths):
+    """Why: episodes/ is already allowed; naming it as the root must not be refused and must not admit more."""
+    ep = paths["repo"] / "episodes"
+    assert ys.check_video_root(str(ep)) == ep.resolve()
+    ys.validate(_spec(paths, video=paths["video"]))  # and a video there needs no option at all
+
+
+def test_the_explicit_repo_argument_is_the_one_checked(paths, tmp_path):
+    """Why: the engine checks against the repo it was started for, not whatever the module constant says."""
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(folder), repo=folder)
+    assert ys.check_video_root(str(folder), repo=paths["repo"]) == folder.resolve()
+
+
+@pytest.mark.parametrize("mode", [0o777, 0o775, 0o757, 0o770])
+def test_a_group_or_world_writable_video_root_is_refused(tmp_path, mode):
+    """Why: anyone else who can write the folder can swap the master video after it was approved."""
+    d = tmp_path / f"masters-{mode:o}"
+    d.mkdir()
+    d.chmod(mode)
+    with pytest.raises(ys.SpecError, match="writable"):
+        ys.check_video_root(str(d))
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o700])
+def test_a_video_root_writable_only_by_its_owner_is_accepted(tmp_path, mode):
+    d = tmp_path / f"masters-{mode:o}"
+    d.mkdir()
+    d.chmod(mode)
+    assert ys.check_video_root(str(d)) == d.resolve()
+
+
+# ---- F-1 / F-5: the repo, its folders and home are compared by identity (device and inode), not by strings.
+# APFS is case-insensitive and /System/Volumes/Data spells the same folders again (firmlinks). Where the alias
+# cannot be built, the test skips with a loud reason.
+
+DATA_VOLUME = Path("/System/Volumes/Data")
+
+
+def _case_alias(p: Path) -> Path:
+    alias = Path(str(p).swapcase())
+    if not alias.exists():
+        pytest.skip(f"LOUD: this filesystem is case-sensitive, so no case alias of {p} exists; the identity rule "
+                    "is then exercised by the firmlink and symlink tests only")
+    return alias
+
+
+def _firmlink(p: Path) -> Path:
+    if not DATA_VOLUME.is_dir():
+        pytest.skip("LOUD: /System/Volumes/Data does not exist on this machine (not macOS); no firmlink alias "
+                    "can be built")
+    alias = DATA_VOLUME / str(p).lstrip("/")
+    assert alias.is_dir(), f"firmlink spelling {alias} of {p} does not exist; the test cannot prove identity"
+    return alias
+
+
+def test_a_case_alias_of_the_repo_is_refused(paths):
+    """Why (F-1): the string 'SOFTWAREINBLUE' differs from 'softwareinblue' but both name the same folder on APFS."""
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(_case_alias(paths["repo"])))
+
+
+def test_a_case_alias_of_a_folder_inside_the_repo_is_refused(paths):
+    hugo = paths["repo"] / "hugosite"
+    hugo.mkdir()
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(_case_alias(hugo)))
+
+
+def test_a_case_alias_of_the_episodes_folder_is_accepted_by_identity(paths):
+    """Why: the episodes/ exception is the same folder, so it must be recognised by identity too."""
+    ep = paths["repo"] / "episodes"
+    assert os.path.samefile(ys.check_video_root(str(_case_alias(ep))), ep)
+
+
+def test_a_case_alias_of_the_home_directory_is_refused(masters):
+    home = Path(os.environ["HOME"])
+    with pytest.raises(ys.SpecError, match="home directory"):
+        ys.check_video_root(str(_case_alias(home)))
+
+
+def test_a_firmlink_spelling_of_the_repo_is_refused(paths):
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(_firmlink(paths["repo"])))
+
+
+def test_a_firmlink_spelling_of_a_folder_inside_the_repo_is_refused(paths):
+    hugo = paths["repo"] / "hugosite"
+    hugo.mkdir()
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(_firmlink(hugo)))
+
+
+def test_a_firmlink_spelling_of_the_home_directory_is_refused(masters):
+    """Why: /System/Volumes/Data/Users/<me> is the home directory; the string check of resolved paths missed it."""
+    with pytest.raises(ys.SpecError, match="home directory"):
+        ys.check_video_root(str(_firmlink(Path(os.environ["HOME"]))))
+
+
+def test_a_symlink_to_the_repo_parent_cannot_reach_the_repo_as_a_root(paths, tmp_path):
+    link = tmp_path / "to-parent"
+    link.symlink_to(paths["repo"].parent)
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(link / paths["repo"].name))
+
+
+def test_a_symlink_root_that_points_at_the_repo_parent_is_refused_as_a_symlink(paths, tmp_path):
+    link = tmp_path / "to-parent"
+    link.symlink_to(paths["repo"].parent)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.check_video_root(str(link))
+
+
+def test_a_video_root_with_dot_dot_is_refused(masters):
+    """Why: the root is compared as spelled; '..' in it would make the spelling and the identity disagree."""
+    with pytest.raises(ys.SpecError, match=r"'\.\.'"):
+        ys.check_video_root(str(masters / ".." / masters.name))
+
+
+# ---- F-2 / F-6: the checked, resolved path is what the upload uses, and a swap after the check is refused.
+
+def test_the_driver_is_given_the_resolved_path_not_the_original(paths, monkeypatch):
+    """Why (F-2): the original spelling re-resolves at use time; the driver must get the path that was checked."""
+    original = paths["repo"] / "episodes" / "Episode46" / ".." / "Episode46" / "Episode46_Final.mp4"
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, video=original), launch=_launch_with(page))
+    assert page.uploads == [("file_input", str(paths["video"].resolve()))]
+    assert ".." not in page.uploads[0][1]
+
+
+def test_a_swap_between_validate_and_the_upload_is_refused(paths, monkeypatch):
+    """Why (F-6): the file is replaced after validation and before the driver is given the path. Nothing uploads."""
+    real_validate = ys.validate
+
+    def validate_then_swap(spec):
+        checked = real_validate(spec)
+        paths["video"].write_bytes(b"a different file, not the one that was checked")
+        return checked
+    monkeypatch.setattr(ys, "validate", validate_then_swap)
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    with pytest.raises(StudioError, match="changed after it was checked"):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert page.uploads == []
+
+
+def test_a_video_replaced_by_a_symlink_after_validation_is_refused(paths, monkeypatch, tmp_path):
+    real_validate = ys.validate
+    outside = tmp_path / "outside.mp4"
+    outside.write_bytes(b"x" * 10)
+
+    def validate_then_link(spec):
+        checked = real_validate(spec)
+        paths["video"].unlink()
+        paths["video"].symlink_to(outside)
+        return checked
+    monkeypatch.setattr(ys, "validate", validate_then_link)
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    with pytest.raises(StudioError):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert page.uploads == []
+
+
+def test_validate_returns_the_resolved_path_and_the_identity_it_checked(paths):
+    checked = ys.validate(_spec(paths, video=paths["repo"] / "episodes" / "Episode46" / ".." / "Episode46"
+                                / "Episode46_Final.mp4"))
+    st = paths["video"].stat()
+    assert checked.path == paths["video"].resolve()
+    assert (checked.dev, checked.ino, checked.size) == (st.st_dev, st.st_ino, st.st_size)
+
+
+# ---- F-3: a symlink at ANY component between the root and the video is refused, not only the last one.
+
+def test_a_symlinked_folder_inside_the_root_is_refused_even_though_it_stays_inside(paths, masters):
+    real = masters / "in"
+    real.mkdir()
+    (real / "SIB_E46_Final.mp4").write_bytes(b"x")
+    (masters / "lnk2").symlink_to(real)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, video=masters / "lnk2" / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_a_symlink_at_a_deeper_component_under_the_root_is_refused(paths, masters):
+    deep = masters / "real" / "deep"
+    deep.mkdir(parents=True)
+    (deep / "SIB_E46_Final.mp4").write_bytes(b"x")
+    (masters / "lnk").symlink_to(masters / "real")
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, video=masters / "lnk" / "deep" / "SIB_E46_Final.mp4", video_root=masters))
+
+
+# ---- F-4: an escape error names the argument the user gave, not the absolute resolved or episodes paths.
+
+def test_an_escape_error_names_only_the_argument(paths, masters, tmp_path):
+    other = masters.parent / "Other"
+    other.mkdir()
+    (other / "SIB_E46_Final.mp4").write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="must be under") as e:
+        ys.validate(_spec(paths, video=masters / ".." / "Other" / "SIB_E46_Final.mp4", video_root=masters))
+    assert str(other.resolve()) not in str(e.value)
+
+
+def test_an_episodes_escape_error_does_not_print_the_episodes_path(paths, tmp_path):
+    outside = tmp_path / "Episode46_Final.mp4"
+    outside.write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="must be under") as e:
+        ys.validate(_spec(paths, video=outside))
+    assert str((paths["repo"] / "episodes").resolve()) not in str(e.value)
+
+
+def test_an_escape_from_a_relative_argument_prints_no_absolute_path(paths, masters, monkeypatch):
+    """Why (F-4): with a relative argument, every absolute path in the message was added by the code, not typed by
+    the user. The message must name the argument only."""
+    other = masters.parent / "Other"
+    other.mkdir()
+    (other / "SIB_E46_Final.mp4").write_bytes(b"x")
+    monkeypatch.chdir(masters)
+    with pytest.raises(ys.SpecError, match="must be under") as e:
+        ys.validate(_spec(paths, video=Path("../Other/SIB_E46_Final.mp4"), video_root=masters))
+    assert str(masters.resolve()) not in str(e.value) and str(paths["repo"]) not in str(e.value)

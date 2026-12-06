@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import stat
 import sys
 import time
 from dataclasses import dataclass
@@ -80,6 +81,11 @@ TITLE_MAX = 100
 DESCRIPTION_MAX = 5000
 THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024
 THUMBNAIL_SUFFIXES = (".png", ".jpg")
+# --video-root (or SIB_VIDEO_ROOT): one extra folder the master video may come from, outside the repo.
+VIDEO_ROOT_ENV = "SIB_VIDEO_ROOT"
+VIDEO_ROOT_SUFFIXES = (".mp4", ".mov")
+VIDEO_ROOT_DENIED = ("/", "/Users", "/tmp", "/private/tmp")  # also refused by the depth rule; listed for clarity
+VIDEO_ROOT_MIN_PARTS = 3  # named path components, not counting the leading /
 VISIBILITIES = ("public", "unlisted", "private")
 CHANNEL_ID_RE = re.compile(r"UC[A-Za-z0-9_-]{22}")
 VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
@@ -169,6 +175,7 @@ class UploadSpec:
     visibility: str  # public | unlisted | private
     publish_at: Optional[datetime]  # aware, in SHOW_ZONE; None to publish now
     channel: Optional[str]  # channel id (UC...), or None for the account's default channel
+    video_root: Optional[Path] = None  # --video-root: the one extra folder the video may come from
 
 
 @dataclass(frozen=True)
@@ -188,23 +195,185 @@ def parse_publish_at(value: str) -> datetime:
     return when.astimezone(SHOW_ZONE)
 
 
-def _check_video_path(video: Path) -> None:
-    """An .mp4 that is a regular file under episodes/, reached with no symlink in any component."""
+def _current_uid() -> int:
+    return os.getuid()
+
+
+def video_root_from_env() -> Optional[str]:
+    """SIB_VIDEO_ROOT as given, or None. Used only when --video-root is not passed (the option wins)."""
+    return os.environ.get(VIDEO_ROOT_ENV, "").strip() or None
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """True when a and b are one object on disk (the same device and inode). Unlike comparing strings, this sees
+    APFS case aliases and the /System/Volumes/Data firmlink spellings of a folder. False when either is missing."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def _within_by_identity(inner: Path, outer: Path) -> bool:
+    """inner is outer or lies under it: some ancestor-or-self of inner is the same object as outer."""
+    return any(_same_file(q, outer) for q in [inner, *inner.parents])
+
+
+def _within_by_string(inner: Path, outer: Path) -> bool:
+    """The second layer: the same test on the resolved path strings."""
+    return os.path.commonpath([str(inner), str(outer)]) == str(outer)
+
+
+def _depth(real: Path) -> int:
+    """Named components of a resolved path, not counting the leading /. The data-volume firmlink prefix is not counted
+    (/System/Volumes/Data/Users is as shallow as /Users; the identity checks catch the aliases themselves)."""
+    parts = real.parts
+    if parts[1:4] == ("System", "Volumes", "Data"):
+        parts = ("/", *parts[4:])
+    return len(parts) - 1
+
+
+def check_video_root(raw: str, repo: Optional[Path] = None) -> Path:
+    """Validate the one extra root a master video may come from. Returns its real path.
+
+    Refused: a relative path, a path with '..', a missing path, a non-directory, a symlink (the path given), a
+    folder not owned by the current user, `/`, the home directory, the denied system folders, or fewer than
+    VIDEO_ROOT_MIN_PARTS named components (so /Users/x is refused and /Users/x/Documents is not). Those folder
+    rules compare by identity (device and inode), so a case alias or a /System/Volumes/Data spelling is the same
+    folder. Also refused: a folder that is the repo or contains it (the repo, its parent, ~/src), a folder inside
+    the repo other than the repo's episodes/ folder (which needs no option), and a folder that group or others can
+    write (any group- or world-writable mode; owner-only such as 0o755 or 0o700 is fine). `repo` defaults to REPO_ROOT.
+    """
+    p = Path(raw)
+    if not p.is_absolute():
+        raise SpecError(f"video root must be an absolute path: {raw!r}")
+    if ".." in p.parts:
+        raise SpecError(f"video root must not contain '..': {raw!r}")
+    if p.is_symlink():
+        raise SpecError(f"video root must not be a symlink: {p}")
+    if not p.is_dir():
+        raise SpecError(f"video root is not an existing directory: {p}")
+    real = p.resolve()
+    st = real.stat()
+    home = Path.home()
+    if str(real) in VIDEO_ROOT_DENIED or any(_same_file(real, Path(d)) for d in VIDEO_ROOT_DENIED):
+        raise SpecError(f"video root {real} is not allowed")
+    if _same_file(real, home) or real == home.resolve():
+        raise SpecError(f"video root is the home directory, which is not allowed: {real}")
+    if _depth(real) < VIDEO_ROOT_MIN_PARTS:
+        raise SpecError(f"video root {real} is too shallow: it needs at least {VIDEO_ROOT_MIN_PARTS} path components")
+    if st.st_uid != _current_uid():
+        raise SpecError(f"video root {real} is not owned by the current user")
+    repo_real = (REPO_ROOT if repo is None else repo).resolve()
+    if _within_by_identity(repo_real, real) or _within_by_string(repo_real, real):
+        raise SpecError(f"video root {real} is or contains the repo {repo_real}: not allowed")
+    if _within_by_identity(real, repo_real) or _within_by_string(real, repo_real):
+        if not _same_file(real, repo_real / "episodes"):
+            raise SpecError(f"video root {real} is inside the repo {repo_real}: not allowed (the repo's episodes/ "
+                            "folder needs no option; any other folder inside the repo is refused)")
+    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise SpecError(f"video root {real} is writable by its group or by others (mode {stat.S_IMODE(st.st_mode):o}); "
+                        "make it owner-only, for example chmod 755")
+    return real
+
+
+def _check_no_symlink_below(video: Path, base: Path, arg: str) -> None:
+    """Walk the video's path from the root (as the user spelled it) down to the file. Refuse a symlink at ANY component
+    between them, and any '..' that climbs out of the root. Nothing is followed: each component is lstat'ed first."""
+    given = arg if os.path.isabs(arg) else os.path.join(os.getcwd(), arg)
+    base_s = str(base)
+    if not given.startswith(base_s + os.sep):
+        raise SpecError(f"video must be under --video-root: the path given ({arg}) is not spelled under it")
+    cur = base
+    for part in Path(given[len(base_s) + 1:]).parts:
+        cur = cur.parent if part == ".." else cur / part
+        if cur != base and base not in cur.parents:
+            raise SpecError(f"video must be under --video-root: the path given ({arg}) leaves it")
+        try:
+            mode = os.lstat(cur).st_mode
+        except FileNotFoundError:
+            raise SpecError(f"video is not a file: {arg}") from None
+        if stat.S_ISLNK(mode):
+            raise SpecError(f"video path goes through a symlink below --video-root: {arg}; give the real path")
+
+
+def _check_video_in_root(video: Path, root: Path, base: Path) -> Path:
+    """A master video inside the --video-root: .mp4 or .mov, 'Final' in the name, a regular file, no symlink at any
+    component below the root, and inside the root by identity and by resolved string. Returns the resolved path."""
+    arg = str(video)
+    if video.suffix.lower() not in VIDEO_ROOT_SUFFIXES:
+        raise SpecError(f"video must be an .mp4 or .mov file: {video.name}")
+    if "final" not in video.name.lower():
+        raise SpecError(f"video name must contain 'Final' (the master video rule): {video.name}")
+    _check_no_symlink_below(video, base, arg)
+    real = video.resolve()
+    if not real.is_file():
+        raise SpecError(f"video is not a file: {arg}")
+    if not _within_by_identity(real, root) or not _within_by_string(real, root) or real == root:
+        raise SpecError(f"video must be under --video-root: the path given ({arg}) leaves it")
+    return real
+
+
+def _check_video_path(video: Path, video_root: Optional[Path] = None, base: Optional[Path] = None) -> Path:
+    """An .mp4 that is a regular file under episodes/, reached with no symlink in any component. Returns the resolved
+    path.
+
+    With video_root (already checked by check_video_root) and base (the root as spelled), a video outside episodes/
+    may come from that root instead.
+    """
+    arg = str(video)
+    episodes = (REPO_ROOT / "episodes").resolve()
+    in_episodes = _within_by_identity(video.resolve(), episodes) or _within_by_string(video.resolve(), episodes)
+    if video_root is not None and not in_episodes:
+        return _check_video_in_root(video, video_root, base)
     if video.suffix.lower() != ".mp4":
         raise SpecError(f"video must be an .mp4 file: {video.name}")
     real = video.resolve()
     if os.path.abspath(video) != str(real):
-        raise SpecError(f"video path goes through a symlink; give the real path: {video}")
+        raise SpecError(f"video path goes through a symlink; give the real path: {arg}")
     if not real.is_file():
-        raise SpecError(f"video is not a file: {real}")
-    root = (REPO_ROOT / "episodes").resolve()
-    if root not in real.parents:
-        raise SpecError(f"video must be under {root}: {real}")
+        raise SpecError(f"video is not a file: {arg}")
+    if not in_episodes:
+        raise SpecError(f"video must be under the repo's episodes/ folder (or --video-root): {arg}")
+    return real
 
 
-def validate(spec: UploadSpec) -> None:
-    """Raise SpecError for anything that would fail later, before a browser is opened."""
-    _check_video_path(spec.video)
+@dataclass(frozen=True)
+class CheckedVideo:
+    """The master video as validate() checked it: the resolved path the upload is given, and the file identity then."""
+    path: Path
+    dev: int
+    ino: int
+    size: int
+
+
+def _checked(path: Path) -> CheckedVideo:
+    st = os.lstat(path)
+    return CheckedVideo(path, st.st_dev, st.st_ino, st.st_size)
+
+
+def recheck_video(checked: CheckedVideo) -> None:
+    """Refuse the upload if the file at the checked path is no longer the one that was checked.
+
+    Called immediately before the path is handed to the browser. The check compares device, inode and size (not the
+    content), and it cannot close the gap between this call and the browser opening the file: that window is bounded
+    and documented, and the owner-only root is what limits who could use it.
+    """
+    try:
+        st = os.lstat(checked.path)
+    except OSError:
+        raise StudioError("recheck-video", "the master video is gone; nothing was uploaded") from None
+    if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino, st.st_size) != (checked.dev, checked.ino, checked.size):
+        raise StudioError("recheck-video", "the master video changed after it was checked; nothing was uploaded. "
+                                           "Run the plan again")
+
+
+def validate(spec: UploadSpec) -> CheckedVideo:
+    """Raise SpecError for anything that would fail later, before a browser is opened. Returns what was checked."""
+    root = base = None
+    if spec.video_root is not None:
+        root = check_video_root(str(spec.video_root))
+        base = Path(spec.video_root)
+    real = _check_video_path(spec.video, root, base)
     if spec.thumbnail.is_symlink() or not spec.thumbnail.is_file():
         raise SpecError(f"thumbnail not found or a symlink: {spec.thumbnail}")
     if spec.thumbnail.suffix.lower() not in THUMBNAIL_SUFFIXES:
@@ -230,6 +399,7 @@ def validate(spec: UploadSpec) -> None:
             raise SpecError(f"publish time {spec.publish_at.isoformat()} is in the past")
     if spec.channel is not None and not CHANNEL_ID_RE.fullmatch(spec.channel):
         raise SpecError("SIB_YOUTUBE_CHANNEL must be a channel id: UC followed by 22 characters")
+    return _checked(real)
 
 
 def video_id_from_link(text: str) -> Optional[str]:
@@ -472,22 +642,23 @@ class StudioPage:
                 next_progress = _now() + PROGRESS_EVERY_S
             _sleep(POLL_S)
 
-    def upload(self, spec: UploadSpec) -> UploadResult:
+    def upload(self, spec: UploadSpec, checked: CheckedVideo) -> UploadResult:
         try:
-            return self._upload(spec)
+            return self._upload(spec, checked)
         except (StudioError, NotSignedIn, ChannelChoice):
             raise
         except Exception as e:
             raise self.fail(f"{type(e).__name__}: {e}") from e
 
-    def _upload(self, spec: UploadSpec) -> UploadResult:
+    def _upload(self, spec: UploadSpec, checked: CheckedVideo) -> UploadResult:
         p = self.page
         self.phase_to("create-menu")
         _loc(p, "create_button").first.click()
         _loc(p, "upload_menu_item").first.click()
 
         self.phase_to("select-file")
-        _loc(p, "file_input").first.set_input_files(str(spec.video))
+        recheck_video(checked)  # immediately before the path goes to the browser
+        _loc(p, "file_input").first.set_input_files(str(checked.path))
 
         self.phase_to("details-form")
         _wait_visible(p, "title_box", UI_TIMEOUT_S)
@@ -633,12 +804,12 @@ def login(*, timeout_s: int = LOGIN_TIMEOUT_S, launch: Optional[Callable[..., An
 
 def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = None) -> UploadResult:
     """Upload and publish per `spec`. Raises NotSignedIn / ChannelChoice before any side effect, StudioError after."""
-    validate(spec)
+    checked = validate(spec)
     ctx = _open_context(headless=True, launch=launch)
     try:
         studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
         studio.open(spec.channel)
-        return studio.upload(spec)
+        return studio.upload(spec, checked)
     finally:
         ctx.close()
 

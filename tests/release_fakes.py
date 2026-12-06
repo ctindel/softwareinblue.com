@@ -160,7 +160,7 @@ def add_media(io: "FakeIO") -> str:
                 "w1/podcast-cover-3000x3000.png", "w1/profilepic-instagram-320x320.png"):
         (d / rel).parent.mkdir(parents=True, exist_ok=True)
         (d / rel).write_bytes(b"png " + rel.encode())
-    video = io.repo / "masters" / "SIB_Episode46_Final.mp4"
+    video = io.repo.parent / "masters" / "SIB_Episode46_Final.mp4"  # outside the repo, like the real master
     video.parent.mkdir(parents=True, exist_ok=True)
     video.write_bytes(b"video bytes")
     return str(video)
@@ -187,6 +187,7 @@ def new_state(io: "FakeIO", done: tuple[str, ...] = (), media: bool | None = Non
         media = "thumbnails" in done or "youtube_wait_public" in done
     if media:
         facts.setdefault("master_video", add_media(io))
+        facts.setdefault("episode_folder", str(Path(facts["master_video"]).parent))  # intake sets both
     state = ReleaseState.new(state_path(46, io.repo), 46, [s.name for s in build_steps()], T0,
                              grants_dir=io.ctx.grants_dir)
     state.facts.update({"baseline_item_count": 47,

@@ -106,3 +106,14 @@ def test_every_podcast_command_the_step_table_names_is_registered():
     named = set(re.findall(r'_podcast\(\s*"([a-z-]+)"', source))
     assert named == {"transcribe", "publish-episode-youtube", "publish-episode-spotify"}
     assert named <= set(GROUP.commands)
+
+
+def test_youtube_publish_with_an_outside_video_passes_the_video_root_to_the_real_command(io, tmp_path):
+    folder = tmp_path / "Business" / "Episode46"
+    folder.mkdir(parents=True)
+    video = folder / "SIB_E46_Final.mp4"
+    video.write_bytes(b"video bytes")
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(folder),
+                      youtube_visibility="public", youtube_publish_at="2031-01-01T10:00")
+    p = parse(_spawned_by(io, steps.youtube_publish, state)).params
+    assert str(p["video_root"]) == str(folder) and str(p["video"]) == str(video) and p["upload"] is True
