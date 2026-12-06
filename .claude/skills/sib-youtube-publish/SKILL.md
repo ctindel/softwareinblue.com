@@ -1,0 +1,78 @@
+---
+name: sib-youtube-publish
+description: SIB atomic step: upload and publish the episode's master video to YouTube Studio through browser automation (the CLI is dry-run unless --upload; the release engine starts it only after a go). Use when only the YouTube publish of a release should run.
+---
+
+# sib-youtube-publish
+
+All logic lives in `scripts/podcast_lib/release/` and `scripts/podcast_lib/youtube_studio.py`. This skill never reimplements it, never edits the metadata YAML or the state file by hand, and relays command output verbatim.
+
+## Command
+
+```bash
+python3 -m scripts.podcast_lib.release advance <EPISODE> --only youtube_publish --json
+```
+
+## What it does
+
+Starts `podcast.py publish-episode-youtube <N> --visibility=… --video=… --thumbnail=… --upload` detached. The upload is YouTube Studio browser automation (cloakbrowser, Playwright), not the YouTube API and not Buffer. Without a go grant the step only prints a preview: the exact command with `--upload`, the title, the visibility, the publish time (`now` or the scheduled time), the video path, the thumbnail path, the start of the description and the chapter count. A go approves that preview. A go is for one start only and is spent when the start is recorded.
+
+Before a go can be given, `youtube_logged_in` (the intake item) runs `check-login`. It must pass.
+
+The child command:
+
+- Opens Studio in its own profile (`~/.config/sib-youtube/profile`, 0700) and uploads the file, title, description, thumbnail and "not made for kids", then sets visibility (or schedules), then clicks Done.
+- Reads the video id from the share link.
+- Verifies it: oEmbed must answer 200 for a public video; for private, unlisted or scheduled videos the title is read back on the Studio video page.
+- Only after verification writes the id to `episode.links.youtube_full` in the metadata YAML and to the Hugo episode page. If verification fails it records nothing and prints the id, so the upload is not lost.
+- Does not set tags yet. The plan prints them and says they are not applied.
+
+Skipped automatically when the title is already on the channel.
+
+## Sign-in (a human, once)
+
+The one step only a person can do:
+
+```bash
+python3 -m scripts.podcast_lib.youtube_studio login
+```
+
+A headed window opens at studio.youtube.com. Sign in there. The script never types, stores or reads Google credentials, and it never reads cookies from the profile. `check-login` is the headless check. When it fails, intake shows `youtube_logged_in` as invalid with that command. Relay the message to the user and stop.
+
+## Channel
+
+If the Google account has several channels, set `SIB_YOUTUBE_CHANNEL` in `scripts/podcast_lib/.env` to the channel id (`UC…`). Without it the upload goes to the account's default channel. Studio's channel chooser is detected and stops with exit 76. A multi-channel account that Studio does not show a chooser for is not detected, so set the variable for those accounts.
+
+## Exit codes
+
+| Exit | Meaning | What to do |
+|------|---------|------------|
+| 0 | done | report the printed lines; go to the next step |
+| 3 | waiting / running; also a selected step queued behind a wait outside the selection, or another release command holds the lock (`wake_in` 60) | run the same command again after `wake_in` seconds |
+| 5 | needs the user; also `youtube_logged_in` (child exit 75 or 76) | relay the message; for 75 the user runs the `login` command in a terminal, then runs `sib-intake`, then this command again |
+| 4 | blocked (integration pending) | relay the printed message verbatim; stop |
+| 1 | failed | relay the printed message verbatim. It names the step that failed and, for a browser failure, a snapshot folder under `~/.config/sib-youtube/snapshots/EpisodeNN/` (screenshot and redacted text; folders older than 14 days are deleted on each run). Check YouTube Studio for a copy of the upload before any retry |
+| 2 | no state file, bad arguments, or a refused `go` | read the printed message. Only if it says `No release state` run `python3 -m scripts.podcast_lib.release init <EPISODE>`; otherwise fix the arguments. `refused: ... needs a human` means the user must run that command in a terminal (see `sib-intake`) |
+
+A step that started and then failed is not retried by `retry` unless `--force` is given (after checking YouTube Studio for a duplicate). A go is revoked by any start, so the user approves again.
+
+## Risk: ToS and bot detection
+
+Automating YouTube Studio is against YouTube's Terms of Service and Google's sign-in policies. This step drives the show's own channel from one machine, with a persistent profile, the same stealth Chromium as the Spotify batch, and a headed human login. Even so:
+
+- Google may block or challenge the sign-in. A signed-out result (exit 75) is the expected outcome after a challenge, not a script bug.
+- The Studio UI changes without notice. The labels are in one `SELECTORS` table in `youtube_studio.py`; a missing element is a failure with a snapshot, never a retry with another selector.
+- Keep the upload rate low: one upload per episode, no batch loops.
+- If the account gets a warning or a restriction, stop using this step. The YouTube Data API module was removed; choosing another route is a human decision.
+
+## Times, gates, and limits
+
+- `--publish-at` without an offset is America/New_York, the show's zone. The browser runs in that zone too. After Done, the saved video's "Scheduled for" text must match the plan. The plan prints the instant in Eastern and in UTC.
+- A public or scheduled upload needs a person at a terminal (`human_gate`), unless the release engine started the command (`SIB_RELEASE_CHILD`). The CLI checks only the shape of that marker and does not read the engine's state. Anyone who sets it by hand gets past the gate. The gate stops unattended runs, not deliberate ones.
+- An episode that already has a YouTube id (`episode.links.youtube_full` or the Hugo `youtube` field) is refused with exit 2 before any upload.
+- `--video` must be an `.mp4` under `episodes/`, with no symlink in the path. The thumbnail must be a `.png` or `.jpg`, 2 MB at most.
+- The Studio labels, the visibility text, the schedule text, and the thumbnail element are unverified until the first live run. A mismatch is a failure with a snapshot.
+
+## Next step
+
+`sib-youtube-wait-public`

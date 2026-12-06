@@ -1,0 +1,34 @@
+---
+name: sib-spotify-publish
+description: SIB atomic step: upload and publish the episode to Spotify for Creators (dry-run unless --go). Use when only the Spotify publish of a release should run.
+---
+
+# sib-spotify-publish
+
+All logic lives in `scripts/podcast_lib/release/`. This skill never reimplements it, never edits the metadata YAML or the state file by hand, and relays command output verbatim.
+
+## Command
+
+```bash
+python3 -m scripts.podcast_lib.release advance <EPISODE> --only spotify_publish --json
+```
+
+## What it does
+
+Runs `podcast.py publish-episode-spotify <N> --video <master> --cover <d2 cover> --publish-at <ISO>` detached (the video and cover are passed explicitly, so the file the grant hashed is the file that is uploaded). Skipped automatically when the Anchor feed already has the episode. Needs `publish_at` (without it Spotify only saves a draft, which never reaches the RSS), the show-notes confirmation, and a go grant on the user's explicit yes, given by the user in a terminal (see `sib-intake`). Just before starting it re-checks that `publish_at` is still in the future, otherwise it asks for a new time. The attempt is recorded before the process starts: if the session dies in between, the next tick reports `never confirmed` and does not start a second upload; check Spotify for Creators, then `mark` or `retry --force`. `retry` without `--force` is refused once an attempt was recorded, and every retry revokes the old yes. If Spotify asks for a 2FA code the step turns to exit 5 and intake asks for `spotify_2fa_code`. **A go is spent by one start, so after the code is stored the step needs a new go, and the code goes stale in minutes:** the user must, right after giving the code, run in their own terminal `python3 -m scripts.podcast_lib.release advance <EPISODE> --go spotify_publish --only spotify_publish` (it shows the command and asks for the first 10 hex digits of its digest) so the process starts while the code is fresh. While the code and the go are the only open needs the engine asks for a wake every 300 s. When the upload succeeds, the Spotify episode URL the child prints is recorded in `episode.links.spotify`. The code is stored in a private file outside the repo and handed to the child through its environment; it never appears in the command line, state, events or reports.
+
+
+## Exit codes
+
+| Exit | Meaning | What to do |
+|------|---------|------------|
+| 0 | done | report the printed lines; go to the next step |
+| 3 | waiting / running; also a selected step queued behind a wait outside the selection, or another release command holds the lock (`wake_in` 60) | run the same command again after `wake_in` seconds |
+| 5 | needs the user | run the `sib-intake` skill, then this command again |
+| 4 | blocked (integration pending) | relay the printed message verbatim; stop |
+| 1 | failed | relay the printed message verbatim (it names the broken link); stop |
+| 2 | no state file, bad arguments, or a refused `go` | read the printed message. Only if it says `No release state` run `python3 -m scripts.podcast_lib.release init <EPISODE>`; otherwise fix the arguments. `refused: ... needs a human` means the user must run that command in a terminal (see `sib-intake`) |
+
+## Next step
+
+`sib-wait-anchor-feed`
