@@ -237,6 +237,29 @@ def test_a_slow_engine_call_does_not_block_the_event_loop(monkeypatch):
     assert len(done) == 2 and all(p["steps"] for _, p in done)
 
 
+def test_mcp_arguments_are_not_coerced_before_the_tool_sees_them(monkeypatch):
+    # Why: FastMCP's pydantic layer converts arguments before the tool runs: True becomes episode 1, "46" becomes 46,
+    # 46.0 becomes 46. The int check inside the tool is therefore not the boundary. The MCP schema must be strict: a
+    # bool, float or string is refused, and no CLI process starts. A plain int still works.
+    pytest.importorskip("mcp.server.fastmcp")
+    calls = []
+
+    def fake(argv):
+        calls.append(argv)
+        return ok(status_doc())
+
+    monkeypatch.setattr(srv, "spawn_cli", fake)
+    mcp = srv.build_fastmcp()
+    for bad in (True, "46", 46.0):
+        try:
+            res = asyncio.run(mcp.call_tool("release_status", {"episode": bad}))
+        except Exception:  # refused at the boundary by the schema
+            continue
+        assert "steps" not in str(res), f"{bad!r} reached the tool"
+    assert calls == []
+    assert _payload(asyncio.run(mcp.call_tool("release_status", {"episode": 46})))["episode"] == 46
+
+
 def test_registered_fastmcp_tools_match_the_surface():
     # Why: the real MCP registration must expose the same two names as TOOLS, nothing added by the framework.
     # Skipped (not passed) where the `mcp` package is not installed; see the report for what was not verified.
