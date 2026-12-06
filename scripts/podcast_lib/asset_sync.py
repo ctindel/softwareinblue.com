@@ -31,11 +31,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
 
-from scripts.podcast_lib import drive_share
+from scripts.podcast_lib import config, drive_share
 from scripts.podcast_lib.release.private import PrivateFileError, open_private, private_dir
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-GENERATED_ROOT = REPO_ROOT / "design" / "generated"
 LOCAL_ROOT_ENV = "SIB_LOCAL_ASSET_ROOT"
 DEFAULT_LOCAL_ROOT = "~/Documents/Business/Software_in_Blue"
 DRIVE_ROOT_ENV = "SIB_DRIVE_ASSET_ROOT_ID"
@@ -102,9 +101,13 @@ def episode_folder(episode: str) -> str:
 
 
 def _generated_dir(episode: str) -> Path:
-    """The episode's generated dir. Part A adds generated_dir(episode_id) for this; until it merges, the same rule by
-    hand (design/generated/Episode<NN>). Integration is this one function body."""
-    return GENERATED_ROOT / episode_folder(episode)
+    """The episode's generated dir: the same config.generated_dir publish-site-assets reads from."""
+    return config.generated_dir(episode_folder(episode)[len("Episode"):], repo=REPO_ROOT)
+
+
+def generated_root() -> Path:
+    """The folder holding every Episode<NN> generated dir (the parent of generated_dir, so --all agrees with it)."""
+    return _generated_dir("0").parent
 
 
 def local_root() -> Path:
@@ -120,10 +123,11 @@ def drive_root_id() -> str:
 
 def discover_episodes() -> list[str]:
     """Episode ids (for --all) from the Episode<NN> folders under the generated root, in numeric order."""
-    if GENERATED_ROOT.is_symlink() or not GENERATED_ROOT.is_dir():
-        raise SyncRefused(f"{GENERATED_ROOT} is not a directory; nothing to discover")
+    root = generated_root()
+    if root.is_symlink() or not root.is_dir():
+        raise SyncRefused(f"{root} is not a directory; nothing to discover")
     found: list[str] = []
-    for entry in sorted(GENERATED_ROOT.iterdir()):
+    for entry in sorted(root.iterdir()):
         m = EPISODE_DIR.fullmatch(entry.name)
         if not m:
             continue

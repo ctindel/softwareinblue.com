@@ -438,7 +438,8 @@ def test_the_ledger_is_private_and_lives_in_the_state_dir_not_the_repo(env, driv
     assert go(drive) == 0
     path = asset_sync.ledger_path("Episode46")
     assert path.is_relative_to(env.home / ".config" / "sib-buffer")
-    assert not str(path).startswith(str(asset_sync.REPO_ROOT))
+    real_repo = Path(asset_sync.__file__).resolve().parents[2]  # REPO_ROOT is patched to tmp_path by the fixture
+    assert not path.is_relative_to(real_repo)
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
 

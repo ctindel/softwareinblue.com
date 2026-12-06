@@ -30,7 +30,7 @@ def run(episode: Optional[str], *, local: bool, drive: bool, go: bool, allow_fal
             raise SyncRefused("nothing to do: --local-only and --drive-only exclude each other")
         ids = [episode] if episode is not None else asset_sync.discover_episodes()
         if not ids:
-            raise SyncRefused(f"no Episode folders under {asset_sync.GENERATED_ROOT}")
+            raise SyncRefused(f"no Episode folders under {asset_sync.generated_root()}")
 
         def sync_all() -> None:
             for ep in ids:
