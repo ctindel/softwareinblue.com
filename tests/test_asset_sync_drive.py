@@ -25,6 +25,12 @@ GWS_WRITES = ("drive files create", "drive files update")
 ELASTIC, GMAIL = "gws-elastic-ctindel", "gws-gmail-ctindel"
 
 
+def mentions(args: list[str], word: str) -> bool:
+    """Does a gws argument mention `word`? The --upload value is a local path (it can carry a test name), so it is skipped."""
+    skip = {i + 1 for i, a in enumerate(args) if a == "--upload"}
+    return any(word in a.lower() for i, a in enumerate(args) if i not in skip)
+
+
 class Killed(BaseException):
     """A simulated kill of the run. BaseException, so no handler in the sync can swallow it."""
 
@@ -43,14 +49,14 @@ class FakeDrive:
         self.refuse_accounts: set[str] = set()           # writes from these accounts are refused (403)
         self._n = 0
         self._stores = 0
-        self.add(ROOT, None, FOLDER_MIME, None, fid=ROOT, name="Software_in_Blue")
+        self.add("Software_in_Blue", None, FOLDER_MIME, None, fid=ROOT)
 
     def add(self, name: str, parent: Optional[str], mime: str, data: Optional[bytes], *,
-            fid: Optional[str] = None, md5: Optional[str] = None, name_override: Optional[str] = None) -> str:
+            fid: Optional[str] = None, md5: Optional[str] = None) -> str:
         if fid is None:
             self._n += 1
             fid = f"id{self._n:04d}"
-        self.files[fid] = {"id": fid, "name": name_override or name, "mimeType": mime,
+        self.files[fid] = {"id": fid, "name": name, "mimeType": mime,
                            "parents": [parent] if parent else [], "data": data,
                            "md5": md5 or (hashlib.md5(data).hexdigest() if data is not None else None)}
         return fid
@@ -70,7 +76,7 @@ class FakeDrive:
     def __call__(self, args, timeout=None, account=None):
         args = list(args)
         self.calls.append((args, account))
-        if any("permission" in a.lower() for a in args):
+        if mentions(args, "permission") or mentions(args, "anyone"):
             raise AssertionError(f"a permission call reached gws: {args[:3]}")
         verb = " ".join(args[:3])
         for i, (prefix, message) in enumerate(self.fail_next):
@@ -335,7 +341,8 @@ def test_no_permission_call_is_ever_made(env, drive):
     make_gen(env, {"a.txt": b"a", "a1/b.png": b"b"})
     assert go(drive) == 0
     assert drive.calls
-    assert not any("permission" in a.lower() or "share" in a.lower() for args, _ in drive.calls for a in args)
+    assert not any(mentions(args, "permission") or mentions(args, "share") or mentions(args, "anyone")
+                   for args, _ in drive.calls)
 
 
 def test_rate_limit_and_server_errors_are_retried_with_backoff(env, drive):
@@ -420,7 +427,7 @@ def test_a_ledger_write_failure_is_named_and_leaves_the_old_ledger_whole(env, dr
     monkeypatch.setattr(asset_sync.os, "replace", fail_ledger_replace)
     assert go(drive) == 1
     assert "ledger" in capsys.readouterr().err
-    monkeypatch.undo()
+    monkeypatch.setattr(asset_sync.os, "replace", real_replace)
     assert set(ledger()) == {"a.txt"}
 
 
