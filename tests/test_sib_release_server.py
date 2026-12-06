@@ -17,6 +17,7 @@ import hmac
 import io
 import json
 import random
+import signal
 import subprocess
 import sys
 import threading
@@ -40,14 +41,31 @@ FORBIDDEN_WORDS = ["--go", "--token", "--confirm-token", "--token-stdin", "--con
                    "mark", "retry", "--force", "--for", "--accept-drift", "retro-abandon", "advance", "init"]
 
 
+def _killpg_recorder(pid: int, sig: int) -> None:
+    """Stands in for os.killpg: records the target and never signals a real group."""
+    last = FakePopen.last
+    if last is None or pid != last.pid:
+        raise ProcessLookupError(pid)
+    last.events.append(("killpg", sig))
+    last.killed = True
+
+
 @pytest.fixture(autouse=True)
 def _no_real_process(monkeypatch):
-    """Any real subprocess in these tests is a bug: fail loudly rather than run the real engine."""
+    """Any real subprocess or signal in these tests is a bug: fail loudly rather than run the real engine."""
     def refuse(*args, **kwargs):
         pytest.fail("a test tried to start a real process; the real release engine must not run here")
 
+    class RefusedPopen:  # a class, not a function: mcp annotates subprocess.Popen[bytes] when it is imported
+        def __class_getitem__(cls, item):
+            return cls
+
+        def __init__(self, *args, **kwargs):
+            refuse()
+
     monkeypatch.setattr(subprocess, "run", refuse)
-    monkeypatch.setattr(subprocess, "Popen", refuse)
+    monkeypatch.setattr(subprocess, "Popen", RefusedPopen)
+    monkeypatch.setattr(srv.os, "killpg", _killpg_recorder)
 
 
 @pytest.fixture(autouse=True)
@@ -108,14 +126,21 @@ def cli(monkeypatch) -> FakeSpawn:
 
 
 class FakePopen:
-    """Stands in for subprocess.Popen: records the call, serves canned output, and can time out."""
+    """Stands in for subprocess.Popen. Records the call and the order of kill and wait, serves canned output,
+    can time out a bounded wait, and can fail one wait (once)."""
 
     last: "FakePopen | None" = None
+    PID = 99999
 
-    def __init__(self, stdout: bytes = b"", stderr: bytes = b"", returncode: int = 0, timeout: bool = False):
+    def __init__(self, stdout: bytes = b"", stderr: bytes = b"", returncode: int = 0, timeout: bool = False,
+                 fail_wait: BaseException | None = None):
         self.stdout_bytes, self.stderr_bytes = stdout, stderr
-        self.returncode, self.timeout = returncode, timeout
+        self.returncode, self.timeout, self.fail_wait = returncode, timeout, fail_wait
+        self.pid = FakePopen.PID
+        self.alive = True
         self.killed = False
+        self.reaped = False
+        self.events: list[tuple] = []
         self.wait_timeout = None
         self.argv = None
         self.kwargs = None
@@ -126,13 +151,24 @@ class FakePopen:
         FakePopen.last = self
         return self
 
+    def poll(self):
+        return None if self.alive else self.returncode
+
     def wait(self, timeout=None):
+        self.events.append(("wait", timeout))
         self.wait_timeout = timeout
-        if self.timeout and timeout is not None:  # only a bounded wait can time out; the reap after a kill cannot
+        if self.fail_wait is not None:
+            err, self.fail_wait = self.fail_wait, None
+            raise err
+        if self.timeout and timeout is not None:
             raise subprocess.TimeoutExpired(self.argv, timeout)
+        self.alive = False
+        if timeout is None:
+            self.reaped = True
         return self.returncode
 
     def kill(self):
+        self.events.append(("kill",))
         self.killed = True
 
 
@@ -158,6 +194,48 @@ def test_tool_parameters_are_only_episode_and_scope():
     params = inspect.signature(srv.release_intake).parameters
     assert list(params) == ["episode", "scope"]
     assert params["scope"].default == "all"
+
+
+def test_the_mcp_tools_are_the_same_two_names_as_the_plain_surface():
+    # Why: the registered (async) tools must be exactly the tools the tests exercise, under the same names.
+    assert set(srv.MCP_TOOLS) == set(srv.TOOLS) == {"release_status", "release_intake"}
+
+
+def _payload(res):
+    """A FastMCP call result as the JSON document the tool returned (content text, or structured output)."""
+    if isinstance(res, tuple):
+        res = res[1]
+    if isinstance(res, dict):
+        return res
+    return json.loads(res[0].text)
+
+
+def test_a_slow_engine_call_does_not_block_the_event_loop(monkeypatch):
+    # Why: FastMCP calls a sync tool on the event loop, so one 2 s engine call would stall every request, including
+    # the busy answer for a third concurrent call. The loop must stay free; the third call must get busy at once.
+    # Skipped where the `mcp` package is not installed. Verified with mcp 1.30 in a throwaway venv (see the docs).
+    pytest.importorskip("mcp.server.fastmcp")
+
+    def slow(argv):
+        time.sleep(2)
+        return ok(status_doc())
+
+    monkeypatch.setattr(srv, "spawn_cli", slow)
+    mcp = srv.build_fastmcp()
+
+    async def timed():
+        t0 = time.monotonic()
+        res = await mcp.call_tool("release_status", {"episode": 46})
+        return time.monotonic() - t0, _payload(res)
+
+    async def three():
+        return await asyncio.gather(timed(), timed(), timed())
+
+    results = asyncio.run(three())
+    busy = [(e, p) for e, p in results if p.get("status") == "busy"]
+    done = [(e, p) for e, p in results if p.get("status") != "busy"]
+    assert len(busy) == 1 and busy[0][0] < 1.0
+    assert len(done) == 2 and all(p["steps"] for _, p in done)
 
 
 def test_registered_fastmcp_tools_match_the_surface():
@@ -339,6 +417,72 @@ def test_spawn_failure_on_the_mac_is_unreachable_mac_server(monkeypatch):
                                       "retry_after_s": 60}
 
 
+def test_a_child_is_started_in_its_own_session_so_the_group_can_be_killed(monkeypatch):
+    # Why: a grandchild that inherits the pipes would otherwise keep a reader waiting after the direct child died.
+    popen = fake_popen(monkeypatch, stdout=json.dumps(intake_doc()).encode())
+    srv._spawn(["x"])
+    assert popen.kwargs["start_new_session"] is True
+
+
+def test_a_timed_out_child_is_killed_by_its_group_and_then_reaped(monkeypatch):
+    # Why: a hung engine must be killed (the whole group) and reaped, not left to run or become a zombie. The order
+    # matters: the reap comes after the kill.
+    popen = fake_popen(monkeypatch, timeout=True)
+    monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
+    assert srv.release_status(46)["status"] == "unreachable"
+    kill_at = popen.events.index(("killpg", signal.SIGKILL))
+    reap_at = popen.events.index(("wait", None))
+    assert kill_at < reap_at and popen.reaped
+
+
+def test_group_kill_falls_back_to_the_child_when_the_group_is_gone(monkeypatch):
+    popen = fake_popen(monkeypatch, timeout=True)
+
+    def gone(pid, sig):
+        raise ProcessLookupError(pid)
+
+    monkeypatch.setattr(srv.os, "killpg", gone)
+    monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
+    assert srv.release_status(46)["status"] == "unreachable"
+    assert popen.killed and popen.reaped
+
+
+def test_output_over_the_cap_kills_the_child_group(monkeypatch):
+    # Why: a reader that only stops buffering leaves the engine writing forever; the cap must stop the child too.
+    doc = status_doc()
+    doc["facts"] = {"pad": "x" * (srv.MAX_CLI_STDOUT_BYTES + 10)}
+    popen = fake_popen(monkeypatch, stdout=json.dumps(doc).encode())
+    monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
+    assert srv.release_status(46)["status"] == "error"
+    assert ("killpg", signal.SIGKILL) in popen.events and popen.reaped
+
+
+def test_a_reader_thread_that_cannot_start_still_kills_and_reaps_the_child(monkeypatch):
+    # Why: if the second reader cannot start, the first is running and the child is alive. Nothing may leak.
+    popen = fake_popen(monkeypatch, stdout=b"{}")
+    real_start = threading.Thread.start
+    started = []
+
+    def flaky_start(self):
+        started.append(1)
+        if len(started) == 2:
+            raise RuntimeError("can't start new thread")
+        return real_start(self)
+
+    monkeypatch.setattr(threading.Thread, "start", flaky_start)
+    monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
+    assert srv.release_status(46) == {"status": "error", "broken_link": "mac_server", "since": SINCE,
+                                      "retry_after_s": None}
+    assert ("killpg", signal.SIGKILL) in popen.events and popen.reaped
+
+
+def test_a_wait_failure_other_than_a_timeout_still_kills_and_reaps_the_child(monkeypatch):
+    popen = fake_popen(monkeypatch, stdout=json.dumps(status_doc()).encode(), fail_wait=OSError("wait failed"))
+    monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
+    assert srv.release_status(46)["status"] == "error"
+    assert ("killpg", signal.SIGKILL) in popen.events and popen.reaped
+
+
 def test_output_over_the_cap_is_refused_as_an_error(monkeypatch):
     # Why: an unbounded stdout is a memory exhaustion path. The payload is valid JSON that WOULD be read, so only
     # the cap can refuse it.
@@ -397,6 +541,23 @@ def test_excess_concurrent_calls_get_busy_at_once_and_spawn_nothing(monkeypatch)
             t.join(10)
 
 
+@pytest.mark.parametrize("failure", [rc(1), RuntimeError("boom"), srv.Unavailable("unreachable", "engine", 60)],
+                         ids=["engine-refused", "unexpected-exception", "unreachable"])
+def test_the_slot_is_released_after_every_kind_of_failure(cli, failure):
+    # Why: a slot that is not released on an error path makes the server answer busy forever after MAX_CONCURRENT
+    # failures. Three failing calls in a row must each reach the engine (MAX_CONCURRENT is 2).
+    cli.routes["status"] = failure
+    for _ in range(3):
+        assert srv.release_status(46)["status"] != "busy"
+    cli.routes["status"] = ok(status_doc())
+    assert srv.release_status(46)["episode"] == 46
+
+
+def test_the_slot_is_released_after_success(cli):
+    for _ in range(3):
+        assert srv.release_status(46)["episode"] == 46
+
+
 def test_the_limit_is_two_by_default():
     # Why: the default bound is part of the contract the docs state.
     assert srv.MAX_CONCURRENT == 2
@@ -420,6 +581,7 @@ STATUS_FAILURES = [
     (ok(status_doc([step("wait_build", "waiting", "", "not a time")])), ("error", "engine", None)),
     (ok(status_doc([step("wait_build", "done", group="Bad Group")])), ("error", "engine", None)),
     (rc(5), ("error", "engine", None)),  # `status` never exits 5
+    (CliResult(5, json.dumps(status_doc()), ""), ("error", "engine", None)),  # a valid document is still refused
 ]
 
 
@@ -503,6 +665,14 @@ def test_link_keeps_scheme_host_and_path_only(cli, raw, want):
     assert link == want
     for leaked in ("key=", "sig=", "token=", "FAKEPASS", "frag", "AIza", "FAKESIG"):
         assert leaked not in link
+
+
+def test_a_long_message_is_clipped_to_the_limit_and_a_limit_length_one_is_kept(cli):
+    # Why: an oversized engine message must not be returned in full; a message of exactly the limit is not cut.
+    cli.routes["status"] = ok(status_doc([step("wait_build", "done", "a" * 600), step("wait_b", "done", "b" * 500)]))
+    long_msg, exact = (row["message"] for row in srv.release_status(46)["steps"])
+    assert len(long_msg) == srv.MESSAGE_CHARS == 500 and long_msg.endswith("...")
+    assert exact == "b" * 500
 
 
 def test_message_is_scrubbed_and_clipped_without_leaking_a_token_prefix(cli):
@@ -658,11 +828,22 @@ def test_tailscale_and_loopback_addresses_are_accepted_ipv4_and_ipv6(bind):
     assert srv.load_config({srv.TOKEN_ENV: TOKEN, srv.BIND_ENV: bind}).bind == bind
 
 
-@pytest.mark.parametrize("bind", ["0.0.0.0", "::"])
-def test_binding_to_every_interface_is_refused(bind):
-    # Why: "all interfaces" would expose the server beyond the Tailscale address it is meant for.
+WILDCARD_BINDS = ["0.0.0.0", "::", "::0", "0:0:0:0:0:0:0:0", "::ffff:0.0.0.0", "::ffff:0:0"]
+SINGLE_BINDS = ["127.0.0.1", "::1", "fd7a:115c:a1e0::1", "::ffff:127.0.0.1", "100.64.0.1"]
+
+
+@pytest.mark.parametrize("bind", WILDCARD_BINDS)
+def test_binding_to_every_interface_is_refused_in_every_spelling(bind):
+    # Why: "all interfaces" would expose the server beyond the Tailscale address it is meant for. The IPv4-mapped
+    # spellings are the ones ipaddress.is_unspecified misses on some Python versions (3.9 says False for
+    # ::ffff:0.0.0.0), so the forms are listed explicitly here, and the check does not depend on the interpreter.
     with pytest.raises(srv.ConfigError):
         srv.load_config({srv.TOKEN_ENV: TOKEN, srv.BIND_ENV: bind})
+
+
+@pytest.mark.parametrize("bind", SINGLE_BINDS)
+def test_single_addresses_are_not_mistaken_for_wildcards(bind):
+    assert srv.load_config({srv.TOKEN_ENV: TOKEN, srv.BIND_ENV: bind}).bind == bind
 
 
 @pytest.mark.parametrize("bind, hosts, origins", [
