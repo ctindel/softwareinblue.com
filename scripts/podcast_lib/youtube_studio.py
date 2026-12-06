@@ -37,8 +37,11 @@ Exception text is redacted before it is printed or saved.
 
 During an upload, an announcement dialog ("Got it", "Dismiss", "No thanks", "Not now",
 "Close", and no other button, with no Publish/Save/Delete-type word) is closed and logged.
-Any other dialog stops the run without a click. The file is chosen again at most once, and
-only when a dialog was closed and nothing has started.
+Any other dialog stops the run without a click. The upload wizard (the dialog that appears once
+the file is accepted, titled with the file name) is recognised by its contents and left alone.
+The file is chosen again at most once, and only when a dialog was closed and no wizard is up.
+If the run stops or is interrupted after an upload has started, the message names the video
+link (if the page shows one) and says to check Studio drafts before retrying.
 
 Risk: YouTube's Terms of Service and Google's sign-in policies restrict
 automated access. This drives one show's own channel, from one machine, at
@@ -118,6 +121,16 @@ INTERSTITIAL_FORBIDDEN_RE = re.compile(
     re.IGNORECASE)
 UPLOAD_DIALOG_HEADING = "Upload videos"
 MAX_DISMISSALS_PER_CHECK = 3
+# The upload wizard (Details / Video elements / Checks / Visibility) is recognised by what it shows. The live
+# wizard is titled with the FILE NAME, so the heading alone is not enough. A wizard is never closed and never
+# an error. Any one of these on the page means an upload has started (see StudioPage._wizard_present).
+UPLOAD_WIZARD_TEXT_RE = re.compile(
+    r"\b(?:Uploading|Saving\.\.\.|Upload complete|Checks complete|Processing)\b|\d{1,3}% \.\.\.|youtu\.be/")
+UPLOAD_STEPPER_RE = re.compile(r"\b(?:Details|Video elements|Checks|Visibility)\b")  # two or more = the stepper
+UPLOAD_WIZARD_BUTTON_TEXT = ("Select from video", "Upload file")  # with a 'Next' button, these mark the wizard
+VIDEO_LINK_RE = re.compile(r"https://youtu\.be/[A-Za-z0-9_-]+")
+UPLOAD_WARNING = ("an upload may be in progress or half-created in Studio (video link {link}); "
+                  "check Studio drafts before retrying")
 
 # Module-level indirections so tests can replace the browser and the clock.
 _launch: Optional[Callable[..., Any]] = None  # None means cloakbrowser (imported lazily)
@@ -602,6 +615,24 @@ def _first_line(text: str) -> str:
     return ""
 
 
+def _wizard_text(text: str) -> bool:
+    """True if the text shows an upload in progress or the wizard's stepper (two or more of its labels)."""
+    return UPLOAD_WIZARD_TEXT_RE.search(text) is not None or len(set(UPLOAD_STEPPER_RE.findall(text))) >= 2
+
+
+def _is_upload_wizard(dialog: Any, heading: str, text: str, names: list[str]) -> bool:
+    """True if the dialog is the upload (the Upload dialog, or the wizard titled with the file name). Judged by
+    contents: the heading 'Upload videos'; a Title textbox; wizard text (see _wizard_text); or a 'Next' button
+    with 'Select from video' or 'Upload file'."""
+    if heading == UPLOAD_DIALOG_HEADING:
+        return True
+    if dialog.get_by_role("textbox", name=re.compile(r"title", re.IGNORECASE)).count() > 0:
+        return True
+    if _wizard_text(text):
+        return True
+    return "Next" in names and any(t in text for t in UPLOAD_WIZARD_BUTTON_TEXT)
+
+
 def _find_dismissable(page: Any) -> Optional[tuple[str, Any]]:
     """The first announcement that may be closed, as (heading, button). Every visible dialog is read first, so an
     unknown one raises before anything is clicked."""
@@ -613,11 +644,11 @@ def _find_dismissable(page: Any) -> Optional[tuple[str, Any]]:
             continue
         text = d.inner_text()
         heading = _first_line(text)
-        if heading == UPLOAD_DIALOG_HEADING:
-            continue
         buttons = d.get_by_role("button")
         shown = [buttons.nth(j) for j in range(buttons.count()) if buttons.nth(j).is_visible()]
         names = [_squash(b.inner_text()) for b in shown]
+        if _is_upload_wizard(d, heading, text, names):
+            continue
         if not names or any(n not in INTERSTITIAL_BUTTONS for n in names) or INTERSTITIAL_FORBIDDEN_RE.search(text):
             raise UnknownDialog(heading)
         if found is None:
@@ -652,12 +683,28 @@ class StudioPage:
         self.page = page
         self.label = label
         self.phase = "start"
+        self.file_chosen = False  # set once a file has been given to the browser
 
     def phase_to(self, name: str) -> None:
         self.phase = name
         _say(f"[youtube] {name}")
 
+    def upload_warning(self) -> Optional[str]:
+        """The warning for an upload that may be running in Studio, or None. Names the video link if the page shows one."""
+        try:
+            body = self.page.inner_text("body")
+            wizard = _wizard_text(body) or _visible(self.page, "title_box")
+        except Exception:  # the page is unreadable: a file that was chosen may still be transferring
+            body, wizard = "", self.file_chosen
+        if not wizard:
+            return None
+        m = VIDEO_LINK_RE.search(body)
+        return UPLOAD_WARNING.format(link=m.group(0) if m else "not visible")
+
     def fail(self, detail: str) -> StudioError:
+        warning = self.upload_warning()
+        if warning:
+            detail = f"{detail}; {warning}"
         snap: Optional[Path] = None
         try:
             snap = save_artifacts(self.page, self.label, self.phase)
@@ -734,13 +781,14 @@ class StudioPage:
 
     def _choose_file(self, checked: CheckedVideo) -> None:
         recheck_video(checked)  # immediately before the path goes to the browser
+        self.file_chosen = True
         _loc(self.page, "file_input").first.set_input_files(str(checked.path))
 
-    def _upload_started(self) -> bool:
-        """True if the details form is up or Studio says it is uploading. Choosing the file again is then unsafe."""
+    def _wizard_present(self) -> bool:
+        """True if any wizard indicator is up (title box, progress, stepper, link...). Choosing the file again is then unsafe."""
         if _visible(self.page, "title_box"):
             return True
-        return re.search(r"\bUploading\b", self.page.inner_text("body")) is not None
+        return _wizard_text(self.page.inner_text("body"))
 
     def _await_details_form(self, checked: CheckedVideo) -> None:
         """Wait up to UI_TIMEOUT_S for the details form, in FORM_SLICE_S slices, closing announcements between them.
@@ -758,7 +806,7 @@ class StudioPage:
             if _visible(p, "title_box"):
                 return
             if (not chosen_again and closed and _now() - started >= FILE_RECHECK_S
-                    and not self._upload_started()):
+                    and not self._wizard_present()):
                 _say("[youtube] a dialog was closed and the details form has not appeared; "
                      "choosing the file again (once)")
                 self._choose_file(checked)
@@ -925,10 +973,17 @@ def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = Non
     """Upload and publish per `spec`. Raises NotSignedIn / ChannelChoice before any side effect, StudioError after."""
     checked = validate(spec)
     ctx = _open_context(headless=True, launch=launch)
+    studio: Optional[StudioPage] = None
     try:
         studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
         studio.open(spec.channel)
         return studio.upload(spec, checked)
+    except BaseException as e:  # Ctrl-C and the like close the browser, and a transfer may be running with it
+        if studio is not None and not isinstance(e, StudioError):
+            warning = studio.upload_warning()
+            if warning:
+                _say(f"[youtube] {warning}.", err=True)
+        raise
     finally:
         ctx.close()
 

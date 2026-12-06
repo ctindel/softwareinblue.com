@@ -1492,7 +1492,7 @@ def test_the_live_wizard_is_never_dismissed_and_never_raises():
     ("Checks complete", (), ("Got it",)),
     ("Processing your video", (), ("Got it",)),
     ("Uploading video...", (), ("Got it",)),
-    ("Video elements", (), ("Got it",)),
+    ("Video elements\nChecks", (), ("Got it",)),
     ("Hello", ("Title (required)",), ("Got it",)),
     ("Select from video", (), ("Next",)),
     ("Upload file", (), ("Next",)),
@@ -1502,6 +1502,15 @@ def test_each_wizard_indicator_marks_a_dialog_as_the_upload_and_it_is_left_alone
     page = FakePage()
     page.dialogs = [FakeDialog("Notice", body, buttons=buttons, textboxes=textboxes)]
     assert ys.dismiss_interstitials(page, lambda m: None) == 0
+    assert page.dialog_clicks == []
+
+
+def test_one_stepper_word_alone_is_not_the_wizard_so_an_unknown_dialog_still_stops_the_run():
+    """Why: a single word such as 'Checks' in an unrelated dialog must not hide it from the guard."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("Notice", "Visibility settings changed.", buttons=("Close",))]
+    with pytest.raises(ys.UnknownDialog):
+        ys.dismiss_interstitials(page, lambda m: None)
     assert page.dialog_clicks == []
 
 
