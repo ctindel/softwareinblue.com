@@ -27,7 +27,7 @@ def env(monkeypatch, tmp_path):
     gen_root = tmp_path / "design" / "generated"
     gen_root.mkdir(parents=True)
     local = tmp_path / "SIB-archive"
-    monkeypatch.setattr(asset_sync, "GENERATED_ROOT", gen_root)
+    monkeypatch.setattr(asset_sync, "REPO_ROOT", tmp_path)
     monkeypatch.setenv(asset_sync.LOCAL_ROOT_ENV, str(local))
     return SimpleNamespace(gen_root=gen_root, local=local, home=tmp_path / "home")
 
@@ -217,3 +217,18 @@ def test_command_refuses_conflicting_scopes_and_all_with_an_episode(env):
     assert cli.invoke(app, ["46", "--local-only", "--drive-only"]).exit_code == 2
     assert cli.invoke(app, ["46", "--all"]).exit_code == 2
     assert cli.invoke(app, []).exit_code == 2
+
+
+def test_asset_sync_and_publish_agree_on_the_generated_dir(env):
+    # publish-site-assets reads renders from config.generated_dir; sync-assets must upload the very same folder,
+    # or a render could be published to the site yet never reach the archive.
+    from scripts.podcast_lib import config
+    for ep in ("46", "23.5", "2"):
+        assert asset_sync._generated_dir(ep) == config.generated_dir(ep, repo=env.gen_root.parent.parent)
+    assert asset_sync._generated_dir("23.5").name == "Episode23.5"
+
+
+def test_all_discovery_uses_the_same_root_as_generated_dir(env):
+    make_gen(env, {"a.png": b"x"}, episode="46")
+    assert asset_sync._generated_dir("46").parent == env.gen_root
+    assert asset_sync.discover_episodes() == ["46"]

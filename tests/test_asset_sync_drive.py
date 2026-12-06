@@ -152,7 +152,7 @@ class FakeDrive:
 def env(monkeypatch, tmp_path):
     gen_root = tmp_path / "design" / "generated"
     gen_root.mkdir(parents=True)
-    monkeypatch.setattr(asset_sync, "GENERATED_ROOT", gen_root)
+    monkeypatch.setattr(asset_sync, "REPO_ROOT", tmp_path)
     monkeypatch.setenv(asset_sync.LOCAL_ROOT_ENV, str(tmp_path / "SIB-archive"))
     monkeypatch.setenv(asset_sync.DRIVE_ROOT_ENV, ROOT)
     return SimpleNamespace(gen_root=gen_root, home=tmp_path / "home")
