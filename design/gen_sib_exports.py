@@ -51,6 +51,7 @@ GUEST_SLUG = sys.argv[2] if len(sys.argv) > 2 else "robertakang"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))  # the folder rule lives in scripts/podcast_lib/config.py
 from scripts.podcast_lib.config import generated_dir  # noqa: E402
+from scripts.podcast_lib.episode_meta import load_episode_meta  # noqa: E402
 
 # Tracked inputs (headshot, balloon illustrations) stay in the site tree.
 EPISODE_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EPISODE_ID}"
@@ -144,37 +145,17 @@ GUEST_NAME, GUEST_TITLE, GUEST_TITLE_SHORT = _read_guest_meta(GUEST_SLUG)
 print(f"Guest: {GUEST_NAME!r} / {GUEST_TITLE!r}")
 
 
-def _read_episode_tagline() -> tuple[str, list[str]]:
-    """Pull the provocative quote + highlight phrase(s) from the SIB episode
-    metadata YAML at episodes/Episode<NN>/SIB_E<NN>_metadata.yaml. This is
-    the canonical home of all SIB-internal episode metadata — never the
-    Hugo .md frontmatter. Falls back to placeholder if missing so the
-    `print` below makes it obvious.
-
-    The `tagline_highlight` field accepts a single phrase ("optionality")
-    OR a pipe-delimited list of phrases ("Cloudflare|threats") — every
-    case-insensitive whole-phrase match in the tagline is rendered with the
-    highlight treatment (red box for diary, color+underline for face-forward,
-    etc.). Empty string → no highlights."""
-    yaml_path = (
-        REPO_ROOT / "episodes"
-        / f"Episode{EPISODE_ID}"
-        / f"SIB_E{EPISODE_ID}_metadata.yaml"
-    )
-    tagline = "(missing tagline)"
-    highlights: list[str] = []
-    if yaml_path.exists():
-        text = yaml_path.read_text()
-        tm = re.search(r'^\s+tagline:\s*"([^"]+)"', text, re.MULTILINE)
-        hm = re.search(r'^\s+tagline_highlight:\s*"([^"]*)"', text, re.MULTILINE)
-        if tm:
-            tagline = tm.group(1)
-        if hm:
-            raw = hm.group(1)
-            highlights = [p.strip() for p in raw.split('|') if p.strip()]
-    return tagline, highlights
-
-QUOTE_TAGLINE, QUOTE_HIGHLIGHTS = _read_episode_tagline()
+# The provocative quote + highlight phrase(s) come from episodes/Episode<NN>/SIB_E<NN>_metadata.yaml,
+# the canonical home of SIB-internal episode metadata (never the Hugo .md frontmatter). A missing or
+# empty tagline raises here, so no variant renders a placeholder. `tagline_highlight` takes one phrase
+# or a pipe-delimited list; each case-insensitive whole-phrase match in the tagline gets the highlight
+# treatment (red box for diary, color+underline for face-forward, etc.).
+EPISODE_META = load_episode_meta(
+    REPO_ROOT / "episodes" / f"Episode{EPISODE_ID}" / f"SIB_E{EPISODE_ID}_metadata.yaml",
+    expected_number=EPISODE_DISPLAY,
+)
+QUOTE_TAGLINE = EPISODE_META.tagline
+QUOTE_HIGHLIGHTS = list(EPISODE_META.highlights)
 QUOTE_FULL_TEXT = f'"{QUOTE_TAGLINE}"'
 print(f"Tagline: {QUOTE_FULL_TEXT}   highlights={QUOTE_HIGHLIGHTS!r}")
 
