@@ -35,6 +35,11 @@ SNAPSHOT_ROOT/<label>/ (0700; snapshots older than 14 days are deleted on each
 run) and name the step that failed. Nothing is retried with a different selector.
 Exception text is redacted before it is printed or saved.
 
+During an upload, an announcement dialog ("Got it", "Dismiss", "No thanks", "Not now",
+"Close", and no other button, with no Publish/Save/Delete-type word) is closed and logged.
+Any other dialog stops the run without a click. The file is chosen again at most once, and
+only when a dialog was closed and nothing has started.
+
 Risk: YouTube's Terms of Service and Google's sign-in policies restrict
 automated access. This drives one show's own channel, from one machine, at
 human pace where it can, but the UI can change without notice and the account
@@ -102,6 +107,17 @@ UPLOAD_TIMEOUT_S = 2 * 3600  # Studio's checks on a long video can take a long t
 LOGIN_TIMEOUT_S = 15 * 60
 POLL_S = 15
 PROGRESS_EVERY_S = 60
+FORM_SLICE_S = 5  # the details-form wait looks for announcement dialogs this often
+FILE_RECHECK_S = 10  # a dialog was closed and the form is still missing this long after the file: choose it once more
+
+# Announcement dialogs (dismiss_interstitials). A dialog is closed only if EVERY visible button has one of these
+# exact names, and no forbidden word appears in its text. The Upload dialog is never closed (by heading).
+INTERSTITIAL_BUTTONS = ("Got it", "Dismiss", "No thanks", "Not now", "Close")
+INTERSTITIAL_FORBIDDEN_RE = re.compile(
+    r"\b(?:Publish|Schedule|Save|Done|Delete|Confirm|Visibility|Public|Private|Unlisted|Copyright|Terms)\b",
+    re.IGNORECASE)
+UPLOAD_DIALOG_HEADING = "Upload videos"
+MAX_DISMISSALS_PER_CHECK = 3
 
 # Module-level indirections so tests can replace the browser and the clock.
 _launch: Optional[Callable[..., Any]] = None  # None means cloakbrowser (imported lazily)
@@ -571,6 +587,64 @@ def _wait_visible(page: Any, key: str, timeout_s: int) -> None:
     _loc(page, key).first.wait_for(state="visible", timeout=timeout_s * 1000)
 
 
+class UnknownDialog(Exception):
+    """A visible dialog the driver will not click. `heading` is its first line ('' if it has none)."""
+
+    def __init__(self, heading: str) -> None:
+        super().__init__(heading)
+        self.heading = heading
+
+
+def _first_line(text: str) -> str:
+    for line in text.splitlines():
+        if line.strip():
+            return _squash(line)
+    return ""
+
+
+def _find_dismissable(page: Any) -> Optional[tuple[str, Any]]:
+    """The first announcement that may be closed, as (heading, button). Every visible dialog is read first, so an
+    unknown one raises before anything is clicked."""
+    found: Optional[tuple[str, Any]] = None
+    dialogs = page.get_by_role("dialog")
+    for i in range(dialogs.count()):
+        d = dialogs.nth(i)
+        if not d.is_visible():
+            continue
+        text = d.inner_text()
+        heading = _first_line(text)
+        if heading == UPLOAD_DIALOG_HEADING:
+            continue
+        buttons = d.get_by_role("button")
+        shown = [buttons.nth(j) for j in range(buttons.count()) if buttons.nth(j).is_visible()]
+        names = [_squash(b.inner_text()) for b in shown]
+        if not names or any(n not in INTERSTITIAL_BUTTONS for n in names) or INTERSTITIAL_FORBIDDEN_RE.search(text):
+            raise UnknownDialog(heading)
+        if found is None:
+            found = (heading, shown[0])  # every shown button is allowlisted here, so any of them is safe
+    return found
+
+
+def dismiss_interstitials(page: Any, log: Callable[[str], None]) -> int:
+    """Close announcement dialogs that are on the allowlist. Returns how many were closed.
+
+    Closes at most MAX_DISMISSALS_PER_CHECK per call. Raises UnknownDialog, without clicking, if any visible
+    dialog is not an allowlisted announcement. Each close is logged as `[youtube] dismissed-interstitial: <heading>`.
+    """
+    closed = 0
+    while True:
+        target = _find_dismissable(page)
+        if target is None:
+            return closed
+        heading, button = target
+        if closed >= MAX_DISMISSALS_PER_CHECK:
+            log(f"[youtube] {MAX_DISMISSALS_PER_CHECK} dialogs closed in this check; not closing {heading!r}")
+            return closed
+        log(f"[youtube] dismissed-interstitial: {heading}")
+        button.click()
+        closed += 1
+
+
 class StudioPage:
     """One signed-in Studio page. Each method that acts names its phase, so a failure says where it stopped."""
 
@@ -650,18 +724,63 @@ class StudioPage:
         except Exception as e:
             raise self.fail(f"{type(e).__name__}: {e}") from e
 
+    def _dismiss(self) -> int:
+        """Close allowlisted announcements over the page. An unknown dialog is a StudioError naming this step."""
+        try:
+            return dismiss_interstitials(self.page, lambda m: _say(m, err=True))
+        except UnknownDialog as e:
+            raise self.fail(f"an unexpected dialog {e.heading or '(no heading)'!r} is over the upload; it was not "
+                            f"clicked") from e
+
+    def _choose_file(self, checked: CheckedVideo) -> None:
+        recheck_video(checked)  # immediately before the path goes to the browser
+        _loc(self.page, "file_input").first.set_input_files(str(checked.path))
+
+    def _upload_started(self) -> bool:
+        """True if the details form is up or Studio says it is uploading. Choosing the file again is then unsafe."""
+        if _visible(self.page, "title_box"):
+            return True
+        return re.search(r"\bUploading\b", self.page.inner_text("body")) is not None
+
+    def _await_details_form(self, checked: CheckedVideo) -> None:
+        """Wait up to UI_TIMEOUT_S for the details form, in FORM_SLICE_S slices, closing announcements between them.
+
+        If a dialog was closed and the form is still missing FILE_RECHECK_S after the file was chosen, and no upload
+        has started, the file is chosen once more. That happens at most once.
+        """
+        p = self.page
+        started = _now()
+        deadline = started + UI_TIMEOUT_S
+        closed = 0
+        chosen_again = False
+        while True:
+            closed += self._dismiss()
+            if _visible(p, "title_box"):
+                return
+            if (not chosen_again and closed and _now() - started >= FILE_RECHECK_S
+                    and not self._upload_started()):
+                _say("[youtube] a dialog was closed and the details form has not appeared; "
+                     "choosing the file again (once)")
+                self._choose_file(checked)
+                chosen_again = True
+            if _now() >= deadline:
+                raise self.fail(f"the details form (title box) did not appear within {UI_TIMEOUT_S}s"
+                                + ("; a dialog was closed and the file was chosen again once" if chosen_again else ""))
+            _sleep(FORM_SLICE_S)
+
     def _upload(self, spec: UploadSpec, checked: CheckedVideo) -> UploadResult:
         p = self.page
+        self._dismiss()  # the open-studio step may have left an announcement over the page
         self.phase_to("create-menu")
         _loc(p, "create_button").first.click()
         _loc(p, "upload_menu_item").first.click()
+        self._dismiss()  # the Create menu and upload dialog may have brought one up
 
         self.phase_to("select-file")
-        recheck_video(checked)  # immediately before the path goes to the browser
-        _loc(p, "file_input").first.set_input_files(str(checked.path))
+        self._choose_file(checked)
 
         self.phase_to("details-form")
-        _wait_visible(p, "title_box", UI_TIMEOUT_S)
+        self._await_details_form(checked)
 
         self.phase_to("title")
         self._fill_checked("title_box", spec.title, "title")
