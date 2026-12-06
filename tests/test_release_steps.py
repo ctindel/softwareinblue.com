@@ -1190,3 +1190,33 @@ def test_a_video_that_is_not_inside_its_episode_folder_is_not_ready_to_approve(i
                       youtube_visibility="unlisted", youtube_publish_at="now")
     with pytest.raises(NotReadyToApprove, match="not inside"):
         steps.youtube_publish(io.ctx, state, False)
+
+
+def test_an_episode_folder_that_is_the_repo_is_refused_loudly_and_no_argv_is_built(io):
+    """Why: a root equal to the repo would admit every file in it; the engine must refuse before any argv exists."""
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    video = io.repo / "masters" / "SIB_E46_Final.mp4"
+    video.parent.mkdir(parents=True, exist_ok=True)
+    video.write_bytes(b"video bytes")
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(io.repo),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    with pytest.raises(NotReadyToApprove, match="contains the repo"):
+        steps._video_root_for(io.ctx, state)
+    with pytest.raises(NotReadyToApprove, match="contains the repo"):
+        steps.youtube_publish(io.ctx, state, False)
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    assert io.spawned == []
+
+
+def test_an_episode_folder_inside_the_repo_is_refused_loudly_and_no_argv_is_built(io):
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    folder = io.repo / "masters"
+    folder.mkdir(parents=True, exist_ok=True)
+    video = folder / "SIB_E46_Final.mp4"
+    video.write_bytes(b"video bytes")
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(folder),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    with pytest.raises(NotReadyToApprove, match="inside the repo"):
+        steps.youtube_publish(io.ctx, state, False)
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    assert io.spawned == []

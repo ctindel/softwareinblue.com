@@ -869,3 +869,66 @@ def test_a_shallow_folder_is_refused_even_when_the_user_owns_it(monkeypatch):
     monkeypatch.setattr(ys, "_current_uid", lambda: shallow.stat().st_uid)
     with pytest.raises(ys.SpecError, match="too shallow"):
         ys.check_video_root(str(shallow))
+
+
+# ---- --video-root: a root may not contain the repo, may not sit inside it (except episodes/), and may not be
+# writable by group or others. Each rule has its own test and its own mutation check.
+
+def test_a_video_root_that_is_the_repo_root_is_refused(paths):
+    """Why: the repo root would make every file in the repo, including unpublished drafts, an upload candidate."""
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(paths["repo"]))
+
+
+@pytest.mark.parametrize("which", ["parent", "grandparent"])
+def test_a_video_root_that_contains_the_repo_is_refused(paths, which):
+    """Why: an ancestor such as ~/src contains the repo, so it is refused like the repo root itself."""
+    ancestor = paths["repo"].parent if which == "parent" else paths["repo"].parent.parent
+    assert ancestor.is_dir()
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(ancestor))
+
+
+def test_a_subfolder_of_the_repo_other_than_episodes_is_refused(paths):
+    """Why: inside the repo the only folder that is allowed is episodes/, which needs no option at all."""
+    hugo = paths["repo"] / "hugosite"
+    hugo.mkdir()
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(hugo))
+    deep = paths["repo"] / "episodes" / "Episode46"
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(deep))
+
+
+def test_the_repo_episodes_folder_is_accepted_as_a_root_without_widening_anything(paths):
+    """Why: episodes/ is already allowed; naming it as the root must not be refused and must not admit more."""
+    ep = paths["repo"] / "episodes"
+    assert ys.check_video_root(str(ep)) == ep.resolve()
+    ys.validate(_spec(paths, video=paths["video"]))  # and a video there needs no option at all
+
+
+def test_the_explicit_repo_argument_is_the_one_checked(paths, tmp_path):
+    """Why: the engine checks against the repo it was started for, not whatever the module constant says."""
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(folder), repo=folder)
+    assert ys.check_video_root(str(folder), repo=paths["repo"]) == folder.resolve()
+
+
+@pytest.mark.parametrize("mode", [0o777, 0o775, 0o757, 0o770])
+def test_a_group_or_world_writable_video_root_is_refused(tmp_path, mode):
+    """Why: anyone else who can write the folder can swap the master video after it was approved."""
+    d = tmp_path / f"masters-{mode:o}"
+    d.mkdir()
+    d.chmod(mode)
+    with pytest.raises(ys.SpecError, match="writable"):
+        ys.check_video_root(str(d))
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o700])
+def test_a_video_root_writable_only_by_its_owner_is_accepted(tmp_path, mode):
+    d = tmp_path / f"masters-{mode:o}"
+    d.mkdir()
+    d.chmod(mode)
+    assert ys.check_video_root(str(d)) == d.resolve()

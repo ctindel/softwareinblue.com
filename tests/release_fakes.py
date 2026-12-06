@@ -160,7 +160,7 @@ def add_media(io: "FakeIO") -> str:
                 "w1/podcast-cover-3000x3000.png", "w1/profilepic-instagram-320x320.png"):
         (d / rel).parent.mkdir(parents=True, exist_ok=True)
         (d / rel).write_bytes(b"png " + rel.encode())
-    video = io.repo / "masters" / "SIB_Episode46_Final.mp4"
+    video = io.repo.parent / "masters" / "SIB_Episode46_Final.mp4"  # outside the repo, like the real master
     video.parent.mkdir(parents=True, exist_ok=True)
     video.write_bytes(b"video bytes")
     return str(video)
