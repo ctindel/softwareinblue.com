@@ -67,6 +67,7 @@ class FakeLocator:
 
     def click(self) -> None:
         self.page.clicks.append(self.key)
+        self.page.on_click(self.key)
         if self.key.startswith("visibility_") or self.key == "not_made_for_kids":
             self.page.checked = {k for k in self.page.checked if not k.startswith("visibility_")}
             self.page.checked.add(self.key)
@@ -135,10 +136,11 @@ class FakePage:
         self.accept_on: set[int] = set()  # file selections (1-based) after which the details form appears
         self.form_on_dismiss = False  # closing any dialog makes the details form appear
         self.on_file_set = lambda page, n: None  # hook: runs after each file selection
+        self.on_click = lambda key: None  # hook: runs after each click on a SELECTORS element
 
     def get_by_role(self, role: str, name=None) -> FakeLocator:
-        if role == "dialog" and name is None:  # the driver lists every dialog and reads each one
-            return FakeDialogList(self)
+        if role in ("dialog", "alertdialog") and name is None:  # the driver lists every dialog and reads each one
+            return FakeDialogList(self, role)
         if role == "link":
             raise AssertionError("the video link must be looked up inside the upload dialog, never on the page")
         return FakeLocator(self, _key_for(role, name.pattern))
@@ -186,7 +188,8 @@ class FakeDialog:
     """A role=dialog element. Its first line is the heading, as the driver reads it."""
 
     def __init__(self, heading: str, body: str = "", buttons: tuple[str, ...] = ("Got it",),
-                 textboxes: tuple[str, ...] = ()) -> None:
+                 textboxes: tuple[str, ...] = (), role: str = "dialog") -> None:
+        self.role = role
         self.heading = heading
         self.body = body
         self.buttons = list(buttons)
@@ -212,14 +215,18 @@ def _upload_dialog() -> FakeDialog:
 
 
 class FakeDialogList:
-    def __init__(self, page: FakePage) -> None:
+    def __init__(self, page: FakePage, role: str = "dialog") -> None:
         self.page = page
+        self.role = role
+
+    def _matching(self) -> list:
+        return [d for d in self.page.dialogs if d.role == self.role]
 
     def count(self) -> int:
-        return len(self.page.dialogs)
+        return len(self._matching())
 
     def nth(self, i: int) -> "FakeDialogNode":
-        return FakeDialogNode(self.page, self.page.dialogs[i])
+        return FakeDialogNode(self.page, self._matching()[i])
 
 
 class FakeDialogNode:
@@ -1288,7 +1295,7 @@ def test_a_modal_that_appears_after_the_file_is_chosen_is_closed_and_the_form_th
     assert len(page.uploads) == 1
 
 
-@pytest.mark.parametrize("buttons", [("Next",), ("got it",), ("Got it!",), ("Dismiss all",), ("Got it", "Learn more"), ()])
+@pytest.mark.parametrize("buttons", [("Next",), ("Dismiss all",), ("Got it", "Learn more"), ()])
 def test_a_dialog_with_any_button_off_the_allowlist_is_never_clicked_and_stops_the_run(paths, buttons):
     """Why: an unknown dialog may be asking something (a publish or a discard); a guess could commit the upload."""
     page = _studio_at_upload(dialogs=[_modal(heading="Heads up", buttons=buttons)])
@@ -1564,3 +1571,188 @@ def test_an_interrupt_during_the_upload_prints_the_warning_before_the_browser_cl
     with pytest.raises(KeyboardInterrupt):
         ys.upload_video(_spec(paths), launch=_launch_with(page))
     assert WARNING.format(link=LIVE_WIZARD_LINK) in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# PR 14 round 1 (F-2, F-3, F-4, F-5, F-6, F-7, F-8, F-9) and the live description read-back failure.
+# A dialog is closed only if it is a STRICT announcement; the upload itself is never closed and never an error.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("heading, body, outcome", [
+    ("Uploading", "", "skip"),  # wizard cue: never closed
+    ("Upload complete", "Your video is ready.", "skip"),
+    ("Processing", "", "skip"),
+    ("Discard upload?", "Your video will not be saved.", "raise"),
+    ("Checks", "All checks passed.", "raise"),
+    ("Video published", "", "raise"),
+    ("Notice", "Your changes were saved.", "raise"),
+    ("Notice", "Cancel and discard the draft.", "raise"),
+    ("Notice", "Pub\u200blic video", "raise"),  # a zero-width space does not hide 'Public'
+    ("Notice", "PUBLISHED", "raise"),
+    ("Episode46_Final.mp4", "Please wait.", "raise"),  # a file-named heading is never an announcement
+], ids=["uploading", "upload-complete", "processing", "discard-upload", "checks", "video-published", "saved",
+        "cancel-discard", "zero-width-public", "published-caps", "file-named"])
+def test_a_dialog_that_is_not_a_strict_announcement_is_never_clicked(heading, body, outcome):
+    """Why (F-2, F-4): a Close on an upload, progress, discard or publish dialog cancels the upload."""
+    page = FakePage()
+    page.dialogs = [FakeDialog(heading, body, buttons=("Close",))]
+    if outcome == "skip":
+        assert ys.dismiss_interstitials(page, lambda m: None) == 0
+    else:
+        with pytest.raises(ys.UnknownDialog):
+            ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == []
+
+
+@pytest.mark.parametrize("buttons", [("Got it", "Dismiss", "Close", "Not now")], ids=["four-buttons"])
+def test_an_announcement_has_at_most_three_buttons(buttons):
+    page = FakePage()
+    page.dialogs = [FakeDialog("You're all set", "Thanks.", buttons=buttons)]
+    with pytest.raises(ys.UnknownDialog):
+        ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == []
+
+
+@pytest.mark.parametrize("buttons", [("  Got it ",), ("Got\u00a0it",), ("Got it!",), ("GOT IT",)],
+                         ids=["padded", "nbsp", "trailing-punctuation", "caps"])
+def test_button_names_are_normalised_before_the_allowlist_check(buttons):
+    """Why (F-4, F-5): padded, nbsp, punctuated and cased labels are the same announcement button."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("You're all set", "Try refreshing the page.", buttons=buttons)]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 1
+    assert len(page.dialog_clicks) == 1
+
+
+def test_the_first_allowlisted_button_is_the_one_clicked():
+    page = FakePage()
+    page.dialogs = [FakeDialog("You're all set", "Try refreshing the page.", buttons=("Dismiss", "Close"))]
+    ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == [("You're all set", "Dismiss")]
+
+
+def test_an_alertdialog_is_closed_only_under_the_same_strict_rule():
+    """Why (F-6, F-9): an alertdialog is no safer than a dialog; it is closed only when it is an announcement."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("You're all set", "Try refreshing the page.", buttons=("Got it",), role="alertdialog")]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 1
+
+
+def test_an_alertdialog_that_is_not_an_announcement_raises_and_is_not_clicked():
+    page = FakePage()
+    page.dialogs = [FakeDialog("Discard upload?", "Your video will not be saved.", buttons=("Close",), role="alertdialog")]
+    with pytest.raises(ys.UnknownDialog):
+        ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == []
+
+
+def test_a_dialog_that_appears_after_the_create_menu_is_closed_before_the_file_is_chosen(paths):
+    """Why (F-5): the Create menu can bring up an announcement. It must be gone before the file goes in."""
+    seen_at_selection: list[int] = []
+    page = _studio_at_upload(accept_on=(1,), on_file_set=lambda p, n: seen_at_selection.append(len(p.dialogs)))
+    page.on_click = lambda key: page.dialogs.append(_modal()) if key == "upload_menu_item" else None
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert seen_at_selection == [0]
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+
+
+def test_a_wizard_that_appears_once_the_form_is_up_does_not_abort_the_upload(paths):
+    """Why (F-7, F-8): the wizard is titled with the file name and shows Next, Close and Visibility text.
+    Once the details form is up, a dialog cannot be allowed to stop the run."""
+    wizard = FakeDialog("Episode46_Final.mp4", "Visibility\nPublic\nTerms of Service",
+                        buttons=("Next", "Close", "Save"))
+    page = _studio_at_upload(accept_on=(1,), on_file_set=lambda p, n: p.dialogs.append(wizard))
+    _edit_page_shows(page, visibility="Public")
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert page.dialog_clicks == []
+
+
+def test_a_wizard_with_no_progress_words_still_blocks_a_second_selection(paths, monkeypatch):
+    """Why (F-3): the second-upload guard is structural. This wizard has no 'Uploading' anywhere on the page."""
+    wizard = FakeDialog("Episode46_Final.mp4", "Checks\nVideo elements", buttons=("Next", "Close"))
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: (p.dialogs.append(_modal()),
+                                                                    p.dialogs.append(wizard)) if n == 1 else None)
+    page.body = "YouTube Studio"
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form" and len(page.uploads) == 1
+
+
+@pytest.mark.parametrize("setup", ["title", "dialog-percent", "body-progress"])
+def test_each_structural_cue_counts_as_a_started_upload(paths, setup):
+    """Why (F-5): each half of the guard must matter; a guard that depends on one cue is one cue away from a duplicate."""
+    page = _studio_at_upload(accept_on=())
+    if setup == "title":
+        page.visible.add("title_box")
+    elif setup == "dialog-percent":
+        page.dialogs = [FakeDialog("Episode46_Final.mp4", "Working 3%", buttons=("Close",))]
+    else:
+        page.body = "Uploading 3% ... 4 minutes left"
+    studio = ys.StudioPage(page, "t")
+    assert studio._wizard_present() is True
+
+
+def test_no_cue_means_no_started_upload(paths):
+    page = _studio_at_upload(accept_on=())
+    assert ys.StudioPage(page, "t")._wizard_present() is False
+
+
+def test_the_title_lookup_is_case_insensitive():
+    """Why (F-5): the selectors are matched case-insensitively; a case-sensitive lookup misses 'Title (required)'."""
+    import re as _re
+
+    class Recorder:
+        flags = None
+
+        def get_by_role(self, role, name):
+            self.flags = name.flags
+            return self
+        first = property(lambda self: self)
+
+    rec = Recorder()
+    ys._loc(rec, "title_box")
+    assert rec.flags & _re.IGNORECASE
+
+
+def test_the_details_form_wait_ends_at_exactly_120_seconds_of_the_fake_clock(paths, monkeypatch):
+    """Why (F-5): the total stays 120 s, not merely 'the slices add up to 120'."""
+    page = _studio_at_upload(accept_on=())
+    _record_sleeps(monkeypatch, ys._sleep)
+    with pytest.raises(StudioError):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert ys._now() == 120
+
+
+# ---- the live read-back failure: whitespace and invisible characters are not a difference -----------------
+
+MULTI = "Line one.\n\nLine two with a trailing space.  \n\nLine three."
+
+
+@pytest.mark.parametrize("read_back", [
+    "Line one.\r\n\r\nLine two with a trailing space.\r\n\r\nLine three.",
+    "Line one.\n\u00a0\nLine two with a trailing space.\u00a0\n\nLine three.",
+    "Line one.\u200b\n\nLine two with a trailing space.\n\nLine three.",
+    "Line one.\n\nLine two with a trailing space.\n\nLine three.   ",
+], ids=["crlf", "nbsp-lines", "zero-width", "trailing-spaces"])
+def test_a_description_that_reads_back_with_only_whitespace_or_invisible_differences_is_accepted(paths, read_back):
+    """Why: the live run failed on a description Studio had filled correctly. Only real text differences count."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.readback["description_box"] = read_back
+    spec = _spec(paths, description=MULTI)
+    assert ys.upload_video(spec, launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+def test_a_genuinely_different_description_still_fails_and_names_the_first_difference(paths):
+    page = _signed_in_studio()
+    page.readback["description_box"] = MULTI.replace("Line two", "Line 2")
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths, description=MULTI), launch=_launch_with(page))
+    assert exc.value.step == "description"
+    assert "at character" in exc.value.detail and "expected" in exc.value.detail and "read" in exc.value.detail
+    assert len(exc.value.detail) < 300  # context from each side, not the whole text twice
+
+
+def test_a_title_that_differs_only_by_whitespace_is_accepted(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public", title="Episode 46 |\u00a0Jenny  White")
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
