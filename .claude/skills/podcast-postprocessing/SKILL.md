@@ -376,7 +376,7 @@ with `probe` first.
 one way to the local archive (`~/Documents/Business/Software_in_Blue/Episode<NN>/generated/`) and to
 `Software_in_Blue/Episode<NN>/generated/` on the Elastic Drive. `sync-assets EPISODE | --all
 [--local-only|--drive-only] [--go]`. Dry run is the default and calls nothing and writes nothing.
-`--go` runs; a second run is refused while one holds the lock.
+`--go` runs; a second run is refused while one holds the lock. The same sync is the `sync_assets` release step: it runs with no go, after thumbnails and the site images, and nothing waits for it. A failure names its link and fails only that step.
 
 Drive copies are private: the sync never changes a permission. Each upload is checked against the
 size and md5 Drive stores, and a file is recorded in `~/.config/sib-buffer/asset-ledgers/` (0600)
