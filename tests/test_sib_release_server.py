@@ -13,11 +13,14 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ipaddress
 import hmac
 import io
 import json
 import random
 import signal
+import itertools
+import contextlib
 import subprocess
 import sys
 import threading
@@ -43,11 +46,10 @@ FORBIDDEN_WORDS = ["--go", "--token", "--confirm-token", "--token-stdin", "--con
 
 def _killpg_recorder(pid: int, sig: int) -> None:
     """Stands in for os.killpg: records the target and never signals a real group."""
-    last = FakePopen.last
-    if last is None or pid != last.pid:
+    child = FakePopen.BY_PID.get(pid)
+    if child is None:
         raise ProcessLookupError(pid)
-    last.events.append(("killpg", sig))
-    last.killed = True
+    child._group_kill(sig)
 
 
 @pytest.fixture(autouse=True)
@@ -66,6 +68,17 @@ def _no_real_process(monkeypatch):
     monkeypatch.setattr(subprocess, "run", refuse)
     monkeypatch.setattr(subprocess, "Popen", RefusedPopen)
     monkeypatch.setattr(srv.os, "killpg", _killpg_recorder)
+
+
+@pytest.fixture(autouse=True)
+def _short_engine_timeout(monkeypatch):
+    """A child that hangs ends at this bound, so a test never waits for the real 60 s; the registry is per test."""
+    monkeypatch.setattr(srv, "CLI_TIMEOUT_S", 0.5)
+    FakePopen.LIVE.clear()
+    FakePopen.BY_PID.clear()
+    yield
+    for child in list(FakePopen.LIVE):  # release any fake child a test left hanging
+        child._die()
 
 
 @pytest.fixture(autouse=True)
@@ -125,34 +138,74 @@ def cli(monkeypatch) -> FakeSpawn:
     return fake
 
 
+class BlockingPipe:
+    """A pipe a grandchild holds open: a read blocks until the process group is killed (10 s at most)."""
+
+    def __init__(self, owner: "FakePopen") -> None:
+        self.owner = owner
+        self.closed = False
+
+    def read(self, n: int) -> bytes:
+        self.owner._group_killed.wait(10)
+        return b""
+
+    def close(self) -> None:
+        self.closed = True
+
+
 class FakePopen:
-    """Stands in for subprocess.Popen. Records the call and the order of kill and wait, serves canned output,
-    can time out a bounded wait, and can fail one wait (once)."""
+    """Stands in for subprocess.Popen. A child can hang (its wait blocks until killed, then times out), hold its
+    pipes open (a straggler), or fail one wait. kill and killpg end it; a wait that returns reaps it, and
+    poll() reports None until then, as the real one does. LIVE is the set of children not yet dead."""
 
     last: "FakePopen | None" = None
-    PID = 99999
+    BY_PID: dict = {}
+    LIVE: set = set()
+    _pids = itertools.count(90000)
 
     def __init__(self, stdout: bytes = b"", stderr: bytes = b"", returncode: int = 0, timeout: bool = False,
-                 fail_wait: BaseException | None = None):
+                 fail_wait: BaseException | None = None, hang: bool = False, straggler: bool = False):
         self.stdout_bytes, self.stderr_bytes = stdout, stderr
-        self.returncode, self.timeout, self.fail_wait = returncode, timeout, fail_wait
-        self.pid = FakePopen.PID
-        self.alive = True
+        self.returncode, self.fail_wait = returncode, fail_wait
+        self.hang = hang or timeout
+        self.straggler = straggler
+        self.pid = next(FakePopen._pids)
         self.killed = False
         self.reaped = False
+        self.slots_at_reap = None
         self.events: list[tuple] = []
         self.wait_timeout = None
         self.argv = None
         self.kwargs = None
+        self.stdout = self.stderr = None
+        self._dead = threading.Event()
+        self._group_killed = threading.Event()
 
     def __call__(self, argv, **kwargs):
         self.argv, self.kwargs = argv, kwargs
-        self.stdout, self.stderr = io.BytesIO(self.stdout_bytes), io.BytesIO(self.stderr_bytes)
+        if self.straggler:
+            self.stdout = BlockingPipe(self)
+            self.stderr = io.BytesIO(b"")
+        else:
+            self.stdout = io.BytesIO(self.stdout_bytes)
+            self.stderr = io.BytesIO(self.stderr_bytes)
         FakePopen.last = self
+        FakePopen.BY_PID[self.pid] = self
+        FakePopen.LIVE.add(self)
         return self
 
+    def _die(self) -> None:
+        self._dead.set()
+        FakePopen.LIVE.discard(self)
+
+    def _group_kill(self, sig: int) -> None:
+        self.events.append(("killpg", sig))
+        self.killed = True
+        self._group_killed.set()  # only a kill releases a grandchild's pipe; the child exiting does not
+        self._die()
+
     def poll(self):
-        return None if self.alive else self.returncode
+        return self.returncode if self.reaped else None
 
     def wait(self, timeout=None):
         self.events.append(("wait", timeout))
@@ -160,15 +213,33 @@ class FakePopen:
         if self.fail_wait is not None:
             err, self.fail_wait = self.fail_wait, None
             raise err
-        if self.timeout and timeout is not None:
-            raise subprocess.TimeoutExpired(self.argv, timeout)
-        self.alive = False  # a wait that returns has reaped the child
+        if self.hang and not self._dead.is_set():
+            if not self._dead.wait(timeout if timeout is not None else 5):
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+        self.slots_at_reap = srv._slots._value
+        self._die()
         self.reaped = True
         return self.returncode
 
     def kill(self):
         self.events.append(("kill",))
         self.killed = True
+        self._group_killed.set()
+        self._die()
+
+
+def popen_factory(monkeypatch, **kwargs) -> list:
+    """A new fake child per call (for tests that run several calls at once); returns the list of children."""
+    made: list = []
+
+    def make(argv, **kw):
+        child = FakePopen(**kwargs)
+        child(argv, **kw)
+        made.append(child)
+        return child
+
+    monkeypatch.setattr(subprocess, "Popen", make)
+    return made
 
 
 def fake_popen(monkeypatch, **kwargs) -> FakePopen:
@@ -258,6 +329,151 @@ def test_mcp_arguments_are_not_coerced_before_the_tool_sees_them(monkeypatch):
         assert "steps" not in str(res), f"{bad!r} reached the tool"
     assert calls == []
     assert _payload(asyncio.run(mcp.call_tool("release_status", {"episode": 46})))["episode"] == 46
+
+
+async def _until(pred, timeout: float) -> bool:
+    deadline = time.monotonic() + timeout
+    while not pred():
+        if time.monotonic() > deadline:
+            return False
+        await asyncio.sleep(0.01)
+    return True
+
+
+@pytest.mark.parametrize("kind", ["engine-refused", "unexpected-exception", "unreachable"])
+def test_the_async_slot_is_released_after_every_kind_of_failure(cli, kind):
+    # Why: a slot the async path does not release wedges the MCP tool busy after MAX_CONCURRENT failures.
+    failure = {"engine-refused": rc(1), "unexpected-exception": RuntimeError("boom"),
+               "unreachable": srv.Unavailable("unreachable", "engine", 60)}[kind]
+    cli.routes["status"] = failure
+    tool = srv._async_tool(srv._status_body)
+    for _ in range(3):
+        assert asyncio.run(tool(46))["status"] != "busy"
+    cli.routes["status"] = ok(status_doc())
+    assert asyncio.run(tool(46))["episode"] == 46
+
+
+def test_the_async_slot_is_released_after_success(cli):
+    tool = srv._async_tool(srv._status_body)
+    for _ in range(3):
+        assert asyncio.run(tool(46))["episode"] == 46
+
+
+def test_a_cancelled_call_kills_its_child_within_two_seconds(monkeypatch):
+    # Why: a client that disconnects must not leave an engine run going for the full 60 s timeout.
+    monkeypatch.setattr(srv, "CLI_TIMEOUT_S", 30)
+    made = popen_factory(monkeypatch, hang=True)
+    tool = srv._async_tool(srv._status_body)
+
+    async def main():
+        task = asyncio.create_task(tool(46))
+        assert await _until(lambda: made, 5)
+        t0 = time.monotonic()
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        assert await _until(lambda: not FakePopen.LIVE, 2.0), "the child outlived the cancelled call"
+        return time.monotonic() - t0
+
+    elapsed = asyncio.run(main())
+    assert elapsed < 2.0
+    assert ("killpg", signal.SIGKILL) in made[0].events and made[0].reaped
+
+
+def test_cancelled_calls_never_exceed_the_cap_on_live_children(monkeypatch):
+    # Why: the cap is on live children. Six start-then-cancel cycles must never leave more than MAX_CONCURRENT
+    # children running, and each cycle's child must be gone within two seconds of its cancellation.
+    monkeypatch.setattr(srv, "CLI_TIMEOUT_S", 30)
+    made = popen_factory(monkeypatch, hang=True)
+    tool = srv._async_tool(srv._status_body)
+    peak = [0]
+
+    async def main():
+        for _ in range(6):
+            before = len(made)
+            task = asyncio.create_task(tool(46))
+            await _until(lambda: len(made) > before or task.done(), 5)
+            peak[0] = max(peak[0], len(FakePopen.LIVE))
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+            assert await _until(lambda: not FakePopen.LIVE, 2.0)
+        return srv._slots._value
+
+    assert asyncio.run(main()) == srv.MAX_CONCURRENT  # the slots are back in full
+    assert peak[0] <= srv.MAX_CONCURRENT
+    assert all(("killpg", signal.SIGKILL) in c.events for c in made)
+
+
+def test_busy_only_while_children_truly_live(monkeypatch):
+    monkeypatch.setattr(srv, "CLI_TIMEOUT_S", 30)
+    made = popen_factory(monkeypatch, hang=True)
+    tool = srv._async_tool(srv._status_body)
+
+    async def main():
+        first = asyncio.create_task(tool(46))
+        second = asyncio.create_task(tool(46))
+        assert await _until(lambda: len(made) == 2, 5)
+        third = await tool(46)  # both children live: answered busy, nothing started
+        assert third["status"] == "busy" and len(made) == 2
+        for task in (first, second):
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        assert await _until(lambda: not FakePopen.LIVE, 2.0)
+        assert srv._slots._value == srv.MAX_CONCURRENT
+        fourth = asyncio.create_task(tool(46))  # the children are dead: this one starts a child
+        assert await _until(lambda: len(made) == 3, 5)
+        fourth.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await fourth
+
+    asyncio.run(main())
+
+
+def test_the_slot_is_released_only_after_the_child_is_reaped(monkeypatch):
+    # Why: the cap counts children, so the slot must still be held when the child is reaped.
+    monkeypatch.setattr(srv, "CLI_TIMEOUT_S", 30)
+    made = popen_factory(monkeypatch, hang=True)
+    tool = srv._async_tool(srv._status_body)
+
+    async def main():
+        task = asyncio.create_task(tool(46))
+        assert await _until(lambda: made, 5)
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        assert await _until(lambda: not FakePopen.LIVE, 2.0)
+
+    asyncio.run(main())
+    assert made[0].slots_at_reap < srv.MAX_CONCURRENT  # one slot was still held at the reap
+    assert srv._slots._value == srv.MAX_CONCURRENT
+
+
+def test_the_pipes_are_closed_after_a_normal_run(monkeypatch):
+    # Why: each call holds two pipe descriptors; leaving them open leaks them one call at a time.
+    popen = fake_popen(monkeypatch, stdout=json.dumps(intake_doc()).encode())
+    srv._spawn(["x"])
+    assert popen.stdout.closed and popen.stderr.closed
+
+
+def test_a_grandchild_holding_the_pipes_is_killed_with_its_group(monkeypatch):
+    # Why: the child exits but a grandchild keeps a pipe open: the readers never finish, so the group must go.
+    monkeypatch.setattr(srv, "READER_JOIN_S", 0.2)
+    popen = popen_factory(monkeypatch, straggler=True)
+    result = srv._spawn(["x"])  # the child's own output was complete; the group is killed, not waited for
+    assert result.rc == 0
+    assert ("killpg", signal.SIGKILL) in popen[0].events
+
+
+def test_a_wildcard_is_refused_even_where_is_unspecified_says_otherwise(monkeypatch):
+    # Why: on Python 3.9 ipaddress reports is_unspecified False for ::ffff:0.0.0.0. The check must not depend on
+    # it: this forces the 3.9 answer and still expects the refusal, so it runs on any Python version.
+    monkeypatch.setattr(ipaddress.IPv6Address, "is_unspecified", property(lambda self: False))
+    assert ipaddress.IPv6Address("::ffff:0.0.0.0").is_unspecified is False
+    assert srv._is_wildcard(ipaddress.IPv6Address("::ffff:0.0.0.0")) is True
+    with pytest.raises(srv.ConfigError):
+        srv.load_config({srv.TOKEN_ENV: TOKEN, srv.BIND_ENV: "::ffff:0.0.0.0"})
 
 
 def test_registered_fastmcp_tools_match_the_surface():
@@ -401,7 +617,7 @@ def test_process_is_started_without_a_shell_and_with_closed_stdin(monkeypatch):
     assert isinstance(popen.argv, list) and all(isinstance(a, str) for a in popen.argv)
     assert popen.kwargs["stdin"] is subprocess.DEVNULL
     assert popen.kwargs["cwd"] == str(srv.REPO_ROOT)
-    assert isinstance(popen.wait_timeout, int) and popen.wait_timeout == srv.CLI_TIMEOUT_S
+    assert popen.wait_timeout == srv.WAIT_TICK_S  # the wait is ticked so a cancelled call can stop it
 
 
 def test_child_environment_is_an_allowlist_and_drops_every_secret(monkeypatch):
