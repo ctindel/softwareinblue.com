@@ -185,10 +185,12 @@ class FakeContext:
 class FakeDialog:
     """A role=dialog element. Its first line is the heading, as the driver reads it."""
 
-    def __init__(self, heading: str, body: str = "", buttons: tuple[str, ...] = ("Got it",)) -> None:
+    def __init__(self, heading: str, body: str = "", buttons: tuple[str, ...] = ("Got it",),
+                 textboxes: tuple[str, ...] = ()) -> None:
         self.heading = heading
         self.body = body
         self.buttons = list(buttons)
+        self.textboxes = list(textboxes)
         self.visible = True
 
     def text(self) -> str:
@@ -231,9 +233,20 @@ class FakeDialogNode:
     def inner_text(self) -> str:
         return self.dialog.text()
 
-    def get_by_role(self, role: str, name=None) -> "FakeButtonList":
+    def get_by_role(self, role: str, name=None):
+        if role == "textbox":
+            assert name is not None, "a dialog's textboxes are looked up by name"
+            return FakeTextboxList([t for t in self.dialog.textboxes if re.search(name.pattern, t, re.IGNORECASE)])
         assert role == "button" and name is None, "a dialog's buttons are read by role only"
         return FakeButtonList(self.page, self.dialog)
+
+
+class FakeTextboxList:
+    def __init__(self, names: list[str]) -> None:
+        self.names = names
+
+    def count(self) -> int:
+        return len(self.names)
 
 
 class FakeButtonList:
@@ -1407,3 +1420,138 @@ def test_the_details_form_wait_is_still_120_seconds_in_total(paths, monkeypatch)
         ys.upload_video(_spec(paths), launch=_launch_with(page))
     assert exc.value.step == "details-form"
     assert sleeps == [5] * 24 and sum(sleeps) == 120
+
+
+# ---------------------------------------------------------------------------
+# The upload wizard (live trial, 2026-12-06 14:39:33, Episode 46). After the first file selection was accepted,
+# the dialog was titled with the FILE NAME, not "Upload videos". The old classifier raised UnknownDialog on it,
+# which aborted the run mid-transfer. The wizard is recognised by its contents, is never clicked, never raises,
+# and a file is never chosen again while any wizard indicator is present.
+# ---------------------------------------------------------------------------
+
+# Dialog text copied from the snapshot 20261206T143933-details-form.txt (lines 109-146); the heading is line 108.
+LIVE_WIZARD_HEADING = "SIB E46 Final"
+LIVE_WIZARD_BODY = """Saving...
+Details
+Video elements
+Checks
+Visibility
+Details
+Reuse details
+Title (required)
+SIB E46 Final
+A/B Testing
+13/100
+Description
+Thumbnail
+Set a thumbnail that stands out and draws viewers' attention. Learn more
+Upload file
+Select from video
+A/B Testing
+Playlists
+Add your video to one or more playlists to organize your content for viewers. Learn more
+Select
+Audience
+This video is set to not made for kids
+Set by you
+Age restriction
+Show more
+Paid promotion, collaboration, and more
+Uploading video...
+Video link
+https://youtu.be/JlMeidrCi0s
+Filename
+SIB_E46_Final.mp4
+Uploading 3% ... 4 minutes left
+Next"""
+# The dialog's buttons and textboxes are read from the snapshot's roles as far as the text shows them; the
+# exact button list is an assumption (the snapshot is text, not a DOM dump).
+LIVE_WIZARD_BUTTONS = ("Reuse details", "Upload file", "Select from video", "A/B Testing", "Select", "Next")
+LIVE_WIZARD_LINK = "https://youtu.be/JlMeidrCi0s"
+# What the page shows earliest after the first selection: the badge and the stepper, before any progress text.
+EARLY_WIZARD_BODY = "SIB E46 Final\nSaving...\nDetails\nVideo elements\nChecks\nVisibility\nTitle (required)"
+WARNING = ("an upload may be in progress or half-created in Studio (video link {link}); "
+           "check Studio drafts before retrying")
+
+
+def _live_wizard() -> FakeDialog:
+    return FakeDialog(LIVE_WIZARD_HEADING, LIVE_WIZARD_BODY, buttons=LIVE_WIZARD_BUTTONS,
+                      textboxes=("Title (required)", "Description"))
+
+
+def test_the_live_wizard_is_never_dismissed_and_never_raises():
+    """Why: the live run aborted on this dialog, mid-transfer. Recognised by its contents, it is left alone."""
+    page = FakePage()
+    page.dialogs = [_live_wizard()]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 0
+    assert page.dialog_clicks == []
+
+
+@pytest.mark.parametrize("body, textboxes, buttons", [
+    ("Upload complete", (), ("Got it",)),
+    ("Checks complete", (), ("Got it",)),
+    ("Processing your video", (), ("Got it",)),
+    ("Uploading video...", (), ("Got it",)),
+    ("Video elements", (), ("Got it",)),
+    ("Hello", ("Title (required)",), ("Got it",)),
+    ("Select from video", (), ("Next",)),
+    ("Upload file", (), ("Next",)),
+], ids=["upload-complete", "checks-complete", "processing", "uploading", "stepper", "title-textbox",
+        "next-with-select-from-video", "next-with-upload-file"])
+def test_each_wizard_indicator_marks_a_dialog_as_the_upload_and_it_is_left_alone(body, textboxes, buttons):
+    page = FakePage()
+    page.dialogs = [FakeDialog("Notice", body, buttons=buttons, textboxes=textboxes)]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 0
+    assert page.dialog_clicks == []
+
+
+def test_the_file_is_not_chosen_again_once_the_wizard_is_up(paths, monkeypatch):
+    """Why: the wizard arrives 10 s after the first selection. A second selection then starts a second upload."""
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: p.dialogs.append(_modal()) if n == 1 else None)
+
+    def on_sleep(n: int) -> None:
+        if n == 2:  # t = 10 s: the modal was closed at t = 0; the wizard has arrived with only its badge and stepper
+            page.dialogs.append(_live_wizard())
+            page.body = EARLY_WIZARD_BODY
+        if n == 3:  # the progress text and the form arrive later
+            page.body = LIVE_WIZARD_BODY
+            page.visible.add("title_box")
+    _record_sleeps(monkeypatch, ys._sleep, on_sleep=on_sleep)
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert len(page.uploads) == 1
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+
+
+@pytest.mark.parametrize("body, link_text", [(EARLY_WIZARD_BODY, "not visible"),
+                                             (LIVE_WIZARD_BODY, LIVE_WIZARD_LINK)],
+                         ids=["early-badge-and-stepper", "live-text"])
+def test_a_wizard_that_never_shows_its_form_fails_loud_with_the_video_link_and_no_second_selection(paths, body, link_text):
+    """Why: an upload may already be running. The failure must say so and name the link, so no one retries blind."""
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: (p.dialogs.append(_live_wizard()),
+                                                                    setattr(p, "body", body)) if n == 1 else None)
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"
+    assert WARNING.format(link=link_text) in str(exc.value)
+    assert len(page.uploads) == 1
+
+
+def test_a_failure_before_any_upload_says_nothing_about_a_half_created_video(paths):
+    page = _studio_at_upload(dialogs=[FakeDialog("Are you sure?", "Your draft will be lost.", buttons=("Next",))])
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert "half-created" not in str(exc.value)
+
+
+def test_an_interrupt_during_the_upload_prints_the_warning_before_the_browser_closes(paths, monkeypatch, capsys):
+    """Why: Ctrl-C closes the browser and cuts the transfer. The operator must be told before that happens."""
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: (p.dialogs.append(_live_wizard()),
+                                                                    setattr(p, "body", LIVE_WIZARD_BODY)) if n == 1 else None)
+
+    def on_sleep(n: int) -> None:
+        if n == 3:
+            raise KeyboardInterrupt
+    _record_sleeps(monkeypatch, ys._sleep, on_sleep=on_sleep)
+    with pytest.raises(KeyboardInterrupt):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert WARNING.format(link=LIVE_WIZARD_LINK) in capsys.readouterr().err
