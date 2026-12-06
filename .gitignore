@@ -45,3 +45,23 @@ episodes/*/*.retro_before/
 !**/.env.example
 !*.env.example
 !**/*.env.example
+
+# Generated episode design variants (regenerable; backed up outside the repo)
+hugosite/static/img/episode/Episode*/a1/
+hugosite/static/img/episode/Episode*/a1w/
+hugosite/static/img/episode/Episode*/a2/
+hugosite/static/img/episode/Episode*/a2w/
+hugosite/static/img/episode/Episode*/a3/
+hugosite/static/img/episode/Episode*/a3w/
+hugosite/static/img/episode/Episode*/c1/
+hugosite/static/img/episode/Episode*/c2/
+hugosite/static/img/episode/Episode*/c3/
+hugosite/static/img/episode/Episode*/d1/
+hugosite/static/img/episode/Episode*/d2/
+hugosite/static/img/episode/Episode*/w2/
+hugosite/static/img/episode/Episode*/clips/
+hugosite/static/img/episode/Episode*/index.html
+hugosite/static/img/episode/Episode*/w1/*
+!hugosite/static/img/episode/Episode*/w1/podcast-cover-3000x3000.png
+!hugosite/static/img/episode/Episode*/w1/profilepic-instagram-320x320.png
+design/generated/
