@@ -96,17 +96,20 @@ def _config_dir(account: str) -> Path:
     return Path("~/.config").expanduser() / account
 
 
-def _gws(args: list[str], timeout: int = GWS_TIMEOUT_S, account: Optional[str] = None) -> Any:
+def _gws(args: list[str], timeout: int = GWS_TIMEOUT_S, account: Optional[str] = None,
+         cwd: Optional[Path] = None) -> Any:
     """Run `gws <args>` as `account` (default: the first in the chain) and parse its JSON.
 
     The env carries only PATH, HOME and the config dir. It runs in a fresh temp directory: gws writes a stray
-    download.html into its working directory on some calls, and that must never land in the repo."""
+    download.html into its working directory on some calls, and that must never land in the repo. `cwd` names the
+    working directory instead, for an --upload, which gws accepts only inside its working directory."""
     account = account or gws_accounts()[0]
     env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
            "GOOGLE_WORKSPACE_CLI_CONFIG_DIR": str(_config_dir(account))}
     try:
         with tempfile.TemporaryDirectory(prefix="gws-") as scratch:
-            proc = subprocess.run(["gws", *args], capture_output=True, text=True, env=env, cwd=scratch,
+            proc = subprocess.run(["gws", *args], capture_output=True, text=True, env=env,
+                                  cwd=scratch if cwd is None else cwd,
                                   stdin=subprocess.DEVNULL, timeout=timeout)
     except subprocess.TimeoutExpired as e:
         raise DriveError(f"gws {' '.join(args[:3])} timed out") from e
