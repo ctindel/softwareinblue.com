@@ -230,3 +230,17 @@ def test_the_step_scrubs_a_path_in_progress_text_it_stores(io, monkeypatch, tmp_
     out = steps.sync_assets(io.ctx, new_state(io, done=SYNC_INPUTS), True)
     assert out.status == "done", out.message
     assert_no_local_path(out.message, tmp_path)
+
+
+def test_a_transient_drive_error_is_printed_relative_not_with_its_paths(io, drive, tmp_path, capsys):
+    """Why: the retry line prints the start of the Drive error to stderr, and so to logs. Such text can carry a local
+    path (a gws error once named the absolute upload path). The repo root, the home folder and the generated folder
+    must all print as placeholders."""
+    new_state(io, done=SYNC_INPUTS)
+    gen_file = io.repo / "design" / "generated" / "Episode46" / "d1" / "t.png"
+    drive.fail_next.append(("drive files create", f"503 backend error: {io.repo}/x {Path.home()}/y {gen_file}"))
+    asset_sync.sync_episode("46", go=True, runner=drive, sleep=lambda s: None)
+    err = capsys.readouterr().err
+    assert "transient error, retry in" in err, err
+    assert "<repo>/x" in err and "~/y" in err and "<generated>/Episode46/d1/t.png" in err, err
+    assert_no_local_path(err, tmp_path)
