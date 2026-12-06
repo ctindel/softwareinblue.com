@@ -1861,3 +1861,148 @@ def test_each_blocking_word_alone_stops_an_otherwise_announcement_dialog(word):
     with pytest.raises(ys.UnknownDialog):
         ys.dismiss_interstitials(page, lambda m: None)
     assert page.dialog_clicks == []
+
+
+# ---------------------------------------------------------------------------
+# --resume-video-id: finish an EXISTING Studio draft. No file is chosen, nothing is uploaded, and a published
+# (Public, Unlisted or Scheduled) video is never touched.
+# ---------------------------------------------------------------------------
+
+RESUME_ID = "AAAAAAAAAAA"
+RESUME_CHANNEL = "UC" + "d" * 22
+RESUME_CLICKS = {"edit_save", "thumbnail_button", "not_made_for_kids", "visibility_private", "visibility_unlisted",
+                 "visibility_public", "visibility_schedule", "visibility_done"}
+RESUME_PRESENT = {"title_box", "description_box", "thumbnail_button", "thumbnail_image", "not_made_for_kids",
+                  "visibility_private", "visibility_unlisted", "visibility_public", "visibility_schedule",
+                  "schedule_date", "schedule_time", "edit_save"}
+
+
+def _resume_spec(paths, **kw) -> ys.ResumeSpec:
+    base = dict(video_id=RESUME_ID, episode=46, thumbnail=paths["thumb"], title="Episode 46 | Jenny White",
+                description="Line one.\n\nLine two.", visibility="private", publish_at=None, channel=RESUME_CHANNEL)
+    base.update(kw)
+    return ys.ResumeSpec(**base)
+
+
+def _draft_page(*, url_channel=RESUME_CHANNEL, first_body=EDIT_BODY.format(vis="Private"), after_save_body=None):
+    """The edit page of an existing draft. The first load shows `first_body`; loads after Save show `after_save_body`."""
+    p = FakePage()
+    p.present |= RESUME_PRESENT
+    p.visible |= {"title_box", "description_box"}
+    p.enabled |= {"edit_save"}
+    loads = {"n": 0}
+
+    def on_goto(url: str) -> None:
+        loads["n"] += 1
+        p.url = f"{STUDIO_URL}/channel/{url_channel}/video/{RESUME_ID}/edit" if url_channel else url
+        p.body = first_body if loads["n"] == 1 or after_save_body is None else after_save_body
+    p.on_goto = on_goto
+    return p
+
+
+def test_a_resume_id_is_checked_before_any_browser_or_url_is_built(paths):
+    """Why: the URL is built from the id, so only a real 11-character id may reach it."""
+    for bad in ["short", "x" * 12, "../../evil1", "abc def ghi", "", "AAAAAAAAAA/"]:
+        with pytest.raises(ys.SpecError):
+            ys.resume_draft(_resume_spec(paths, video_id=bad), launch=_no_launch)
+
+
+def _no_launch(profile, *, headless):
+    raise AssertionError("the browser must not be launched for this refusal")
+
+
+def test_resume_opens_only_the_edit_page_and_never_touches_the_file_input(paths):
+    """Why: the whole point is that the video is not uploaded again (6 GB on a slow link)."""
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.gotos[0] == f"https://studio.youtube.com/video/{RESUME_ID}/edit"
+    assert page.uploads == [] and page.thumb_uploads == [str(paths["thumb"])]
+    assert "create_button" not in page.clicks and "upload_menu_item" not in page.clicks
+
+
+def test_resume_fills_the_fields_sets_the_thumbnail_answers_audience_and_saves_only(paths):
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert ("title_box", "Episode 46 | Jenny White") in page.fills
+    assert ("description_box", "Line one.\n\nLine two.") in page.fills
+    assert "not_made_for_kids" in page.checked and "visibility_private" in page.checked
+    assert "edit_save" in page.clicks
+    assert set(page.clicks) <= RESUME_CLICKS  # never Delete, Discard, Publish, Done of the wizard, or anything else
+
+
+@pytest.mark.parametrize("body", [
+    EDIT_BODY.format(vis="Public"),
+    EDIT_BODY.format(vis="Unlisted"),
+    "Scheduled for Jan 2, 2031 at 3:30 PM",
+], ids=["public", "unlisted", "scheduled"])
+def test_resume_refuses_a_published_or_scheduled_video_before_any_change(paths, body):
+    """Why: this mode must never touch a video that is already out (or booked to go out)."""
+    page = _draft_page(first_body=body)
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "open-draft"
+    assert page.fills == [] and page.clicks == [] and page.thumb_uploads == []
+
+
+def test_resume_refuses_a_page_whose_state_it_cannot_read(paths):
+    page = _draft_page(first_body="Something else entirely")
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "open-draft" and page.fills == []
+
+
+def test_resume_accepts_a_draft_shown_as_draft(paths):
+    page = _draft_page(first_body="Draft\nSIB E46 Final\n" + EDIT_BODY.format(vis="Private").replace("Visibility\n", ""))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+def test_resume_refuses_a_page_on_another_channel(paths):
+    """Why: the URL must name the channel the operator configured, or the edit could be on the wrong channel."""
+    page = _draft_page(url_channel="UC" + "e" * 22)
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "open-draft" and "channel" in exc.value.detail and page.fills == []
+
+
+def test_resume_scheduled_sets_the_date_and_time_and_checks_the_schedule_after_save(paths):
+    page = _draft_page(after_save_body="Scheduled for Jan 2, 2031 at 3:30 PM")
+    spec = _resume_spec(paths, visibility="public",
+                        publish_at=datetime(2031, 1, 2, 15, 30, tzinfo=ZoneInfo("America/New_York")))
+    assert ys.resume_draft(spec, launch=_launch_with(page)) == RESUME_ID
+    assert ("schedule_date", "Jan 2, 2031") in page.fills and ("schedule_time", "3:30 PM") in page.fills
+    assert "visibility_schedule" in page.checked
+
+
+def test_resume_prints_one_ok_or_fail_line_per_field_after_the_fresh_load(paths, capsys):
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    out = capsys.readouterr().out
+    for field in ("title", "description", "thumbnail", "visibility"):
+        assert f"OK {field}" in out
+
+
+def test_a_readback_mismatch_is_a_fail_line_and_a_studio_error_at_resume_readback(paths, capsys):
+    page = _draft_page()
+    page.readback["title_box"] = "Something else"  # what a fresh load shows
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "resume-readback" and "title differs" in exc.value.detail
+    assert "FAIL title" in capsys.readouterr().out
+
+
+def test_resume_refuses_a_thumbnail_the_upload_path_would_refuse(paths, tmp_path):
+    big = tmp_path / "big.png"
+    big.write_bytes(b"x" * (ys.THUMBNAIL_MAX_BYTES + 1))
+    with pytest.raises(ys.SpecError):
+        ys.validate_resume(_resume_spec(paths, thumbnail=big))
+
+
+def test_validate_resume_needs_the_channel_to_be_configured(paths):
+    with pytest.raises(ys.SpecError, match="SIB_YOUTUBE_CHANNEL"):
+        ys.validate_resume(_resume_spec(paths, channel=None))
+
+
+def test_the_fixed_click_list_is_what_the_driver_uses(paths):
+    """Why: a stray click is the risk. The list is the contract the owner reads and the tests hold to."""
+    assert {"create_button", "upload_menu_item", "final_button", "video_link"}.isdisjoint(RESUME_CLICKS)
+    assert ys.RESUME_FIXED_CLICKS == frozenset(RESUME_CLICKS)

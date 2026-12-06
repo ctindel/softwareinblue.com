@@ -1489,3 +1489,10 @@ def test_the_real_spawn_drops_the_headed_switch_from_the_child_environment(tmp_p
               tmp_path / "logs" / "youtube_publish.log", {youtube_studio.RELEASE_CHILD_ENV: "0" * 32})
     assert youtube_studio.HEADED_ENV not in seen["env"]
     assert seen["env"][youtube_studio.RELEASE_CHILD_ENV] == "0" * 32  # the one token still gets through
+
+
+def test_the_engine_never_uses_resume_mode(io):
+    """Why: resume edits an existing draft by hand-picked id. The unattended engine never starts it."""
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="now")
+    steps.youtube_publish(io.ctx, state, True)
+    assert io.spawned and not any("resume" in a for a in io.spawned[-1])

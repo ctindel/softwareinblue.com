@@ -528,3 +528,121 @@ def test_the_release_engine_child_ignores_headed_even_if_asked(repo, monkeypatch
     r = runner.invoke(app, _args(repo, "--upload", "--headed"))
     assert r.exit_code == 0 and up.kwargs[-1]["headed"] is False
     assert "ignored for a release-engine run" in r.output
+
+
+# ---- --resume-video-id: finish an existing draft; no upload, no file, gate for public/scheduled ------------
+
+class Resume:
+    """Replaces youtube_studio.resume_draft; records each call and returns or raises what the test asks for."""
+
+    def __init__(self, raises=None) -> None:
+        self.calls: list = []
+        self.raises = raises
+
+    def __call__(self, spec, **kw):
+        self.calls.append((spec, kw))
+        if self.raises:
+            raise self.raises
+        return spec.video_id
+
+
+def _stub_resume(monkeypatch, resume: Resume) -> Resume:
+    monkeypatch.setattr(ys, "resume_draft", resume)
+    return resume
+
+
+def _human(monkeypatch) -> None:
+    monkeypatch.setattr(human_gate, "_stdin_tty", lambda: True)
+    monkeypatch.setattr(human_gate, "_stdout_tty", lambda: True)
+
+
+RESUME_ARGS = ["46", "--resume-video-id", ID]
+
+
+@pytest.mark.parametrize("extra", [
+    ["--video", "/x/Episode46_Final.mp4"], ["--upload"], ["--video-root", "/x/y/z"],
+], ids=["video", "upload", "video-root"])
+def test_resume_refuses_any_option_that_would_upload_a_file(repo, monkeypatch, extra):
+    """Why: resume never uploads. Asking for a file or an upload with it is a mistake and is refused."""
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, RESUME_ARGS + extra)
+    assert r.exit_code == 2 and res.calls == []
+
+
+def test_resume_refuses_a_malformed_id_before_anything_else(repo, monkeypatch):
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, ["46", "--resume-video-id", "../../x"])
+    assert r.exit_code == 2 and res.calls == [] and "refused" in r.output
+
+
+def test_resume_dry_run_prints_the_plan_and_changes_nothing(repo, monkeypatch):
+    res = _stub_resume(monkeypatch, Resume())
+    before = _yaml(repo)
+    r = runner.invoke(app, RESUME_ARGS + ["--dry-run"])
+    assert r.exit_code == 0 and res.calls == [] and _yaml(repo) == before
+    assert "RESUME existing draft (no upload)" in r.output
+    assert ID in r.output and "Episode 46 | Jenny White" in r.output and "thumb.png" in r.output
+    assert "visibility:  private" in r.output
+
+
+def test_resume_dry_run_shows_the_first_300_characters_of_the_description(repo, monkeypatch):
+    _stub_resume(monkeypatch, Resume())
+    long_text = "x" * 500
+    meta = yaml.safe_load(_yaml(repo))
+    meta["episode"]["long_description"] = long_text
+    (repo / "episodes/Episode46/SIB_E46_metadata.yaml").write_text(yaml.safe_dump(meta, sort_keys=False))
+    r = runner.invoke(app, RESUME_ARGS + ["--dry-run"])
+    assert "x" * 300 in r.output and "x" * 301 not in r.output
+
+
+def test_resume_private_runs_without_a_gate_and_records_nothing(repo, monkeypatch):
+    """Why: the fill-only run is the owner's first step. It publishes nothing and writes no id."""
+    monkeypatch.setattr(human_gate, "_stdin_tty", lambda: False)  # no terminal: a private run still goes
+    res = _stub_resume(monkeypatch, Resume())
+    before = _yaml(repo)
+    r = runner.invoke(app, RESUME_ARGS)
+    assert r.exit_code == 0 and len(res.calls) == 1
+    assert res.calls[0][0].visibility == "private"
+    assert _yaml(repo) == before  # nothing recorded for a private run
+    assert "nothing recorded" in r.output or "private" in r.output
+
+
+def test_resume_public_without_the_gate_is_refused_before_any_browser_launch(repo, monkeypatch):
+    """Why: the public path is the human gate's. Without a terminal it stops before the browser is opened."""
+    monkeypatch.setattr(human_gate, "_stdin_tty", lambda: False)
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, RESUME_ARGS + ["--visibility", "public"])
+    assert r.exit_code == 2 and res.calls == []
+    assert "needs an interactive terminal" in r.output or "refused" in r.output
+
+
+def test_resume_public_at_a_terminal_records_the_id_once_it_is_verified(repo, monkeypatch):
+    _human(monkeypatch)
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: True)
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, RESUME_ARGS + ["--visibility", "public"])
+    assert r.exit_code == 0 and len(res.calls) == 1
+    assert f"https://youtu.be/{ID}" in _yaml(repo)
+
+
+def test_resume_public_that_is_not_verified_records_nothing(repo, monkeypatch):
+    _human(monkeypatch)
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: False)
+    _stub_resume(monkeypatch, Resume())
+    before = _yaml(repo)
+    r = runner.invoke(app, RESUME_ARGS + ["--visibility", "public"])
+    assert r.exit_code == 1 and _yaml(repo) == before
+
+
+def test_a_failed_resume_says_nothing_was_recorded(repo, monkeypatch):
+    _stub_resume(monkeypatch, Resume(raises=StudioError("resume-readback", "title differs")))
+    before = _yaml(repo)
+    r = runner.invoke(app, RESUME_ARGS)
+    assert r.exit_code == 1 and "nothing recorded" in r.output and _yaml(repo) == before
+
+
+def test_resume_is_refused_for_the_release_engine_child(repo, monkeypatch):
+    monkeypatch.setenv("SIB_RELEASE_CHILD", "0" * 32)
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, RESUME_ARGS)
+    assert r.exit_code == 2 and res.calls == []
