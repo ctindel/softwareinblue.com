@@ -59,6 +59,15 @@ itself never returns it.
 | CLI wall time | 60 s | the child is killed; `unreachable`, `engine` |
 | Step message | 500 characters | clipped with `...`; a trailing piece of the token is removed |
 
+### Cancellation and the cap
+
+The concurrency slot belongs to the worker thread that runs the engine call, not to the awaiting task. The worker
+holds it until its child is killed (the whole process group) and reaped, then releases it. So `MAX_CONCURRENT` caps
+live children. When a client disconnects, the awaiting task is cancelled: it only sets the worker's stop flag, and
+the worker's wait (ticked every 0.1 s) sees it, kills the group, reaps the child and releases the slot. A cancelled
+call therefore ends its child within about a tenth of a second, not at the 60 s timeout, and a new call is answered
+`busy` only while a child is really alive.
+
 ### Event loop and worker threads
 
 The MCP registration (`MCP_TOOLS`) is async. The concurrency slot is taken on the event loop before the work is
