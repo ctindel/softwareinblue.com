@@ -504,24 +504,46 @@ def _mb(n: int) -> str:
     return f"{n / 1_000_000:.1f} MB"
 
 
-def sync_episode(episode: str, *, local: bool, drive: bool, go: bool, allow_fallback: bool,
-                  runner: Optional[Runner], sleep: Callable[[float], None]) -> None:
+@dataclass(frozen=True)
+class EpisodePlan:
+    """Everything one episode's run needs, checked and read before any write (see plan_episode)."""
+    folder: str
+    gen: Path
+    sources: list[Source]
+    copies: Optional[list[LocalCopy]]          # None when the local target was not requested
+    ledger: Optional[dict[str, dict[str, Any]]]  # None when the Drive target was not requested
+
+
+def plan_episode(episode: str, *, local: bool, drive: bool) -> EpisodePlan:
+    """All the checks that can refuse an episode: its id, its source tree, the local destination, the Drive root id
+    and the Drive ledger. Reads only, so a refusal anywhere in --all leaves the archive and Drive untouched."""
     folder = episode_folder(episode)
     gen = _generated_dir(episode)
     sources = scan_source(gen)
     if not sources:
         raise SyncRefused(f"{gen} holds no files; nothing to sync")
-    print(f"{folder}: {len(sources)} files, {_mb(sum(s.digest.size for s in sources))} in {gen}")
-    if local:
-        target = local_target(folder)
-        copies = plan_local(sources, target)
+    copies = plan_local(sources, local_target(folder)) if local else None
+    ledger = None
+    if drive:
+        drive_root_id()
+        ledger = read_ledger(folder)
+    return EpisodePlan(folder, gen, sources, copies, ledger)
+
+
+def apply_episode(plan: EpisodePlan, *, local: bool, drive: bool, go: bool, allow_fallback: bool,
+                  runner: Optional[Runner], sleep: Callable[[float], None]) -> None:
+    """Copy and upload one planned episode. Only called after every episode's plan succeeded."""
+    folder, sources = plan.folder, plan.sources
+    print(f"{folder}: {len(sources)} files, {_mb(sum(s.digest.size for s in sources))} in {plan.gen}")
+    if local and plan.copies is not None:
+        copies = plan.copies
         print(f"  local: copy {len(copies)} file(s) ({_mb(sum(c.source.digest.size for c in copies))}); "
-              f"{len(sources) - len(copies)} already identical -> {target}")
+              f"{len(sources) - len(copies)} already identical -> {local_root() / folder / GENERATED_SUBDIR}")
         if go and copies:
             copy_local(copies)
             print(f"  local: copied {len(copies)} file(s)")
-    if drive:
-        ledger = read_ledger(folder)
+    if drive and plan.ledger is not None:
+        ledger = plan.ledger
         todo = [s for s in sources if not up_to_date(ledger.get(s.rel), s)]
         print(f"  drive: upload {len(todo)} file(s) ({_mb(sum(s.digest.size for s in todo))}); "
               f"{len(sources) - len(todo)} up to date by ledger -> Software_in_Blue/{folder}/{GENERATED_SUBDIR}/")

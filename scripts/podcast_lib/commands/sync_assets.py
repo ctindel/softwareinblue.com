@@ -33,9 +33,12 @@ def run(episode: Optional[str], *, local: bool, drive: bool, go: bool, allow_fal
             raise SyncRefused(f"no Episode folders under {asset_sync.generated_root()}")
 
         def sync_all() -> None:
-            for ep in ids:
-                asset_sync.sync_episode(ep, local=local, drive=drive, go=go,
-                                        allow_fallback=allow_fallback_account, runner=runner, sleep=sleep)
+            # Every episode is planned (id, sources, local destination, Drive root, ledger) before the first write,
+            # so one bad episode refuses the whole run with nothing changed.
+            plans = [asset_sync.plan_episode(ep, local=local, drive=drive) for ep in ids]
+            for plan in plans:
+                asset_sync.apply_episode(plan, local=local, drive=drive, go=go,
+                                         allow_fallback=allow_fallback_account, runner=runner, sleep=sleep)
 
         if go:
             with asset_sync.run_lock():
