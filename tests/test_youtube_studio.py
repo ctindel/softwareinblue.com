@@ -859,3 +859,13 @@ def test_the_env_root_is_read_only_when_set(monkeypatch):
     assert ys.video_root_from_env() is None
     monkeypatch.setenv("SIB_VIDEO_ROOT", "  /Users/ctindel/Documents/x  ")
     assert ys.video_root_from_env() == "/Users/ctindel/Documents/x"
+
+
+def test_a_shallow_folder_is_refused_even_when_the_user_owns_it(monkeypatch):
+    """Why: the depth rule must hold on its own. On a normal machine /usr/bin is also refused by the owner rule,
+    so this makes the user the owner and checks that depth still refuses it."""
+    shallow = Path("/usr/bin")
+    assert shallow.is_dir()  # fail loud rather than pass on a missing folder
+    monkeypatch.setattr(ys, "_current_uid", lambda: shallow.stat().st_uid)
+    with pytest.raises(ys.SpecError, match="too shallow"):
+        ys.check_video_root(str(shallow))
