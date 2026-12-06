@@ -157,7 +157,7 @@ def test_a_missing_gws_binary_is_an_error_not_a_crash(monkeypatch):
 # ---- candidates and ranking -----------------------------------------------------------------------
 
 def test_no_match_gives_no_candidates_and_no_error():
-    res = run(FakeCalendar(default=[ev("Dentist", "2026-11-20T10:00:00-05:00")]))
+    res = run(FakeCalendar(by_q={None: [ev("Dentist", "2026-11-20T10:00:00-05:00")]}))
     assert res.candidates == [] and res.error is None
 
 
