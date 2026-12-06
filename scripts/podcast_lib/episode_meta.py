@@ -7,6 +7,9 @@ matched only double-quoted values and rendered "(missing tagline)" for everythin
 from __future__ import annotations
 
 import logging
+import os
+import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,9 +20,13 @@ from scripts.podcast_lib.yaml_io import load_mapping
 
 log = logging.getLogger(__name__)
 
+# Real metadata files are a few KB. Refusing anything larger before parsing bounds the cost of a
+# hostile or corrupt file: a 1 MiB plain file parses in about 0.2 s, a 60 MB file about 11 s.
+MAX_METADATA_BYTES = 1024 * 1024
+
 
 class EpisodeMetaError(ValueError):
-    """The episode metadata file is unreadable, missing a required value, or describes another episode."""
+    """The episode metadata file is unreadable, too large, missing a required value, or describes another episode."""
 
 
 @dataclass(frozen=True)
@@ -38,20 +45,32 @@ class EpisodeMeta:
     guest: Guest | None
 
 
+def highlight_pattern(phrase: str) -> re.Pattern[str]:
+    """The one matcher for a highlight phrase. The loader's warning and the renderer's painting both use it.
+
+    Lookarounds, not \\b: \\b needs a word character on the phrase's edge, so a phrase such as '6%'
+    never matched. Case-insensitive, whole-phrase: 'hate' does not match inside 'hated'.
+    """
+    return re.compile(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", re.IGNORECASE)
+
+
 def load_episode_meta(path: Path, expected_number: str | None = None) -> EpisodeMeta:
     """Read one episodes/Episode<NN>/SIB_E<NN>_metadata.yaml.
 
-    Raises EpisodeMetaError, naming the file and the key, when the file is missing or unreadable,
-    when episode.number or episode.tagline is absent or empty, or when episode.number differs from
-    `expected_number`. A highlight that is not a case-insensitive substring of the tagline is logged
-    as a WARNING and kept, so the other variants still render.
+    Raises EpisodeMetaError, naming the file and the key, when the file is missing, unreadable, not a
+    regular file, over MAX_METADATA_BYTES, or not valid YAML; when episode.number or episode.tagline is
+    absent or empty; or when episode.number differs from `expected_number`.
+
+    A highlight that the renderer cannot match (see highlight_pattern) is logged as a WARNING and kept.
+    A malformed guest block is logged as a WARNING and dropped (guest=None); it never fails the load,
+    because the renderer takes guest name and title from Hugo .md, not from this file.
+
+    Enforced by test_missing_or_empty_tagline_fails_loudly, test_file_over_the_cap_is_refused_before_it_is_parsed,
+    test_unreadable_file_raises_an_episode_meta_error_naming_the_file,
+    test_highlight_warns_exactly_when_the_renderer_would_not_paint_it,
+    test_malformed_guest_is_dropped_with_a_warning_and_never_fails_the_tagline.
     """
-    if not path.is_file():
-        raise EpisodeMetaError(f"{path}: episode metadata file not found")
-    try:
-        data = load_mapping(path)
-    except (yaml.YAMLError, ValueError) as exc:
-        raise EpisodeMetaError(f"{path}: cannot read as a YAML mapping: {exc}") from exc
+    data = _read_mapping(path)
     episode = data.get("episode")
     if not isinstance(episode, dict):
         raise EpisodeMetaError(f"{path}: missing top-level 'episode' mapping")
@@ -63,6 +82,26 @@ def load_episode_meta(path: Path, expected_number: str | None = None) -> Episode
     highlights = _highlights(path, episode.get("tagline_highlight"), tagline)
     return EpisodeMeta(path=path, number=number, tagline=tagline, highlights=highlights,
                        guest=_guest(path, episode.get("guest")))
+
+
+def _read_mapping(path: Path) -> dict[str, Any]:
+    """Size-check, then parse. Every failure to stat, read, or parse becomes EpisodeMetaError naming the file."""
+    try:
+        info = os.stat(path)
+    except OSError as exc:
+        raise EpisodeMetaError(f"{path}: cannot stat episode metadata: {exc}") from exc
+    if not stat.S_ISREG(info.st_mode):
+        raise EpisodeMetaError(f"{path}: episode metadata must be a regular file")
+    if info.st_size > MAX_METADATA_BYTES:
+        raise EpisodeMetaError(f"{path}: is {info.st_size} bytes, over the {MAX_METADATA_BYTES}-byte limit "
+                               f"for episode metadata; refusing to parse it")
+    try:
+        return load_mapping(path)
+    except OSError as exc:
+        raise EpisodeMetaError(f"{path}: cannot read episode metadata: {exc}") from exc
+    except (yaml.YAMLError, ValueError, RecursionError) as exc:
+        # RecursionError: PyYAML recurses on nesting depth, and a deep document exceeds Python's limit.
+        raise EpisodeMetaError(f"{path}: cannot read as a YAML mapping: {exc}") from exc
 
 
 def _number(path: Path, raw: Any) -> str:
@@ -90,23 +129,28 @@ def _text(path: Path, key: str, raw: Any, *, required: bool) -> str:
 
 
 def _highlights(path: Path, raw: Any, tagline: str) -> tuple[str, ...]:
-    """`tagline_highlight` is one phrase or a pipe-delimited list of phrases. Each must appear in the tagline."""
+    """`tagline_highlight` is one phrase or a pipe-delimited list. Each phrase should paint in the tagline."""
     text = _text(path, "episode.tagline_highlight", raw, required=False)
     phrases = tuple(p for p in (part.strip() for part in text.split("|")) if p)
     for phrase in phrases:
-        if phrase.casefold() not in tagline.casefold():
-            log.warning("WARNING: %s: episode.tagline_highlight %r is not a case-insensitive substring of "
-                        "episode.tagline %r, so it will not be highlighted", path, phrase, tagline)
+        if highlight_pattern(phrase).search(tagline) is None:
+            log.warning("WARNING: %s: episode.tagline_highlight %r does not match episode.tagline %r as a whole "
+                        "phrase, so it will not be highlighted", path, phrase, tagline)
     return phrases
 
 
 def _guest(path: Path, raw: Any) -> Guest | None:
+    """Optional and lenient: any missing or malformed guest field drops the whole block with a WARNING."""
     if raw is None:
         return None
     if not isinstance(raw, dict):
-        raise EpisodeMetaError(f"{path}: episode.guest must be a mapping")
-    return Guest(
-        full_name=_text(path, "episode.guest.full_name", raw.get("full_name"), required=False),
-        short_title=_text(path, "episode.guest.short_title", raw.get("short_title"), required=False),
-        company=_text(path, "episode.guest.company", raw.get("company"), required=False),
-    )
+        log.warning("WARNING: %s: episode.guest is not a mapping; guest metadata ignored", path)
+        return None
+    fields: dict[str, str] = {}
+    for name in ("full_name", "short_title", "company"):
+        try:
+            fields[name] = _text(path, f"episode.guest.{name}", raw.get(name), required=True)
+        except EpisodeMetaError as exc:
+            log.warning("WARNING: guest metadata ignored: %s", exc)
+            return None
+    return Guest(**fields)

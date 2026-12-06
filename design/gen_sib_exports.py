@@ -51,7 +51,8 @@ GUEST_SLUG = sys.argv[2] if len(sys.argv) > 2 else "robertakang"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))  # the folder rule lives in scripts/podcast_lib/config.py
 from scripts.podcast_lib.config import generated_dir  # noqa: E402
-from scripts.podcast_lib.episode_meta import load_episode_meta  # noqa: E402
+# _hl_re is the one highlight matcher, shared with the loader's warning (see highlight_pattern).
+from scripts.podcast_lib.episode_meta import highlight_pattern as _hl_re, load_episode_meta  # noqa: E402
 
 # Tracked inputs (headshot, balloon illustrations) stay in the site tree.
 EPISODE_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EPISODE_ID}"
@@ -147,9 +148,10 @@ print(f"Guest: {GUEST_NAME!r} / {GUEST_TITLE!r}")
 
 # The provocative quote + highlight phrase(s) come from episodes/Episode<NN>/SIB_E<NN>_metadata.yaml,
 # the canonical home of SIB-internal episode metadata (never the Hugo .md frontmatter). A missing or
-# empty tagline raises here, so no variant renders a placeholder. `tagline_highlight` takes one phrase
-# or a pipe-delimited list; each case-insensitive whole-phrase match in the tagline gets the highlight
-# treatment (red box for diary, color+underline for face-forward, etc.).
+# empty tagline raises here, so no variant renders a placeholder.
+# Enforced by test_missing_or_empty_tagline_fails_loudly (tests/test_episode_meta.py).
+# `tagline_highlight` takes one phrase or a pipe-delimited list; each whole-phrase match in the tagline
+# (_hl_re, case-insensitive) gets the highlight treatment (red box for diary, color+underline for face-forward).
 EPISODE_META = load_episode_meta(
     REPO_ROOT / "episodes" / f"Episode{EPISODE_ID}" / f"SIB_E{EPISODE_ID}_metadata.yaml",
     expected_number=EPISODE_DISPLAY,
@@ -158,14 +160,6 @@ QUOTE_TAGLINE = EPISODE_META.tagline
 QUOTE_HIGHLIGHTS = list(EPISODE_META.highlights)
 QUOTE_FULL_TEXT = f'"{QUOTE_TAGLINE}"'
 print(f"Tagline: {QUOTE_FULL_TEXT}   highlights={QUOTE_HIGHLIGHTS!r}")
-
-
-def _hl_re(phrase: str) -> "re.Pattern[str]":
-    """Matcher for a highlight phrase. Uses (?<!\\w)/(?!\\w) rather than \\b:
-    \\b needs a word character on the phrase's edge, so a phrase such as '6%'
-    never matched. Identical to \\b for phrases that start and end with word
-    characters."""
-    return re.compile(r'(?<!\w)' + re.escape(phrase) + r'(?!\w)', re.IGNORECASE)
 
 
 def _highlight_match_spans() -> list[tuple[int, int]]:

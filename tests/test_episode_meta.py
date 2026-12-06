@@ -380,7 +380,10 @@ def test_guarantee_comments_name_tests_that_exist() -> None:
     this_file = Path(__file__).read_text(encoding="utf-8")
     sources = (REPO / "design" / "gen_sib_exports.py").read_text(encoding="utf-8") \
         + (REPO / "scripts" / "podcast_lib" / "episode_meta.py").read_text(encoding="utf-8")
-    named = set(re.findall(r"Enforced by (test_\w+)", sources))
+    named: set[str] = set()
+    for block in sources.split("Enforced by")[1:]:
+        # A block runs to the end of its docstring or comment paragraph; it may list several tests.
+        named.update(re.findall(r"\btest_\w+\b(?!\.)", block.split('"""')[0].split("\n\n")[0]))
     assert "test_missing_or_empty_tagline_fails_loudly" in named
     for name in named:
         assert re.search(rf"^def {name}\(", this_file, re.MULTILINE), name
