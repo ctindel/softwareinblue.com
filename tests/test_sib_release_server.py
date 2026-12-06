@@ -1,21 +1,26 @@
 """Tests for the SIB release MCP server (scripts/mcp/sib_release_server.py).
 
-Why this server exists: Maggie, a container agent, may ask whether an episode is ready, but must never be
-able to approve anything. So the server exposes exactly two read tools, builds every CLI call from validated
-ints and enums (never free-form text), answers only from a fresh successful read, and scrubs secrets from
-everything it returns. These tests encode those properties. They run the real module against fake CLI
-output and a fake spawner: no real engine, network, gws, Buffer or YouTube call.
+Why this server exists: Maggie, a container agent, may ask where an episode's release stands, but must never be
+able to approve anything. So the server exposes exactly two read tools, builds every CLI call from validated ints
+and enums (never free-form text), answers only from a fresh successful read, and scrubs secrets from everything it
+returns. It reports only what the engine's `status --json` and `intake --json` actually carry: it does not
+re-derive the engine's exit codes, wake times or needs.
+
+These tests run the real module against fake CLI output and a fake process layer. A guard fixture makes any real
+subprocess a test failure, so the real engine is never run.
 """
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import hmac
+import io
 import json
-import os
 import random
 import subprocess
 import sys
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -26,18 +31,30 @@ from scripts.mcp.sib_release_server import CliResult
 
 NOW = datetime(2026, 12, 6, 12, 0, 0, tzinfo=timezone.utc)
 SINCE = NOW.isoformat()
-# A fake token: URL-safe, at least 24 characters, and lower case so that it can also sit inside a
-# snake_case step or intake key (the places a planted secret could try to hide in valid-looking output).
+# A fake token: URL-safe, at least 24 characters, lower case so that it can also sit inside a snake_case step or
+# intake key (the places a planted secret could try to hide in valid-looking output).
 TOKEN = "sibtestmcptoken" + "0123456789abcdef" * 2
 BEARER_VALUE = "FAKEBEARERVALUE123456"
-FORBIDDEN_ARGV = {"--go", "--token", "--confirm-token", "--token-stdin", "--confirm-token-stdin", "answer", "set",
-                  "mark", "retry", "--force", "--for", "--accept-drift", "retro-abandon", "advance", "init"}
+# Every write or approval word the release CLI owns. Each one is tested on its own below.
+FORBIDDEN_WORDS = ["--go", "--token", "--confirm-token", "--token-stdin", "--confirm-token-stdin", "answer", "set",
+                   "mark", "retry", "--force", "--for", "--accept-drift", "retro-abandon", "advance", "init"]
+
+
+@pytest.fixture(autouse=True)
+def _no_real_process(monkeypatch):
+    """Any real subprocess in these tests is a bug: fail loudly rather than run the real engine."""
+    def refuse(*args, **kwargs):
+        pytest.fail("a test tried to start a real process; the real release engine must not run here")
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+    monkeypatch.setattr(subprocess, "Popen", refuse)
 
 
 @pytest.fixture(autouse=True)
 def _token_and_clock(monkeypatch):
     monkeypatch.setenv(srv.TOKEN_ENV, TOKEN)
     monkeypatch.setattr(srv, "clock", lambda: NOW)
+    monkeypatch.setattr(srv, "_slots", threading.BoundedSemaphore(2), raising=False)
 
 
 def ok(doc) -> CliResult:
@@ -48,11 +65,14 @@ def rc(code: int, err: str = "") -> CliResult:
     return CliResult(code, "", err)
 
 
-def status_doc(steps=(("wait_build", "done", "", None),)) -> dict:
-    """Shaped like `status --json`: facts and go are present and must be ignored by the server."""
-    return {"facts": {"youtube_id": "x"}, "go": ["go_publish"],
-            "steps": [{"step": n, "group": "g", "status": s, "message": m, "next_check_at": nca}
-                      for n, s, m, nca in steps]}
+def step(name, status, message="", next_check_at=None, group="prepare-content") -> dict:
+    return {"step": name, "group": group, "status": status, "message": message, "next_check_at": next_check_at}
+
+
+def status_doc(steps=None) -> dict:
+    """Shaped like `status --json`: facts and go are present and must never be returned."""
+    rows = steps if steps is not None else [step("wait_build", "done")]
+    return {"facts": {"youtube_id": "x"}, "go": ["go_publish"], "steps": rows}
 
 
 def intake_doc(open_rows=(), ok_keys=()) -> dict:
@@ -60,7 +80,7 @@ def intake_doc(open_rows=(), ok_keys=()) -> dict:
 
 
 def open_row(key, status="missing", **extra) -> dict:
-    """Shaped like an open row of `intake --json`; extra fields (suggested, preview) must never be returned."""
+    """Shaped like an open row of `intake --json`; suggested, preview and error must never be returned."""
     return {"key": key, "status": status, "kind": "ask", "prompt": "p", "format": "text", "suggested": None,
             "error": None, **extra}
 
@@ -84,6 +104,41 @@ class FakeSpawn:
 def cli(monkeypatch) -> FakeSpawn:
     fake = FakeSpawn(status=ok(status_doc()), intake=ok(intake_doc(ok_keys=["guest_full_name"])))
     monkeypatch.setattr(srv, "spawn_cli", fake)
+    return fake
+
+
+class FakePopen:
+    """Stands in for subprocess.Popen: records the call, serves canned output, and can time out."""
+
+    last: "FakePopen | None" = None
+
+    def __init__(self, stdout: bytes = b"", stderr: bytes = b"", returncode: int = 0, timeout: bool = False):
+        self.stdout_bytes, self.stderr_bytes = stdout, stderr
+        self.returncode, self.timeout = returncode, timeout
+        self.killed = False
+        self.wait_timeout = None
+        self.argv = None
+        self.kwargs = None
+
+    def __call__(self, argv, **kwargs):
+        self.argv, self.kwargs = argv, kwargs
+        self.stdout, self.stderr = io.BytesIO(self.stdout_bytes), io.BytesIO(self.stderr_bytes)
+        FakePopen.last = self
+        return self
+
+    def wait(self, timeout=None):
+        self.wait_timeout = timeout
+        if self.timeout:
+            raise subprocess.TimeoutExpired(self.argv, timeout)
+        return self.returncode
+
+    def kill(self):
+        self.killed = True
+
+
+def fake_popen(monkeypatch, **kwargs) -> FakePopen:
+    fake = FakePopen(**kwargs)
+    monkeypatch.setattr(subprocess, "Popen", fake)
     return fake
 
 
@@ -120,7 +175,7 @@ def test_registered_fastmcp_tools_match_the_surface():
 
 def test_status_argv_is_the_fixed_read_command(cli):
     srv.release_status(46)
-    assert cli.calls[0] == [sys.executable, "-m", srv.CLI_MODULE, "status", "46", "--json"]
+    assert cli.calls == [[sys.executable, "-m", srv.CLI_MODULE, "status", "46", "--json"]]
 
 
 def test_intake_argv_maps_scope_to_the_cli_scope(cli):
@@ -135,8 +190,7 @@ def test_intake_argv_maps_scope_to_the_cli_scope(cli):
 def test_invalid_episode_never_reaches_the_subprocess(cli, bad):
     # Why: bool and float coerce quietly in Python, and a string is free-form text. Only a plain int 0..999 may
     # become argv. Anything else is refused before a single process starts.
-    out = srv.release_status(bad)
-    assert out == {"status": "error", "broken_link": None, "since": SINCE, "retry_after_s": None}
+    assert srv.release_status(bad) == {"status": "error", "broken_link": None, "since": SINCE, "retry_after_s": None}
     assert cli.calls == []
     assert srv.release_intake(bad) == {"status": "error", "broken_link": None, "since": SINCE, "retry_after_s": None}
     assert cli.calls == []
@@ -151,21 +205,34 @@ def test_invalid_scope_never_reaches_the_subprocess(cli, bad):
     assert cli.calls == []
 
 
-def test_no_argv_element_is_ever_a_write_or_approval_word(cli):
-    # Why: `--go`, tokens, `answer`, `set`, `mark` and `retry` are the engine's approval and override surface.
-    srv.release_status(0)
-    srv.release_status(999)
-    srv.release_intake(46, "release")
-    srv.release_intake(46, "clips")
-    srv.release_intake(46, "all")
-    assert cli.calls
-    for argv in cli.calls:
-        assert not FORBIDDEN_ARGV.intersection(argv), argv
-        assert argv[3] in {"status", "intake"}
+@pytest.mark.parametrize("word", FORBIDDEN_WORDS)
+def test_each_write_or_approval_word_is_refused_by_the_read_only_guard(word):
+    # Why: each word is tested on its own, so dropping any one entry from the guard's list fails a test.
+    argv = [sys.executable, "-m", srv.CLI_MODULE, "status", "46", word, "--json"]
+    with pytest.raises(RuntimeError):
+        srv._assert_read_only(argv)
+
+
+def test_guard_requires_the_json_flag_as_the_last_argument():
+    # Why: the reader parses JSON; an argv without --json would print prose that the parser must not guess at.
+    with pytest.raises(RuntimeError):
+        srv._assert_read_only([sys.executable, "-m", srv.CLI_MODULE, "status", "46"])
+    with pytest.raises(RuntimeError):
+        srv._assert_read_only([sys.executable, "-m", srv.CLI_MODULE, "status", "46", "--json", "--plain"])
+
+
+def test_guard_accepts_only_the_two_read_commands_of_the_release_module():
+    # Why: a command outside status and intake (even one not in the forbidden list) is not a read.
+    with pytest.raises(RuntimeError):
+        srv._assert_read_only([sys.executable, "-m", srv.CLI_MODULE, "retro-data", "46", "--json"])
+    with pytest.raises(RuntimeError):
+        srv._assert_read_only([sys.executable, "-m", "scripts.podcast_lib.other", "status", "46", "--json"])
+    srv._assert_read_only([sys.executable, "-m", srv.CLI_MODULE, "status", "46", "--json"])
+    srv._assert_read_only([sys.executable, "-m", srv.CLI_MODULE, "intake", "46", "--scope", "clips", "--json"])
 
 
 def test_seeded_fuzz_only_safe_argv_is_ever_spawned(cli):
-    # Why: whatever a caller sends, either it is refused with zero spawns, or the spawn is the fixed read command.
+    # Why: whatever a caller sends, either it is refused with zero spawns, or the spawn is a fixed read command.
     rng = random.Random(20261206)
     pieces = ["--go", "answer", "set", "mark", "retry", "../", "1; rm", " ", "46", "release", "clips", "all", "-",
               "\n", "--token", "go_publish", "0", "999"]
@@ -189,33 +256,52 @@ def test_seeded_fuzz_only_safe_argv_is_ever_spawned(cli):
         else:
             accepted += 1
         for argv in new:
-            assert not FORBIDDEN_ARGV.intersection(argv), argv
+            assert not set(srv.FORBIDDEN_ARGV).intersection(argv), argv
             assert argv[3] in {"status", "intake"} and argv[-1] == "--json"
             assert argv[4].isdigit() and 0 <= int(argv[4]) <= 999
     assert refused > 0 and accepted > 0  # the fuzz exercised both paths
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Subprocess hygiene: shell=False, argv list, closed stdin, allowlisted environment, bounded time.
+# One snapshot: release_status is a single read of `status --json`. It never mixes two reads.
 # ---------------------------------------------------------------------------------------------------------------
 
-def test_subprocess_is_started_without_a_shell_and_with_closed_stdin(monkeypatch):
-    # Why: a shell would reinterpret argv (`1; rm` style input); an inherited stdin could let the child read a TTY.
-    seen = {}
+def test_release_status_is_one_read_so_it_cannot_mix_snapshots(cli):
+    # Why: two separate reads can straddle an advance tick and disagree. One read of one file cannot.
+    srv.release_status(46)
+    assert len(cli.calls) == 1 and cli.calls[0][3] == "status"
 
-    def fake_run(argv, **kwargs):
-        seen.update(kwargs, argv=argv)
-        return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(status_doc()).encode(), stderr=b"")
 
-    monkeypatch.setattr(srv.subprocess, "run", fake_run)
+def test_release_status_carries_only_what_status_json_carries(cli):
+    # Why: exit, wake_in and needs_user exist only in `advance --json`. Re-deriving them here would let the
+    # server claim engine semantics it does not have. Open questions come from release_intake instead.
+    cli.routes["status"] = ok(status_doc([step("wait_build", "waiting", "polling", "2026-12-06T12:05:00+00:00")]))
+    out = srv.release_status(46)
+    assert set(out) == {"episode", "steps"}
+    assert set(out["steps"][0]) == {"name", "group", "status", "message", "link", "next_check_at"}
+
+
+def test_release_status_has_no_engine_derived_fields_even_with_open_intake(cli):
+    # Why: the intake route (a second read) is not consulted by release_status at all.
+    cli.routes["intake"] = CliResult(5, json.dumps(intake_doc([open_row("guest_bio")])), "")
+    out = srv.release_status(46)
+    assert not {"exit", "wake_in", "needs_user", "open_intake_keys", "snapshot_skew_possible"} & set(out)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Subprocess hygiene: shell=False, argv list, closed stdin, allowlisted environment, bounded time and output.
+# ---------------------------------------------------------------------------------------------------------------
+
+def test_process_is_started_without_a_shell_and_with_closed_stdin(monkeypatch):
+    # Why: a shell would reinterpret argv; an inherited stdin could let the child read a terminal.
+    popen = fake_popen(monkeypatch, stdout=json.dumps(status_doc()).encode())
     monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
-    monkeypatch.setattr(srv, "clock", lambda: NOW)
-    srv.release_status(46)  # the intake call uses the same fake; only the first call's kwargs are asserted
-    assert seen["shell"] is False
-    assert isinstance(seen["argv"], list) and all(isinstance(a, str) for a in seen["argv"])
-    assert seen["stdin"] is subprocess.DEVNULL
-    assert seen["cwd"] == str(srv.REPO_ROOT)
-    assert isinstance(seen["timeout"], int) and seen["timeout"] > 0
+    srv.release_status(46)
+    assert popen.kwargs["shell"] is False
+    assert isinstance(popen.argv, list) and all(isinstance(a, str) for a in popen.argv)
+    assert popen.kwargs["stdin"] is subprocess.DEVNULL
+    assert popen.kwargs["cwd"] == str(srv.REPO_ROOT)
+    assert isinstance(popen.wait_timeout, int) and popen.wait_timeout == srv.CLI_TIMEOUT_S
 
 
 def test_child_environment_is_an_allowlist_and_drops_every_secret(monkeypatch):
@@ -225,15 +311,9 @@ def test_child_environment_is_an_allowlist_and_drops_every_secret(monkeypatch):
                "SIB_RELEASE_CHILD": "childfakevalue0123456789", "BUFFER_API_KEY": "bufferfakevalue0123456789"}
     for k, v in secrets.items():
         monkeypatch.setenv(k, v)
-    envs = []
-
-    def fake_run(argv, **kwargs):
-        envs.append(kwargs["env"])
-        return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(intake_doc()).encode(), stderr=b"")
-
-    monkeypatch.setattr(srv.subprocess, "run", fake_run)
+    popen = fake_popen(monkeypatch, stdout=json.dumps(intake_doc()).encode())
     srv._spawn(["x"])
-    env = envs[0]
+    env = popen.kwargs["env"]
     assert set(env) <= set(srv.ENV_ALLOW) | {"SIB_UNATTENDED"}
     assert env["SIB_UNATTENDED"] == "1"
     for v in secrets.values():
@@ -242,41 +322,102 @@ def test_child_environment_is_an_allowlist_and_drops_every_secret(monkeypatch):
 
 def test_a_timed_out_engine_is_unreachable_not_a_pass(monkeypatch):
     # Why: a hung engine proves nothing about the episode. It is reported as unreachable with a retry hint.
-    def fake_run(argv, **kwargs):
-        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
-
-    monkeypatch.setattr(srv.subprocess, "run", fake_run)
+    fake_popen(monkeypatch, timeout=True)
     monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
-    out = srv.release_status(46)
-    assert out == {"status": "unreachable", "broken_link": "engine", "since": SINCE, "retry_after_s": 60}
+    assert srv.release_status(46) == {"status": "unreachable", "broken_link": "engine", "since": SINCE,
+                                      "retry_after_s": 60}
 
 
 def test_spawn_failure_on_the_mac_is_unreachable_mac_server(monkeypatch):
     # Why: if the server cannot even start the interpreter, the broken link is the Mac host, not the engine.
-    def fake_run(argv, **kwargs):
+    def refuse(argv, **kwargs):
         raise OSError("no such interpreter")
 
-    monkeypatch.setattr(srv.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "Popen", refuse)
     monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
-    out = srv.release_intake(46)
-    assert out == {"status": "unreachable", "broken_link": "mac_server", "since": SINCE, "retry_after_s": 60}
+    assert srv.release_intake(46) == {"status": "unreachable", "broken_link": "mac_server", "since": SINCE,
+                                      "retry_after_s": 60}
+
+
+def test_output_over_the_cap_is_refused_as_an_error(monkeypatch):
+    # Why: an unbounded stdout is a memory exhaustion path. Past the cap the read is refused, never truncated
+    # into something that parses.
+    big = b"{" + b" " * (srv.MAX_CLI_STDOUT_BYTES + 10) + b"}"
+    fake_popen(monkeypatch, stdout=big)
+    monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
+    assert srv.release_status(46) == {"status": "error", "broken_link": "engine", "since": SINCE,
+                                      "retry_after_s": None}
+
+
+def test_stderr_over_the_cap_is_refused_as_an_error(monkeypatch):
+    fake_popen(monkeypatch, stdout=b"{}", stderr=b"x" * (srv.MAX_CLI_STDERR_BYTES + 10), returncode=0)
+    monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
+    assert srv.release_intake(46)["status"] == "error"
+
+
+def test_output_just_under_the_cap_is_still_read(monkeypatch):
+    # Why: the cap must not reject a normal large-but-legal read.
+    doc = status_doc([step("wait_build", "done", "x" * 2000)])
+    payload = json.dumps(doc).encode()
+    assert len(payload) < srv.MAX_CLI_STDOUT_BYTES
+    fake_popen(monkeypatch, stdout=payload)
+    monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
+    assert srv.release_status(46)["episode"] == 46
+
+
+def test_excess_concurrent_calls_get_busy_at_once_and_spawn_nothing(monkeypatch):
+    # Why: a bearer-authenticated caller looping in parallel must not create unbounded processes. Past the limit a
+    # call is answered busy at once; it does not queue behind the others.
+    gate = threading.Event()
+    entered = []
+    lock = threading.Lock()
+
+    def slow(argv):
+        with lock:
+            entered.append(argv)
+        gate.wait(10)
+        return ok(status_doc())
+
+    monkeypatch.setattr(srv, "spawn_cli", slow)
+    threads = [threading.Thread(target=srv.release_status, args=(46,)) for _ in range(srv.MAX_CONCURRENT)]
+    for t in threads:
+        t.start()
+    deadline = time.monotonic() + 10
+    while len(entered) < srv.MAX_CONCURRENT and time.monotonic() < deadline:
+        time.sleep(0.01)
+    try:
+        out = srv.release_status(46)
+        assert out == {"status": "busy", "broken_link": None, "since": SINCE, "retry_after_s": 5}
+        assert len(entered) == srv.MAX_CONCURRENT
+    finally:
+        gate.set()
+        for t in threads:
+            t.join(10)
+
+
+def test_the_limit_is_two_by_default():
+    # Why: the default bound is part of the contract the docs state.
+    assert srv.MAX_CONCURRENT == 2
 
 
 # ---------------------------------------------------------------------------------------------------------------
 # Failure shapes: every failure is a structured shape, never data, and never a stale pass.
 # ---------------------------------------------------------------------------------------------------------------
 
+# exit 3 is busy. The real status and intake reads take no lock, so it is a defensive branch, not an expected one.
 STATUS_FAILURES = [
-    (rc(3), ("busy", None, 60)),  # exit 3: the state lock is held; try again, do not treat as a pass
+    (rc(3), ("busy", None, 60)),
     (rc(2), ("error", "engine", None)),  # the engine refused (no state, usage)
     (rc(2, "grants: unreadable store"), ("error", "auth", None)),
     (rc(1), ("error", "engine", None)),
     (CliResult(0, "not json", ""), ("error", "engine", None)),
     (ok({"facts": {}, "go": []}), ("error", "engine", None)),  # no steps list
-    (ok(status_doc([("Bad Name", "done", "", None)])), ("error", "engine", None)),  # charset check
-    (ok(status_doc([("wait_build", "finished", "", None)])), ("error", "engine", None)),  # unknown step status
-    (ok(status_doc([("wait_build", "waiting", "", "not a time")])), ("error", "engine", None)),
-    (rc(5), ("error", "engine", None)),  # `status` never exits 5; that is `intake` saying questions are open
+    (ok(status_doc([])), ("error", "engine", None)),  # an empty step list is not an all-done pass
+    (ok(status_doc([step("Bad Name", "done")])), ("error", "engine", None)),  # charset check
+    (ok(status_doc([step("wait_build", "finished")])), ("error", "engine", None)),  # unknown step status
+    (ok(status_doc([step("wait_build", "waiting", "", "not a time")])), ("error", "engine", None)),
+    (ok(status_doc([step("wait_build", "done", group="Bad Group")])), ("error", "engine", None)),
+    (rc(5), ("error", "engine", None)),  # `status` never exits 5
 ]
 
 
@@ -296,8 +437,9 @@ INTAKE_FAILURES = [
     (rc(1), ("error", "engine", None)),
     (CliResult(0, "{", ""), ("error", "engine", None)),
     (ok(intake_doc([open_row("guest_bio", "maybe")])), ("error", "engine", None)),  # unknown row state
+    (CliResult(5, json.dumps(intake_doc([open_row("guest_bio", "bogus")])), ""), ("error", "engine", None)),
+    (CliResult(5, json.dumps(intake_doc([open_row("guest_bio", "ok")])), ""), ("error", "engine", None)),
     (ok(intake_doc([open_row("Guest Bio")])), ("error", "engine", None)),  # key charset
-    (ok(intake_doc([open_row("guest_bio", "ok")])), ("error", "engine", None)),  # an open row cannot be ok
     (CliResult(0, json.dumps(intake_doc([open_row("guest_bio")])), ""),
      ("error", "engine", None)),  # rc 0 but a question is open: the exit code and the rows disagree
     (CliResult(5, json.dumps(intake_doc()), ""), ("error", "engine", None)),  # rc 5 but nothing is open
@@ -315,7 +457,7 @@ def test_intake_failures_are_shapes_never_data(cli, result, want):
 def test_never_a_stale_pass_after_a_good_read(cli):
     # Why: once a read succeeded, a later failure must not replay it. A green status from earlier is not a pass now.
     first = srv.release_status(46)
-    assert "steps" in first and first["exit"] == 0
+    assert first["steps"][0]["name"] == "wait_build"
     cli.routes["status"] = rc(1)
     second = srv.release_status(46)
     assert second == {"status": "error", "broken_link": "engine", "since": SINCE, "retry_after_s": None}
@@ -329,54 +471,75 @@ def test_intake_rc_5_is_the_normal_open_questions_case(cli):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# release_status content.
+# release_status content: what status carries, with links reduced to scheme, host and path.
 # ---------------------------------------------------------------------------------------------------------------
 
-def test_status_steps_are_name_status_link_only(cli):
-    cli.routes["status"] = ok(status_doc([("wait_build", "waiting", "polling https://example.invalid/build/1 now",
-                                           "2026-12-06T12:05:00+00:00"), ("youtube_publish", "done", "", None)]))
+def test_status_steps_carry_name_group_status_message_link_and_next_check(cli):
+    cli.routes["status"] = ok(status_doc([
+        step("wait_build", "waiting", "polling https://example.invalid/build/1 now", "2026-12-06T12:05:00+00:00",
+             group="publish-episode"),
+        step("youtube_publish", "done", "", None, group="publish-episode")]))
     out = srv.release_status(46)
-    assert out == {"episode": 46,
-                   "steps": [{"name": "wait_build", "status": "waiting", "link": "https://example.invalid/build/1"},
-                             {"name": "youtube_publish", "status": "done", "link": None}],
-                   "needs_user": [], "wake_in": 300, "exit": 3}
+    assert out == {"episode": 46, "steps": [
+        {"name": "wait_build", "group": "publish-episode", "status": "waiting",
+         "message": "polling https://example.invalid/build/1 now", "link": "https://example.invalid/build/1",
+         "next_check_at": "2026-12-06T12:05:00+00:00"},
+        {"name": "youtube_publish", "group": "publish-episode", "status": "done", "message": "", "link": None,
+         "next_check_at": None}]}
 
 
-def test_wake_in_is_the_soonest_wait_and_never_negative(cli):
-    cli.routes["status"] = ok(status_doc([("a_wait", "waiting", "", "2026-12-06T12:10:00+00:00"),
-                                          ("b_wait", "waiting", "", "2026-12-06T11:59:00+00:00")]))
-    assert srv.release_status(46)["wake_in"] == 0  # already due: 0, not -60
-    cli.routes["status"] = ok(status_doc([("a_wait", "waiting", "", "2026-12-06T12:10:00+00:00")]))
-    assert srv.release_status(46)["wake_in"] == 600
-    cli.routes["status"] = ok(status_doc([("a_done", "done", "", None)]))
-    assert srv.release_status(46)["wake_in"] is None
-
-
-@pytest.mark.parametrize("steps, open_keys, want_exit", [
-    ([("a", "done", "", None)], [], 0),
-    ([("a", "done", "", None), ("b", "failed", "", None)], [], 1),
-    ([("a", "blocked_on_user", "", None)], [], 5),
-    ([("a", "done", "", None)], ["guest_bio"], 5),
-    ([("a", "blocked", "", None)], [], 4),
-    ([("a", "waiting", "", None)], [], 3),
-    ([("a", "pending", "", None)], [], 3),
-    ([("a", "failed", "", None), ("b", "blocked_on_user", "", None)], [], 1),  # a failure outranks a question
+@pytest.mark.parametrize("raw, want", [
+    ("https://x.example.invalid/a?key=AIzaFAKEKEY123&x=1#frag", "https://x.example.invalid/a"),
+    ("https://x.example.invalid/a?sig=FAKESIG123456", "https://x.example.invalid/a"),
+    ("https://user:FAKEPASS@x.example.invalid/p", "https://x.example.invalid/p"),
+    ("https://user:FAKEPASS@x.example.invalid/p?token=abc#t", "https://x.example.invalid/p"),
 ])
-def test_exit_follows_the_advance_vocabulary(cli, steps, open_keys, want_exit):
-    cli.routes["status"] = ok(status_doc(steps))
-    cli.routes["intake"] = CliResult(5 if open_keys else 0, json.dumps(intake_doc([open_row(k) for k in open_keys])),
-                                     "")
-    assert srv.release_status(46)["exit"] == want_exit
+def test_link_keeps_scheme_host_and_path_only(cli, raw, want):
+    # Why: query strings carry keys and signatures; userinfo carries passwords; fragments carry nothing useful.
+    cli.routes["status"] = ok(status_doc([step("wait_build", "waiting", f"see {raw}", "2026-12-06T12:05:00+00:00")]))
+    link = srv.release_status(46)["steps"][0]["link"]
+    assert link == want
+    for leaked in ("key=", "sig=", "token=", "FAKEPASS", "frag", "AIza", "FAKESIG"):
+        assert leaked not in link
 
 
-def test_needs_user_lists_keys_only_never_values(cli):
-    # Why: an open row carries a suggested default and a go preview. Neither is for Maggie to read.
-    cli.routes["intake"] = CliResult(5, json.dumps(intake_doc([open_row(
-        "guest_bio", suggested="SECRETSUGGESTIONVALUE", preview="would run: SECRETPREVIEWVALUE")])), "")
-    out = srv.release_status(46)
-    assert out["needs_user"] == ["guest_bio"]
-    assert "SECRETSUGGESTIONVALUE" not in json.dumps(out)
-    assert "SECRETPREVIEWVALUE" not in json.dumps(out)
+def test_message_is_scrubbed_and_clipped_without_leaking_a_token_prefix(cli):
+    # Why: a clip can cut a token in two. The part left at the cut must not be a usable prefix of the token.
+    message = "x" * (srv.MESSAGE_CHARS - 20) + TOKEN
+    cli.routes["status"] = ok(status_doc([step("wait_build", "done", message)]))
+    msg = srv.release_status(46)["steps"][0]["message"]
+    assert len(msg) <= srv.MESSAGE_CHARS
+    assert TOKEN[:20] not in msg and TOKEN not in msg
+    assert msg.endswith("...") or "<redacted>" in msg
+
+
+def test_planted_token_never_leaves_in_any_valid_position(cli):
+    # Why: the token is planted in every position a valid-looking CLI field could carry it. None may leave.
+    cli.routes["status"] = ok(status_doc([
+        step(f"wait_{TOKEN}", "waiting", f"see https://example.invalid/{TOKEN}/x", "2026-12-06T12:05:00+00:00",
+             group=f"publish-{TOKEN}")]))
+    cli.routes["intake"] = CliResult(5, json.dumps(intake_doc([open_row(f"guest_{TOKEN}")], [f"ok_{TOKEN}"])), "")
+    s = json.dumps(srv.release_status(46))
+    i = json.dumps(srv.release_intake(46))
+    assert TOKEN not in s and TOKEN not in i
+    assert "<redacted>" in s
+
+
+@pytest.mark.parametrize("planted", [
+    f"Bearer {BEARER_VALUE}", f"authorization: Bearer {BEARER_VALUE}", f"{TOKEN} and Bearer {BEARER_VALUE}",
+    f"https://user:{BEARER_VALUE}@example.invalid/x",
+])
+def test_planted_secrets_in_every_field_of_fake_output_never_leak(cli, planted):
+    # Why: whatever shape the engine's output takes, the token and bearer strings never reach the caller. Either the
+    # shape is refused (error) or the planted text is scrubbed out of it.
+    cli.routes["status"] = ok({"facts": {"note": planted}, "go": [planted], "steps": [
+        {"step": f"wait_{TOKEN}", "group": planted, "status": "waiting", "message": planted,
+         "next_check_at": "2026-12-06T12:05:00+00:00"}]})
+    cli.routes["intake"] = CliResult(5, json.dumps({"open": [open_row(planted)], "ok": [planted]}), "")
+    for out in (srv.release_status(46), srv.release_intake(46)):
+        text = json.dumps(out)
+        assert TOKEN not in text
+        assert BEARER_VALUE not in text
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -406,40 +569,18 @@ def test_go_items_return_state_only_never_their_preview(cli):
 # Egress: every string leaving the process is scrubbed, through a walker no field can skip.
 # ---------------------------------------------------------------------------------------------------------------
 
-def test_planted_token_never_leaves_in_any_valid_position(cli):
-    # Why: the token is planted in every position a valid-looking CLI field could carry it. None may leave.
-    cli.routes["status"] = ok(status_doc([
-        (f"wait_{TOKEN}", "waiting", f"see https://example.invalid/{TOKEN}/x", "2026-12-06T12:05:00+00:00")]))
-    cli.routes["intake"] = CliResult(5, json.dumps(intake_doc([open_row(f"guest_{TOKEN}")], [f"ok_{TOKEN}"])), "")
-    s = json.dumps(srv.release_status(46))
-    i = json.dumps(srv.release_intake(46))
-    assert TOKEN not in s and TOKEN not in i
-    assert "<redacted>" in s
-
-
-@pytest.mark.parametrize("planted", [
-    f"Bearer {BEARER_VALUE}", f"authorization: Bearer {BEARER_VALUE}", f"{TOKEN} and Bearer {BEARER_VALUE}",
-    f"https://user:{BEARER_VALUE}@example.invalid/x",
-])
-def test_planted_secrets_in_every_field_of_fake_output_never_leak(cli, planted):
-    # Why: the property. Whatever shape the engine's output takes, the token and bearer strings never reach
-    # the caller. Either the shape is refused (error) or the planted text is scrubbed out of it.
-    steps = [(f"wait_{TOKEN.lower()}", "waiting", planted, "2026-12-06T12:05:00+00:00")]
-    cli.routes["status"] = ok({"facts": {"note": planted}, "go": [planted], "steps": [
-        {"step": s, "group": planted, "status": st, "message": m, "next_check_at": nca} for s, st, m, nca in steps]})
-    cli.routes["intake"] = CliResult(5, json.dumps({"open": [open_row(planted)], "ok": [planted]}), "")
-    for out in (srv.release_status(46), srv.release_intake(46)):
-        text = json.dumps(out)
-        assert TOKEN not in text
-        assert BEARER_VALUE not in text
-
-
 def test_scrub_tree_walks_keys_values_and_lists():
     # Why: the walker, not the individual shaper, is the guarantee. Keys, nested dicts and list items all pass.
     out = srv.scrub_tree({f"k_{TOKEN}": {"deep": [f"a {TOKEN} b", {"x": f"Bearer {BEARER_VALUE}"}]}})
     text = json.dumps(out)
     assert TOKEN not in text and BEARER_VALUE not in text
     assert "<redacted>" in text
+
+
+def test_a_short_bearer_value_is_scrubbed_even_where_the_redact_rules_miss_it():
+    # Why: the Bearer rule is ours on top of the redact rules, which need a longer value with a digit.
+    assert "tok" not in srv.scrub_tree({"f": "Bearer tok"})["f"]
+    assert "abc" not in srv.scrub_tree({"f": "bearer abc"})["f"]
 
 
 def test_egressed_wrapper_scrubs_a_new_field_it_has_never_seen():
@@ -478,6 +619,12 @@ def test_short_token_refused_and_the_error_never_echoes_it(short):
     assert short not in str(info.value)
 
 
+def test_a_token_of_exactly_the_minimum_length_is_accepted():
+    # Why: the boundary is 24 characters inclusive; 23 is refused above.
+    assert srv.MIN_TOKEN_CHARS == 24
+    assert srv.load_config({srv.TOKEN_ENV: "a" * 24}).token == "a" * 24
+
+
 @pytest.mark.parametrize("bad", ["has space " + "a" * 30, "tab\t" + "a" * 30, "non-ascii-é" + "a" * 30,
                                  "slash/" + "a" * 30])
 def test_token_must_be_url_safe_because_it_is_sent_in_a_header(bad):
@@ -491,21 +638,44 @@ def test_valid_config_defaults_to_loopback_and_port_8851():
     assert cfg.token == TOKEN and cfg.bind == "127.0.0.1" and cfg.port == 8851
 
 
-@pytest.mark.parametrize("bind", ["mac.local", "localhost", "", "100.64.0.1:8851"])
+@pytest.mark.parametrize("bind", ["mac.local", "localhost", "", "100.64.0.1:8851", "[::1]", "[::1]:8851"])
 def test_bind_must_be_an_ip_literal_not_a_name(bind):
-    # Why: a hostname could resolve somewhere unexpected; the Tailscale IP is set as a literal.
+    # Why: a hostname could resolve somewhere unexpected; the Tailscale address is set as a literal.
     with pytest.raises(srv.ConfigError):
         srv.load_config({srv.TOKEN_ENV: TOKEN, srv.BIND_ENV: bind})
 
 
-def test_tailscale_bind_address_is_accepted():
-    assert srv.load_config({srv.TOKEN_ENV: TOKEN, srv.BIND_ENV: "100.64.0.1"}).bind == "100.64.0.1"
+@pytest.mark.parametrize("bind", ["100.64.0.1", "::1", "fd7a:115c:a1e0::1"])
+def test_tailscale_and_loopback_addresses_are_accepted_ipv4_and_ipv6(bind):
+    assert srv.load_config({srv.TOKEN_ENV: TOKEN, srv.BIND_ENV: bind}).bind == bind
+
+
+@pytest.mark.parametrize("bind", ["0.0.0.0", "::"])
+def test_binding_to_every_interface_is_refused(bind):
+    # Why: "all interfaces" would expose the server beyond the Tailscale address it is meant for.
+    with pytest.raises(srv.ConfigError):
+        srv.load_config({srv.TOKEN_ENV: TOKEN, srv.BIND_ENV: bind})
+
+
+@pytest.mark.parametrize("bind, hosts, origins", [
+    ("127.0.0.1", ["127.0.0.1:8851", "127.0.0.1"], ["http://127.0.0.1:8851"]),
+    ("::1", ["[::1]:8851", "[::1]"], ["http://[::1]:8851"]),
+    ("fd7a:115c:a1e0::1", ["[fd7a:115c:a1e0::1]:8851", "[fd7a:115c:a1e0::1]"],
+     ["http://[fd7a:115c:a1e0::1]:8851"]),
+])
+def test_transport_allowlists_bracket_ipv6_literals(bind, hosts, origins):
+    # Why: an unbracketed IPv6 host ("::1:8851") never matches the Host header, so every request would be refused.
+    assert srv.transport_hosts(bind, 8851) == (hosts, origins)
 
 
 @pytest.mark.parametrize("port", ["0", "65536", "http", "-1"])
 def test_port_must_be_a_valid_tcp_port(port):
     with pytest.raises(srv.ConfigError):
         srv.load_config({srv.TOKEN_ENV: TOKEN, srv.PORT_ENV: port})
+
+
+def _run_asgi(headers, scope_type="http"):
+    return asyncio.run(_asgi(headers, scope_type))
 
 
 async def _asgi(headers, scope_type="http"):
@@ -545,10 +715,6 @@ def test_missing_wrong_or_malformed_auth_is_401_and_never_reaches_the_app(header
     status, _, _, called = _run_asgi(headers)
     assert status == 401
     assert called == []
-
-
-def _run_asgi(headers, scope_type="http"):
-    return asyncio.run(_asgi(headers, scope_type))
 
 
 def test_401_body_and_headers_never_contain_the_token_or_the_expected_value():
@@ -595,9 +761,9 @@ def _tree_digest(root: Path) -> dict[str, str]:
 
 
 def test_fuzz_run_leaves_grants_and_state_files_byte_identical(cli, tmp_path):
-    # Why: Maggie's reads must never change an approval record or the release state. The server has no
-    # setting that points at these files; this fuzz run (fake spawner, tmp tree) checks it writes nothing.
-    # It does NOT prove the real engine is read-only: that is the engine's own code and is not run here.
+    # Why: Maggie's reads must never change an approval record or the release state. The server has no setting
+    # that points at these files; this fuzz run (fake spawner, tmp tree) checks it writes nothing. It does NOT prove
+    # the real engine is read-only: that is the engine's own code and is not run here.
     state = tmp_path / "state"
     grants = tmp_path / "grants"
     state.mkdir()
