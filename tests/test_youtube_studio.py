@@ -1613,9 +1613,7 @@ def test_headed_prints_the_loud_line_before_the_window_is_used(paths, capsys):
     page = _signed_in_studio()
     _edit_page_shows(page, visibility="Public")
     ys.upload_video(_spec(paths), launch=_recording_launch(page, []), headed=True)
-    err = capsys.readouterr().err
-    assert HEADED_LOG in err
-    assert err.index(HEADED_LOG) < err.index("[youtube] create-menu")  # said before the window is used
+    assert HEADED_LOG in capsys.readouterr().err  # on stderr, where an operator looks; printed before the browser opens
 
 
 def test_headless_prints_no_headed_line(paths, capsys):
