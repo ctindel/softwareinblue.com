@@ -35,8 +35,8 @@ SNAPSHOT_ROOT/<label>/ (0700; snapshots older than 14 days are deleted on each
 run) and name the step that failed. Nothing is retried with a different selector.
 Exception text is redacted before it is printed or saved.
 
-During an upload, an announcement dialog ("Got it", "Dismiss", "No thanks", "Not now",
-"Close", and no other button, with no Publish/Save/Delete-type word) is closed and logged.
+During an upload, an announcement dialog (1 to 3 buttons, all of "Got it", "Dismiss", "No thanks",
+"Not now", "Close"; no upload, draft, visibility, discard or publish word in its text) is closed and logged.
 Any other dialog stops the run without a click. The upload wizard (the dialog that appears once
 the file is accepted, titled with the file name) is recognised by its contents and left alone.
 The file is chosen again at most once, and only when a dialog was closed and no wizard is up.
@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import unicodedata
 import re
 import stat
 import sys
@@ -113,21 +114,30 @@ PROGRESS_EVERY_S = 60
 FORM_SLICE_S = 5  # the details-form wait looks for announcement dialogs this often
 FILE_RECHECK_S = 10  # a dialog was closed and the form is still missing this long after the file: choose it once more
 
-# Announcement dialogs (dismiss_interstitials). A dialog is closed only if EVERY visible button has one of these
-# exact names, and no forbidden word appears in its text. The Upload dialog is never closed (by heading).
-INTERSTITIAL_BUTTONS = ("Got it", "Dismiss", "No thanks", "Not now", "Close")
-INTERSTITIAL_FORBIDDEN_RE = re.compile(
-    r"\b(?:Publish|Schedule|Save|Done|Delete|Confirm|Visibility|Public|Private|Unlisted|Copyright|Terms)\b",
-    re.IGNORECASE)
-UPLOAD_DIALOG_HEADING = "Upload videos"
+# ---------------------------------------------------------------------------
+# Dialogs over the upload. Text is compared folded (_fold). A dialog is closed only if it is a STRICT announcement
+# (_announcement_button). The upload itself is never closed and never an error (_is_upload_dialog): the Upload
+# dialog, the wizard titled with the file name, and any progress, complete, discard or publish dialog.
+# ---------------------------------------------------------------------------
+INTERSTITIAL_BUTTONS = ("got it", "dismiss", "no thanks", "not now", "close")  # folded names
+MAX_BUTTONS_IN_ANNOUNCEMENT = 3
 MAX_DISMISSALS_PER_CHECK = 3
-# The upload wizard (Details / Video elements / Checks / Visibility) is recognised by what it shows. The live
-# wizard is titled with the FILE NAME, so the heading alone is not enough. A wizard is never closed and never
-# an error. Any one of these on the page means an upload has started (see StudioPage._wizard_present).
+UPLOAD_HEADING = "upload videos"  # folded
+# A word here, in an announcement's text, means it is about the upload, a draft, visibility, a discard, a publish
+# or a terms notice. Such a dialog is never closed; it stops the run.
+ANNOUNCEMENT_BLOCK_WORDS = (
+    "upload", "uploading", "uploaded", "video", "videos", "draft", "drafts", "visibility", "public", "private",
+    "unlisted", "publish", "published", "schedule", "scheduled", "discard", "cancel", "remove", "leave", "delete",
+    "replace", "abort", "save", "saved", "done", "confirm", "copyright", "terms", "processing", "checks", "complete",
+    "progress", "file", "thumbnail", "details", "next")
+ANNOUNCEMENT_BLOCK_RE = re.compile(r"\b(?:" + "|".join(ANNOUNCEMENT_BLOCK_WORDS) + r")\b|\.(?:mp4|mov|mkv|webm)\b")
+# Cues that the upload itself is on the page (folded text). Any one of them makes a dialog the upload.
 UPLOAD_WIZARD_TEXT_RE = re.compile(
-    r"\b(?:Uploading|Saving\.\.\.|Upload complete|Checks complete|Processing)\b|\d{1,3}% \.\.\.|youtu\.be/")
-UPLOAD_STEPPER_RE = re.compile(r"\b(?:Details|Video elements|Checks|Visibility)\b")  # two or more = the stepper
-UPLOAD_WIZARD_BUTTON_TEXT = ("Select from video", "Upload file")  # with a 'Next' button, these mark the wizard
+    r"\b(?:uploading|saving\.\.\.|upload complete|checks complete|processing)\b|youtu\.be/")
+DIALOG_PERCENT_RE = re.compile(r"\b\d{1,3}(?:\.\d+)?\s?%")  # a progress percent inside a dialog
+BODY_PROGRESS_RE = re.compile(r"\b\d{1,3}\s?% \.\.\.")  # the footer's "3% ... 4 minutes left" (not a dashboard 4.8%)
+STEPPER_RE = re.compile(r"\b(?:details|video elements|checks|visibility)\b")  # 2+ labels = the stepper
+UPLOAD_WIZARD_BUTTON_TEXT = ("select from video", "upload file")  # with a visible 'Next', these mark the wizard
 VIDEO_LINK_RE = re.compile(r"https://youtu\.be/[A-Za-z0-9_-]+")
 UPLOAD_WARNING = ("an upload may be in progress or half-created in Studio (video link {link}); "
                   "check Studio drafts before retrying")
@@ -467,7 +477,17 @@ def classify(url: str, *, ready: bool, chooser: bool) -> str:
 
 
 def _squash(text: str) -> str:
-    return " ".join((text or "").split())
+    """The text as the driver compares it: NFKC, zero-width and bidi characters removed, every whitespace run one space."""
+    t = unicodedata.normalize("NFKC", text or "")
+    return " ".join("".join(ch for ch in t if unicodedata.category(ch) != "Cf").split())
+
+
+def _first_difference(typed: str, read: str, width: int = 40) -> str:
+    """Where two texts first part, with context from each side (not the whole texts)."""
+    a, b = _squash(typed), _squash(read)
+    i = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
+    start = max(0, i - 10)
+    return f"at character {i}: expected {a[start:start + width]!r}, read {b[start:start + width]!r}"
 
 
 def _say(msg: str, *, err: bool = False) -> None:
@@ -608,6 +628,14 @@ class UnknownDialog(Exception):
         self.heading = heading
 
 
+def _fold(text: str) -> str:
+    return _squash(text).casefold()
+
+
+def _button_key(text: str) -> str:
+    return re.sub(r"[^\w]+$", "", _fold(text))  # 'Got it!' is 'got it'
+
+
 def _first_line(text: str) -> str:
     for line in text.splitlines():
         if line.strip():
@@ -615,56 +643,76 @@ def _first_line(text: str) -> str:
     return ""
 
 
-def _wizard_text(text: str) -> bool:
-    """True if the text shows an upload in progress or the wizard's stepper (two or more of its labels)."""
-    return UPLOAD_WIZARD_TEXT_RE.search(text) is not None or len(set(UPLOAD_STEPPER_RE.findall(text))) >= 2
+@dataclass
+class _Dialog:
+    node: Any
+    text: str
+    heading: str
+    shown: list  # visible button locators, in DOM order
+    keys: list  # their folded names
 
 
-def _is_upload_wizard(dialog: Any, heading: str, text: str, names: list[str]) -> bool:
-    """True if the dialog is the upload (the Upload dialog, or the wizard titled with the file name). Judged by
-    contents: the heading 'Upload videos'; a Title textbox; wizard text (see _wizard_text); or a 'Next' button
-    with 'Select from video' or 'Upload file'."""
-    if heading == UPLOAD_DIALOG_HEADING:
-        return True
-    if dialog.get_by_role("textbox", name=re.compile(r"title", re.IGNORECASE)).count() > 0:
-        return True
-    if _wizard_text(text):
-        return True
-    return "Next" in names and any(t in text for t in UPLOAD_WIZARD_BUTTON_TEXT)
-
-
-def _find_dismissable(page: Any) -> Optional[tuple[str, Any]]:
-    """The first announcement that may be closed, as (heading, button). Every visible dialog is read first, so an
-    unknown one raises before anything is clicked."""
-    found: Optional[tuple[str, Any]] = None
-    dialogs = page.get_by_role("dialog")
-    for i in range(dialogs.count()):
-        d = dialogs.nth(i)
-        if not d.is_visible():
-            continue
-        text = d.inner_text()
-        heading = _first_line(text)
-        buttons = d.get_by_role("button")
-        shown = [buttons.nth(j) for j in range(buttons.count()) if buttons.nth(j).is_visible()]
-        names = [_squash(b.inner_text()) for b in shown]
-        if _is_upload_wizard(d, heading, text, names):
-            continue
-        if not names or any(n not in INTERSTITIAL_BUTTONS for n in names) or INTERSTITIAL_FORBIDDEN_RE.search(text):
-            raise UnknownDialog(heading)
-        if found is None:
-            found = (heading, shown[0])  # every shown button is allowlisted here, so any of them is safe
+def _dialogs(page: Any) -> list[_Dialog]:
+    """Every visible dialog and alertdialog, read in full. Reading them all before any click lets an unknown one
+    stop the run before anything is clicked."""
+    found: list[_Dialog] = []
+    for role in ("dialog", "alertdialog"):
+        listed = page.get_by_role(role)
+        for i in range(listed.count()):
+            node = listed.nth(i)
+            if not node.is_visible():
+                continue
+            text = node.inner_text()
+            buttons = node.get_by_role("button")
+            shown = [b for b in (buttons.nth(j) for j in range(buttons.count())) if b.is_visible()]
+            found.append(_Dialog(node, text, _first_line(text), shown, [_button_key(b.inner_text()) for b in shown]))
     return found
 
 
-def dismiss_interstitials(page: Any, log: Callable[[str], None]) -> int:
-    """Close announcement dialogs that are on the allowlist. Returns how many were closed.
+def _is_upload_dialog(d: _Dialog) -> bool:
+    """True if the dialog is the upload: the Upload dialog, the wizard titled with the file name, or any progress cue.
+    Never clicked and never an error."""
+    folded = _fold(d.text)
+    if _fold(d.heading) == UPLOAD_HEADING:
+        return True
+    if d.node.get_by_role("textbox", name=re.compile(r"title", re.IGNORECASE)).count() > 0:
+        return True
+    if UPLOAD_WIZARD_TEXT_RE.search(folded) or DIALOG_PERCENT_RE.search(folded):
+        return True
+    if len(set(STEPPER_RE.findall(folded))) >= 2:
+        return True
+    return "next" in d.keys and any(t in folded for t in UPLOAD_WIZARD_BUTTON_TEXT)
 
-    Closes at most MAX_DISMISSALS_PER_CHECK per call. Raises UnknownDialog, without clicking, if any visible
-    dialog is not an allowlisted announcement. Each close is logged as `[youtube] dismissed-interstitial: <heading>`.
+
+def _announcement_button(d: _Dialog) -> Optional[Any]:
+    """The button to click if the dialog is a strict announcement: 1 to 3 buttons, all allowlisted, and no upload,
+    progress, draft, visibility, discard or publish word anywhere in its text. None otherwise (the dialog is unknown)."""
+    if not 1 <= len(d.keys) <= MAX_BUTTONS_IN_ANNOUNCEMENT:
+        return None
+    if any(k not in INTERSTITIAL_BUTTONS for k in d.keys):
+        return None
+    if ANNOUNCEMENT_BLOCK_RE.search(_fold(d.text)):
+        return None
+    return d.shown[0]
+
+
+def dismiss_interstitials(page: Any, log: Callable[[str], None]) -> int:
+    """Close strict announcement dialogs. Returns how many were closed.
+
+    The upload is never touched. Any other visible dialog raises UnknownDialog before anything is clicked.
+    Closes at most MAX_DISMISSALS_PER_CHECK per call. Each close is logged as `[youtube] dismissed-interstitial: <heading>`.
     """
     closed = 0
     while True:
-        target = _find_dismissable(page)
+        target: Optional[tuple[str, Any]] = None
+        for d in _dialogs(page):
+            if _is_upload_dialog(d):
+                continue
+            button = _announcement_button(d)
+            if button is None:
+                raise UnknownDialog(d.heading)
+            if target is None:
+                target = (d.heading, button)
         if target is None:
             return closed
         heading, button = target
@@ -693,7 +741,7 @@ class StudioPage:
         """The warning for an upload that may be running in Studio, or None. Names the video link if the page shows one."""
         try:
             body = self.page.inner_text("body")
-            wizard = _wizard_text(body) or _visible(self.page, "title_box")
+            wizard = self._wizard_present()
         except Exception:  # the page is unreadable: a file that was chosen may still be transferring
             body, wizard = "", self.file_chosen
         if not wizard:
@@ -739,7 +787,7 @@ class StudioPage:
         loc.fill(value)
         got = _read(loc)
         if _squash(got) != _squash(value):
-            raise RuntimeError(f"{what} reads {got[:80]!r} after filling, expected {value[:80]!r}")
+            raise RuntimeError(f"{what} does not read back as typed; {_first_difference(value, got)}")
 
     def _click_checked(self, key: str, what: str) -> None:
         loc = _loc(self.page, key).first
@@ -785,10 +833,16 @@ class StudioPage:
         _loc(self.page, "file_input").first.set_input_files(str(checked.path))
 
     def _wizard_present(self) -> bool:
-        """True if any wizard indicator is up (title box, progress, stepper, link...). Choosing the file again is then unsafe."""
+        """True if the upload is on the page: the title box, progress or stepper text, the video link, or a dialog
+        that is the upload itself. Choosing the file again is then unsafe."""
         if _visible(self.page, "title_box"):
             return True
-        return _wizard_text(self.page.inner_text("body"))
+        body = _fold(self.page.inner_text("body"))
+        if UPLOAD_WIZARD_TEXT_RE.search(body) or BODY_PROGRESS_RE.search(body):
+            return True
+        if len(set(STEPPER_RE.findall(body))) >= 2:
+            return True
+        return any(_is_upload_dialog(d) for d in _dialogs(self.page))
 
     def _await_details_form(self, checked: CheckedVideo) -> None:
         """Wait up to UI_TIMEOUT_S for the details form, in FORM_SLICE_S slices, closing announcements between them.
@@ -802,6 +856,8 @@ class StudioPage:
         closed = 0
         chosen_again = False
         while True:
+            if _visible(p, "title_box"):  # the form is up: dialogs are no longer this step's concern
+                return
             closed += self._dismiss()
             if _visible(p, "title_box"):
                 return
@@ -889,10 +945,12 @@ class StudioPage:
             raise self.fail(f"video {video_id} could not be opened on its Studio page "
                             f"({type(e).__name__}: {e})") from e
         problems: list[str] = []
-        if _squash(_read(_loc(p, "title_box").first)) != _squash(spec.title):
-            problems.append("title differs")
-        if _squash(_read(_loc(p, "description_box").first)) != _squash(spec.description):
-            problems.append("description differs")
+        title = _read(_loc(p, "title_box").first)
+        if _squash(title) != _squash(spec.title):
+            problems.append(f"title differs: {_first_difference(spec.title, title)}")
+        description = _read(_loc(p, "description_box").first)
+        if _squash(description) != _squash(spec.description):
+            problems.append(f"description differs: {_first_difference(spec.description, description)}")
         body = p.inner_text("body")
         if spec.publish_at is not None:
             m = SCHEDULE_RE.search(body)
