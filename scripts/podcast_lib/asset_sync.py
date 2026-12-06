@@ -382,9 +382,9 @@ class DriveClient:
                 return fn()
             except drive_share.DriveError as e:
                 if not TRANSIENT.search(str(e)) or attempt >= RETRIES:
-                    raise SyncFailed(link, str(e)[:300]) from None
+                    raise SyncFailed(link, scrub(str(e))[:300]) from None  # scrub first: a cut can split a path
                 delay = min(2 ** attempt, BACKOFF_CAP_S)
-                print(f"{link}: transient error, retry in {delay}s ({str(e)[:120]})", file=sys.stderr)
+                print(f"{link}: transient error, retry in {delay}s ({scrub(str(e))[:120]})", file=sys.stderr)
                 self._children.clear()
                 self._sleep(delay)
                 attempt += 1
