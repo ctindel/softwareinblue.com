@@ -12,7 +12,7 @@ news_keywords = []
 podcast_duration = "00:50:03"
 podcast_file = ""
 podcast_bytes = ""
-title = "Episode 5 | Douglas Hanna, COO Grafana Labs | Salesforce.com 10K Breakdown"
+title = "#5 Salesforce 10K Breakdown — Douglas Hanna, Grafana Labs COO"
 youtube = "8JoG_oagCd4"
 
 categories = ["Cloud Technology"]

@@ -12,7 +12,7 @@ news_keywords = []
 podcast_duration = "00:43:30"
 podcast_file = ""
 podcast_bytes = ""
-title = "Episode 6 | Adrian Havill aka Eido Inoue | Japanese IPO Market"
+title = "#6 Inside the Japanese IPO Market — Adrian Havill"
 youtube = "OrjeEGtYfS4"
 
 categories = ["Cloud Technology"]
