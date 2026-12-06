@@ -79,6 +79,29 @@ Automating YouTube Studio is against YouTube's Terms of Service and Google's sig
 
 `--headed` (or `SIB_YOUTUBE_HEADED=1` in the environment; the option wins) shows the Studio browser window while the upload runs, so the owner can watch it. It changes the launch mode only: the same steps, clicks and checks run, and no gate, video-root rule, dialog allowlist or wizard rule is relaxed. A loud line says the window is visible. Do not click in the window while the upload runs. The window stays open until the command returns. `--headed` with `--dry-run` does nothing extra. The release engine never passes `--headed` and never gives its child the `SIB_YOUTUBE_HEADED` variable; a run started by the engine ignores both and stays headless. Without `--headed` nothing changes.
 
+## Finish an existing draft (--resume-video-id, no upload)
+
+Use this when the video is already in Studio as a private draft and the automation did not finish it. It uploads nothing and chooses no file, so the large master is not sent again. `<VIDEO_ID>` is the 11 characters in the video's Studio URL. `SIB_YOUTUBE_CHANNEL` (`UC...`) must be set, because the page's channel is checked against it.
+
+```bash
+# plan only: opens nothing, changes nothing
+python3 podcast.py publish-episode-youtube <EPISODE> --resume-video-id <VIDEO_ID> --dry-run
+
+# (a) private, fill only: title, description, thumbnail, audience, Private, Save. Records nothing.
+python3 podcast.py publish-episode-youtube <EPISODE> --resume-video-id <VIDEO_ID>
+
+# (b) public: the same gate as the upload. Run it in a normal terminal window (not a Claude `!` command).
+python3 podcast.py publish-episode-youtube <EPISODE> --resume-video-id <VIDEO_ID> --visibility public
+```
+
+- Refused before any browser opens: an id that is not 11 characters; `--video`, `--video-root` or `--upload` with it; a public or scheduled run without a terminal (stdin and stdout must be TTYs and `SIB_UNATTENDED` not `1`). The gate is a terminal check only; no typed confirmation is required. Nothing is typed for the public run.
+- Refused after opening, changing nothing: a video that is already Public, Unlisted or Scheduled; a page whose state cannot be read; a page whose URL names another channel.
+- Clicks are a fixed list: Save, the thumbnail upload control, the audience radio, the visibility radio and its Done, and the title, description and schedule fields. Nothing else is clicked (no Delete, Discard, Publish or the wizard's final button). No file input is touched.
+- After Save the page is loaded again and read back. One `[youtube] OK <field>` or `FAIL <field>` line is printed for title, description, visibility or schedule, and thumbnail. A FAIL stops the run and records nothing.
+- Only a public or scheduled result that is verified is written to the metadata and the episode page (the same record as the upload). A private run writes nothing.
+- The release engine never uses this mode (a test asserts it), and a run started by the engine refuses it.
+- Unverified until the first live run: that the edit page's URL carries the channel id (if it does not, the run refuses, safely); the draft-state wording ("Private", "Draft"); the Save button's label; the visibility editor's Done button; and whether the thumbnail check (the thumbnail element on a fresh load) confirms that this file, and not an older one, is set.
+
 ## Next step
 
 `sib-youtube-wait-public`
