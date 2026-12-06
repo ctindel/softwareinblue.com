@@ -14,6 +14,7 @@ import typer
 from typer.testing import CliRunner
 
 from scripts.podcast_lib import asset_sync
+from scripts.podcast_lib.commands import sync_assets
 from scripts.podcast_lib.asset_sync import SyncFailed, SyncRefused
 
 
@@ -41,7 +42,7 @@ def make_gen(env, files: dict[str, bytes], episode: str = "46") -> Path:
 
 
 def local_run(**kw) -> int:
-    return asset_sync.run("46", local=True, drive=False, go=True, runner=_no_drive, **kw)
+    return sync_assets.run("46", local=True, drive=False, go=True, runner=_no_drive, **kw)
 
 
 def target(env, episode: str = "46") -> Path:
@@ -142,7 +143,7 @@ def test_paths_that_escape_the_root_are_refused(tmp_path):
 def test_dry_run_writes_nothing_and_calls_nothing(env, capsys):
     """Why: the default must be safe to run at any time; a dry run that makes a folder or a ledger is a real run."""
     make_gen(env, {"a.txt": b"a"})
-    assert asset_sync.run("46", local=True, drive=True, go=False, runner=_no_drive) == 0
+    assert sync_assets.run("46", local=True, drive=True, go=False, runner=_no_drive) == 0
     assert not env.local.exists()
     assert not (env.home / ".config" / "sib-buffer").exists()
     assert "dry run" in capsys.readouterr().out
@@ -179,14 +180,14 @@ def test_all_stops_at_the_first_failing_episode(env):
     root = make_gen(env, {"a.txt": b"a"}, episode="23.5")
     (root / "link.txt").symlink_to(root / "a.txt")
     make_gen(env, {"b.txt": b"b"}, episode="46")
-    assert asset_sync.run(None, local=True, drive=False, go=True, runner=_no_drive) == 1
+    assert sync_assets.run(None, local=True, drive=False, go=True, runner=_no_drive) == 1
     assert not (env.local / "Episode46").exists()
 
 
 def test_all_with_no_generated_root_is_refused(env):
     """Why: --all against a missing root must say so, not report that nothing needed syncing."""
     env.gen_root.rmdir()
-    assert asset_sync.run(None, local=True, drive=False, go=True, runner=_no_drive) == 2
+    assert sync_assets.run(None, local=True, drive=False, go=True, runner=_no_drive) == 2
 
 
 def test_ledger_is_0600_and_a_loose_ledger_is_refused(env):
@@ -211,7 +212,7 @@ def test_a_second_run_is_refused_while_one_holds_the_lock(env):
 def test_command_refuses_conflicting_scopes_and_all_with_an_episode(env):
     """Why: the flags must say exactly what runs; a contradictory invocation changes nothing."""
     app = typer.Typer()
-    app.command()(asset_sync.command)
+    app.command()(sync_assets.command)
     cli = CliRunner()
     assert cli.invoke(app, ["46", "--local-only", "--drive-only"]).exit_code == 2
     assert cli.invoke(app, ["46", "--all"]).exit_code == 2

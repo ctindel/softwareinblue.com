@@ -26,13 +26,10 @@ import os
 import re
 import sys
 import tempfile
-import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
-
-import typer
 
 from scripts.podcast_lib import drive_share
 from scripts.podcast_lib.release.private import PrivateFileError, open_private, private_dir
@@ -488,7 +485,7 @@ def _mb(n: int) -> str:
     return f"{n / 1_000_000:.1f} MB"
 
 
-def _sync_episode(episode: str, *, local: bool, drive: bool, go: bool, allow_fallback: bool,
+def sync_episode(episode: str, *, local: bool, drive: bool, go: bool, allow_fallback: bool,
                   runner: Optional[Runner], sleep: Callable[[float], None]) -> None:
     folder = episode_folder(episode)
     gen = _generated_dir(episode)
@@ -514,55 +511,3 @@ def _sync_episode(episode: str, *, local: bool, drive: bool, go: bool, allow_fal
             client._retrying("drive_auth", client.probe_root)
             done = sync_drive(folder, sources, ledger, client, persist=lambda data: write_ledger(folder, data))
             print(f"  drive: {done} file(s) uploaded or updated; ledger {ledger_path(folder)}")
-
-
-def run(episode: Optional[str], *, local: bool, drive: bool, go: bool, allow_fallback_account: bool = False,
-        runner: Optional[Runner] = None, sleep: Callable[[float], None] = time.sleep) -> int:
-    """Sync one episode, or every Episode folder when episode is None. Returns the exit code (0, 1 or 2)."""
-    try:
-        if not (local or drive):
-            raise SyncRefused("nothing to do: --local-only and --drive-only exclude each other")
-        ids = [episode] if episode is not None else discover_episodes()
-        if not ids:
-            raise SyncRefused(f"no Episode folders under {GENERATED_ROOT}")
-
-        def sync_all() -> None:
-            for ep in ids:
-                _sync_episode(ep, local=local, drive=drive, go=go, allow_fallback=allow_fallback_account,
-                              runner=runner, sleep=sleep)
-
-        if go:
-            with run_lock():
-                sync_all()
-        else:
-            sync_all()
-            print("dry run: nothing copied or uploaded. The Drive count is from the ledger only; "
-                  "add --go to do it.")
-        return 0
-    except SyncRefused as e:
-        print(f"refused: {e}", file=sys.stderr)
-        return 2
-    except SyncFailed as e:
-        print(f"failed at {e}", file=sys.stderr)
-        return 1
-
-
-def command(
-    episode: Optional[str] = typer.Argument(None, help="Episode number, e.g. 46 or 23.5. Leave out with --all."),
-    all_episodes: bool = typer.Option(False, "--all", help="Every Episode folder under design/generated."),
-    local_only: bool = typer.Option(False, "--local-only", help="Only the local archive copy."),
-    drive_only: bool = typer.Option(False, "--drive-only", help="Only the Drive upload (private)."),
-    go: bool = typer.Option(False, "--go", help="Really copy and upload. Default: dry run."),
-    allow_fallback_account: bool = typer.Option(False, "--allow-fallback-account",
-                                                help="If the Elastic account is refused, try the next one."),
-) -> None:
-    if all_episodes == (episode is not None):
-        typer.echo("refused: give an EPISODE, or --all (not both, not neither)", err=True)
-        raise typer.Exit(2)
-    if local_only and drive_only:
-        typer.echo("refused: --local-only and --drive-only exclude each other", err=True)
-        raise typer.Exit(2)
-    code = run(None if all_episodes else episode, local=not drive_only, drive=not local_only, go=go,
-               allow_fallback_account=allow_fallback_account)
-    if code:
-        raise typer.Exit(code)

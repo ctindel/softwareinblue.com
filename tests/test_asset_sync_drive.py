@@ -18,6 +18,7 @@ from typing import Any, Optional
 import pytest
 
 from scripts.podcast_lib import asset_sync
+from scripts.podcast_lib.commands import sync_assets
 from scripts.podcast_lib.drive_share import DriveError, FOLDER_MIME
 
 ROOT = "rootSIB"
@@ -178,7 +179,7 @@ def seed_generated(drive: FakeDrive) -> str:
 
 
 def go(drive: FakeDrive, *, sleeps: Optional[list] = None, allow_fallback: bool = False, dry: bool = False) -> int:
-    return asset_sync.run("46", local=False, drive=True, go=not dry, runner=drive, allow_fallback_account=allow_fallback,
+    return sync_assets.run("46", local=False, drive=True, go=not dry, runner=drive, allow_fallback_account=allow_fallback,
                           sleep=(sleeps if sleeps is not None else []).append)
 
 
