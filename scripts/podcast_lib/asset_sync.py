@@ -329,13 +329,6 @@ def _gws_runner(args: list[str], *, timeout: int, account: str, cwd: Optional[st
     return drive_share._gws(args, timeout=timeout, account=account, cwd=cwd)
 
 
-def upload_location(path: Path) -> tuple[str, str]:
-    """(working directory, --upload value) for one local file. gws takes --upload only for a path inside its working
-    directory (an absolute path is refused), so the directory is the file's real parent and the value is ./<basename>.
-    The ./ also keeps a name that starts with '-' from being read as a flag."""
-    return os.path.realpath(path.parent), f"./{path.name}"
-
-
 def _new_id(made: dict[str, Any]) -> str:
     return drive_share._check_id(made.get("id", ""))
 
@@ -455,7 +448,7 @@ class DriveClient:
                 known = found["id"]
         mime = mimetypes.guess_type(item.name)[0] or "application/octet-stream"
         timeout = drive_share.upload_timeout(item.digest.size)
-        cwd, upload = upload_location(item.path)
+        cwd, upload = drive_share.upload_location(item.path)
         if known is not None:
             self.call(["drive", "files", "update", "--params", json.dumps({"fileId": known}),
                        "--upload", upload, "--upload-content-type", mime], timeout=timeout, cwd=cwd)
