@@ -370,6 +370,24 @@ checks that a direct link returns `video/*` and not an HTML page. Every share is
 link (large files can return an HTML interstitial) is unverified until a real post is tested
 with `probe` first.
 
+### Generated assets sync (`sync-assets`)
+
+`scripts/podcast_lib/asset_sync.py` copies an episode's generated tree (`design/generated/Episode<NN>/`)
+one way to the local archive (`~/Documents/Business/Software_in_Blue/Episode<NN>/generated/`) and to
+`Software_in_Blue/Episode<NN>/generated/` on the Elastic Drive. `sync-assets EPISODE | --all
+[--local-only|--drive-only] [--go]`. Dry run is the default and calls nothing and writes nothing.
+`--go` runs; a second run is refused while one holds the lock.
+
+Drive copies are private: the sync never changes a permission. Each upload is checked against the
+size and md5 Drive stores, and a file is recorded in `~/.config/sib-buffer/asset-ledgers/` (0600)
+only after that check. A rerun uploads only files whose sha256 changed. Nothing is ever deleted on
+either side. A failure stops the run and names the link (`local_copy`, `drive_auth`,
+`drive_folder`, `drive_upload:<path>`, `verify:<path>`, `ledger`); rerun after fixing it.
+
+**Caveats:** the initial full sync is about 6,900 files and 2.8 GB. It is resumable (the ledger is
+written after each file), but the dry run counts Drive work from the ledger only, not from Drive.
+Real gws upload, update and md5 behaviour is unverified until the first `--go` run.
+
 ### Spotify for Creators upload (browser automation)
 
 `scripts/podcast_lib/spotify_browser.py` drives
