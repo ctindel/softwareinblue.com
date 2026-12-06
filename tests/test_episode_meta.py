@@ -11,11 +11,13 @@ from __future__ import annotations
 import logging
 import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
 import yaml
 
+from scripts.podcast_lib import episode_meta
 from scripts.podcast_lib.episode_meta import EpisodeMetaError, load_episode_meta
 
 REPO = Path(__file__).resolve().parent.parent
@@ -25,7 +27,11 @@ TRACKED = sorted(EPISODES.glob("Episode*/SIB_E*_metadata.yaml"))
 # The pre-fix parser, kept here as the oracle for values it could read (double-quoted ones).
 LEGACY_TAGLINE = re.compile(r'^\s+tagline:\s*"([^"]+)"', re.MULTILINE)
 LEGACY_HIGHLIGHT = re.compile(r'^\s+tagline_highlight:\s*"([^"]*)"', re.MULTILINE)
+# The only tracked episodes whose tagline was double-quoted. A repo change that moves one of
+# these to plain scalars must update this set on purpose, not shrink the oracle silently.
+EXPECTED_QUOTED = frozenset({"Episode00", "Episode01", "Episode02", "Episode23.5"})
 LEGACY_MATCHED = [p for p in TRACKED if LEGACY_TAGLINE.search(p.read_text(encoding="utf-8"))]
+ORACLE_PATHS = [p for p in TRACKED if p.parent.name in EXPECTED_QUOTED]
 
 E46_TEXT = """\
 schema_version: 1
@@ -49,9 +55,25 @@ def _write(tmp_path: Path, episode_body: str, *, number: str = "46") -> Path:
     return path
 
 
+def _meta_file(tmp_path: Path, tagline: str, highlight: str | None = None, *, guest: object = None) -> Path:
+    """Write a metadata file with PyYAML so quoting never gets in the way of the value under test."""
+    episode: dict = {"number": 46, "tagline": tagline}
+    if highlight is not None:
+        episode["tagline_highlight"] = highlight
+    if guest is not None:
+        episode["guest"] = guest
+    path = tmp_path / "SIB_E46_metadata.yaml"
+    path.write_text(yaml.safe_dump({"schema_version": 1, "episode": episode}, allow_unicode=True), encoding="utf-8")
+    return path
+
+
 def _expected_number(folder_name: str) -> str:
     n = folder_name.removeprefix("Episode")
     return str(int(n)) if n.isdigit() else n
+
+
+def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
 
 
 def test_e46_plain_scalars_render_the_real_tagline(tmp_path: Path) -> None:
@@ -144,8 +166,47 @@ def test_highlight_not_in_tagline_warns_loudly_without_raising(tmp_path: Path, c
         meta = load_episode_meta(_write(tmp_path, "  tagline: Google never finishes the job\n"
                                                   "  tagline_highlight: Yahoo\n"))
     assert meta.highlights == ("Yahoo",)
-    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    warnings = _warnings(caplog)
     assert any("episode.tagline_highlight" in w and "Yahoo" in w for w in warnings), warnings
+
+
+@pytest.mark.parametrize(
+    "tagline, phrase, whole_word",
+    [
+        ("I hated the term NFT", "hate", False),        # substring of 'hated', not a whole word
+        ("Freedom matters", "free", False),             # substring of 'Freedom'
+        ("teaching matters", "teach", False),           # substring of 'teaching'
+        ("party", "art", False),
+        ("Cloud5G is here", "5G", False),               # preceded by a word character
+        ("Google never finishes the job", "never finishes", True),
+        ("Ship it, then fix.", "Ship it", True),        # comma boundary
+        ('He said "free" today', "free", True),         # quote boundary
+        ("a well-known fact", "well", True),            # hyphen boundary
+        ("the don't stop", "don", True),                # apostrophe boundary
+        ("only 6% of them", "6%", True),                # phrase ends in a symbol
+    ],
+    ids=["hate-in-hated", "free-in-freedom", "teach-in-teaching", "art-in-party", "5G-in-Cloud5G",
+         "whole-phrase", "comma", "quotes", "hyphen", "apostrophe", "percent"],
+)
+def test_highlight_warns_exactly_when_the_renderer_would_not_paint_it(
+        tmp_path: Path, caplog: pytest.LogCaptureFixture, tagline: str, phrase: str, whole_word: bool) -> None:
+    # Why: the loader and the renderer must agree on whether a highlight paints. A substring-only check
+    # stayed silent for 'hate' in 'hated' while the render drew no highlight.
+    assert (episode_meta.highlight_pattern(phrase).search(tagline) is not None) == whole_word
+    with caplog.at_level(logging.WARNING):
+        meta = load_episode_meta(_meta_file(tmp_path, tagline, phrase))
+    assert meta.highlights == (phrase,)
+    assert bool(_warnings(caplog)) == (not whole_word), _warnings(caplog)
+
+
+@pytest.mark.parametrize("path", TRACKED, ids=lambda p: p.parent.name)
+def test_every_tracked_highlight_paints_in_the_renderer(path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    # Why: a tracked highlight the renderer cannot match draws no highlight; that must never ship silently.
+    with caplog.at_level(logging.WARNING):
+        meta = load_episode_meta(path, expected_number=_expected_number(path.parent.name))
+    for phrase in meta.highlights:
+        assert episode_meta.highlight_pattern(phrase).search(meta.tagline), phrase
+    assert _warnings(caplog) == []
 
 
 def test_pipe_separated_highlights_are_split_and_stripped(tmp_path: Path) -> None:
@@ -178,6 +239,26 @@ def test_guest_block_is_optional(tmp_path: Path) -> None:
     assert load_episode_meta(_write(tmp_path, "  tagline: Content is king\n")).guest is None
 
 
+@pytest.mark.parametrize(
+    "guest, key",
+    [
+        ({"full_name": 123, "short_title": "T", "company": "C"}, "episode.guest.full_name"),
+        ({"full_name": "N", "short_title": "T"}, "episode.guest.company"),
+        ({"full_name": "N", "short_title": "T", "company": ""}, "episode.guest.company"),
+        (["a"], "episode.guest"),
+    ],
+    ids=["non-string-name", "missing-company", "empty-company", "not-a-mapping"],
+)
+def test_malformed_guest_is_dropped_with_a_warning_and_never_fails_the_tagline(
+        tmp_path: Path, caplog: pytest.LogCaptureFixture, guest: object, key: str) -> None:
+    # Why: the renderer takes guest name and title from Hugo .md, so odd YAML guest data must not stop a render.
+    with caplog.at_level(logging.WARNING):
+        meta = load_episode_meta(_meta_file(tmp_path, "Content is king", guest=guest))
+    assert meta.tagline == "Content is king"
+    assert meta.guest is None
+    assert any(key in w for w in _warnings(caplog)), _warnings(caplog)
+
+
 @pytest.mark.parametrize("path", TRACKED, ids=lambda p: p.parent.name)
 def test_every_tracked_episode_file_loads_with_its_yaml_tagline(path: Path) -> None:
     # Why: the rendered tagline must be the value PyYAML reads, never a placeholder.
@@ -186,7 +267,17 @@ def test_every_tracked_episode_file_loads_with_its_yaml_tagline(path: Path) -> N
     assert meta.tagline == " ".join(str(raw).split())
 
 
-@pytest.mark.parametrize("path", LEGACY_MATCHED, ids=lambda p: p.parent.name)
+def test_legacy_oracle_matches_exactly_the_expected_quoted_episodes() -> None:
+    # Why: if the set of quoted files changes, the oracle must be updated on purpose.
+    assert {p.parent.name for p in LEGACY_MATCHED} == EXPECTED_QUOTED
+
+
+def test_oracle_has_a_case_for_every_expected_episode() -> None:
+    # Why: an empty parametrization skips instead of failing; a shrunken oracle must fail here.
+    assert {p.parent.name for p in ORACLE_PATHS} == EXPECTED_QUOTED
+
+
+@pytest.mark.parametrize("path", ORACLE_PATHS, ids=lambda p: p.parent.name)
 def test_quoted_tracked_values_match_the_old_parser(path: Path) -> None:
     # Why: for files the old regex could read, the rendered text must not change.
     text = path.read_text(encoding="utf-8")
@@ -195,6 +286,104 @@ def test_quoted_tracked_values_match_the_old_parser(path: Path) -> None:
     hm = LEGACY_HIGHLIGHT.search(text)
     expected = tuple(p.strip() for p in hm.group(1).split("|") if p.strip()) if hm else ()
     assert meta.highlights == expected
+
+
+# ---- untrusted or unreadable files --------------------------------------------------------
+
+def test_file_over_the_cap_is_refused_before_it_is_parsed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Why: a 60 MB metadata file took about 11 s to parse; it must be refused before any YAML is read.
+    path = tmp_path / "SIB_E46_metadata.yaml"
+    with path.open("wb") as f:
+        f.truncate(60 * 1024 * 1024)  # sparse: no disk blocks are allocated
+    parsed: list[object] = []
+    monkeypatch.setattr(yaml, "safe_load", lambda *a, **k: parsed.append(a))
+    monkeypatch.setattr(episode_meta, "load_mapping", lambda p: parsed.append(p))
+    with pytest.raises(EpisodeMetaError, match=re.escape(str(path))) as exc:
+        load_episode_meta(path)
+    assert parsed == []
+    assert str(episode_meta.MAX_METADATA_BYTES) in str(exc.value)
+
+
+def _padded(tmp_path: Path, size: int) -> Path:
+    body = b"schema_version: 1\nepisode:\n  number: 46\n  tagline: Content is king\n# "
+    path = tmp_path / "SIB_E46_metadata.yaml"
+    path.write_bytes(body + b"x" * (size - len(body)))
+    return path
+
+
+def test_file_exactly_at_the_cap_is_accepted(tmp_path: Path) -> None:
+    path = _padded(tmp_path, episode_meta.MAX_METADATA_BYTES)
+    assert path.stat().st_size == episode_meta.MAX_METADATA_BYTES
+    assert load_episode_meta(path).tagline == "Content is king"
+
+
+def test_file_one_byte_over_the_cap_is_refused(tmp_path: Path) -> None:
+    path = _padded(tmp_path, episode_meta.MAX_METADATA_BYTES + 1)
+    with pytest.raises(EpisodeMetaError, match=re.escape(str(path))):
+        load_episode_meta(path)
+
+
+def test_alias_bomb_within_the_cap_loads_in_bounded_time(tmp_path: Path) -> None:
+    # Why: nested aliases must not blow up parse time. Under the cap, PyYAML shares alias targets, so
+    # nine levels of nine-way aliases load in milliseconds. The budget is generous to avoid CI flakes.
+    lines = ["l0: &l0 [x, x, x, x, x, x, x, x, x]"]
+    for i in range(1, 9):
+        lines.append(f"l{i}: &l{i} [" + ", ".join([f"*l{i - 1}"] * 9) + "]")
+    body = ("schema_version: 1\n" + "\n".join(lines)
+            + "\nepisode: {number: 46, tagline: Content is king, x: *l8}\n")
+    path = tmp_path / "SIB_E46_metadata.yaml"
+    path.write_text(body, encoding="utf-8")
+    assert path.stat().st_size < episode_meta.MAX_METADATA_BYTES
+    started = time.perf_counter()
+    meta = load_episode_meta(path)
+    elapsed = time.perf_counter() - started
+    assert meta.tagline == "Content is king"
+    assert elapsed < 2.0, f"alias bomb took {elapsed:.2f}s"
+
+
+def test_deeply_nested_yaml_fails_as_an_episode_meta_error(tmp_path: Path) -> None:
+    # Why: PyYAML hits Python's recursion limit on deep nesting; that RecursionError must not escape.
+    path = tmp_path / "SIB_E46_metadata.yaml"
+    path.write_text("episode:\n  number: 46\n  tagline: Content is king\n  deep: "
+                    + "[" * 5000 + "]" * 5000 + "\n", encoding="utf-8")
+    with pytest.raises(EpisodeMetaError, match=re.escape(str(path))):
+        load_episode_meta(path)
+
+
+@pytest.mark.parametrize("exc_type", [PermissionError, IsADirectoryError, FileNotFoundError, OSError],
+                         ids=lambda t: t.__name__)
+def test_unreadable_file_raises_an_episode_meta_error_naming_the_file(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exc_type: type[OSError]) -> None:
+    # Why: the documented contract is EpisodeMetaError naming the file, not a bare OSError.
+    path = _meta_file(tmp_path, "Content is king")
+
+    def unreadable(_path: Path) -> dict:
+        raise exc_type(13, "simulated read failure")
+
+    monkeypatch.setattr(episode_meta, "load_mapping", unreadable)
+    with pytest.raises(EpisodeMetaError, match=re.escape(str(path))) as exc:
+        load_episode_meta(path)
+    assert isinstance(exc.value.__cause__, exc_type)
+
+
+def test_directory_in_place_of_the_file_fails_naming_it(tmp_path: Path) -> None:
+    path = tmp_path / "SIB_E46_metadata.yaml"
+    path.mkdir()
+    with pytest.raises(EpisodeMetaError, match=re.escape(str(path))):
+        load_episode_meta(path)
+
+
+# ---- guarantee comments name their tests -------------------------------------------------
+
+def test_guarantee_comments_name_tests_that_exist() -> None:
+    # Why: a comment that names a test which is gone asserts a guarantee nobody checks.
+    this_file = Path(__file__).read_text(encoding="utf-8")
+    sources = (REPO / "design" / "gen_sib_exports.py").read_text(encoding="utf-8") \
+        + (REPO / "scripts" / "podcast_lib" / "episode_meta.py").read_text(encoding="utf-8")
+    named = set(re.findall(r"Enforced by (test_\w+)", sources))
+    assert "test_missing_or_empty_tagline_fails_loudly" in named
+    for name in named:
+        assert re.search(rf"^def {name}\(", this_file, re.MULTILINE), name
 
 
 def test_design_script_renders_the_yaml_tagline_for_episode_45() -> None:
@@ -208,3 +397,5 @@ def test_design_script_renders_the_yaml_tagline_for_episode_45() -> None:
     mod = gct.load_exports("45", "robertakang")
     assert mod.QUOTE_TAGLINE == "You can't outsource teaching"
     assert mod.QUOTE_HIGHLIGHTS == ["outsource teaching"]
+    # Why: the loader and the renderer share one matcher, so they cannot drift apart.
+    assert mod._hl_re is episode_meta.highlight_pattern
