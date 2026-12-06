@@ -1170,7 +1170,7 @@ def test_a_finished_sync_is_recognised_by_the_done_check_and_not_run_again(io, m
     """Why: with the archive and the ledger already matching the generated folder, a fresh state must be marked done
     without the sync being called. Without this check every new tick would re-run the copy and the upload."""
     assert steps.sync_assets(io.ctx, new_state(io, done=SYNC_INPUTS), True).status == "done"
-    assert len(sync.writes()) == 4                     # the real sync uploaded the four generated files
+    assert len([w for w in sync.writes() if "--upload" in w]) == 4   # the four generated files, uploaded once
     calls = record_sync(monkeypatch)
     sync.calls.clear()
     assert only_sync(io, new_state(io, done=SYNC_INPUTS)).steps[0]["status"] == "done"
@@ -1233,7 +1233,7 @@ def test_a_failed_sync_holds_neither_the_deploy_nor_the_other_steps_and_stays_in
     record_sync(monkeypatch, raises=asset_sync.SyncFailed("drive_upload:d1/thumbnail-youtube-1920x1080.png",
                                                           "400 bad request"))
     state = _deploy_state(io)
-    for name in ("thumbnails", "wait_anchor_feed", "publish_site_assets"):
+    for name in ("thumbnails", "episode_page", "wait_anchor_feed", "publish_site_assets"):
         state.transition(name, "done", T0)
     state.save()
     _git_script(io)

@@ -26,6 +26,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,6 +65,10 @@ class SyncFailed(Exception):
 
 class SyncRefused(Exception):
     """Nothing was changed (exit 2): bad arguments, an unsafe state, or another sync holds the lock."""
+
+
+class SyncBusy(SyncRefused):
+    """Another sync holds the run lock. Nothing was changed; the release engine waits and tries again."""
 
 
 @dataclass(frozen=True)
@@ -312,7 +317,7 @@ def run_lock() -> Iterator[None]:
         try:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as e:
-            raise SyncRefused("another asset sync is running (it holds the lock); wait for it to finish") from e
+            raise SyncBusy("another asset sync is running (it holds the lock); wait for it to finish") from e
         yield
     finally:
         lock.close()
@@ -561,3 +566,17 @@ def apply_episode(plan: EpisodePlan, *, local: bool, drive: bool, go: bool, allo
             client._retrying("drive_auth", client.probe_root)
             done = sync_drive(folder, sources, ledger, client, persist=lambda data: write_ledger(folder, data))
             print(f"  drive: {done} file(s) uploaded or updated; ledger {ledger_path(folder)}")
+
+
+def sync_episode(episode: str, *, go: bool, runner: Optional[Runner] = None,
+                 sleep: Callable[[float], None] = time.sleep) -> EpisodePlan:
+    """One episode, local and Drive: what `sync-assets <N> --go` does for it. The release engine calls this.
+
+    Every check runs first, under the run lock, so a refusal writes nothing. Without `go` it only plans. Raises
+    SyncBusy (another sync holds the lock), SyncRefused, or SyncFailed, whose `link` names the broken link."""
+    if not go:
+        return plan_episode(episode, local=True, drive=True)
+    with run_lock():
+        plan = plan_episode(episode, local=True, drive=True)
+        apply_episode(plan, local=True, drive=True, go=True, allow_fallback=False, runner=runner, sleep=sleep)
+    return plan
