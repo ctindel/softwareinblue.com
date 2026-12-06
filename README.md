@@ -18,17 +18,9 @@ Automation for "Can I Get That Software in Blue?" episodes — transcription, su
 1. Install ffmpeg.
    - Mac: `brew install ffmpeg`
    - Linux: `apt install ffmpeg`
-2. Create a virtual environment and install Python deps.
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   ```
+2. Install Python deps. Use a venv if you like.
+   - `pip install -r requirements.txt`
    - On Linux with NVIDIA GPU, install the CUDA wheel of PyTorch first per the official PyTorch site to get GPU acceleration.
-   - For Spotify browser automation (`cloakbrowser`), also download the patched Chromium binary:
-     ```bash
-     python3 -c "from cloakbrowser import ensure_binary; ensure_binary()"
-     ```
 3. Get a Hugging Face token.
    - Create one (read scope) at https://huggingface.co/settings/tokens
    - Accept gated model terms at BOTH:
@@ -39,10 +31,9 @@ Automation for "Can I Get That Software in Blue?" episodes — transcription, su
 
 ### Running
 
-From the repo root (activate the venv first):
+From the repo root:
 
-```bash
-source .venv/bin/activate
+```
 python3 podcast.py transcribe Episode43
 python3 podcast.py status Episode43
 python3 podcast.py label Episode43 SPEAKER_00=Chad SPEAKER_01=Steve

@@ -7,12 +7,14 @@ browser. Deterministic, fast, no Chrome version surprises.
 Layout primitives (text panels, photo circles, magazine splits, whimsical
 balloon backdrops) are implemented directly in Pillow draw calls.
 
-Per-episode artifacts (under hugosite/ so Hugo can serve them directly):
-  hugosite/static/img/episode/Episode<N>/
-      headshots/<slug>-nobg.png
-      illustrations/SIB_E<N>_Balloon_no_overlay.png
-      illustrations/SIB_E<N>_Balloon_with_overlay.png
-      <variant>/<size>.png
+Inputs (tracked, under hugosite/static/img/episode/Episode<N>/):
+  headshots/<slug>-nobg.png
+  illustrations/SIB_E<N>_Balloon_no_overlay.png
+  illustrations/SIB_E<N>_Balloon_with_overlay.png
+
+Outputs (gitignored, under design/generated/Episode<N>/):
+  <variant>/<size>.png
+  `podcast publish-site-assets N` copies the two images the site links into the tracked tree.
 
 Usage:
   python3 design/gen_sib_exports.py [EPISODE_NUM] [GUEST_SLUG]
@@ -34,22 +36,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 # half-episode interludes. EPISODE_ID is the canonical string used in folder
 # and filename slots ("01", "23", "23.5", "45"); EPISODE_DISPLAY is the
 # human-facing form rendered onto thumbnails ("EPISODE #1", "#23.5", etc).
-# Parse positional args and optional --flags.
-# Usage: gen_sib_exports.py EPISODE_NUM GUEST_SLUG [--tagline TEXT]
-#                           [--tagline-highlight TEXT] [--out-dir PATH]
-import argparse as _ap
-_parser = _ap.ArgumentParser(add_help=False)
-_parser.add_argument("ep", nargs="?", default="45")
-_parser.add_argument("guest", nargs="?", default="robertakang")
-_parser.add_argument("--tagline", default=None,
-                     help="Override tagline (instead of reading from YAML)")
-_parser.add_argument("--tagline-highlight", default=None,
-                     help="Override highlight phrases (pipe-delimited)")
-_parser.add_argument("--out-dir", default=None,
-                     help="Override output directory")
-_args = _parser.parse_args()
-
-_ep_arg = _args.ep
+_ep_arg = sys.argv[1] if len(sys.argv) > 1 else "45"
 try:
     _ep_int = int(_ep_arg)
     EPISODE_ID = f"{_ep_int:02d}"
@@ -59,14 +46,17 @@ except ValueError:
     EPISODE_ID = _ep_arg                  # e.g. "23.5"
     EPISODE_DISPLAY = _ep_arg
     EPISODE_NUM = _ep_arg                 # str when non-int
-GUEST_SLUG = _args.guest
+GUEST_SLUG = sys.argv[2] if len(sys.argv) > 2 else "robertakang"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))  # the folder rule lives in scripts/podcast_lib/config.py
+from scripts.podcast_lib.config import generated_dir  # noqa: E402
+
+# Tracked inputs (headshot, balloon illustrations) stay in the site tree.
 EPISODE_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EPISODE_ID}"
-# Variant subdirectories live directly under EPISODE_DIR (no thumbnails/
-# wrapper) so Hugo can reference e.g. img/episode/Episode44/w1/podcast-cover.png
-# directly from front-matter and templates.
-OUT_DIR = Path(_args.out_dir) if _args.out_dir else EPISODE_DIR
+# Renders go to the gitignored design/generated/ folder, one directory per variant. Only the two images the
+# site links are copied into the tracked tree, by `podcast publish-site-assets`.
+OUT_DIR = generated_dir(EPISODE_ID, REPO_ROOT)
 
 PHOTO_SRC = EPISODE_DIR / "headshots" / f"{GUEST_SLUG}-nobg.png"
 BALLOON_NO_SRC = EPISODE_DIR / "illustrations" / f"SIB_E{EPISODE_ID}_Balloon_no_overlay.png"
@@ -171,40 +161,30 @@ def _read_episode_tagline() -> tuple[str, list[str]]:
         / f"Episode{EPISODE_ID}"
         / f"SIB_E{EPISODE_ID}_metadata.yaml"
     )
-    # CLI overrides take precedence over YAML.
-    if _args.tagline:
-        tagline = _args.tagline
-        highlights = []
-        if _args.tagline_highlight:
-            highlights = [p.strip() for p in _args.tagline_highlight.split('|') if p.strip()]
-        return tagline, highlights
-
-    tagline = ""
+    tagline = "(missing tagline)"
     highlights: list[str] = []
     if yaml_path.exists():
         text = yaml_path.read_text()
-        # Match both quoted and unquoted YAML tagline values.
         tm = re.search(r'^\s+tagline:\s*"([^"]+)"', text, re.MULTILINE)
-        if not tm:
-            tm = re.search(r'^\s+tagline:\s+(.+)$', text, re.MULTILINE)
-        hm = re.search(r'^\s+tagline_highlight:\s*"?([^"\n]*)"?', text, re.MULTILINE)
+        hm = re.search(r'^\s+tagline_highlight:\s*"([^"]*)"', text, re.MULTILINE)
         if tm:
-            tagline = tm.group(1).strip()
+            tagline = tm.group(1)
         if hm:
-            raw = hm.group(1).strip()
+            raw = hm.group(1)
             highlights = [p.strip() for p in raw.split('|') if p.strip()]
-    if not tagline:
-        raise SystemExit(
-            f"BLOCKED: No tagline found in {yaml_path}. "
-            "Every episode/clip must have a tagline — thumbnail generation "
-            "cannot proceed without one. Pass --tagline on the CLI or add "
-            "'tagline: \"Your quote here\"' to the episode metadata YAML."
-        )
     return tagline, highlights
 
 QUOTE_TAGLINE, QUOTE_HIGHLIGHTS = _read_episode_tagline()
 QUOTE_FULL_TEXT = f'"{QUOTE_TAGLINE}"'
 print(f"Tagline: {QUOTE_FULL_TEXT}   highlights={QUOTE_HIGHLIGHTS!r}")
+
+
+def _hl_re(phrase: str) -> "re.Pattern[str]":
+    """Matcher for a highlight phrase. Uses (?<!\\w)/(?!\\w) rather than \\b:
+    \\b needs a word character on the phrase's edge, so a phrase such as '6%'
+    never matched. Identical to \\b for phrases that start and end with word
+    characters."""
+    return re.compile(r'(?<!\w)' + re.escape(phrase) + r'(?!\w)', re.IGNORECASE)
 
 
 def _highlight_match_spans() -> list[tuple[int, int]]:
@@ -213,8 +193,7 @@ def _highlight_match_spans() -> list[tuple[int, int]]:
     spans overlap (later one is dropped)."""
     spans: list[tuple[int, int]] = []
     for phrase in QUOTE_HIGHLIGHTS:
-        for m in re.finditer(r'\b' + re.escape(phrase) + r'\b',
-                              QUOTE_TAGLINE, re.IGNORECASE):
+        for m in _hl_re(phrase).finditer(QUOTE_TAGLINE):
             spans.append((m.start(), m.end()))
     # Sort by start, drop any overlapping with an earlier kept span.
     spans.sort()
@@ -1401,7 +1380,7 @@ def _draw_diary_line(draw, xy, line, fnt, hl_phrases, hl_color, text_color,
         def overlaps(s, e):
             return any(not (e <= ps or s >= pe) for ps, pe in painted_spans)
         for phrase in hl_phrases:
-            m_full = re.search(r'\b' + re.escape(phrase) + r'\b', line, re.IGNORECASE)
+            m_full = _hl_re(phrase).search(line)
             if m_full and not overlaps(m_full.start(), m_full.end()):
                 _diary_paint_rect(draw, x, y, line, fnt,
                                   m_full.start(), m_full.end(),
@@ -1409,7 +1388,7 @@ def _draw_diary_line(draw, xy, line, fnt, hl_phrases, hl_color, text_color,
                 painted_spans.append((m_full.start(), m_full.end()))
             else:
                 for word in phrase.split():
-                    m = re.search(r'\b' + re.escape(word) + r'\b', line, re.IGNORECASE)
+                    m = _hl_re(word).search(line)
                     if m and not overlaps(m.start(), m.end()):
                         _diary_paint_rect(draw, x, y, line, fnt,
                                           m.start(), m.end(),
@@ -1636,18 +1615,18 @@ def render(variant, w, h):
 
 RENDER_TARGETS = [
     ("thumbnail-youtube-1920x1080", 1920, 1080),
-    # ("banner-youtube-2560x1440",    2560, 1440),
-    # ("banner-twitter-1500x500",     1500,  500),
-    # ("banner-facebook-851x315",      851,  315),
-    # ("banner-linkedin-1128x191",    1128,  191),
+    ("banner-youtube-2560x1440",    2560, 1440),
+    ("banner-twitter-1500x500",     1500,  500),
+    ("banner-facebook-851x315",      851,  315),
+    ("banner-linkedin-1128x191",    1128,  191),
     ("podcast-cover-3000x3000",     3000, 3000),
     ("short-tiktok-1080x1920",      1080, 1920),
 ]
 PROFILE_PIC_SIZES = [
-    # ("profilepic-twitter-400x400",   400),
-    # ("profilepic-instagram-320x320", 320),
-    # ("profilepic-tiktok-200x200",    200),
-    # ("profilepic-facebook-170x170",  170),
+    ("profilepic-twitter-400x400",   400),
+    ("profilepic-instagram-320x320", 320),
+    ("profilepic-tiktok-200x200",    200),
+    ("profilepic-facebook-170x170",  170),
 ]
 COVER_KEY = "podcast-cover-3000x3000"
 

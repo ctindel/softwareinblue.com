@@ -80,16 +80,13 @@ def render_description_html(meta: dict) -> str:
     description HTML for the Spotify editor's HTML mode."""
     ep = meta["episode"]
     n = ep["number"]
-    long_desc = ep.get("long_description", "").strip()
+    paragraphs = ep.get("description_paragraphs") or []
     show_notes = ep.get("show_notes") or []
 
     out: list[str] = []
     out.append(_p(INTRO_BOILERPLATE.format(n=n)))
-    if long_desc:
-        for p in long_desc.split("\n\n"):
-            p = p.strip()
-            if p:
-                out.append(_p(_collapse_ws(p)))
+    for p in paragraphs:
+        out.append(_p(_collapse_ws(p)))
     out.append(_p(CONTACT_PROMPT))
     for label, url in FOLLOW_LINKS:
         out.append(_link_p(label, url))

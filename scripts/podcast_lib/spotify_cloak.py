@@ -6,7 +6,6 @@ Usage: python3 spotify_edit_ep.py EPISODE_NUM [--keep-open]
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
 import time
@@ -17,6 +16,8 @@ import yaml
 # scripts/podcast_lib/spotify_cloak.py → repo root is 2 dirs up.
 REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts" / "podcast_lib"))
+sys.path.insert(0, str(REPO))
+from scripts.podcast_lib.config import generated_dir  # noqa: E402
 from cloakbrowser import launch_persistent_context
 from dotenv import load_dotenv
 from spotify_description import render_description_html
@@ -41,11 +42,11 @@ def cover_path(num: int) -> Path:
     # Spotify episode art uses the D2 variant (square 3000×3000 cornflower
     # version of the DOAC-style cover). Matches the D-series branding on
     # YouTube thumbnails. Hugo's episode_image still points at w1.
-    return REPO / "hugosite" / "static" / "img" / "episode" / f"Episode{num:02d}" / "d2" / "podcast-cover-3000x3000.png"
+    return generated_dir(num, REPO) / "d2" / "podcast-cover-3000x3000.png"
 
 
 def thumbnail_path(num: int) -> Path:
-    return REPO / "hugosite" / "static" / "img" / "episode" / f"Episode{num:02d}" / "d2" / "thumbnail-youtube-1920x1080.png"
+    return generated_dir(num, REPO) / "d1" / "thumbnail-youtube-1920x1080.png"
 
 
 def metadata_yaml(num: int) -> dict:
@@ -193,152 +194,6 @@ def keyboard_fill(page, sel: str, value: str, label: str) -> None:
         print(f"[{label}] WARNING: value mismatch (expected {value!r})")
 
 
-def _inject_cookies(ctx) -> bool:
-    """Load exported cookies from /tmp/spotify_cookies.json if present."""
-    cookie_file = Path("/tmp/spotify_cookies.json")
-    if not cookie_file.exists():
-        return False
-    import json as _json
-    cookies = _json.loads(cookie_file.read_text())
-    if not cookies:
-        return False
-    # Playwright expects sameSite to be capitalized properly.
-    for c in cookies:
-        ss = c.get("sameSite", "None")
-        c["sameSite"] = {"none": "None", "lax": "Lax", "strict": "Strict"}.get(
-            ss.lower(), "None") if ss else "None"
-    ctx.add_cookies(cookies)
-    print(f"[login] injected {len(cookies)} cookies from {cookie_file}")
-    return True
-
-
-def _ensure_logged_in(page) -> None:
-    """Navigate to the Spotify creators dashboard and log in if needed.
-
-    Uses SPOTIFY_EMAIL / SPOTIFY_PASSWORD from the environment. The persistent
-    CloakBrowser profile caches the session, so subsequent runs skip login.
-    """
-    # Inject exported cookies before the first navigation.
-    _inject_cookies(page.context)
-
-    page.goto(LIST_URL)
-    page.wait_for_timeout(5000)
-    url = page.url
-    # Already on the dashboard — session is valid.
-    if "creators.spotify.com" in url and "/episodes" in url:
-        print("[login] session valid — already on dashboard")
-        return
-    # Spotify redirects to creators.spotify.com/pod/login for login.
-    print(f"[login] redirected to {url[:120]} — logging in")
-    email = os.environ.get("SPOTIFY_EMAIL", "")
-    password = os.environ.get("SPOTIFY_PASSWORD", "")
-    if not email or not password:
-        raise RuntimeError("SPOTIFY_EMAIL / SPOTIFY_PASSWORD not set in .env")
-
-    # Click "Continue with Spotify" on the Creators login page to go
-    # through the proper OAuth redirect chain to accounts.spotify.com.
-    page.wait_for_timeout(3000)
-    continue_btn = page.locator('button:has-text("Continue with Spotify")').first
-    if continue_btn.count() > 0:
-        print("[login] clicking 'Continue with Spotify'")
-        continue_btn.click()
-    else:
-        # Fall back to the link version.
-        continue_link = page.locator('a:has-text("Continue with Spotify")').first
-        if continue_link.count() > 0:
-            href = continue_link.get_attribute("href") or ""
-            print(f"[login] navigating to Continue link: {href[:120]}")
-            page.goto(href)
-        else:
-            raise RuntimeError("[login] no 'Continue with Spotify' button or link found")
-    page.wait_for_timeout(8000)
-    print(f"[login] accounts page: {page.url[:150]}")
-
-    # Dump the page content for diagnostics.
-    all_inputs = page.evaluate("""() => Array.from(document.querySelectorAll('input,button,a,h1,h2,p'))
-        .map(e => ({tag: e.tagName, type: e.type||'', id: e.id||'', name: e.name||'',
-                     text: (e.innerText||e.value||e.placeholder||'').trim().slice(0,80),
-                     visible: e.offsetParent !== null}))
-        .filter(e => e.text.length > 0 || e.id.length > 0)""")
-    print(f"[login] all page elements: {all_inputs}")
-
-    # Fill email — Spotify's current login page uses input#username (not #login-username).
-    email_input = page.locator('input#username, input#login-username, input[name="username"], input[type="email"]').first
-    email_input.wait_for(state="visible", timeout=15000)
-    email_input.fill(email)
-    page.wait_for_timeout(500)
-
-    # Spotify's current login is two-step:
-    # Step 1: Email + "Continue" button.
-    # Step 2: Either password field or OTC (one-time code).
-    # After step 2, there may be a "Log in with a password" link on OTC pages.
-    pw_input = page.locator('input#password, input#login-password, input[type="password"]').first
-    if pw_input.count() > 0 and pw_input.is_visible():
-        print("[login] password field visible (classic flow)")
-        pw_input.fill(password)
-        page.wait_for_timeout(500)
-        page.locator('button[type="submit"]').first.click()
-    else:
-        # Click Continue to advance past the email step.
-        print("[login] clicking Continue")
-        page.locator('button[type="submit"]').first.click()
-        page.wait_for_timeout(5000)
-        print(f"[login] after Continue: {page.url[:150]}")
-
-        # Dump what's on the page now.
-        elems = page.evaluate("""() => Array.from(document.querySelectorAll('input,button,a,h1,h2,p'))
-            .map(e => ({tag: e.tagName, type: e.type||'', id: e.id||'',
-                         text: (e.innerText||e.value||e.placeholder||'').trim().slice(0,80),
-                         visible: e.offsetParent !== null}))
-            .filter(e => (e.text.length > 0 || e.id.length > 0) && e.visible)""")
-        print(f"[login] elements after Continue: {elems}")
-
-        # Check for password field first.
-        pw_input = page.locator('input#password, input#login-password, input[type="password"]').first
-        if pw_input.count() > 0 and pw_input.is_visible():
-            print("[login] password field appeared")
-            pw_input.fill(password)
-            page.wait_for_timeout(500)
-            page.locator('button[type="submit"]').first.click()
-        else:
-            # Look for "Log in with a password" or similar link.
-            pw_link = page.locator('a:has-text("password"), button:has-text("password")').first
-            if pw_link.count() > 0:
-                print(f"[login] clicking password link: {pw_link.inner_text()}")
-                pw_link.click()
-                page.wait_for_timeout(3000)
-                pw_input = page.locator('input#password, input#login-password, input[type="password"]').first
-                pw_input.wait_for(state="visible", timeout=15000)
-                pw_input.fill(password)
-                page.wait_for_timeout(500)
-                page.locator('button[type="submit"]').first.click()
-            else:
-                raise RuntimeError(
-                    "[login] BLOCKED: Spotify is using OTC (one-time code) login "
-                    "and no 'Log in with password' option is available. "
-                    "You may need to scp the cloak profile from your laptop."
-                )
-
-    page.wait_for_timeout(10000)
-    print(f"[login] after login submit: {page.url[:150]}")
-
-    # Handle 2FA if prompted.
-    otp_input = page.locator('input[aria-label*="digit"], input[name*="otp"], input[name*="code"], input[inputmode="numeric"]').first
-    if otp_input.count() > 0:
-        print("[login] 2FA code requested — waiting up to 90s for push approval")
-        for _ in range(18):
-            page.wait_for_timeout(5000)
-            if "creators.spotify.com" in page.url:
-                print("[login] 2FA approved (push/auto)")
-                return
-
-    if "creators.spotify.com" in page.url and "/login" not in page.url:
-        print("[login] logged in successfully")
-    else:
-        print(f"[login] WARNING: unexpected URL: {page.url[:200]}")
-        print("[login] proceeding — session may still be establishing")
-
-
 def set_description_html(page, html: str) -> None:
     """Toggle HTML mode then replace the textarea contents with the rendered HTML.
 
@@ -436,18 +291,6 @@ def edit_episode(page, num: int, set_desc: bool = True,
     details = f"https://creators.spotify.com/pod/show/{SHOW_ID}/episode/{sid}/details"
     page.goto(details)
     page.wait_for_timeout(7000)
-    print(f"[ep{num}] current URL after goto: {page.url[:200]}")
-
-    # If we got redirected to login, try re-authenticating and navigating back.
-    if "/login" in page.url or "accounts.spotify.com" in page.url:
-        print(f"[ep{num}] got redirected to login — re-authenticating")
-        _ensure_logged_in(page)
-        page.goto(details)
-        page.wait_for_timeout(10000)
-        print(f"[ep{num}] current URL after re-login: {page.url[:200]}")
-
-    # Wait for the title input to appear (SPA may take a moment).
-    page.wait_for_selector("input#title-input", state="visible", timeout=20000)
 
     # Title — keyboard-driven so React marks the form dirty.
     keyboard_fill(page, "input#title-input", title, "title")
@@ -460,7 +303,6 @@ def edit_episode(page, num: int, set_desc: bool = True,
     page.locator("input#show-art-upload").set_input_files(str(cover))
     page.wait_for_timeout(8000)
     _confirm_dialog(page, "cover")
-    page.wait_for_timeout(3000)          # let cover modal fully dismiss
 
     # Thumbnails: hover the leftmost tile, click the X, confirm Delete in
     # the modal, then upload the new 1920×1080. Spotify's X overlay is
@@ -623,24 +465,18 @@ if __name__ == "__main__":
     page = ctx.pages[0] if ctx.pages else ctx.new_page()
     # Surface anything Spotify's API rejects so silent save failures
     # don't look like the script worked.
-    _NOISY = ("google", "doubleclick", "sentry.io", "tiktok", "snapchat",
-              "branch.io", "stripe.com", "liveperson", "gabo-receiver",
-              "remote-config", "pixels.spotify")
     page.on("request", lambda r: (
         print(f"[req] {r.method} {r.url[:140]}")
         if r.method in ("POST", "PUT", "PATCH", "DELETE")
-        and not any(n in r.url for n in _NOISY)
         else None
     ))
     page.on("response", lambda r: (
         print(f"[res] {r.status} {r.request.method} {r.url[:140]}")
         if r.request.method in ("POST", "PUT", "PATCH", "DELETE")
-        and not any(n in r.url for n in _NOISY)
         else None
     ))
     page.on("pageerror", lambda e: print(f"[pageerror] {e}"))
     try:
-        _ensure_logged_in(page)
         edit_episode(page, args.episode, set_desc=not args.no_description,
                      allow_empty_show_notes=args.allow_empty_show_notes)
         if args.keep_open:

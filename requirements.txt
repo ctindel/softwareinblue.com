@@ -11,10 +11,10 @@ pyannote.audio>=3.1
 # Fuzzy correction
 rapidfuzz>=3.6
 
-# Publishing pipeline (Postiz API + Spotify browser automation)
+# Publishing pipeline (YouTube Studio + Spotify browser automation via cloakbrowser; Buffer MCP for socials, Google Drive via gws for clip hosting)
 httpx>=0.27
 PyYAML>=6.0
-cloakbrowser>=0.1
+cloakbrowser>=0.3.27
 
 # Tests
 pytest>=8.0

@@ -12,7 +12,7 @@ news_keywords = []
 podcast_duration = "00:11:13"
 podcast_file = ""
 podcast_bytes = ""
-title = "#0 The Pilot — Why We Started a Tech Podcast"
+title = "Episode 0 | Chad & Steve | The pilot episode"
 youtube = "9pWv0j7w3_M"
 
 categories = ["Cloud Technology"]

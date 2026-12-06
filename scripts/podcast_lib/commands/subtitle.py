@@ -6,8 +6,11 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.text import Text
 
-from ..config import ArtifactPaths, episode_number_from_folder, latest_run_dir
+from ..config import (
+    ArtifactPaths, ArtifactsBaseError, episode_number_from_folder, latest_run_dir,
+)
 from ..episode import EpisodeError, resolve_episode_folder
 from ..formatters.srt import render_srt
 from ..formatters.vtt import render_vtt
@@ -21,7 +24,11 @@ def run(episode: str = typer.Argument(...)) -> None:
     except (EpisodeError, ValueError) as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(2)
-    run_dir = latest_run_dir(episode_num)
+    try:
+        run_dir = latest_run_dir(episode_num)
+    except ArtifactsBaseError as e:
+        console.print(Text(str(e), style="red"))
+        raise typer.Exit(2)
     if run_dir is None:
         console.print(f"[red]No transcribe runs found for Episode {episode_num}. "
                       f"Run `podcast transcribe` first.[/red]")

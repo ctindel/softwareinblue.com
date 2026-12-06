@@ -1,29 +1,57 @@
-"""`podcast publish-youtube EPISODE` — schedule the main episode video
-on YouTube via Postiz.
+"""`podcast publish-episode-youtube EPISODE` — upload the episode video to YouTube Studio.
 
-Reads metadata YAML for title/description, finds the master video file
-by glob (`EpisodeN/*Final*.mp4`, excluding audio-only variants), uploads
-the video + thumbnail to Postiz, and schedules a YouTube post.
+Browser automation (scripts/podcast_lib/youtube_studio.py), not an API.
 
-Default thumbnail: `hugosite/static/img/episode/Episode<N>/d2/thumbnail-youtube-1920x1080.png`.
-Override with --thumbnail.
+Dry run is the default: it prints what would be uploaded and opens no browser.
+The real upload needs `--upload`. It is refused (exit 2) when the episode already
+has a YouTube id (episode.links.youtube_full or the Hugo `youtube` field). A public
+or scheduled upload also needs a person at a terminal, unless the release engine
+started this command for its one approved go.
 
-Tailnet prereq: must be connected to the EvoGyms Tailscale tailnet
-because the Postiz API lives on it.
+Times: `--publish-at` without an offset is America/New_York, the show's zone, and
+the browser runs in that zone. The plan prints the instant in Eastern and UTC.
+
+The saved video is read back on its Studio edit page (title, description,
+visibility or schedule, thumbnail) before its id is accepted. A public video
+that publishes now is also checked with oEmbed. Only then is the id written to
+`episode.links.youtube_full` in the metadata YAML and to the Hugo episode page.
+A failed check records nothing and prints the id, so the upload is not lost.
+
+One-time setup: `python3 -m scripts.podcast_lib.youtube_studio login`
+(sign in by hand in the window that opens). `check-login` reports whether it
+has been done.
+
+Exit codes: 0 ok or dry run; 1 failed (the step and a snapshot folder under
+~/.config/sib-youtube/snapshots/ are printed); 2 bad arguments, a refused plan,
+or a human gate; 75 not signed in (run `login`); 76 channel not chosen (set
+SIB_YOUTUBE_CHANNEL).
 """
 from __future__ import annotations
 
 import re
-from datetime import datetime
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable, Optional
 
 import typer
 import yaml
-from rich.console import Console
 
-from scripts.podcast_lib.postiz import PostizClient, youtube_post
+from scripts.podcast_lib import config, human_gate, outbound, youtube_studio
+from scripts.podcast_lib.release import pages
+from scripts.podcast_lib.release.redact import redact
+from scripts.podcast_lib.yaml_io import atomic_write_text, update_yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+PUBLIC_WAIT_S = 600
+PUBLIC_POLL_S = 30
+
+
+class RecordError(Exception):
+    """The verified id cannot be recorded without overwriting something. Nothing was written."""
 
 
 def _find_master_video(episode_num: int) -> Path:
@@ -50,8 +78,12 @@ def _find_master_video(episode_num: int) -> Path:
     return matches[0]
 
 
+def _metadata_path(episode_num: int) -> Path:
+    return REPO_ROOT / "episodes" / f"Episode{episode_num:02d}" / f"SIB_E{episode_num:02d}_metadata.yaml"
+
+
 def _load_metadata(episode_num: int) -> dict:
-    p = REPO_ROOT / "episodes" / f"Episode{episode_num:02d}" / f"SIB_E{episode_num:02d}_metadata.yaml"
+    p = _metadata_path(episode_num)
     if not p.exists():
         raise FileNotFoundError(f"Metadata YAML not found: {p}")
     with p.open() as f:
@@ -59,10 +91,7 @@ def _load_metadata(episode_num: int) -> dict:
 
 
 def _default_thumbnail(episode_num: int) -> Path:
-    return (
-        REPO_ROOT / "hugosite" / "static" / "img" / "episode"
-        / f"Episode{episode_num:02d}" / "d1" / "thumbnail-youtube-1920x1080.png"
-    )
+    return config.generated_dir(episode_num, REPO_ROOT) / "d1" / "thumbnail-youtube-1920x1080.png"
 
 
 def _build_description(meta: dict) -> str:
@@ -87,76 +116,205 @@ def _build_description(meta: dict) -> str:
 
 
 def _build_tags(meta: dict) -> list[str]:
-    """YouTube tags from the episode topics + a couple show-wide tags."""
+    """Show-wide tags plus the episode topics. Printed in the plan; the Studio flow does not set them yet."""
     base = ["software in blue", "tech sales", "presales", "solution architecture"]
     topics = meta["episode"].get("topics") or []
     return base + [str(t) for t in topics]
 
 
+def build_spec(episode: int, video: Optional[Path], thumbnail: Optional[Path], publish_at: Optional[str],
+               visibility: str) -> youtube_studio.UploadSpec:
+    """Everything the upload needs, from the metadata YAML and the arguments. Raises SpecError for a bad plan."""
+    meta = _load_metadata(episode)
+    spec = youtube_studio.UploadSpec(
+        episode=episode,
+        video=video or _find_master_video(episode),
+        thumbnail=thumbnail or _default_thumbnail(episode),
+        title=meta["episode"]["hugo_title"],
+        description=_build_description(meta),
+        visibility=visibility,
+        publish_at=youtube_studio.parse_publish_at(publish_at) if publish_at else None,
+        channel=youtube_studio.channel_from_env(),
+    )
+    youtube_studio.validate(spec)
+    return spec
+
+
+def _instant_text(when: Optional[datetime]) -> str:
+    if when is None:
+        return "now"
+    return f"{when:%Y-%m-%d %H:%M %Z} ({when.astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC)"
+
+
+def print_plan(spec: youtube_studio.UploadSpec) -> None:
+    meta = _load_metadata(spec.episode)
+    channel = spec.channel or ("not set: the account's default channel (set SIB_YOUTUBE_CHANNEL if the "
+                               "account has several)")
+    typer.echo("YouTube upload plan (dry run: no browser opened, nothing uploaded)")
+    typer.echo(f"  title:       {spec.title}")
+    typer.echo(f"  visibility:  {spec.visibility}")
+    typer.echo(f"  publish at:  {_instant_text(spec.publish_at)}")
+    typer.echo(f"  video:       {spec.video} ({spec.video.stat().st_size:,} bytes)")
+    typer.echo(f"  thumbnail:   {spec.thumbnail} ({spec.thumbnail.stat().st_size:,} bytes)")
+    typer.echo(f"  channel:     {channel}")
+    typer.echo(f"  chapters:    {len(meta.get('chapters') or [])}")
+    typer.echo(f"  tags:        {', '.join(_build_tags(meta))}  (NOT applied: the Studio upload does not set tags yet)")
+    typer.echo(f"  profile:     {youtube_studio.PROFILE_DIR}")
+    typer.echo(f"  description ({len(spec.description)} chars):")
+    typer.echo(spec.description)
+
+
+def already_published(repo: Path, episode: int) -> Optional[str]:
+    """Why an upload must be refused because the episode already has a YouTube id, or None."""
+    existing = (((_load_metadata(episode).get("episode") or {}).get("links")) or {}).get("youtube_full")
+    if existing:
+        return f"episode.links.youtube_full is already {existing}"
+    page = repo / pages.episode_page_path(episode)
+    if page.exists():
+        m = re.search(r'^youtube\s*=\s*"([^"]*)"', page.read_text(), re.MULTILINE)
+        if m and m.group(1):
+            return f"the Hugo page already has youtube = {m.group(1)!r}"
+    return None
+
+
+def _oembed_status(video_id: str) -> int:
+    """HTTP status of YouTube's oEmbed for the watch URL; 599 when the network itself fails."""
+    query = urllib.parse.urlencode({"format": "json", "url": f"https://www.youtube.com/watch?v={video_id}"})
+    req = urllib.request.Request(f"https://www.youtube.com/oembed?{query}",
+                                 headers={"User-Agent": "sib-youtube-publish/1"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return 599
+
+
+def wait_public(video_id: str, *, timeout_s: int = PUBLIC_WAIT_S, interval_s: int = PUBLIC_POLL_S,
+                status: Callable[[str], int] = _oembed_status,
+                sleep: Callable[[float], None] = time.sleep,
+                clock: Callable[[], float] = time.monotonic) -> bool:
+    """True once oEmbed answers 200 for the video (it is public). Bounded; prints a line per poll."""
+    deadline = clock() + timeout_s
+    while True:
+        code = status(video_id)
+        if code == 200:
+            return True
+        if clock() >= deadline:
+            typer.echo(f"oEmbed still answers {code} for {video_id} after {timeout_s}s", err=True)
+            return False
+        typer.echo(f"oEmbed answers {code} for {video_id}; waiting {interval_s}s")
+        sleep(interval_s)
+
+
+def record_video(repo: Path, episode: int, video_id: str) -> list[Path]:
+    """Write the verified id to episode.links.youtube_full and the Hugo page. Refuses to overwrite another id.
+
+    Everything is checked before anything is written, so a refusal changes nothing.
+    """
+    url = f"https://youtu.be/{video_id}"
+    meta_path = _metadata_path(episode)
+    page_path = repo / pages.episode_page_path(episode)
+    page_text: Optional[str] = None
+    if page_path.exists():
+        page_text = page_path.read_text()
+        if f'youtube = "{video_id}"' in page_text:
+            page_text = None  # already there
+        elif '\nyoutube = ""\n' in page_text:
+            page_text = page_text.replace('\nyoutube = ""\n', f'\nyoutube = "{video_id}"\n', 1)
+        else:
+            raise RecordError(f"{page_path.relative_to(repo)} has a different youtube id; not overwriting it")
+
+    def set_link(meta: dict) -> bool:
+        ep = meta.setdefault("episode", {})
+        links = ep.get("links") or {}
+        current = links.get("youtube_full")
+        if current and current != url:
+            raise RecordError(f"episode.links.youtube_full is {current!r}; not overwriting it with {url}")
+        if current == url:
+            return False
+        links["youtube_full"] = url
+        ep["links"] = links
+        return True
+
+    changed: list[Path] = []
+    if update_yaml(meta_path, set_link):
+        changed.append(meta_path)
+    if page_text is not None:
+        atomic_write_text(page_path, page_text)
+        changed.append(page_path)
+    return changed
+
+
 def run(
     episode: int = typer.Argument(..., help="Episode number, e.g. 45"),
-    video: Path = typer.Option(None, help="Override master video path."),
-    thumbnail: Path = typer.Option(None, help="Override thumbnail path."),
+    video: Path = typer.Option(None, help="Master video (.mp4, under episodes/). Default: the episode's *Final*.mp4."),
+    thumbnail: Path = typer.Option(None, help="Thumbnail (.png or .jpg, 2 MB max). Default: the d1 YouTube thumbnail."),
     publish_at: str = typer.Option(
         None, "--publish-at",
-        help="Schedule publish (ISO datetime, e.g. 2026-05-15T10:00). "
-             "Omit to post immediately.",
+        help="Schedule the public video (ISO, e.g. 2026-12-08T07:00). Without an offset it is America/New_York "
+             "(the show's zone; the browser runs there too). Needs --visibility public.",
     ),
-    visibility: str = typer.Option("public", help="public | private | unlisted"),
-    dry_run: bool = typer.Option(
-        False, "--dry-run",
-        help="Build payload + verify integration is connected, but do "
-             "not call POST /posts.",
-    ),
+    visibility: str = typer.Option("private", help="public | unlisted | private (default private)."),
+    upload: bool = typer.Option(False, "--upload", help="Really upload. Without it this is a dry run."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the plan (this is already the default)."),
 ) -> None:
-    console = Console()
-    meta = _load_metadata(episode)
-    video_path = video or _find_master_video(episode)
-    thumb_path = thumbnail or _default_thumbnail(episode)
-
-    if not video_path.exists():
-        console.print(f"[red]video not found: {video_path}[/red]")
+    if upload and dry_run:
+        typer.echo("--upload and --dry-run cannot be combined", err=True)
         raise typer.Exit(2)
-    if not thumb_path.exists():
-        console.print(f"[red]thumbnail not found: {thumb_path}[/red]")
+    try:
+        spec = build_spec(episode, video, thumbnail, publish_at, visibility)
+    except (FileNotFoundError, ValueError, youtube_studio.SpecError) as e:
+        typer.echo(f"refused: {e}", err=True)
         raise typer.Exit(2)
 
-    title = meta["episode"]["hugo_title"]
-    description = _build_description(meta)
-    tags = _build_tags(meta)
-
-    client = PostizClient.from_env()
-    yt = client.integration_by(identifier="youtube")
-    console.print(f"YouTube channel: [bold]{yt['name']}[/bold] ({yt['profile']})")
-
-    when = None
-    if publish_at:
-        when = datetime.fromisoformat(publish_at)
-
-    if dry_run:
-        console.print("[dim]--dry-run: skipping uploads + post.[/dim]")
-        console.print(f"  title: {title}")
-        console.print(f"  video: {video_path} ({video_path.stat().st_size:,} bytes)")
-        console.print(f"  thumb: {thumb_path}")
-        console.print(f"  when:  {when or 'now'}")
-        console.print(f"  tags:  {tags}")
+    print_plan(spec)
+    if not upload:
+        typer.echo("dry run: nothing was opened or uploaded. Add --upload to upload.")
         raise typer.Exit(0)
 
-    console.print(f"Uploading video ({video_path.stat().st_size:,} bytes)…")
-    video_media = client.upload(video_path)
-    console.print(f"  video media id: {video_media['id']}")
-    console.print(f"Uploading thumbnail…")
-    thumb_media = client.upload(thumb_path)
+    existing = already_published(REPO_ROOT, episode)
+    if existing:
+        typer.echo(f"refused: {existing}. Not uploading a second copy.", err=True)
+        raise typer.Exit(2)
 
-    post = youtube_post(
-        integration_id=yt["id"],
-        description=description,
-        video=video_media,
-        title=title,
-        tags=tags,
-        thumbnail=thumb_media,
-        visibility=visibility,
-    )
-    console.print("Submitting post to Postiz…")
-    resp = client.create_post(integrations=[post], when=when)
-    console.print(f"[green]ok[/green]: {resp}")
+    if spec.visibility != "private" or spec.publish_at is not None:
+        try:  # a person at a terminal, or the engine's child holding the live token recorded for this start
+            outbound.require_engine_or_human("uploading a public or scheduled YouTube video", episode=episode,
+                                             scope=outbound.YOUTUBE_PUBLISH_SCOPE)
+        except human_gate.HumanGateError as e:
+            typer.echo(f"refused: {e}", err=True)
+            raise typer.Exit(2)
+
+    typer.echo("uploading to YouTube Studio ...")
+    try:
+        result = youtube_studio.upload_video(spec)
+    except youtube_studio.NotSignedIn as e:
+        typer.echo(redact(f"not signed in: {e}. Run: {youtube_studio.LOGIN_COMMAND}"), err=True)
+        raise typer.Exit(youtube_studio.EXIT_NOT_SIGNED_IN)
+    except youtube_studio.ChannelChoice as e:
+        typer.echo(redact(str(e)), err=True)
+        raise typer.Exit(youtube_studio.EXIT_CHANNEL_CHOICE)
+    except youtube_studio.StudioError as e:
+        typer.echo(str(e), err=True)
+        typer.echo("nothing recorded. Check YouTube Studio for a copy of this upload before retrying.", err=True)
+        raise typer.Exit(1)
+
+    video_id = result.video_id
+    url = f"https://youtu.be/{video_id}"
+    typer.echo(f"uploaded {video_id} ({url}); the Studio page matched the plan")
+    if spec.visibility == "public" and spec.publish_at is None:
+        if not wait_public(video_id):
+            typer.echo(f"NOT verified (oEmbed did not answer 200). Video {video_id} exists; nothing recorded. "
+                       f"Check {youtube_studio.STUDIO_URL}/video/{video_id}/edit", err=True)
+            raise typer.Exit(1)
+
+    try:
+        changed = record_video(REPO_ROOT, episode, video_id)
+    except RecordError as e:
+        typer.echo(f"verified but NOT recorded: {e}. Video id: {video_id}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"recorded {video_id}")
+    for path in changed:
+        typer.echo(f"  wrote {path.relative_to(REPO_ROOT)}")

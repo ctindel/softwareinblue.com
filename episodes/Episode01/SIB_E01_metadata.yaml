@@ -10,12 +10,18 @@ episode:
   tagline: "China and the West are in a cloud race"
   tagline_highlight: "cloud race"
 
-  long_description: >-
-    Your hosts Steve Mayzak and Chad Tindel are joined by financial
-    news analyst Gary Deduke to breakdown the latest Zoom 10K filing
-    and recent earnings call. Then Chad and Steve discuss a range of
-    recent tech news topics like Clubhouse, Microsoft Mesh AR/VR
-    meetings, and Google Cloud capping Sales Commissions.
+  # Multi-paragraph episode-specific intro that shows up in the Spotify
+  # description (between the boilerplate first paragraph and the follow
+  # links). Each entry is one paragraph. No trailing periods on bare
+  # sentence fragments — these are escaped + wrapped in <p> by the
+  # renderer.
+  description_paragraphs:
+    - >-
+      Your hosts Steve Mayzak and Chad Tindel are joined by financial
+      news analyst Gary Deduke to breakdown the latest Zoom 10K filing
+      and recent earnings call. Then Chad and Steve discuss a range of
+      recent tech news topics like Clubhouse, Microsoft Mesh AR/VR
+      meetings, and Google Cloud capping Sales Commissions.
 
   # "Show Notes and Links Mentioned" section — list of {heading, urls}.
   # Heading is rendered as `<p>{heading}:</p>` and each URL becomes its

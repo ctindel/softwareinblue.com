@@ -1,0 +1,1010 @@
+"""Asana tracking for SIB clip posts and full-episode releases.
+
+    python3 -m scripts.podcast_lib.asana_tracking {plan|apply|record-url|verify|status}
+
+Every write command is a dry run unless --apply is given. `plan` and `status` only read.
+
+Model (free Asana plan: no custom fields, no search):
+- one parent task per clip ("Post Episode 42 clip 11") with subtasks per post and a
+  final verify subtask; one parent per full-episode release with one subtask per
+  release step (names from release/steps.py STEP names).
+- identity is the marker line `[sib-key: <key>]` as the first line of the notes.
+  Remote tasks are found by listing the project's tasks and each parent's subtasks,
+  then matching markers. Nothing is searched with the search API.
+- a URL is recorded as a `URL: <https url>` line in the subtask notes, with the host
+  checked against that subtask's platform (record-url). Recording completes the subtask.
+- a parent is completed ONLY by `verify`, after every other subtask is complete and every
+  URL-bearing subtask has a valid URL. apply never completes anything.
+- due datetimes are America/New_York aware (release/timeutil.SHOW_ZONE) and sent to Asana
+  as UTC `due_at`. The clip time of day is a DEFAULT (07:00) until the user confirms it.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable, Optional, Sequence, TextIO
+from urllib.parse import urlsplit
+
+from scripts.podcast_lib.asana_client import (
+    API_BASE, AsanaClient, AsanaError, load_token,
+)
+from scripts.podcast_lib.clips_sheet import _gws_json
+from scripts.podcast_lib.release.timeutil import SHOW_ZONE
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+EPISODES_DIR = REPO_ROOT / "episodes"
+
+PROJECT_GID = "1221196209514380"   # SIB, workspace "My workspace" (1214822446712280)
+REQUIRED_SECTIONS = ("Episodes", "Needs approval", "Scheduled", "Posted")
+VA_SHEET_ID = "1A5mXoXKfxlliQhq_H0cU3YRJDUigS-Blwi_XIobCM2M"
+VA_RANGE = "'2026'!A1:O200"
+VA_HEADER = {0: "Episode", 1: "Clip", 2: "Posting Date", 3: "Full YouTube Episode Link",
+             4: "Guest Name", 5: "Guest Title and Company", 7: "Clip Description",
+             8: "YouTube / TikTok / LinkedIn Text"}
+VA_DATE_FMT = "%m/%d/%Y"
+
+CLIP_WEEKDAYS = (0, 2)                   # Monday, Wednesday
+DEFAULT_TIME = "07:00"                   # policy default until the user confirms; marked DEFAULT
+TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+ZONE_LABEL = "America/New_York"
+
+LINKEDIN_HOSTS = ("linkedin.com",)
+YOUTUBE_HOSTS = ("youtube.com", "youtu.be")
+DRIVE_HOSTS = ("drive.google.com",)
+SPOTIFY_HOSTS = ("open.spotify.com",)
+
+FORBIDDEN_IN_SHEET = ("<sib-manifest", "</sib-manifest>")   # would forge a manifest block
+URL_LINE_RE = re.compile(r"^URL: (\S+)\s*$", re.M)
+# written by the Mac (arm-clip) into the parent notes; apply must never remove it
+MANIFEST_RE = re.compile(r"<sib-manifest v1>.*?</sib-manifest>", re.S)
+CLIP_PARENT_RE = re.compile(r"ep(\d+)/clip(\d+)")
+RELEASE_PARENT_RE = re.compile(r"ep(\d+)/release")
+SUB_RE = re.compile(r"ep\d+/(?:clip\d+|release)/([a-z0-9-]+)")
+
+
+class TrackingError(Exception):
+    """A refusal or a bad input. The message is for the user and names what to do."""
+
+
+@dataclass(frozen=True)
+class SubSpec:
+    slug: str
+    name: str                       # str.format fields: ep, n, guest
+    step: Optional[str]             # release STEP name (release/steps.py), None for clip posts
+    needs_url: bool
+    hosts: tuple[str, ...] = ()
+    verify: bool = False
+
+
+CLIP_SUBTASKS: tuple[SubSpec, ...] = (
+    SubSpec("drive", "Make SIB_E{ep}_clip{n}H and clip{n}V world-readable "
+            "(files already in Drive Software_in_Blue/Episode{ep})", None, True, DRIVE_HOSTS),
+    SubSpec("li-co-h", "Schedule horizontal LinkedIn post (company page) for E{ep} clip {n}",
+            None, True, LINKEDIN_HOSTS),
+    SubSpec("li-co-v", "Schedule vertical LinkedIn post (company page) for E{ep} clip {n}",
+            None, True, LINKEDIN_HOSTS),
+    SubSpec("li-me-h", "Schedule horizontal LinkedIn post (personal profile) for E{ep} clip {n}",
+            None, True, LINKEDIN_HOSTS),
+    SubSpec("li-me-v", "Schedule vertical LinkedIn post (personal profile) for E{ep} clip {n}",
+            None, True, LINKEDIN_HOSTS),
+    SubSpec("yt-h", "Schedule horizontal YouTube video for E{ep} clip {n}", None, True, YOUTUBE_HOSTS),
+    SubSpec("yt-v", "Schedule vertical YouTube video for E{ep} clip {n} (Short if 3 min or under)",
+            None, True, YOUTUBE_HOSTS),
+    SubSpec("verify", "Verify every post URL is recorded on its subtask", None, False, (), verify=True),
+)
+
+RELEASE_SUBTASKS: tuple[SubSpec, ...] = (
+    SubSpec("transcribe", "Transcribe Episode {ep} (step transcribe)", "transcribe", False),
+    SubSpec("clips", "Clips from the clips sheet for Episode {ep} (step clips)", "clips", False),
+    SubSpec("social-drafts", "Social drafts for the clips of Episode {ep} (step social_drafts)", "social_drafts", False),
+    SubSpec("thumbnails", "Thumbnails for Episode {ep} (step thumbnails)", "thumbnails", False),
+    SubSpec("guest-page", "Guest page for {guest} (step guest_page)", "guest_page", False),
+    SubSpec("youtube-publish", "Publish Episode {ep} to YouTube (step youtube_publish)",
+            "youtube_publish", False),
+    SubSpec("youtube-public", "Wait until the YouTube video is public and record its URL "
+            "(step youtube_wait_public)", "youtube_wait_public", True, YOUTUBE_HOSTS),
+    SubSpec("spotify", "Publish Episode {ep} to Spotify and record its URL (step spotify_publish)",
+            "spotify_publish", True, SPOTIFY_HOSTS),
+    SubSpec("anchor-feed", "Wait until the Anchor RSS feed has Episode {ep} (step wait_anchor_feed)",
+            "wait_anchor_feed", False),
+    SubSpec("site-images", "Copy the site images for Episode {ep} into the site folder (step publish_site_assets)",
+            "publish_site_assets", False),
+    SubSpec("episode-page", "Write the Episode {ep} page (step episode_page)", "episode_page", False),
+    SubSpec("site-deploy", "Site deploy: git push of the episode page (step site_deploy)",
+            "site_deploy", False),
+    SubSpec("amplify-build", "Wait for the Amplify build (step wait_amplify_build)",
+            "wait_amplify_build", False),
+    SubSpec("live-page", "Verify the live episode page returns HTTP 200 (step verify_podtrac_feed)",
+            "verify_podtrac_feed", False),
+    SubSpec("podtrac-feed", "Verify https://www.softwareinblue.com/anchor_podtrac_rss.xml contains "
+            "Episode {ep} (step verify_podtrac_feed)", "verify_podtrac_feed", False),
+    SubSpec("verify", "Verify every URL recorded", None, False, (), verify=True),
+)
+
+CLIP_BY_SLUG = {s.slug: s for s in CLIP_SUBTASKS}
+RELEASE_BY_SLUG = {s.slug: s for s in RELEASE_SUBTASKS}
+
+
+def clip_parent_key(ep: int, n: int) -> str:
+    return f"ep{ep}/clip{n}"
+
+
+def release_parent_key(ep: int) -> str:
+    return f"ep{ep}/release"
+
+
+def spec_for_key(key: str) -> Optional[SubSpec]:
+    """The template for a subtask key, or None for a parent or unknown key."""
+    m = re.fullmatch(r"ep\d+/clip\d+/([a-z0-9-]+)", key)
+    if m:
+        return CLIP_BY_SLUG.get(m.group(1))
+    m = re.fullmatch(r"ep\d+/release/([a-z0-9-]+)", key)
+    if m:
+        return RELEASE_BY_SLUG.get(m.group(1))
+    return None
+
+
+def templates_for_parent(parent_key: str) -> Optional[tuple[SubSpec, ...]]:
+    if CLIP_PARENT_RE.fullmatch(parent_key):
+        return CLIP_SUBTASKS
+    if RELEASE_PARENT_RE.fullmatch(parent_key):
+        return RELEASE_SUBTASKS
+    return None
+
+
+# ---- schedule (pure) --------------------------------------------------------
+
+def clip_post_dates(numbers: Sequence[int], *, start: date, skip_from: date, skip_to: date,
+                    weekdays: tuple[int, ...] = CLIP_WEEKDAYS) -> dict[int, date]:
+    """Assign Mon/Wed dates, in clip-number order, from `start`, skipping [skip_from, skip_to] inclusive."""
+    if skip_to < skip_from:
+        raise TrackingError(f"skip window is empty: {skip_from} > {skip_to}")
+    if len(set(numbers)) != len(numbers):
+        raise TrackingError("duplicate clip numbers in the schedule request")
+    if not weekdays:
+        raise TrackingError("no weekdays to post on")
+    pending = sorted(numbers)
+    out: dict[int, date] = {}
+    day = start
+    while pending:
+        if day.weekday() in weekdays and not (skip_from <= day <= skip_to):
+            out[pending.pop(0)] = day
+        day += timedelta(days=1)
+    return out
+
+
+def local_instant(day: date, hhmm: str) -> datetime:
+    """`day` at HH:MM in America/New_York as an aware instant. Refuses a wall time that does not exist
+    (spring-forward gap) or occurs twice (fall-back overlap): the user must pick another time."""
+    m = TIME_RE.fullmatch(hhmm or "")
+    if not m:
+        raise TrackingError(f"time {hhmm!r} must be HH:MM (24h)")
+    wall = datetime.combine(day, time(int(m.group(1)), int(m.group(2))))
+    early = wall.replace(tzinfo=SHOW_ZONE, fold=0)
+    late = wall.replace(tzinfo=SHOW_ZONE, fold=1)
+    def back(dt: datetime) -> datetime:
+        return dt.astimezone(timezone.utc).astimezone(SHOW_ZONE).replace(tzinfo=None)
+
+    early_ok, late_ok = back(early) == wall, back(late) == wall
+    if not early_ok and not late_ok:
+        raise TrackingError(f"{day} {hhmm} does not exist in America/New_York (DST change); pick another time")
+    if early_ok and late_ok and early.utcoffset() != late.utcoffset():
+        raise TrackingError(f"{day} {hhmm} happens twice in America/New_York (DST change); pick another time")
+    return early
+
+
+def due_at(day: date, hhmm: str) -> datetime:
+    """Alias kept for readability at call sites: an aware America/New_York instant."""
+    return local_instant(day, hhmm)
+
+
+_ISO_AWARE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})")
+
+
+def parse_asana_datetime(value: Any) -> datetime:
+    """A timestamp Asana returned: ISO 8601 with Z or an offset. Digits-only strings are NOT epochs here."""
+    if not isinstance(value, str) or not _ISO_AWARE.fullmatch(value):
+        raise TrackingError(f"unexpected Asana timestamp {value!r}; expected ISO 8601 with Z or an offset")
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+_NAIVE_MINUTE = re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})")
+
+
+def parse_local_minute(value: str) -> datetime:
+    """A naive 'YYYY-MM-DDTHH:MM' stored in the release state, read as America/New_York."""
+    m = _NAIVE_MINUTE.fullmatch(value or "")
+    if not m:
+        raise TrackingError(f"publish time {value!r} must look like YYYY-MM-DDTHH:MM (America/New_York)")
+    day = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    return local_instant(day, m.group(4))
+
+
+def to_wire(dt: datetime) -> str:
+    """Asana due_at: UTC with a Z suffix."""
+    if dt.tzinfo is None:
+        raise TrackingError("refusing to send a naive datetime to Asana")
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+# ---- VA sheet ---------------------------------------------------------------
+
+@dataclass(frozen=True)
+class VaRow:
+    row: int
+    episode: str
+    clip: str
+    posting_date: Optional[date]
+    full_link: str
+    guest: str
+    title: str
+    description: str
+    text: str
+
+
+def fetch_va_values() -> list[list[str]]:
+    data = _gws_json(["sheets", "spreadsheets", "values", "get", "--params", json.dumps({
+        "spreadsheetId": VA_SHEET_ID, "range": VA_RANGE})])
+    return data.get("values", [])
+
+
+def _cell(row: list[str], idx: int) -> str:
+    return (row[idx] if idx < len(row) else "").strip()
+
+
+def parse_va_rows(values: list[list[str]]) -> list[VaRow]:
+    if not values:
+        raise TrackingError("the VA 2026 tab is empty")
+    header = values[0]
+    for idx, name in VA_HEADER.items():
+        if _cell(header, idx) != name:
+            raise TrackingError(f"VA header column {idx + 1} is {_cell(header, idx)!r}, expected {name!r}")
+    rows = []
+    for i, raw in enumerate(values[1:], start=2):
+        raw_date = _cell(raw, 2)
+        try:
+            d = datetime.strptime(raw_date, VA_DATE_FMT).date() if raw_date else None
+        except ValueError as e:
+            raise TrackingError(f"VA row {i}: posting date {raw_date!r} is not M/D/YYYY") from e
+        rows.append(VaRow(row=i, episode=_cell(raw, 0), clip=_cell(raw, 1), posting_date=d,
+                          full_link=_cell(raw, 3), guest=_cell(raw, 4), title=_cell(raw, 5),
+                          description=_cell(raw, 7),
+                          text=raw[8] if len(raw) > 8 and raw[8].strip() else ""))
+    return rows
+
+
+def check_sheet_text_safe(row: VaRow) -> None:
+    """Sheet text is copied into task notes. Refuse anything that could forge a manifest block,
+    a marker line or a URL line."""
+    for value in (row.text, row.description, row.guest, row.title, row.full_link):
+        if any(tok in value for tok in FORBIDDEN_IN_SHEET):
+            raise TrackingError(f"VA row {row.row} contains manifest markup; refusing to copy it into Asana")
+        for line in value.splitlines():
+            if line.startswith("URL:") or line.startswith("[sib-key:"):
+                raise TrackingError(f"VA row {row.row} has a line starting {line.split(':')[0]!r}; "
+                                    "refusing to copy it into Asana")
+
+
+def select_clip_rows(rows: list[VaRow], episode: int, numbers: Sequence[int],
+                     today: date) -> tuple[dict[int, VaRow], list[str]]:
+    """The one VA row per requested clip number, plus a note for each future row that was not used."""
+    chosen: dict[int, VaRow] = {}
+    for n in numbers:
+        matches = [r for r in rows if r.episode == str(episode) and r.clip == str(n)]
+        if not matches:
+            raise TrackingError(f"VA sheet has no row for episode {episode} clip {n}")
+        if len(matches) > 1:
+            raise TrackingError(f"VA sheet has {len(matches)} rows for episode {episode} clip {n}: "
+                                f"rows {', '.join(str(m.row) for m in matches)}")
+        r = matches[0]
+        if not r.text or not r.description:
+            raise TrackingError(f"VA row {r.row} (episode {episode} clip {n}) has no text or description")
+        check_sheet_text_safe(r)
+        chosen[n] = r
+    guests = {(r.guest, r.title) for r in chosen.values()}
+    if len(guests) != 1:
+        raise TrackingError(f"selected clips name different guests: {sorted(guests)}")
+    skipped = []
+    for r in rows:
+        if r.posting_date and r.posting_date >= today and r not in chosen.values():
+            skipped.append(f"VA row {r.row} (episode {r.episode}, clip {r.clip!r}, VA date "
+                           f"{r.posting_date.isoformat()}) not used: "
+                           + ("placeholder, not a clip" if r.clip.lower().startswith("full") or
+                              r.text.upper().startswith("HOLD") else "outside the batch"))
+    return chosen, skipped
+
+
+# ---- desired tree -----------------------------------------------------------
+
+@dataclass(frozen=True)
+class Task:
+    key: str
+    name: str
+    notes: str
+    due: Optional[datetime]
+    section: Optional[str] = None
+    spec: Optional[SubSpec] = None
+    children: tuple["Task", ...] = ()
+
+
+def _marker(key: str) -> str:
+    return f"[sib-key: {key}]"
+
+
+def clip_task(ep: int, n: int, row: VaRow, day: date, hhmm: str) -> Task:
+    key = clip_parent_key(ep, n)
+    due = due_at(day, hhmm)
+    notes = "\n".join([
+        _marker(key),
+        f"Episode {ep} clip {n}: {row.guest}, {row.title}",
+        f"Clip description: {row.description}",
+        f"Full episode: {row.full_link}",
+        f"Scheduled Mon/Wed rule: {due.isoformat()} ({ZONE_LABEL}"
+        + (", default time, adjust before approving)" if hhmm == DEFAULT_TIME else ")"),
+        f"VA sheet 2026 row {row.row} (its posting date {row.posting_date} is ignored)",
+        "Post text (verbatim, VA sheet column I):",
+        "---",
+        row.text,
+        "---",
+    ])
+    children = tuple(
+        Task(key=f"{key}/{s.slug}", name=s.name.format(ep=ep, n=n, guest=row.guest),
+             notes=_marker(f"{key}/{s.slug}"), due=due, spec=s)
+        for s in CLIP_SUBTASKS)
+    return Task(key=key, name=f"Post Episode {ep} clip {n}", notes=notes, due=due,
+                section="Needs approval", children=children)
+
+
+@dataclass(frozen=True)
+class ReleaseInputs:
+    guest: str
+    title: str
+    publish_at: datetime                      # Spotify publish, America/New_York
+    youtube_publish_at: Optional[datetime]    # YouTube publish, when the release state sets one
+
+
+def release_task(ep: int, inputs: ReleaseInputs) -> Task:
+    key = release_parent_key(ep)
+    lines = [
+        _marker(key),
+        f"Episode {ep}: {inputs.title}",
+        f"Spotify publish at {inputs.publish_at.isoformat()} ({ZONE_LABEL})",
+    ]
+    if inputs.youtube_publish_at is not None:
+        lines.append(f"YouTube publish at {inputs.youtube_publish_at.isoformat()} ({ZONE_LABEL})")
+    lines.append("Subtasks mirror the release engine steps (release/steps.py STEP names) in order.")
+    children = tuple(
+        Task(key=f"{key}/{s.slug}", name=s.name.format(ep=ep, guest=inputs.guest),
+             notes=_marker(f"{key}/{s.slug}"), due=None, spec=s)
+        for s in RELEASE_SUBTASKS)
+    return Task(key=key, name=f"Release Episode {ep} | {inputs.guest}", notes="\n".join(lines),
+                due=inputs.publish_at, section="Episodes", children=children)
+
+
+def release_inputs(ep: int, episodes_dir: Path) -> ReleaseInputs:
+    """Guest, title and publish times from the episode metadata and release state (read-only)."""
+    from scripts.podcast_lib.clip_yaml import load_metadata
+    folder = episodes_dir / f"Episode{ep}"
+    meta = load_metadata(folder / f"SIB_E{ep}_metadata.yaml")
+    episode = meta.get("episode") or {}
+    guest = ((episode.get("guest") or {}).get("full_name") or "").strip()
+    title = (episode.get("hugo_title") or "").strip()
+    if not guest or not title:
+        raise TrackingError(f"episode {ep} metadata has no guest full_name or hugo_title")
+    state_path = folder / f"SIB_E{ep}_release_state.json"
+    try:
+        facts = json.loads(state_path.read_text())["facts"]
+    except (OSError, KeyError, ValueError) as e:
+        raise TrackingError(f"cannot read facts (publish_at) from the release state of episode {ep}") from e
+    if not facts.get("publish_at"):
+        raise TrackingError(f"release state of episode {ep} has no publish_at")
+    yt = facts.get("youtube_publish_at")
+    return ReleaseInputs(
+        guest=guest, title=title, publish_at=parse_local_minute(facts["publish_at"]),
+        youtube_publish_at=parse_local_minute(yt) if yt and yt != "now" else None)
+
+
+# ---- remote state -----------------------------------------------------------
+
+@dataclass(frozen=True)
+class RemoteTask:
+    gid: str
+    key: str
+    name: str
+    notes: str
+    completed: bool
+    due: Optional[datetime]
+    parent_gid: Optional[str]
+    section_gid: Optional[str]
+
+
+@dataclass
+class Remote:
+    me_gid: str
+    sections: dict[str, str]
+    by_key: dict[str, RemoteTask]
+    open_unmarked: list[RemoteTask]
+
+
+TASK_FIELDS = ("name,notes,completed,due_at,parent.gid,memberships.project.gid,"
+               "memberships.section.gid")
+
+
+def marker_key(notes: str) -> Optional[str]:
+    """The key from the FIRST line only. A marker-looking line further down is not identity."""
+    first = (notes or "").split("\n", 1)[0].strip()
+    m = re.fullmatch(r"\[sib-key: ([^\]\s]+)\]", first)
+    return m.group(1) if m else None
+
+
+def _parse_task(d: dict[str, Any], project_gid: str) -> RemoteTask:
+    section = None
+    for mem in d.get("memberships") or []:
+        if (mem.get("project") or {}).get("gid") == project_gid:
+            section = (mem.get("section") or {}).get("gid")
+    due_raw = d.get("due_at")
+    return RemoteTask(
+        gid=d["gid"], key=marker_key(d.get("notes") or "") or "", name=d.get("name") or "",
+        notes=d.get("notes") or "", completed=bool(d.get("completed")),
+        due=parse_asana_datetime(due_raw) if due_raw else None,
+        parent_gid=(d.get("parent") or {}).get("gid"), section_gid=section)
+
+
+def load_remote(client: AsanaClient, project_gid: str = PROJECT_GID) -> Remote:
+    """Read-only snapshot: sections, every project task, and every top-level task's subtasks.
+    Subtasks are fetched per parent because they are not reliably project members."""
+    me = client.get("/users/me", {"opt_fields": "gid"})
+    sections = {s["name"]: s["gid"] for s in client.get_all(f"/projects/{project_gid}/sections",
+                                                             {"opt_fields": "name"})}
+    raw = client.get_all(f"/projects/{project_gid}/tasks", {
+        "opt_fields": TASK_FIELDS, "completed_since": "1970-01-01T00:00:00.000Z"})
+    tasks = {d["gid"]: d for d in raw}
+    for d in raw:
+        if d.get("parent"):
+            continue
+        for sub in client.get_all(f"/tasks/{d['gid']}/subtasks", {"opt_fields": TASK_FIELDS}):
+            tasks.setdefault(sub["gid"], sub)
+    by_key: dict[str, RemoteTask] = {}
+    open_unmarked: list[RemoteTask] = []
+    for d in tasks.values():
+        rt = _parse_task(d, project_gid)
+        if not rt.key:
+            if not rt.completed:
+                open_unmarked.append(rt)
+            continue
+        if rt.key in by_key:
+            other = by_key[rt.key]
+            raise TrackingError(f"two Asana tasks carry marker {rt.key!r} ({other.gid}, {rt.gid}); "
+                                "resolve by hand before running")
+        by_key[rt.key] = rt
+    return Remote(me_gid=me["gid"], sections=sections, by_key=by_key, open_unmarked=open_unmarked)
+
+
+# ---- URL handling -----------------------------------------------------------
+
+def check_url(url: str, hosts: tuple[str, ...]) -> str:
+    """https only, no credentials, host equal to or under one of `hosts`. Messages name the host only."""
+    if not url or any(c.isspace() for c in url):
+        raise TrackingError("URL is empty or contains whitespace")
+    parts = urlsplit(url)
+    if parts.scheme != "https":
+        raise TrackingError("URL must be https")
+    if parts.username or parts.password:
+        raise TrackingError("URL must not contain credentials")
+    host = (parts.hostname or "").lower()
+    if not host:
+        raise TrackingError("URL has no host")
+    if not any(host == h or host.endswith("." + h) for h in hosts):
+        raise TrackingError(f"host {host!r} is not an allowed host for this subtask "
+                            f"(allowed: {', '.join(hosts)})")
+    return url
+
+
+def recorded_urls(notes: str) -> list[str]:
+    return URL_LINE_RE.findall(notes or "")
+
+
+def _norm(text: str) -> str:
+    """Canonical notes text: trailing whitespace per line removed, surrounding blank lines removed,
+    CRLF treated as LF. Applied to both sides of every comparison, so Asana's round trip is not a change."""
+    return "\n".join(line.rstrip() for line in (text or "").strip().splitlines())
+
+
+def _body(notes: str) -> str:
+    """The part of the notes apply owns: no URL lines, no manifest block."""
+    stripped = MANIFEST_RE.sub("", notes or "")
+    return _norm("\n".join(ln for ln in stripped.splitlines() if not URL_LINE_RE.match(ln)))
+
+
+def _with_kept(new_body: str, old_notes: str) -> str:
+    """New body plus what apply must not drop: exactly one manifest block (verbatim) and URL lines.
+    More than one manifest block is refused rather than guessed at."""
+    raw = old_notes or ""
+    if raw.count("<sib-manifest") > 1:
+        raise TrackingError("the task notes hold more than one <sib-manifest> block; refusing to rewrite them")
+    blocks = MANIFEST_RE.findall(raw)
+    kept = blocks + [f"URL: {u}" for u in recorded_urls(raw)]
+    return "\n".join([new_body, *kept]) if kept else new_body
+
+
+# ---- plan and execute ------------------------------------------------------
+
+@dataclass(frozen=True)
+class Action:
+    op: str                       # create | update | noop
+    task: Task
+    kind: str                     # parent | subtask
+    gid: Optional[str] = None     # existing gid (update / noop)
+    changes: Optional[dict[str, Any]] = None
+    parent_key: Optional[str] = None
+    place: Optional[str] = None   # section name to add an existing task to, only if it has none
+    reason: Optional[str] = None  # why a noop was chosen, e.g. "approved; not touched (in Scheduled)"
+
+
+FROZEN_SECTIONS = ("Scheduled", "Posted")   # approved by the user, or done: apply never touches them
+
+
+def frozen_reason(existing: RemoteTask, gid_to_name: dict[str, str]) -> Optional[str]:
+    """Why apply must leave this task alone entirely, or None. The user's approval is the section."""
+    if existing.completed:
+        return "completed"
+    name = gid_to_name.get(existing.section_gid or "")
+    if name in FROZEN_SECTIONS:
+        return f"in {name}"
+    return None
+
+
+def _diff_action(task: Task, existing: Optional[RemoteTask], kind: str,
+                 parent_key: Optional[str], gid_to_name: dict[str, str]) -> Action:
+    if existing is None:
+        return Action("create", task, kind, parent_key=parent_key)
+    frozen = frozen_reason(existing, gid_to_name)
+    if frozen:
+        return Action("noop", task, kind, gid=existing.gid, parent_key=parent_key,
+                      reason=f"approved; not touched ({frozen})")
+    changes: dict[str, Any] = {}
+    if existing.name != task.name:
+        changes["name"] = task.name
+    if _body(existing.notes) != _norm(task.notes):
+        changes["notes"] = _with_kept(_norm(task.notes), existing.notes)
+    if existing.due != task.due:
+        changes["due_at"] = to_wire(task.due) if task.due else None
+    place = task.section if (kind == "parent" and existing.section_gid is None and task.section) else None
+    if not changes and not place:
+        return Action("noop", task, kind, gid=existing.gid, parent_key=parent_key)
+    return Action("update", task, kind, gid=existing.gid, changes=changes or None,
+                  parent_key=parent_key, place=place)
+
+
+def plan_actions(tasks: Sequence[Task], remote: Remote) -> tuple[list[str], list[Action]]:
+    """Create, update or noop for every task and subtask. A parent in Scheduled or Posted, or completed,
+    is frozen: it and all its subtasks are noops, and no subtask is created under it."""
+    missing = [s for s in REQUIRED_SECTIONS if s not in remote.sections]
+    gid_to_name = {gid: name for name, gid in remote.sections.items()}
+    actions: list[Action] = []
+    for t in tasks:
+        existing = remote.by_key.get(t.key)
+        frozen = frozen_reason(existing, gid_to_name) if existing is not None else None
+        actions.append(_diff_action(t, existing, "parent", None, gid_to_name))
+        for c in t.children:
+            ce = remote.by_key.get(c.key)
+            if frozen:
+                actions.append(Action("noop", c, "subtask", gid=ce.gid if ce else None, parent_key=t.key,
+                                      reason=f"approved; not touched (parent {frozen})"))
+            else:
+                actions.append(_diff_action(c, ce, "subtask", t.key, gid_to_name))
+    return missing, actions
+
+
+def create_body(task: Task, me_gid: str) -> dict[str, Any]:
+    """POST body for a task. Asana requires `projects` (or `parent`) on create; the section is set
+    afterwards with POST /sections/{gid}/addTask, which is a separate, logged write."""
+    body: dict[str, Any] = {"name": task.name, "notes": task.notes, "assignee": me_gid}
+    if task.due:
+        body["due_at"] = to_wire(task.due)
+    if task.section is not None:
+        body["projects"] = [PROJECT_GID]
+    return body
+
+
+@dataclass
+class Counts:
+    sections_created: int = 0
+    created: int = 0
+    updated: int = 0
+    skipped: int = 0
+
+
+CHECK_FIELDS = "name,notes,due_at,completed,parent.gid,memberships.project.gid,memberships.section.name"
+
+
+def checkpoint_problems(parent: Task, parent_json: dict[str, Any], sub: Task,
+                        sub_json: dict[str, Any], parent_gid: str) -> list[str]:
+    """Mismatches between what was asked for and what Asana returned for the first task and its
+    first subtask. Empty means they agree. Pure: the caller fetched the JSON."""
+    problems: list[str] = []
+    sections = [(m.get("section") or {}).get("name") for m in parent_json.get("memberships") or []
+                if (m.get("project") or {}).get("gid") == PROJECT_GID]
+    if sections != [parent.section]:
+        problems.append(f"parent section is {sections}, expected [{parent.section!r}]")
+    parent_due = parse_asana_datetime(parent_json["due_at"]) if parent_json.get("due_at") else None
+    if parent_due != parent.due:
+        problems.append(f"parent due_at {parent_json.get('due_at')!r} is not the expected instant {parent.due}")
+    if marker_key(parent_json.get("notes") or "") != parent.key:
+        problems.append("parent notes do not carry the expected marker")
+    if parent_json.get("completed"):
+        problems.append("parent is already completed (apply must never complete a parent)")
+    if (sub_json.get("parent") or {}).get("gid") != parent_gid:
+        problems.append("subtask is not linked to the parent")
+    if marker_key(sub_json.get("notes") or "") != sub.key:
+        problems.append("subtask notes do not carry the expected marker")
+    sub_due = parse_asana_datetime(sub_json["due_at"]) if sub_json.get("due_at") else None
+    if sub_due != sub.due:
+        problems.append("subtask due_at is not the expected instant")
+    if sub_json.get("completed"):
+        problems.append("subtask is completed right after creation")
+    return problems
+
+
+def first_task_checkpoint(client: AsanaClient, out: TextIO) -> Callable[..., None]:
+    """Called once, after the first parent and its first subtask exist. Prints evidence; raises on mismatch."""
+    def check(parent: Task, parent_gid: str, sub: Task, sub_gid: str) -> None:
+        p = client.get(f"/tasks/{parent_gid}", {"opt_fields": CHECK_FIELDS})
+        s = client.get(f"/tasks/{sub_gid}", {"opt_fields": CHECK_FIELDS})
+        problems = checkpoint_problems(parent, p, sub, s, parent_gid)
+        sections = [(m.get("section") or {}).get("name") for m in p.get("memberships") or []
+                    if (m.get("project") or {}).get("gid") == PROJECT_GID]
+        print("CHECKPOINT first task + first subtask", file=out)
+        print(f"  parent gid: {parent_gid}  name: {p.get('name')!r}", file=out)
+        print(f"  parent section (from Asana): {sections}", file=out)
+        print(f"  parent due_at (as returned): {p.get('due_at')}  expected: {parent.due.isoformat()}", file=out)
+        print(f"  parent notes first line: {(p.get('notes') or '').splitlines()[:1]}", file=out)
+        print(f"  subtask gid: {sub_gid}  name: {s.get('name')!r}", file=out)
+        print(f"  subtask parent link: {(s.get('parent') or {}).get('gid')}", file=out)
+        print(f"  subtask due_at (as returned): {s.get('due_at')}", file=out)
+        print(f"  subtask notes first line: {(s.get('notes') or '').splitlines()[:1]}", file=out)
+        if problems:
+            raise TrackingError("checkpoint mismatch, stopping: " + "; ".join(problems))
+        print("  checkpoint OK", file=out)
+    return check
+
+
+def execute(client: AsanaClient, missing_sections: list[str], actions: list[Action],
+            remote: Remote, checkpoint: Optional[Callable[..., None]] = None) -> Counts:
+    """Perform the planned actions in order. The checkpoint runs once: after the first subtask of the
+    first parent CREATED in this run. A rerun that only fills in subtasks does not trigger it."""
+    counts = Counts()
+    section_gids = dict(remote.sections)
+    for name in missing_sections:
+        resp = client.post(f"/projects/{PROJECT_GID}/sections", {"name": name},
+                           op="create_section", key=name)
+        section_gids[name] = resp["gid"]
+        counts.sections_created += 1
+    gids: dict[str, str] = {}
+    created_parents = {a.task.key for a in actions if a.kind == "parent" and a.op == "create"}
+    parents_with_sub: set[Optional[str]] = set()
+    for a in actions:
+        t = a.task
+        if a.op == "noop":
+            counts.skipped += 1
+            if a.gid:
+                gids[t.key] = a.gid
+        elif a.op == "update":
+            if a.changes:
+                client.put(f"/tasks/{a.gid}", a.changes, op="update_task", key=t.key)
+            if a.place:
+                client.post(f"/sections/{section_gids[a.place]}/addTask", {"task": a.gid},
+                            op="place_in_section", key=t.key)
+            counts.updated += 1
+            gids[t.key] = a.gid or ""
+        elif a.kind == "parent":
+            section_gid = section_gids.get(t.section or "")
+            resp = client.post("/tasks", create_body(t, remote.me_gid), op="create_task", key=t.key)
+            gids[t.key] = resp["gid"]
+            client.post(f"/sections/{section_gid}/addTask", {"task": resp["gid"]},
+                        op="move_to_section", key=t.key)
+            counts.created += 1
+        else:
+            parent_gid = gids.get(a.parent_key or "")
+            if not parent_gid:
+                raise TrackingError(f"no parent gid for {t.key}; refusing to create an orphan subtask")
+            resp = client.post(f"/tasks/{parent_gid}/subtasks", create_body(t, remote.me_gid),
+                               op="create_subtask", key=t.key)
+            gids[t.key] = resp["gid"]
+            counts.created += 1
+            first_for_parent = a.parent_key not in parents_with_sub
+            parents_with_sub.add(a.parent_key)
+            if checkpoint is not None and first_for_parent and a.parent_key in created_parents:
+                parent_task = next(x.task for x in actions if x.kind == "parent" and x.task.key == a.parent_key)
+                checkpoint(parent_task, parent_gid, t, resp["gid"])
+                checkpoint = None
+    return counts
+
+
+def record_url(client: Optional[AsanaClient], remote: Remote, key: str, url: str, *,
+               apply: bool) -> str:
+    spec = spec_for_key(key)
+    if spec is None or not spec.needs_url:
+        raise TrackingError(f"{key} is not a URL-bearing subtask (parents and non-post steps take no URL)")
+    task = remote.by_key.get(key)
+    if task is None:
+        raise TrackingError(f"no Asana subtask with marker {key}; run apply first")
+    check_url(url, spec.hosts)
+    existing = recorded_urls(task.notes)
+    if existing and url not in existing:
+        raise TrackingError(f"{key} already has a different URL recorded (host "
+                            f"{urlsplit(existing[-1]).hostname}); edit the notes by hand if it is wrong")
+    changes: dict[str, Any] = {}
+    if not existing:
+        changes["notes"] = task.notes.rstrip() + f"\nURL: {url}"
+    if not task.completed:
+        changes["completed"] = True
+    if not changes:
+        return f"{key}: URL already recorded and subtask complete; nothing to do"
+    if not apply:
+        return f"{key}: DRY RUN would set {sorted(changes)} (host {urlsplit(url).hostname}); re-run with --apply"
+    assert client is not None
+    client.put(f"/tasks/{task.gid}", changes, op="record_url", key=key)
+    return f"{key}: recorded URL (host {urlsplit(url).hostname}) and completed the subtask"
+
+
+PARENT_KEY_RE = re.compile(r"ep\d+/(?:clip\d+|release)")
+
+
+def verify_problems(remote: Remote, parent_key: str) -> list[str]:
+    """Why `parent_key` cannot be verified yet. Empty means it can."""
+    templates = templates_for_parent(parent_key)
+    parent = remote.by_key.get(parent_key)
+    if templates is None or not PARENT_KEY_RE.fullmatch(parent_key):
+        return [f"{parent_key} is not a clip or release parent key"]
+    if parent is None:
+        return [f"no Asana parent task with marker {parent_key}"]
+    problems: list[str] = []
+    for s in templates:
+        if s.verify:
+            continue
+        key = f"{parent_key}/{s.slug}"
+        child = remote.by_key.get(key)
+        if child is None:
+            problems.append(f"{key}: subtask missing (run apply)")
+            continue
+        if not child.completed:
+            problems.append(f"{key}: not complete")
+        if s.needs_url:
+            urls = recorded_urls(child.notes)
+            if not urls:
+                problems.append(f"{key}: no URL recorded")
+            else:
+                try:
+                    check_url(urls[-1], s.hosts)
+                except TrackingError as e:
+                    problems.append(f"{key}: recorded URL fails validation ({e})")
+    if remote.by_key.get(f"{parent_key}/verify") is None:
+        problems.append(f"{parent_key}/verify: subtask missing (run apply)")
+    return problems
+
+
+def verify_parent(client: Optional[AsanaClient], remote: Remote, parent_key: str, *, apply: bool) -> list[str]:
+    problems = verify_problems(remote, parent_key)
+    if problems:
+        raise TrackingError(f"{parent_key} is NOT verified; no change made:\n  - " + "\n  - ".join(problems))
+    parent = remote.by_key[parent_key]
+    verify_task = remote.by_key[f"{parent_key}/verify"]
+    steps: list[str] = []
+    if not verify_task.completed:
+        steps.append("complete the verify subtask")
+    if not parent.completed:
+        steps.append("complete the parent")
+    if "Posted" not in remote.sections:
+        steps.append("move the parent to section Posted (section missing: run apply first)")
+    elif parent.section_gid != remote.sections["Posted"]:
+        steps.append("move the parent to section Posted")
+    if not steps:
+        return [f"{parent_key}: already verified; nothing to do"]
+    if not apply:
+        return [f"{parent_key}: DRY RUN would {', '.join(steps)}; re-run with --apply"]
+    assert client is not None
+    out = []
+    if not verify_task.completed:
+        client.put(f"/tasks/{verify_task.gid}", {"completed": True}, op="verify_subtask", key=verify_task.key)
+        out.append("completed the verify subtask")
+    if not parent.completed:
+        client.put(f"/tasks/{parent.gid}", {"completed": True}, op="complete_parent", key=parent_key)
+        out.append("completed the parent")
+    if "Posted" in remote.sections and parent.section_gid != remote.sections["Posted"]:
+        client.post(f"/sections/{remote.sections['Posted']}/addTask", {"task": parent.gid},
+                    op="move_to_section", key=parent_key)
+        out.append("moved the parent to Posted")
+    return [f"{parent_key}: verified; " + ", ".join(out)]
+
+
+# ---- rendering --------------------------------------------------------------
+
+def _fmt_due(dt: Optional[datetime]) -> str:
+    return dt.isoformat(timespec="minutes") if dt else "-"
+
+
+def _render_plan(out: TextIO, tasks: list[Task], missing: list[str], actions: list[Action],
+                 remote: Remote, me_gid: str, time_label: str, window_label: str, skipped: list[str],
+                 va_count: int) -> None:
+    print(f"Project {PROJECT_GID} (SIB). Time of day: {time_label}.", file=out)
+    print(window_label, file=out)
+    print(f"Sections to create: {', '.join(missing) if missing else 'none'}", file=out)
+    print("", file=out)
+    print(f"{'#':>2}  {'due (Eastern)':<25}  {'subs':>4}  {'text':>5}  {'action':<7}  task", file=out)
+    parent_actions = {a.task.key: a for a in actions if a.kind == "parent"}
+    for i, t in enumerate(tasks, start=1):
+        a = parent_actions[t.key]
+        text_len = len(t.notes.split("---\n", 1)[1].rsplit("\n---", 1)[0]) if "---\n" in t.notes else 0
+        print(f"{i:>2}  {_fmt_due(t.due):<25}  {len(t.children):>4}  {text_len:>5}  {a.op:<7}  {t.name}", file=out)
+    print("", file=out)
+
+    def _tally(kind: str) -> str:
+        ops = [a for a in actions if a.kind == kind]
+        frozen = sum(1 for a in ops if a.reason)
+        return (f"create {sum(a.op == 'create' for a in ops)}, update {sum(a.op == 'update' for a in ops)}, "
+                f"already present {sum(a.op == 'noop' and not a.reason for a in ops)}, "
+                f"approved or completed (not touched) {frozen}")
+
+    print(f"Totals: tasks: {len(tasks)} ({_tally('parent')}); "
+          f"subtasks: {sum(len(t.children) for t in tasks)} ({_tally('subtask')}); "
+          f"sections to create: {len(missing)}", file=out)
+    print(f"VA rows used: {va_count}", file=out)
+    for s in skipped:
+        print(f"Skipped: {s}", file=out)
+    print("", file=out)
+    print("First task (exact create body for the parent; subtasks are POSTed under it):", file=out)
+    first = tasks[0]
+    print(json.dumps(create_body(first, me_gid), indent=2, ensure_ascii=False), file=out)
+    print(f"then POST /sections/<gid of {first.section!r}>/addTask with the new task's gid", file=out)
+
+
+def _load_tasks(args: argparse.Namespace, va_values: Optional[list[list[str]]],
+                episodes_dir: Path, today: date) -> tuple[list[Task], int, list[str], str, str]:
+    numbers = _parse_clips(args.clips)
+    if args.start < today:
+        raise TrackingError(f"--start {args.start} is in the past (today {today}); pass a current start date")
+    dates = clip_post_dates(numbers, start=args.start, skip_from=args.skip_from, skip_to=args.skip_to)
+    stale = [d for d in dates.values() if d < today]
+    if stale:
+        raise TrackingError(f"clip date {stale[0]} is in the past; pass a later --start")
+    values = va_values if va_values is not None else fetch_va_values()
+    rows = parse_va_rows(values)
+    chosen, skipped = select_clip_rows(rows, args.episode, numbers, today)
+    tasks = [clip_task(args.episode, n, chosen[n], dates[n], args.time) for n in numbers]
+    if args.release_episode:
+        tasks.append(release_task(args.release_episode,
+                                  release_inputs(args.release_episode, episodes_dir)))
+    tasks.sort(key=lambda t: (t.due is None, t.due or datetime.min.replace(tzinfo=timezone.utc)))
+    time_label = f"{args.time} {ZONE_LABEL}" + (" (DEFAULT, not confirmed)" if args.time_is_default else "")
+    window = (f"Clip posts: Mon/Wed from {args.start} with skip {args.skip_from}..{args.skip_to} "
+              "(inclusive).")
+    return tasks, len(chosen), skipped, time_label, window
+
+
+def _parse_clips(spec: str) -> list[int]:
+    m = re.fullmatch(r"(\d+)-(\d+)", spec or "")
+    if not m or int(m.group(2)) < int(m.group(1)):
+        raise TrackingError(f"--clips {spec!r} must look like 11-20")
+    return list(range(int(m.group(1)), int(m.group(2)) + 1))
+
+
+def _add_plan_args(p: argparse.ArgumentParser) -> None:
+    """Every date and episode is explicit: nothing about the schedule is hardcoded in this tool."""
+    p.add_argument("--episode", type=int, required=True, help="clip episode number, e.g. 42")
+    p.add_argument("--clips", required=True, help="clip range, e.g. 11-20")
+    p.add_argument("--start", type=date.fromisoformat, required=True, help="first slot, YYYY-MM-DD (must be today or later)")
+    p.add_argument("--skip-from", type=date.fromisoformat, required=True, help="skip window start, inclusive")
+    p.add_argument("--skip-to", type=date.fromisoformat, required=True, help="skip window end, inclusive")
+    p.add_argument("--time", default=None, help=f"clip post time, HH:MM {ZONE_LABEL} (default {DEFAULT_TIME}, marked DEFAULT)")
+    p.add_argument("--release-episode", type=int, required=True,
+                   help="full-episode release task to include; 0 to omit")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="asana_tracking", description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("plan", "apply"):
+        p = sub.add_parser(name, help=("dry-run table of tasks to create (reads only)" if name == "plan"
+                                       else "create tasks and subtasks (dry run unless --apply)"))
+        _add_plan_args(p)
+        if name == "apply":
+            p.add_argument("--apply", action="store_true", help="perform the writes")
+    p = sub.add_parser("record-url", help="record a post URL on its subtask and complete it")
+    p.add_argument("--key", required=True)
+    p.add_argument("--url", required=True)
+    p.add_argument("--apply", action="store_true")
+    p = sub.add_parser("verify", help="complete a parent only if every subtask is done and has its URL")
+    group = p.add_mutually_exclusive_group(required=True)
+    group.add_argument("--key")
+    group.add_argument("--all", action="store_true")
+    p.add_argument("--apply", action="store_true")
+    sub.add_parser("status", help="open tasks and subtasks with due dates (reads only)")
+    return parser
+
+
+def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] = None,
+         va_values: Optional[list[list[str]]] = None, episodes_dir: Path = EPISODES_DIR,
+         today: Optional[date] = None, out: Optional[TextIO] = None) -> int:
+    out = out or sys.stdout
+    today = today or datetime.now(SHOW_ZONE).date()
+    args = build_parser().parse_args(argv)
+    apply = bool(getattr(args, "apply", False))
+    if args.command in ("plan", "apply"):
+        args.time_is_default = args.time is None
+        args.time = args.time or DEFAULT_TIME
+    try:
+        if client is None:
+            client = AsanaClient(load_token(), writes_enabled=apply)
+        if args.command == "plan" or args.command == "apply":
+            tasks, va_count, skipped, time_label, window = _load_tasks(args, va_values, episodes_dir, today)
+            remote = load_remote(client)
+            missing, actions = plan_actions(tasks, remote)
+            _render_plan(out, tasks, missing, actions, remote, remote.me_gid, time_label, window,
+                         skipped, va_count)
+            if args.command == "plan":
+                return 0
+            if not apply:
+                print("\nDRY RUN: no writes. Re-run `apply --apply` to create these.", file=out)
+                return 0
+            counts = execute(client, missing, actions, remote, checkpoint=first_task_checkpoint(client, out))
+            print(f"\nApplied: sections created {counts.sections_created}, created {counts.created}, "
+                  f"updated {counts.updated}, skipped {counts.skipped}.", file=out)
+            return 0
+        if args.command == "record-url":
+            remote = load_remote(client)
+            print(record_url(client, remote, args.key, args.url, apply=apply), file=out)
+            return 0
+        if args.command == "verify":
+            remote = load_remote(client)
+            keys = [args.key] if args.key else sorted(
+                k for k in remote.by_key if PARENT_KEY_RE.fullmatch(k))
+            if not keys:
+                raise TrackingError("no clip or release parent tasks found in Asana")
+            failed = 0
+            for key in keys:
+                try:
+                    for line in verify_parent(client, remote, key, apply=apply):
+                        print(line, file=out)
+                except TrackingError as e:
+                    failed += 1
+                    print(str(e), file=out)
+            return 1 if failed else 0
+        if args.command == "status":
+            remote = load_remote(client)
+            _render_status(out, remote)
+            return 0
+    except AsanaError as e:
+        print(f"asana error: {e}", file=sys.stderr)
+        return 1
+    except TrackingError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
+    raise AssertionError(args.command)
+
+
+def _render_status(out: TextIO, remote: Remote) -> None:
+    parents = sorted((t for t in remote.by_key.values() if PARENT_KEY_RE.fullmatch(t.key) and not t.completed),
+                     key=lambda t: (t.due is None, t.due or datetime.max.replace(tzinfo=timezone.utc)))
+    if not parents and not remote.open_unmarked:
+        print("no open tasks in the project", file=out)
+        return
+    for p in parents:
+        subs = [s for s in remote.by_key.values() if s.parent_gid == p.gid]
+        open_subs = sorted((s for s in subs if not s.completed), key=lambda s: s.key)
+        print(f"{_fmt_due(p.due):<25}  {p.name}  [{len(open_subs)}/{len(subs)} subtasks open]", file=out)
+        for s in open_subs:
+            spec = spec_for_key(s.key)
+            url = "URL recorded" if recorded_urls(s.notes) else ("URL missing" if spec and spec.needs_url else "")
+            print(f"    {_fmt_due(s.due):<25}  {s.name}  {url}".rstrip(), file=out)
+    for t in remote.open_unmarked:
+        print(f"unmarked (no sib-key): {t.name} ({t.gid})", file=out)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

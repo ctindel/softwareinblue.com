@@ -10,12 +10,15 @@ SPOTIFY_EMAIL + SPOTIFY_PASSWORD set in `scripts/podcast_lib/.env`.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import typer
 from rich.console import Console
+
+from scripts.podcast_lib.secrets_env import subprocess_env
 
 
 def run(
@@ -46,5 +49,7 @@ def run(
         if publish_at:
             cmd += ["--publish-at", publish_at]
     console.print(f"[dim]$ {' '.join(cmd)}[/dim]")
-    proc = subprocess.run(cmd)
+    # The Spotify child gets its own credentials: the 2FA code the release engine passed in, nothing else.
+    child_env = subprocess_env({k: os.environ[k] for k in ("SPOTIFY_2FA_CODE",) if k in os.environ})
+    proc = subprocess.run(cmd, env=child_env)
     raise typer.Exit(proc.returncode)

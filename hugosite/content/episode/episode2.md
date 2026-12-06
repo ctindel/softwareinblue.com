@@ -12,7 +12,7 @@ news_keywords = []
 podcast_duration = "00:54:46"
 podcast_file = ""
 podcast_bytes = ""
-title = "#2 DraftKings 10K Breakdown — Kyle Schroeder & Nick Drost"
+title = "Episode 2 | Kyle Schroeder and Nick Drost | DraftKings 10K Breakdown and Tech News"
 youtube = "P8qui_x8wvM"
 
 categories = ["Cloud Technology"]

@@ -1,0 +1,757 @@
+"""asana_tracking: schedule, VA selection, task tree, idempotent apply, URL gate, verify gate.
+
+Everything runs against tests/asana_fakes.FakeAsana (httpx.MockTransport). No network.
+"""
+from __future__ import annotations
+
+import io
+import json
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from scripts.podcast_lib import asana_tracking as at
+from scripts.podcast_lib.asana_client import AsanaClient, AsanaError, OutcomeUnknown
+from tests.asana_fakes import FakeAsana, USER_GID
+
+TOKEN = "PAT-SENTINEL-0123456789abcdef"
+TODAY = date(2026, 12, 5)
+# explicit schedule flags: the tool hardcodes no episode or date
+STD_ARGS = ["--episode", "42", "--clips", "11-20", "--start", "2026-12-14",
+            "--skip-from", "2026-12-17", "--skip-to", "2026-12-31", "--release-episode", "46"]
+SCHED = dict(start=date(2026, 12, 14), skip_from=date(2026, 12, 17), skip_to=date(2026, 12, 31))
+
+
+# ---- fixtures ---------------------------------------------------------------
+
+def _va_row(ep: str, clip: str, day: str, text: str = "", desc: str = "a description",
+            guest: str = "Tanya Bragin", title: str = "VP at ClickHouse") -> list[str]:
+    row = [""] * 15
+    row[0], row[1], row[2], row[3] = ep, clip, day, "https://youtu.be/OTHbF9IeQnw"
+    row[4], row[5], row[7], row[8] = guest, title, desc, text
+    return row
+
+
+def va_values() -> list[list[str]]:
+    header = ["Episode", "Clip", "Posting Date", "Full YouTube Episode Link", "Guest Name",
+              "Guest Title and Company", "YouTube Clip Link (Joanna Adds)", "Clip Description",
+              "YouTube / TikTok / LinkedIn Text", "Twitter Text", "Tiktok URL", "LinkedIn Post URL",
+              "YouTube URL", "Spotify", "NOTES"]
+    rows = [header, _va_row("42", "1", "10/5/2026", text="PAST CLIP 1 TEXT")]
+    for n in range(11, 21):
+        rows.append(_va_row("42", str(n), "12/7/2026", text=f"CLIP {n} TEXT\nline two of clip {n}"))
+    rows.append(_va_row("54", "Full Episode", "12/15/2026", text="HOLD FOR EPISODE 52", guest="", title=""))
+    return rows
+
+
+def write_episode(root: Path, ep: int = 46) -> Path:
+    folder = root / f"Episode{ep}"
+    folder.mkdir(parents=True)
+    (folder / f"SIB_E{ep}_metadata.yaml").write_text(
+        "episode:\n  guest:\n    full_name: Jenny White\n"
+        f"  hugo_title: Episode {ep} | Jenny White | Strategic Account Director\nclips: []\n")
+    (folder / f"SIB_E{ep}_release_state.json").write_text(
+        json.dumps({"facts": {"publish_at": "2026-12-08T07:00"}}))
+    return root
+
+
+@pytest.fixture
+def episodes(tmp_path: Path) -> Path:
+    return write_episode(tmp_path / "episodes")
+
+
+@pytest.fixture
+def fake() -> FakeAsana:
+    return FakeAsana()
+
+
+def run(argv: list[str], fake: FakeAsana, episodes: Path, tmp_path: Path, *, apply: bool = False,
+        va: list[list[str]] | None = None) -> tuple[int, str, str]:
+    client = AsanaClient(TOKEN, writes_enabled=apply, transport=fake.transport(),
+                         log_path=tmp_path / "sib-asana" / "writes.jsonl", sleep=lambda s: None)
+    out, err = io.StringIO(), io.StringIO()
+    import contextlib
+    if argv and argv[0] in ("plan", "apply"):
+        argv = [*argv, *STD_ARGS]
+    with contextlib.redirect_stderr(err):
+        code = at.main(argv, client=client, va_values=va if va is not None else va_values(),
+                       episodes_dir=episodes, today=TODAY, out=out)
+    client.close()
+    return code, out.getvalue(), err.getvalue()
+
+
+def complete_clip(fake: FakeAsana, n: int, ep: int = 42) -> None:
+    """Simulate the user doing every post: complete each URL-bearing subtask with a valid URL."""
+    parent = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == f"ep{ep}/clip{n}")
+    for t in fake.tasks.values():
+        if t["parent"] != parent["gid"]:
+            continue
+        key = at.marker_key(t["notes"])
+        spec = at.spec_for_key(key)
+        if spec and spec.verify:
+            continue  # only verify() may complete the verify subtask
+        t["completed"] = True
+        if spec and spec.needs_url:
+            host = spec.hosts[0]
+            t["notes"] += f"\nURL: https://{host}/post/{n}"
+
+
+# ---- schedule ---------------------------------------------------------------
+
+def test_clip_post_dates_match_the_agreed_schedule():
+    got = at.clip_post_dates(list(range(11, 21)), **SCHED)
+    expected = {11: date(2026, 12, 14), 12: date(2026, 12, 16), 13: date(2027, 1, 4),
+                14: date(2027, 1, 6), 15: date(2027, 1, 11), 16: date(2027, 1, 13),
+                17: date(2027, 1, 18), 18: date(2027, 1, 20), 19: date(2027, 1, 25),
+                20: date(2027, 1, 27)}
+    assert got == expected
+
+
+def test_skip_window_is_inclusive_and_is_config():
+    # A skip window starting on the 14th pushes clip 11 to Wed 16th.
+    got = at.clip_post_dates([11], start=date(2026, 12, 14), skip_from=date(2026, 12, 14), skip_to=date(2026, 12, 15))
+    assert got == {11: date(2026, 12, 16)}
+
+
+def test_schedule_refuses_an_empty_skip_window():
+    with pytest.raises(at.TrackingError):
+        at.clip_post_dates([11], start=date(2026, 12, 14), skip_from=date(2026, 12, 20), skip_to=date(2026, 12, 19))
+
+
+def test_due_is_eastern_aware_and_wire_is_utc_even_under_tokyo(monkeypatch):
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    try:
+        dt = at.due_at(date(2026, 12, 14), "07:00")
+        assert dt.utcoffset() == timedelta(hours=-5)
+        assert at.to_wire(dt) == "2026-12-14T12:00:00.000Z"
+        summer = at.due_at(date(2026, 7, 1), "07:00")
+        assert summer.utcoffset() == timedelta(hours=-4)
+    finally:
+        monkeypatch.delenv("TZ")
+        time.tzset()
+
+
+def test_due_refuses_a_bad_time():
+    with pytest.raises(at.TrackingError):
+        at.due_at(date(2026, 12, 14), "7am")
+
+
+# ---- VA rows and task tree --------------------------------------------------
+
+def test_select_uses_one_row_per_clip_and_reports_the_placeholder():
+    rows = at.parse_va_rows(va_values())
+    chosen, skipped = at.select_clip_rows(rows, 42, list(range(11, 21)), TODAY)
+    assert sorted(chosen) == list(range(11, 21))
+    assert chosen[11].text.startswith("CLIP 11 TEXT\nline two")  # newlines kept verbatim
+    assert any("placeholder" in s and "row 13" in s for s in skipped)
+
+
+def test_select_refuses_a_missing_clip():
+    rows = at.parse_va_rows([r for r in va_values() if r[1] != "15"])
+    with pytest.raises(at.TrackingError, match="clip 15"):
+        at.select_clip_rows(rows, 42, list(range(11, 21)), TODAY)
+
+
+def test_select_refuses_a_duplicate_clip_row():
+    rows = at.parse_va_rows(va_values() + [_va_row("42", "12", "1/1/2027", text="dup")])
+    with pytest.raises(at.TrackingError, match="2 rows"):
+        at.select_clip_rows(rows, 42, [12], TODAY)
+
+
+def test_select_refuses_an_empty_text_cell():
+    rows = at.parse_va_rows([r if r[1] != "13" else _va_row("42", "13", "12/21/2026", text="")
+                             for r in va_values()])
+    with pytest.raises(at.TrackingError, match="no text"):
+        at.select_clip_rows(rows, 42, [13], TODAY)
+
+
+def test_parse_refuses_a_changed_header():
+    values = va_values()
+    values[0][8] = "Something else"
+    with pytest.raises(at.TrackingError, match="header column 9"):
+        at.parse_va_rows(values)
+
+
+def test_clip_task_names_and_subtask_list_have_no_tiktok_and_no_mov(episodes):
+    chosen, _ = at.select_clip_rows(at.parse_va_rows(va_values()), 42, list(range(11, 21)), TODAY)
+    task = at.clip_task(42, 11, chosen[11], date(2026, 12, 14), "07:00")
+    assert task.name == "Post Episode 42 clip 11"
+    names = [c.name for c in task.children]
+    assert len(names) == 8
+    assert names[0] == ("Make SIB_E42_clip11H and clip11V world-readable "
+                        "(files already in Drive Software_in_Blue/Episode42)")
+    assert names[-1] == "Verify every post URL is recorded on its subtask"
+    joined = "\n".join(names)
+    assert "TikTok" not in joined and ".mov" not in joined and "Upload" not in joined
+    assert len({c.key for c in task.children}) == 8
+
+
+def test_clip_notes_carry_the_exact_post_text_and_the_marker(episodes):
+    chosen, _ = at.select_clip_rows(at.parse_va_rows(va_values()), 42, list(range(11, 21)), TODAY)
+    task = at.clip_task(42, 11, chosen[11], date(2026, 12, 14), "07:00")
+    assert task.notes.splitlines()[0] == "[sib-key: ep42/clip11]"
+    assert chosen[11].text in task.notes
+    assert "default time, adjust before approving" in task.notes
+
+
+def test_release_subtasks_cover_every_release_step():
+    from scripts.podcast_lib.release.steps import build_steps
+    mapped = {s.step for s in at.RELEASE_SUBTASKS if s.step}
+    # full episodes go to YouTube and Spotify only: no episode announcement step
+    assert mapped == {s.name for s in build_steps()}
+    assert not any("LinkedIn" in s.name or "X, Instagram" in s.name for s in at.RELEASE_SUBTASKS)
+
+
+def test_release_task_is_due_eastern_on_the_release_day(episodes):
+    inputs = at.release_inputs(46, episodes)
+    assert (inputs.guest, inputs.publish_at.isoformat()) == ("Jenny White", "2026-12-08T07:00:00-05:00")
+    task = at.release_task(46, inputs)
+    assert task.name == "Release Episode 46 | Jenny White"
+    assert at.to_wire(task.due) == "2026-12-08T12:00:00.000Z"
+
+
+def test_release_notes_label_spotify_and_youtube_times_and_leak_no_local_path(episodes):
+    write_state = episodes / "Episode46" / "SIB_E46_release_state.json"
+    write_state.write_text(json.dumps({"facts": {"publish_at": "2026-12-08T07:00",
+                                                 "youtube_publish_at": "2026-12-08T09:30"}}))
+    task = at.release_task(46, at.release_inputs(46, episodes))
+    assert "Spotify publish at 2026-12-08T07:00:00-05:00" in task.notes
+    assert "YouTube publish at 2026-12-08T09:30:00-05:00" in task.notes
+    assert "/Users/" not in task.notes and "Release state:" not in task.notes
+
+
+def test_release_notes_omit_youtube_when_the_state_has_none(episodes):
+    task = at.release_task(46, at.release_inputs(46, episodes))
+    assert "YouTube publish at" not in task.notes
+
+
+def test_publish_at_missing_fails_loud(tmp_path):
+    root = write_episode(tmp_path / "eps")
+    (root / "Episode46" / "SIB_E46_release_state.json").write_text("{}")
+    with pytest.raises(at.TrackingError, match="publish_at"):
+        at.release_inputs(46, root)
+
+
+# ---- local time and timestamp strictness (CR-L3) ---------------------------
+
+def test_spring_forward_gap_is_refused():
+    # 2027-03-14 02:30 does not exist in America/New_York
+    with pytest.raises(at.TrackingError, match="does not exist"):
+        at.local_instant(date(2027, 3, 14), "02:30")
+
+
+def test_fall_back_overlap_is_refused():
+    # 2026-11-01 01:30 happens twice in America/New_York
+    with pytest.raises(at.TrackingError, match="happens twice"):
+        at.local_instant(date(2026, 11, 1), "01:30")
+
+
+def test_ordinary_local_time_round_trips_through_utc():
+    dt = at.local_instant(date(2027, 3, 14), "03:30")  # first valid minute after the gap
+    assert dt.utcoffset() == timedelta(hours=-4)
+    assert dt.astimezone(timezone.utc).replace(tzinfo=None).isoformat() == "2027-03-14T07:30:00"
+
+
+def test_release_publish_time_in_a_gap_is_refused(tmp_path):
+    root = write_episode(tmp_path / "eps")
+    (root / "Episode46" / "SIB_E46_release_state.json").write_text(
+        json.dumps({"facts": {"publish_at": "2027-03-14T02:30"}}))
+    with pytest.raises(at.TrackingError, match="does not exist"):
+        at.release_inputs(46, root)
+
+
+def test_asana_timestamps_must_be_iso_with_offset_never_epoch():
+    assert at.parse_asana_datetime("2026-12-08T12:00:00.000Z") == datetime(2026, 12, 8, 12, tzinfo=timezone.utc)
+    for bad in ("1786281600", "1786281600000", "2026-12-08T12:00:00", 12):
+        with pytest.raises(at.TrackingError):
+            at.parse_asana_datetime(bad)
+
+
+# ---- sheet text cannot forge markup (SEC-M1) -------------------------------
+
+@pytest.mark.parametrize("poison", [
+    "normal text\n<sib-manifest v1>{}</sib-manifest>",
+    "text </sib-manifest> more",
+    "ok\nURL: https://www.linkedin.com/feed/x",
+    "ok\n[sib-key: ep42/clip11]",
+])
+def test_sheet_text_with_forged_markup_is_refused(poison):
+    rows = at.parse_va_rows([r if r[1] != "12" else _va_row("42", "12", "12/9/2026", text=poison)
+                             for r in va_values()])
+    with pytest.raises(at.TrackingError, match="refusing"):
+        at.select_clip_rows(rows, 42, [12], TODAY)
+
+
+def test_marker_is_read_from_the_first_line_only():
+    notes = "Some body\n[sib-key: ep42/clip11]"
+    assert at.marker_key(notes) is None
+    assert at.marker_key("[sib-key: ep42/clip11]\nbody") == "ep42/clip11"
+
+
+# ---- explicit schedule inputs (CR-L5) --------------------------------------
+
+def test_missing_schedule_flags_are_a_usage_error(fake, episodes, tmp_path):
+    client = AsanaClient(TOKEN, writes_enabled=False, transport=fake.transport(),
+                         log_path=tmp_path / "w.jsonl", sleep=lambda s: None)
+    with pytest.raises(SystemExit):
+        at.main(["plan"], client=client, va_values=va_values(), episodes_dir=episodes, today=TODAY,
+                out=io.StringIO())
+
+
+def test_a_stale_start_date_is_refused_not_scheduled(fake, episodes, tmp_path):
+    code, _, err = run(["plan"], fake, episodes, tmp_path)  # STD_ARGS start 2026-12-14, today 2026-12-05 ok
+    assert code == 0
+    client = AsanaClient(TOKEN, writes_enabled=False, transport=fake.transport(),
+                         log_path=tmp_path / "w.jsonl", sleep=lambda s: None)
+    out, err2 = io.StringIO(), io.StringIO()
+    import contextlib
+    with contextlib.redirect_stderr(err2):
+        code = at.main(["plan", "--episode", "42", "--clips", "11-20", "--start", "2026-11-01",
+                        "--skip-from", "2026-12-17", "--skip-to", "2026-12-31", "--release-episode", "0"],
+                       client=client, va_values=va_values(), episodes_dir=episodes,
+                       today=date(2026, 12, 5), out=out)
+    assert code == 1 and "in the past" in err2.getvalue()
+
+
+# ---- URL validation ---------------------------------------------------------
+
+@pytest.mark.parametrize("url, hosts, ok", [
+    ("https://www.linkedin.com/feed/update/urn:li:activity:1", at.LINKEDIN_HOSTS, True),
+    ("https://youtu.be/OTHbF9IeQnw", at.YOUTUBE_HOSTS, True),
+    ("https://www.youtube.com/shorts/abc", at.YOUTUBE_HOSTS, True),
+    ("http://www.linkedin.com/x", at.LINKEDIN_HOSTS, False),
+    ("https://www.youtube.com/watch?v=1", at.LINKEDIN_HOSTS, False),
+    ("https://linkedin.com.evil.test/x", at.LINKEDIN_HOSTS, False),
+    ("https://notlinkedin.com/x", at.LINKEDIN_HOSTS, False),
+    ("https://user:pw@www.linkedin.com/x", at.LINKEDIN_HOSTS, False),
+    ("https://www.linkedin.com/x y", at.LINKEDIN_HOSTS, False),
+    ("", at.LINKEDIN_HOSTS, False),
+])
+def test_check_url(url, hosts, ok):
+    if ok:
+        assert at.check_url(url, hosts) == url
+    else:
+        with pytest.raises(at.TrackingError):
+            at.check_url(url, hosts)
+
+
+# ---- plan, apply, idempotency ----------------------------------------------
+
+def test_plan_only_reads(fake, episodes, tmp_path):
+    code, out, _ = run(["plan"], fake, episodes, tmp_path)
+    assert code == 0
+    assert fake.writes() == []
+    assert "Post Episode 42 clip 11" in out
+    assert "Release Episode 46 | Jenny White" in out
+    assert "DEFAULT, not confirmed" in out
+    assert "HOLD FOR EPISODE 52" not in out or "Skipped" in out
+
+
+def test_apply_without_flag_is_a_dry_run(fake, episodes, tmp_path):
+    code, out, _ = run(["apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0 and fake.writes() == []
+    assert "DRY RUN" in out
+
+
+def test_apply_creates_everything_then_second_apply_creates_nothing(fake, episodes, tmp_path):
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    assert "created 107" in out  # 11 parents + 96 subtasks (80 clip + 16 release)
+    assert len(fake.sections) == 4
+    parents = [t for t in fake.tasks.values() if t["parent"] is None]
+    assert len(parents) == 11
+    code2, out2, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code2 == 0
+    assert "created 0" in out2 and "updated 0" in out2
+    assert len(fake.tasks) == 11 + 10 * 8 + 16
+
+
+def test_apply_never_completes_or_sends_completed(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    for method, path, body in fake.writes():
+        assert "completed" not in ((body or {}).get("data") or {}), (method, path)
+
+
+def test_timeout_after_a_create_does_not_duplicate_on_rerun(fake, episodes, tmp_path):
+    fake.fail("POST", "/api/1.0/tasks", "timeout_after", times=1)
+    code, out, err = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 1
+    assert "outcome is unknown" in err or "may or may not" in err
+    code2, out2, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code2 == 0
+    names = [t["name"] for t in fake.tasks.values() if t["parent"] is None]
+    assert len(names) == len(set(names)) == 11
+
+
+def test_rerun_places_a_parent_left_without_a_section(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    parent = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip12")
+    parent["memberships"] = [{"project": {"gid": at.PROJECT_GID}, "section": None}]
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    section = next(s for s in fake.sections.values() if s["name"] == "Needs approval")
+    assert parent["memberships"][0]["section"]["gid"] == section["gid"]
+
+
+def test_rerun_never_moves_a_task_the_user_has_placed(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    parent = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip12")
+    scheduled = next(s for s in fake.sections.values() if s["name"] == "Scheduled")
+    parent["memberships"][0]["section"] = {"gid": scheduled["gid"]}
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert parent["memberships"][0]["section"]["gid"] == scheduled["gid"]
+
+
+def test_duplicate_marker_refuses_the_whole_run(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    dup = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip11")
+    fake.tasks["999"] = {**dup, "gid": "999", "parent": None}
+    code, _, err = run(["plan"], fake, episodes, tmp_path)
+    assert code == 1 and "carry marker" in err
+
+
+def test_update_keeps_a_recorded_url_line(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    child = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip11/yt-h")
+    child["notes"] = child["notes"] + "\nstale body line\nURL: https://youtu.be/abc"
+    child["name"] = "stale name"
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0 and "updated 1" in out
+    assert child["name"] == "Schedule horizontal YouTube video for E42 clip 11"
+    assert "stale body line" not in child["notes"]
+    assert child["notes"].splitlines()[-1] == "URL: https://youtu.be/abc"
+
+
+# ---- record-url and verify --------------------------------------------------
+
+def test_record_url_refuses_parent_and_wrong_host(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    before = len(fake.writes())
+    code, _, err = run(["record-url", "--key", "ep42/clip11", "--url", "https://www.linkedin.com/x"],
+                       fake, episodes, tmp_path)
+    assert code == 1 and "not a URL-bearing subtask" in err
+    code, _, err = run(["record-url", "--key", "ep42/clip11/yt-h", "--url", "https://www.linkedin.com/x"],
+                       fake, episodes, tmp_path)
+    assert code == 1 and "not an allowed host" in err
+    assert len(fake.writes()) == before
+
+
+def test_record_url_dry_run_writes_nothing_then_apply_records_and_completes(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    before = len(fake.writes())
+    code, out, _ = run(["record-url", "--key", "ep42/clip11/yt-h", "--url", "https://youtu.be/OTH"],
+                       fake, episodes, tmp_path)
+    assert code == 0 and "DRY RUN" in out and len(fake.writes()) == before
+    code, out, _ = run(["record-url", "--key", "ep42/clip11/yt-h", "--url", "https://youtu.be/OTH",
+                        "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    child = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip11/yt-h")
+    assert child["completed"] is True and "URL: https://youtu.be/OTH" in child["notes"]
+
+
+def test_recording_the_same_url_again_is_a_no_op(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    args = ["record-url", "--key", "ep42/clip11/yt-h", "--url", "https://youtu.be/one", "--apply"]
+    assert run(args, fake, episodes, tmp_path, apply=True)[0] == 0
+    before = len(fake.writes())
+    code, out, _ = run(args, fake, episodes, tmp_path, apply=True)
+    assert code == 0 and "nothing to do" in out and len(fake.writes()) == before
+    child = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip11/yt-h")
+    assert child["notes"].count("URL: https://youtu.be/one") == 1
+
+
+def test_record_url_refuses_a_different_second_url(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    args = ["record-url", "--key", "ep42/clip11/yt-h", "--url", "https://youtu.be/one", "--apply"]
+    assert run(args, fake, episodes, tmp_path, apply=True)[0] == 0
+    code, _, err = run(["record-url", "--key", "ep42/clip11/yt-h", "--url", "https://youtu.be/two", "--apply"],
+                       fake, episodes, tmp_path, apply=True)
+    assert code == 1 and "different URL" in err
+
+
+def test_verify_refuses_and_writes_nothing_when_a_url_is_missing(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    complete_clip(fake, 11)
+    for t in fake.tasks.values():
+        if at.marker_key(t["notes"]) == "ep42/clip11/li-co-h":
+            t["notes"] = t["notes"].replace("\nURL:", "\nno:")
+            t["notes"] = "\n".join(ln for ln in t["notes"].splitlines() if not ln.startswith("URL:"))
+    before = len(fake.writes())
+    code, out, err = run(["verify", "--key", "ep42/clip11", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 1
+    assert "li-co-h: no URL recorded" in out and "NOT verified" in out
+    assert len(fake.writes()) == before
+    parent = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip11")
+    assert parent["completed"] is False
+
+
+def test_verify_completes_verify_then_parent_then_moves_to_posted(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    complete_clip(fake, 11)
+    code, out, err = run(["verify", "--key", "ep42/clip11", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    parent = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip11")
+    verify_child = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip11/verify")
+    assert verify_child["completed"] and parent["completed"]
+    writes = [(m, p) for m, p, _ in fake.writes()]
+    v_idx = next(i for i, (m, p) in enumerate(writes) if p.endswith(f"/tasks/{verify_child['gid']}"))
+    p_idx = next(i for i, (m, p) in enumerate(writes) if p.endswith(f"/tasks/{parent['gid']}"))
+    assert v_idx < p_idx
+    posted = next(s["gid"] for s in fake.sections.values() if s["name"] == "Posted")
+    assert parent["memberships"][0]["section"]["gid"] == posted
+
+
+def test_verify_dry_run_changes_nothing(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    complete_clip(fake, 11)
+    before = len(fake.writes())
+    code, out, _ = run(["verify", "--key", "ep42/clip11"], fake, episodes, tmp_path)
+    assert code == 0 and "DRY RUN" in out and len(fake.writes()) == before
+
+
+def test_token_and_bodies_never_reach_output_or_log(fake, episodes, tmp_path):
+    code, out, err = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0
+    log = (tmp_path / "sib-asana" / "writes.jsonl").read_text()
+    assert TOKEN not in out and TOKEN not in err and TOKEN not in log
+    # the log records field names and gids, never note bodies or post text
+    assert "CLIP 11 TEXT" not in log and "Post text" not in log
+    assert '"fields"' in log and "notes" in log
+
+
+def test_token_scrubbed_from_a_transport_error_that_echoes_it(tmp_path):
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(f"refused, auth {TOKEN}")
+
+    log = tmp_path / "sib-asana" / "writes.jsonl"
+    client = AsanaClient(TOKEN, writes_enabled=True, transport=httpx.MockTransport(handler),
+                         log_path=log, sleep=lambda s: None)
+    with pytest.raises(OutcomeUnknown) as ei:
+        client.post("/tasks", {"name": "x"}, op="create_task")
+    assert TOKEN not in str(ei.value)
+    assert TOKEN not in log.read_text()
+
+
+def test_clips_go_to_needs_approval_and_release_to_episodes(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    section_name = {gid: s["name"] for gid, s in fake.sections.items()}
+    by_key = {at.marker_key(t["notes"]): t for t in fake.tasks.values() if at.marker_key(t["notes"])}
+    clip = by_key["ep42/clip11"]
+    release = by_key["ep46/release"]
+    assert section_name[clip["memberships"][0]["section"]["gid"]] == "Needs approval"
+    assert section_name[release["memberships"][0]["section"]["gid"]] == "Episodes"
+
+
+def test_update_preserves_a_mac_written_manifest_block(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    child = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip11/yt-h")
+    manifest = '<sib-manifest v1>\n{"v":1,"episode":42,"clip":11}\n</sib-manifest>'
+    child["notes"] = child["notes"] + "\n" + manifest
+    child["name"] = "stale name"
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0 and "updated 1" in out
+    assert manifest in child["notes"]
+    # a second apply with the manifest present is a no-op (the manifest is not part of the body)
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert "updated 0" in out
+
+
+# ---- first-task checkpoint (pure mismatch rules) ----------------------------
+
+def _checkpoint_fixture(episodes):
+    chosen, _ = at.select_clip_rows(at.parse_va_rows(va_values()), 42, [11], TODAY)
+    parent = at.clip_task(42, 11, chosen[11], date(2026, 12, 14), "07:00")
+    sub = parent.children[0]
+    parent_json = {"name": parent.name, "notes": parent.notes, "completed": False,
+                   "due_at": "2026-12-14T12:00:00.000Z",
+                   "memberships": [{"project": {"gid": at.PROJECT_GID}, "section": {"name": "Needs approval"}}]}
+    sub_json = {"name": sub.name, "notes": sub.notes, "completed": False,
+                "due_at": "2026-12-14T12:00:00.000Z", "parent": {"gid": "P1"}}
+    return parent, parent_json, sub, sub_json
+
+
+def test_checkpoint_passes_when_asana_matches_the_request(episodes):
+    parent, pj, sub, sj = _checkpoint_fixture(episodes)
+    assert at.checkpoint_problems(parent, pj, sub, sj, "P1") == []
+
+
+def test_checkpoint_refuses_wrong_section(episodes):
+    parent, pj, sub, sj = _checkpoint_fixture(episodes)
+    pj["memberships"][0]["section"]["name"] = "Scheduled"
+    assert any("section" in p for p in at.checkpoint_problems(parent, pj, sub, sj, "P1"))
+
+
+def test_checkpoint_refuses_a_due_time_off_by_one_hour(episodes):
+    parent, pj, sub, sj = _checkpoint_fixture(episodes)
+    pj["due_at"] = "2026-12-14T11:00:00.000Z"  # 06:00 Eastern, not 07:00
+    assert any("due_at" in p for p in at.checkpoint_problems(parent, pj, sub, sj, "P1"))
+
+
+def test_checkpoint_refuses_a_missing_marker_and_a_completed_parent(episodes):
+    parent, pj, sub, sj = _checkpoint_fixture(episodes)
+    pj["notes"] = "no marker here"
+    pj["completed"] = True
+    problems = at.checkpoint_problems(parent, pj, sub, sj, "P1")
+    assert any("marker" in p for p in problems) and any("completed" in p for p in problems)
+
+
+def test_checkpoint_refuses_a_subtask_under_the_wrong_parent(episodes):
+    parent, pj, sub, sj = _checkpoint_fixture(episodes)
+    assert any("linked" in p for p in at.checkpoint_problems(parent, pj, sub, sj, "OTHER"))
+
+
+# ---- frozen tasks: approved (Scheduled), posted, completed (CR-H3) ----------
+
+def _put_writes_for(fake, gids):
+    return [(m, p, b) for m, p, b in fake.writes() if m == "PUT" and any(p.endswith(f"/tasks/{g}") for g in gids)]
+
+
+def _family_gids(fake, key_prefix):
+    parent = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == key_prefix)
+    kids = [t["gid"] for t in fake.tasks.values() if t["parent"] == parent["gid"]]
+    return [parent["gid"], *kids], parent
+
+
+def _section_gid(fake, name):
+    return next(s["gid"] for s in fake.sections.values() if s["name"] == name)
+
+
+def test_apply_never_touches_a_parent_the_user_moved_to_scheduled(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    gids, parent = _family_gids(fake, "ep42/clip12")
+    parent["memberships"][0]["section"] = {"gid": _section_gid(fake, "Scheduled")}  # user approves
+    mark = len(fake.writes())  # only writes after the approval count
+    # the plan now wants a different due time for every clip: a change apply must NOT make to approved work
+    code, out, _ = run(["apply", "--apply", "--time", "08:00"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    later = fake.writes()[mark:]
+    assert not any(p.endswith(f"/tasks/{g}") and m == "PUT" for m, p, _ in later for g in gids)
+    assert not any(m == "POST" and p.startswith(f"/api/1.0/tasks/{parent['gid']}") for m, p, _ in later)
+    assert "approved or completed (not touched) 1" in out or "not touched" in out
+
+
+def test_apply_never_touches_a_posted_or_completed_task(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    gids, parent = _family_gids(fake, "ep42/clip13")
+    parent["memberships"][0]["section"] = {"gid": _section_gid(fake, "Posted")}
+    child = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip11/yt-h")
+    child["completed"] = True
+    child["name"] = "stale name on a completed subtask"
+    mark = len(fake.writes())
+    code, out, _ = run(["apply", "--apply", "--time", "08:00"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    assert [w for w in fake.writes()[mark:] if w[0] == "PUT" and any(w[1].endswith(f"/tasks/{g}") for g in gids)] == []
+    assert child["name"] == "stale name on a completed subtask"
+
+
+def test_a_frozen_parent_does_not_get_new_subtasks_either(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    gids, parent = _family_gids(fake, "ep42/clip14")
+    parent["memberships"][0]["section"] = {"gid": _section_gid(fake, "Scheduled")}
+    for t in [t for t in fake.tasks.values() if t["parent"] == parent["gid"]]:
+        del fake.tasks[t["gid"]]  # a subtask is missing under the approved parent
+    mark = len(fake.writes())
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    assert not any(p.endswith(f"/tasks/{parent['gid']}/subtasks") for _, p, _ in fake.writes()[mark:])
+
+
+# ---- checkpoint scope (CR-M8) ----------------------------------------------
+
+def _recorder(monkeypatch):
+    calls = []
+
+    def factory(client, out):
+        def check(parent, parent_gid, sub, sub_gid):
+            calls.append((parent.key, sub.key))
+        return check
+    monkeypatch.setattr(at, "first_task_checkpoint", factory)
+    return calls
+
+
+def test_checkpoint_runs_for_the_first_parent_created_in_this_run(fake, episodes, tmp_path, monkeypatch):
+    calls = _recorder(monkeypatch)
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert calls == [("ep46/release", "ep46/release/transcribe")]
+
+
+def test_checkpoint_does_not_run_on_a_rerun_that_creates_nothing(fake, episodes, tmp_path, monkeypatch):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    calls = _recorder(monkeypatch)
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert calls == []
+
+
+def test_checkpoint_does_not_run_for_a_moved_parent_on_rerun(fake, episodes, tmp_path, monkeypatch):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    # the user has moved the release to Scheduled; a rerun that creates a NEW clip must checkpoint that clip
+    release = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep46/release")
+    release["memberships"][0]["section"] = {"gid": _section_gid(fake, "Scheduled")}
+    gids, _ = _family_gids(fake, "ep42/clip15")
+    for g in gids:
+        del fake.tasks[g]
+    calls = _recorder(monkeypatch)
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    assert calls == [("ep42/clip15", "ep42/clip15/drive")]
+
+
+# ---- notes comparison: no churn (CR-L2) ------------------------------------
+
+def test_notes_that_differ_only_in_whitespace_are_not_an_update(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    for t in fake.tasks.values():
+        if at.marker_key(t["notes"]) == "ep42/clip16":
+            t["notes"] = "\r\n".join(line + "   " for line in t["notes"].splitlines()) + "\r\n\r\n"
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0 and "updated 0" in out
+
+
+# ---- manifest uniqueness (SEC-M1) ------------------------------------------
+
+def test_two_manifest_blocks_are_refused_not_guessed_at():
+    body = "[sib-key: ep42/clip1]\nx"
+    notes = body + "\n<sib-manifest v1>{}</sib-manifest>\n<sib-manifest v1>{}</sib-manifest>"
+    with pytest.raises(at.TrackingError, match="more than one"):
+        at._with_kept(body, notes)
+
+
+def test_exactly_one_manifest_block_is_kept_verbatim():
+    body = "[sib-key: ep42/clip1]\nx"
+    block = '<sib-manifest v1>\n{"v":1}\n</sib-manifest>'
+    assert at._with_kept(body, body + "\n" + block) == body + "\n" + block
+
+
+# ---- verify host check (SEC-L5) --------------------------------------------
+
+def test_verify_refuses_a_linkedin_subtask_whose_url_is_a_youtube_link(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    complete_clip(fake, 11)
+    for t in fake.tasks.values():
+        if at.marker_key(t["notes"]) == "ep42/clip11/li-co-h":
+            t["notes"] = t["notes"].replace("https://linkedin.com/post/11", "https://youtu.be/wrong-platform")
+            t["notes"] = "\n".join(ln for ln in t["notes"].splitlines() if not ln.startswith("URL:"))
+            t["notes"] += "\nURL: https://youtu.be/wrong-platform"
+    code, out, _ = run(["verify", "--key", "ep42/clip11", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 1 and "fails validation" in out and "li-co-h" in out
+
+
+def test_checkpoint_skips_an_existing_parent_that_only_gets_a_missing_subtask(fake, episodes, tmp_path, monkeypatch):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    # clip12 exists (not approved) but lost its first subtask; clip15 is brand new. The checkpoint must
+    # check the NEW parent, not the earlier existing one that merely gets a subtask back.
+    gids12, _ = _family_gids(fake, "ep42/clip12")
+    for g in [t["gid"] for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep42/clip12/drive"]:
+        del fake.tasks[g]
+    gids15, _ = _family_gids(fake, "ep42/clip15")
+    for g in gids15:
+        del fake.tasks[g]
+    calls = _recorder(monkeypatch)
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    assert calls == [("ep42/clip15", "ep42/clip15/drive")]

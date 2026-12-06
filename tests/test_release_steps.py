@@ -1,0 +1,1110 @@
+from __future__ import annotations
+
+import copy
+import json
+import os
+from datetime import timedelta
+
+import pytest
+
+from scripts.podcast_lib import config
+from scripts.podcast_lib.release import feed, steps
+from scripts.podcast_lib.release.advance import advance
+from scripts.podcast_lib.release.context import Context, RunResult
+from scripts.podcast_lib.release.grants import GrantStore
+from scripts.podcast_lib.release.state import ReleaseState
+from tests.release_fakes import T0, FakeIO, anchor_items, new_state, podtrac, rss, write_meta
+
+STEPS = steps.build_steps()
+BASE = 47
+
+
+@pytest.fixture
+def io(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "ARTIFACTS_BASE", tmp_path / "artifacts")
+    io = FakeIO(tmp_path)
+    write_meta(io)
+    return io
+
+
+def test_step_table_dependencies_enforce_feed_before_site_deploy():
+    """The site build fetches the Anchor RSS, so deploying earlier ships a stale Podtrac feed."""
+    by = {s.name: s for s in STEPS}
+    names = [s.name for s in STEPS]
+    assert "wait_anchor_feed" in by["site_deploy"].deps
+    assert by["wait_amplify_build"].deps == ("site_deploy",)
+    assert by["verify_podtrac_feed"].deps == ("wait_amplify_build",)
+    for s in STEPS:  # every dependency is defined earlier in the table
+        assert all(names.index(d) < names.index(s.name) for d in s.deps)
+    assert {s.name for s in STEPS if s.external} == {"youtube_publish", "spotify_publish", "site_deploy"}
+
+
+# ---- site images (publish_site_assets) ----------------------------------------------------------
+
+SITE_IMG = "hugosite/static/img/episode/Episode46/w1"
+
+
+def test_publish_site_assets_is_a_local_step_after_thumbnails_and_before_the_deploy():
+    """Why: the two images must be in the tracked tree before the deploy commits it. The copy is local, so it
+    needs no go; only the deploy that publishes the commit does."""
+    by = {s.name: s for s in STEPS}
+    names = [s.name for s in STEPS]
+    assert by["publish_site_assets"].deps == ("thumbnails",) and not by["publish_site_assets"].external
+    assert names.index("publish_site_assets") < names.index("episode_page")
+    assert "publish_site_assets" in by["site_deploy"].deps
+
+
+def test_the_site_images_count_as_done_only_when_both_copies_match_the_generated_ones(io):
+    """Why: a stale copy must not count as done, or the deploy would ship yesterday's cover."""
+    from scripts.podcast_lib.release import site_assets
+    state = new_state(io, done=("thumbnails",))
+    assert steps._assets_done(io.ctx, state) is None
+    site_assets.publish(46, io.repo)
+    assert steps._assets_done(io.ctx, state).status == "done"
+    (io.repo / SITE_IMG / "podcast-cover-3000x3000.png").write_bytes(b"stale")
+    assert steps._assets_done(io.ctx, state) is None
+
+
+def test_a_missing_generated_image_fails_the_step_and_the_deploy_never_starts(io):
+    """Why: the Episode46 profile picture is not rendered yet. The step must fail and name the file, and the deploy
+    must not commit or push a page whose image is not in the tree."""
+    state = new_state(io, done=("thumbnails", "episode_page", "wait_anchor_feed"), youtube_id="FULL46_abcd",
+                      anchor_ready_at=T0.isoformat())
+    (io.repo / "design/generated/Episode46/w1/profilepic-instagram-320x320.png").unlink()
+    _git_script(io)
+    r = advance(state, STEPS, io.ctx, only=["publish_site_assets"])
+    assert r.steps[0]["status"] == "failed" and "profilepic-instagram-320x320.png" in r.steps[0]["message"]
+    advance(state, STEPS, io.ctx, only=["site_deploy"], go=["site_deploy"])
+    assert not any(c.startswith(("git add", "git commit", "git push")) for c in _cmds(io))
+
+
+def test_the_deploy_adds_the_two_site_images_by_name_and_never_the_episode_folder(io):
+    """Why: the episode folder also holds tracked design leftovers (c1, d2 ...); a whole-folder `git add` would
+    commit them, and anything else that appears there later."""
+    from scripts.podcast_lib.release import site_assets
+    new_state(io, done=("thumbnails",))
+    site_assets.publish(46, io.repo)
+    stray = io.repo / "hugosite/static/img/episode/Episode46/c1/old.png"
+    stray.parent.mkdir(parents=True)
+    stray.write_bytes(b"x")
+    paths = steps._site_paths(io.ctx)
+    assert sorted(p for p in paths if "img/episode" in p) == [
+        f"{SITE_IMG}/podcast-cover-3000x3000.png", f"{SITE_IMG}/profilepic-instagram-320x320.png"]
+
+
+# ---- Anchor wait -------------------------------------------------------------
+
+def test_anchor_wait_polls_until_the_episode_appears_then_records_guid_and_time(io):
+    state = new_state(io, done=("spotify_publish",))
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
+    r = advance(state, STEPS, io.ctx, only=["wait_anchor_feed"])
+    assert r.exit_code == 3 and "not in" in r.steps[0]["message"] and r.wake_in == 300
+
+    io.clock.tick(120)  # too early: must not even fetch
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE, newest=46)))
+    assert advance(state, STEPS, io.ctx, only=["wait_anchor_feed"]).exit_code == 3
+
+    io.clock.tick(180)
+    r = advance(state, STEPS, io.ctx, only=["wait_anchor_feed"])
+    assert r.exit_code == 0
+    assert state.facts["anchor_guid"] == "guid-46"
+    assert state.facts["anchor_ready_at"] == (T0 + timedelta(seconds=300)).isoformat()
+
+
+def test_anchor_wait_treats_http_errors_as_not_yet_never_as_failure(io):
+    state = new_state(io, done=("spotify_publish",))
+    io.urls[feed.ANCHOR_RSS_URL] = (503, "")
+    assert advance(state, STEPS, io.ctx, only=["wait_anchor_feed"]).exit_code == 3
+
+
+def test_anchor_wait_times_out_after_24h_naming_the_anchor_feed(io):
+    state = new_state(io, done=("spotify_publish",))
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
+    advance(state, STEPS, io.ctx, only=["wait_anchor_feed"])
+    io.clock.tick(24 * 3600 + 1)
+    r = advance(state, STEPS, io.ctx, only=["wait_anchor_feed"])
+    assert r.exit_code == 1 and r.steps[0]["message"].startswith("Anchor feed: timed out")
+
+
+# ---- publish steps -------------------------------------------------------------
+
+def test_spotify_publish_is_skipped_when_the_feed_already_has_the_episode(io):
+    """Idempotency: a re-run after a crash must not upload the episode twice."""
+    state = new_state(io, done=("thumbnails",))
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE, newest=46)))
+    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    assert state.status("spotify_publish") == "done" and io.spawned == []
+
+
+def test_spotify_publish_without_go_only_describes(io):
+    state = new_state(io, done=("thumbnails",), publish_at="2026-12-08T10:00")
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
+    r = advance(state, STEPS, io.ctx, only=["spotify_publish"])
+    assert io.spawned == [] and r.exit_code == 5 and "go_spotify_publish" in r.needs_user
+    assert "publish-episode-spotify 46" in r.steps[0]["message"] and "--publish-at=2026-12-08T10:00" in r.steps[0]["message"]
+    assert "--video=" in r.steps[0]["message"] and "--cover=" in r.steps[0]["message"]
+
+
+def test_spotify_publish_runs_detached_and_reports_failure_with_link_and_log(io):
+    state = new_state(io, done=("thumbnails",), publish_at="2026-12-08T10:00")
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
+    assert advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"]).exit_code == 3
+    assert len(io.spawned) == 1 and state.step("spotify_publish")["pid"]
+    io.clock.tick(121)
+    assert advance(state, STEPS, io.ctx, only=["spotify_publish"]).exit_code == 3  # still running
+    io.finish("spotify_publish", 1)
+    io.clock.tick(121)
+    r = advance(state, STEPS, io.ctx, only=["spotify_publish"])
+    assert r.exit_code == 1 and len(io.spawned) == 1
+    assert r.steps[0]["message"].startswith("Spotify publish: rc=1") and "spotify_publish.log" in r.steps[0]["message"]
+
+
+def test_spotify_2fa_request_blocks_on_the_user_instead_of_failing(io):
+    state = new_state(io, done=("thumbnails",), publish_at="2026-12-08T10:00")
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
+    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    io.finish("spotify_publish", 1)
+    (io.log_dir / "spotify_publish.log").write_text("Traceback...\nEnter the Spotify verification code: EOFError")
+    io.clock.tick(121)
+    r = advance(state, STEPS, io.ctx, only=["spotify_publish"])
+    assert r.exit_code == 5 and r.needs_user == ["spotify_2fa_code"]
+    # the code is answered through intake: it lands in a private file, not in state or argv
+    from scripts.podcast_lib.release import intake
+    intake.answer(io.ctx, state, "spotify_2fa_code", "123456")
+    (io.log_dir / "spotify_publish.rc").unlink()
+    advance(state, STEPS, io.ctx, only=["spotify_publish"])
+    assert len(io.spawned) == 1       # the first go was spent by the first start: a new attempt needs a new go
+    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    assert len(io.spawned) == 2
+    assert io.spawn_env[1] == {"SPOTIFY_2FA_CODE": "123456"}
+    assert not any("123456" in a for a in io.spawned[1])
+    assert "123456" not in state.path.read_text()
+    assert "123456" not in " ".join(str(v) for v in io.spawned)
+    assert not (io.log_dir / "secrets" / "spotify_2fa_code").exists()      # spent after the spawn
+
+
+def test_a_stale_2fa_word_in_the_log_is_not_a_2fa_request(io):
+    """Only the exact prompt marker counts; a failure that merely mentions 2fa stays a failure."""
+    state = new_state(io, done=("thumbnails",), publish_at="2026-12-08T10:00")
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
+    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    io.finish("spotify_publish", 1)
+    (io.log_dir / "spotify_publish.log").write_text("selector for 2FA page changed; Zfa")
+    io.clock.tick(121)
+    assert advance(state, STEPS, io.ctx, only=["spotify_publish"]).exit_code == 1
+
+
+def test_dead_process_without_result_is_a_loud_failure(io):
+    state = new_state(io, done=("thumbnails",), publish_at="2026-12-08T10:00")
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
+    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    io.alive.clear()  # e.g. reboot
+    io.clock.tick(121)
+    r = advance(state, STEPS, io.ctx, only=["spotify_publish"])
+    assert r.exit_code == 1 and "exited without a result" in r.steps[0]["message"]
+
+
+YT = ('<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom">'
+      "<entry><yt:videoId>FULL46_abcd</yt:videoId><title>Episode 46 | Jenny White | CRO at Televerde</title></entry></feed>")
+
+
+def test_youtube_wait_finds_the_id_checks_it_is_public_and_records_the_link(io):
+    state = new_state(io, done=("thumbnails", "youtube_publish"))
+    io.urls[feed.YOUTUBE_CHANNEL_FEED_URL] = (200, "<feed xmlns='http://www.w3.org/2005/Atom'/>")
+    assert advance(state, STEPS, io.ctx, only=["youtube_wait_public"]).exit_code == 3
+    io.urls[feed.YOUTUBE_CHANNEL_FEED_URL] = (200, YT)
+    io.urls["https://www.youtube.com/oembed"] = (401, "")
+    io.clock.tick(301)
+    assert advance(state, STEPS, io.ctx, only=["youtube_wait_public"]).exit_code == 3
+    io.urls["https://www.youtube.com/oembed"] = (200, "{}")
+    io.clock.tick(301)
+    assert advance(state, STEPS, io.ctx, only=["youtube_wait_public"]).exit_code == 0
+    assert state.facts["youtube_id"] == "FULL46_abcd"
+    assert "youtube_full: https://youtu.be/FULL46_abcd" in (io.repo / "episodes/Episode46/SIB_E46_metadata.yaml").read_text()
+
+
+def test_youtube_publish_skipped_when_title_is_already_on_the_channel(io):
+    state = new_state(io, done=("thumbnails",))
+    io.urls[feed.YOUTUBE_CHANNEL_FEED_URL] = (200, YT)
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["all"])
+    assert state.status("youtube_publish") == "done" and io.spawned == []
+
+
+# ---- transcribe ------------------------------------------------------------------
+
+def test_transcribe_does_not_start_a_second_run_while_another_is_active(io, tmp_path):
+    (tmp_path / "artifacts").mkdir(mode=0o700)   # config.py requires an owner-only artifacts base
+    run_dir = tmp_path / "artifacts" / "Episode46" / "20261205-14:00:00"
+    run_dir.mkdir(parents=True)
+    (run_dir / "audio.wav").write_bytes(b"x")
+    os.utime(run_dir / "audio.wav", (T0.timestamp() - 60, T0.timestamp() - 60))
+    state = new_state(io, episode_folder="/eps/Episode46")
+    out = steps.transcribe(io.ctx, state, True)
+    assert out.status == "waiting" and io.spawned == []
+    (run_dir / "transcript.json").write_text("{}")
+    assert steps._transcript_done(io.ctx, state).status == "done"
+
+
+def test_transcribe_starts_when_no_run_exists(io):
+    state = new_state(io, episode_folder="/eps/Episode46")
+    out = steps.transcribe(io.ctx, state, True)
+    assert out.status == "running" and io.spawned[0][-2:] == ["transcribe", "/eps/Episode46"]
+
+
+# ---- pages / deploy -----------------------------------------------------------------
+
+def test_episode_page_is_written_once_and_never_overwritten_with_another_id(io):
+    state = new_state(io, youtube_id="FULL46_abcd")
+    assert steps.episode_page(io.ctx, state, True).status == "done"
+    page = io.repo / "hugosite/content/episode/episode46.md"
+    assert 'youtube = "FULL46_abcd"' in page.read_text()
+    assert steps.episode_page(io.ctx, state, True).status == "done"
+    state.facts["youtube_id"] = "OTHER_abcde"
+    out = steps.episode_page(io.ctx, state, True)
+    assert out.status == "failed" and "different youtube id" in out.message
+
+
+def test_episode_page_prepared_without_video_gets_only_its_id_filled_in(io):
+    page = io.repo / "hugosite/content/episode/episode46.md"
+    page.parent.mkdir(parents=True)
+    page.write_text('+++\ntitle = "hand written"\nyoutube = ""\n+++\nbody\n')
+    out = steps.episode_page(io.ctx, new_state(io, youtube_id="FULL46_abcd"), True)
+    assert out.status == "done"
+    assert page.read_text() == '+++\ntitle = "hand written"\nyoutube = "FULL46_abcd"\n+++\nbody\n'
+
+
+def _deploy_state(io, **facts):
+    state = new_state(io, youtube_id="FULL46_abcd", anchor_ready_at=T0.isoformat(), **facts)
+    steps.episode_page(io.ctx, state, True)
+    return state
+
+
+def _seq(*values):
+    it = iter(values)
+    last = [values[-1]]
+
+    def nxt():
+        last[0] = next(it, last[0])
+        return RunResult(0, last[0], "")
+    return nxt
+
+
+def _git_script(io, *, dirty="?? hugosite/content/episode/episode46.md", behind="0", ahead=("0", "1"), jobs=(),
+                branch="main", changed=("hugosite/content/episode/episode46.md",), head="abc"):
+    """Every git/aws command a deploy may issue is scripted; anything else fails (FakeIO is strict)."""
+    ok = RunResult(0, "", "")
+    ahead = (ahead,) if isinstance(ahead, str) else ahead
+    io.run_results.update({
+        "rev-parse --abbrev-ref HEAD": RunResult(0, branch, ""),
+        "git fetch": ok, "git add": ok, "git commit": ok, "git push": ok,
+        "git status": RunResult(0, dirty, ""),
+        "rev-list --count HEAD..origin/main": RunResult(0, behind, ""),
+        "rev-list --count origin/main..HEAD": _seq(*ahead),
+        "rev-parse HEAD": RunResult(0, head, ""),
+        "--name-only": RunResult(0, "\n".join(changed), ""),
+        "list-jobs": RunResult(0, json.dumps({"jobSummaries": list(jobs)}), ""),
+        "start-job": RunResult(0, json.dumps({"jobSummary": {"jobId": "101", "status": "PENDING"}}), ""),
+    })
+
+
+def _cmds(io):
+    return [" ".join(a) for a in io.ran]
+
+
+def test_deploy_dry_run_only_reads_git_status_and_names_each_file_with_its_hash(io):
+    """Why (W8/N6): the person approves a list of exactly the files a commit would hold, hash included."""
+    import hashlib
+    state = _deploy_state(io)
+    _git_script(io)
+    out = steps.site_deploy(io.ctx, state, False)
+    page = io.repo / "hugosite/content/episode/episode46.md"
+    assert out.status == "blocked_on_user" and "episode46.md" in out.message
+    assert hashlib.sha256(page.read_bytes()).hexdigest()[:8] in out.message
+    assert all(c[:2] == ["git", "status"] for c in io.ran)          # nothing but a read
+
+
+def test_deploy_refuses_to_push_when_local_main_is_behind_origin(io):
+    state = _deploy_state(io)
+    _git_script(io, behind="1")
+    out = steps.site_deploy(io.ctx, state, True)
+    assert out.status == "failed" and "behind origin/main" in out.message
+    assert not any("git push" in c for c in _cmds(io))
+
+
+def test_deploy_refuses_to_push_a_backlog_of_unrelated_commits(io):
+    """The release may push its own commit, not 146 commits the user never reviewed for push."""
+    state = _deploy_state(io)
+    _git_script(io, ahead="146")
+    out = steps.site_deploy(io.ctx, state, True)
+    assert out.status == "failed" and "146 unpushed commits" in out.message
+    assert not any("git push" in c for c in _cmds(io))
+
+
+def test_deploy_commits_only_episode_paths_pushes_then_waits_for_auto_build(io):
+    state = _deploy_state(io)
+    _git_script(io)
+    out = steps.site_deploy(io.ctx, state, True)
+    cmds = _cmds(io)
+    commit = next(c for c in cmds if c.startswith("git commit"))
+    assert commit.endswith("-- hugosite/content/episode/episode46.md")
+    assert "Claude" not in commit and "Co-Authored" not in commit
+    assert "git push origin HEAD:main" in cmds
+    assert out.status == "waiting" and out.facts["pushed_sha"] == "abc"
+    assert not any("start-job" in c for c in cmds)
+
+
+def test_deploy_starts_a_build_when_auto_build_never_shows_and_does_not_push_twice(io):
+    state = _deploy_state(io)
+    _git_script(io)
+    state.facts.update(steps.site_deploy(io.ctx, state, True).facts)
+    io.ran.clear()
+    io.clock.tick(200)
+    out = steps.site_deploy(io.ctx, state, True)
+    cmds = _cmds(io)
+    assert not any(c.startswith("git") for c in cmds)
+    assert any("start-job --job-type RELEASE" in c for c in cmds)
+    assert out.status == "done" and out.facts["amplify_job_id"] == "101"
+
+
+def test_deploy_adopts_the_auto_build_instead_of_starting_a_second_one(io):
+    state = _deploy_state(io)
+    job = {"jobId": "100", "status": "RUNNING", "commitId": "abc", "startTime": (T0 + timedelta(seconds=5)).isoformat()}
+    _git_script(io, jobs=[job])
+    out = steps.site_deploy(io.ctx, state, True)
+    assert out.status == "done" and out.facts["amplify_job_id"] == "100"
+    assert not any("start-job" in c for c in _cmds(io))
+
+
+def test_amplify_wait_maps_job_status_to_done_waiting_failed(io):
+    state = new_state(io, amplify_job_id="101")
+    def job(status):
+        io.run_results["get-job"] = RunResult(0, json.dumps({"job": {"summary": {"status": status, "jobId": "101"}}}), "")
+        return steps.wait_amplify_build(io.ctx, state, True)
+    assert job("RUNNING").status == "waiting"
+    assert job("SUCCEED").status == "done"
+    out = job("FAILED")
+    assert out.status == "failed" and out.message.startswith("Amplify build: job 101 FAILED") and "console.aws" in out.message
+
+
+def test_aws_cli_error_surfaces_as_failure_not_as_a_silent_wait(io):
+    state = new_state(io, done=("site_deploy",), amplify_job_id="101")
+    io.run_results["get-job"] = RunResult(255, "", "ExpiredToken")
+    r = advance(state, STEPS, io.ctx, only=["wait_amplify_build"])
+    assert r.exit_code == 1 and "ExpiredToken" in r.steps[0]["message"]
+
+
+# ---- Podtrac verification step ------------------------------------------------------------
+
+def _verify_state(io, ended_ago_s):
+    return new_state(io, done=("spotify_publish",), anchor_ready_at=T0.isoformat(),
+                     amplify_job_started_at=(T0 + timedelta(minutes=1)).isoformat(),
+                     amplify_job_ended_at=(io.clock() - timedelta(seconds=ended_ago_s)).isoformat())
+
+
+def test_verify_passes_on_fresh_live_feed(io):
+    a = anchor_items(BASE, newest=46)
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(a))
+    io.urls[feed.PODTRAC_RSS_URL] = (200, rss(podtrac(a)))
+    io.run_results["xsltproc"] = RunResult(0, rss(podtrac(a)), "")
+    out = steps.verify_podtrac_feed(io.ctx, _verify_state(io, 10), True)
+    assert out.status == "done" and "48 items" in out.message
+
+
+def test_verify_waits_during_cdn_grace_then_fails_naming_amplify(io):
+    a = anchor_items(BASE, newest=46)
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(a))
+    io.urls[feed.PODTRAC_RSS_URL] = (200, rss(podtrac(anchor_items(BASE))))
+    io.run_results["xsltproc"] = RunResult(0, rss(podtrac(a)), "")
+    assert steps.verify_podtrac_feed(io.ctx, _verify_state(io, 60), True).status == "waiting"
+    out = steps.verify_podtrac_feed(io.ctx, _verify_state(io, 901), True)
+    assert out.status == "failed" and out.message.startswith("Amplify build:")
+
+
+def test_verify_names_xsltproc_when_the_local_transform_fails(io):
+    a = anchor_items(BASE, newest=46)
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(a))
+    io.urls[feed.PODTRAC_RSS_URL] = (200, rss(podtrac(anchor_items(BASE))))
+    io.run_results["xsltproc"] = RunResult(5, "", "compilation error")  # stylesheet error
+    out = steps.verify_podtrac_feed(io.ctx, _verify_state(io, 901), True)
+    assert out.status == "failed" and out.message.startswith("xsltproc:")
+
+
+# ---- crash safety: write-ahead marker, attempt record -------------------------------------------
+
+def _spotify_ready(io, **facts):
+    state = new_state(io, done=("thumbnails",), publish_at="2027-12-08T10:00", **facts)
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
+    return state
+
+
+def test_the_start_is_recorded_on_disk_before_the_process_is_spawned(io):
+    state = _spotify_ready(io)
+    seen = {}
+    real_spawn = io.ctx.spawn
+
+    def spy(argv, log, env=None):
+        disk = ReleaseState.load(state.path, grants_dir=io.ctx.grants_dir)
+        seen["pid"], seen["attempted"] = disk.step("spotify_publish")["pid"], disk.facts.get("spotify_publish_attempted_at")
+        return real_spawn(argv, log, env)
+    io.ctx.spawn = spy
+    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    assert seen["pid"] == steps.UNCONFIRMED and seen["attempted"] == T0.isoformat()
+
+
+def test_a_crash_between_spawn_and_save_never_leads_to_a_second_publish(io):
+    """The window: spawn returned, the process died before the pid was saved. The next tick must not respawn."""
+    state = _spotify_ready(io)
+
+    class Crash(BaseException):
+        pass
+    real_save = ReleaseState.save
+    calls = {"n": 0}
+
+    def crash_after_spawn(self):
+        calls["n"] += 1
+        if io.spawned and calls["n"] > 1:     # the first save is the write-ahead marker
+            raise Crash()
+        real_save(self)
+    ReleaseState.save = crash_after_spawn
+    try:
+        with pytest.raises(Crash):
+            advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    finally:
+        ReleaseState.save = real_save
+    assert len(io.spawned) == 1
+    revived = ReleaseState.load(state.path, [s.name for s in STEPS], io.ctx.grants_dir)      # a new process after the crash
+    assert revived.step("spotify_publish")["pid"] == steps.UNCONFIRMED
+    r = advance(revived, STEPS, io.ctx, only=["spotify_publish"])
+    assert len(io.spawned) == 1                                            # never respawned
+    assert r.exit_code == 1 and "verify" in r.steps[0]["message"].lower() and "never confirmed" in r.steps[0]["message"]
+    assert "release retry 46 spotify_publish --force" in r.steps[0]["message"]
+
+
+def test_a_spawn_that_raises_leaves_no_unconfirmed_marker_behind(io):
+    state = _spotify_ready(io)
+
+    def broken(argv, log, env=None):
+        raise OSError("no such file")
+    io.ctx.spawn = broken
+    r = advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    assert r.exit_code == 1 and state.step("spotify_publish")["pid"] is None
+
+
+def test_the_attempt_time_and_log_are_recorded_for_the_retry_guard(io):
+    state = _spotify_ready(io)
+    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    assert state.facts["spotify_publish_attempted_at"] == T0.isoformat()
+    assert state.facts["spotify_publish_log"].endswith("spotify_publish.log")
+
+
+def test_success_message_comes_from_a_fixed_label_not_from_argv(io):
+    state = _spotify_ready(io)
+    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    io.finish("spotify_publish", 0)
+    io.clock.tick(200)
+    r = advance(state, STEPS, io.ctx, only=["spotify_publish"])
+    assert r.steps[0]["message"] == "Spotify publish finished"
+
+
+# ---- publish_at re-check right before the spawn ------------------------------------------------------
+
+def test_a_publish_time_that_slipped_into_the_past_blocks_on_the_user_instead_of_publishing(io):
+    state = new_state(io, done=("thumbnails",), publish_at="2026-12-05T14:00+00:00")      # an hour before T0
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
+    r = advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    assert io.spawned == [] and r.exit_code == 5 and r.needs_user == ["publish_at"]
+
+
+def test_a_past_youtube_time_blocks_but_now_does_not(io):
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="2020-01-01T10:00")
+    io.urls[feed.YOUTUBE_CHANNEL_FEED_URL] = (200, "<feed xmlns='http://www.w3.org/2005/Atom'/>")
+    r = advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    assert io.spawned == [] and r.needs_user == ["youtube_publish_at"]
+    state.facts["youtube_publish_at"] = "now"      # a new answer: the old approval no longer matches
+    io.clock.tick(10)
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    assert len(io.spawned) == 1 and "--visibility=public" in io.spawned[0]
+
+
+# ---- argv safety --------------------------------------------------------------------------------------
+
+def test_facts_that_look_like_options_never_reach_a_child_command_line(io):
+    state = new_state(io, episode_folder="--evil")
+    r = advance(state, STEPS, io.ctx, only=["transcribe"])
+    assert io.spawned == [] and r.exit_code == 1 and "safe command-line value" in r.steps[0]["message"]
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public --x", youtube_publish_at="now")
+    io.urls[feed.YOUTUBE_CHANNEL_FEED_URL] = (200, "<feed xmlns='http://www.w3.org/2005/Atom'/>")
+    assert advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"]).exit_code == 1
+    assert io.spawned == []
+
+
+def test_options_are_passed_as_opt_equals_value(io):
+    state = new_state(io, episode_folder="/eps/Episode46", transcribe_backend="mlx")
+    steps.transcribe(io.ctx, state, True)
+    assert io.spawned[0][-2:] == ["/eps/Episode46", "--backend=mlx"] or "--backend=mlx" in io.spawned[0]
+
+
+# ---- Anchor gate: baseline ---------------------------------------------------------------------------------
+
+def _returning_guest_feed():
+    items = anchor_items(BASE)
+    items[0] = {"title": "Old chat with Jenny White", "guid": "guid-old-47", "url": items[0]["url"]}  # no number
+    return items
+
+
+def test_a_returning_guests_older_numberless_item_does_not_satisfy_the_anchor_gate(io):
+    """The feed has grown (so the count gate is open), yet the only name match is an old baseline item."""
+    state = new_state(io, done=("spotify_publish",))
+    items = _returning_guest_feed()
+    items.insert(0, {"title": "Unrelated bonus episode", "guid": "guid-bonus", "episode": "999", "url": items[0]["url"]})
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(items))
+    r = advance(state, STEPS, io.ctx, only=["wait_anchor_feed"])
+    assert r.exit_code == 3 and "anchor_guid" not in state.facts
+
+
+def test_the_gate_opens_for_a_new_numberless_item_that_is_not_in_the_baseline(io):
+    state = new_state(io, done=("spotify_publish",))
+    items = _returning_guest_feed()
+    items.insert(0, {"title": "Selling to Humans with Jenny White", "guid": "guid-new", "url": items[0]["url"]})
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(items))
+    assert advance(state, STEPS, io.ctx, only=["wait_anchor_feed"]).exit_code == 0
+    assert state.facts["anchor_guid"] == "guid-new"
+
+
+def test_the_gate_also_needs_the_item_count_to_have_grown(io):
+    state = new_state(io, done=("spotify_publish",))
+    items = anchor_items(BASE - 1, newest=46)            # numbered, but the feed is not longer than the baseline
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(items))
+    assert advance(state, STEPS, io.ctx, only=["wait_anchor_feed"]).exit_code == 3
+
+
+def test_spotify_probe_uses_the_same_gate_so_an_old_item_does_not_skip_the_publish(io):
+    state = new_state(io, done=("thumbnails",), publish_at="2027-12-08T10:00")
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(_returning_guest_feed()))
+    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    assert len(io.spawned) == 1
+
+
+def test_without_a_recorded_baseline_only_the_episode_number_matches(io):
+    state = new_state(io, done=("spotify_publish",))
+    del state.facts["baseline_guids"]
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(_returning_guest_feed()))
+    assert advance(state, STEPS, io.ctx, only=["wait_anchor_feed"]).exit_code == 3
+
+
+# ---- scheduled publish: timeouts ---------------------------------------------------------------------------------
+
+def test_anchor_wait_for_a_publish_three_days_out_does_not_time_out_on_day_one(io):
+    state = new_state(io, done=("spotify_publish",), publish_at=(T0 + timedelta(days=3)).isoformat())
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
+    advance(state, STEPS, io.ctx, only=["wait_anchor_feed"])
+    io.clock.tick(25 * 3600)                                   # the old 24h-from-first-wait rule would fail here
+    assert advance(state, STEPS, io.ctx, only=["wait_anchor_feed"]).exit_code == 3
+    io.clock.tick(3 * 24 * 3600)                               # 24h+ after the scheduled time
+    assert advance(state, STEPS, io.ctx, only=["wait_anchor_feed"]).exit_code == 1
+
+
+def test_youtube_wait_is_measured_from_the_scheduled_time_too(io):
+    state = new_state(io, done=("thumbnails", "youtube_publish"),
+                      youtube_publish_at=(T0 + timedelta(days=2)).isoformat())
+    io.urls[feed.YOUTUBE_CHANNEL_FEED_URL] = (200, "<feed xmlns='http://www.w3.org/2005/Atom'/>")
+    advance(state, STEPS, io.ctx, only=["youtube_wait_public"])
+    io.clock.tick(7 * 3600)
+    assert advance(state, STEPS, io.ctx, only=["youtube_wait_public"]).exit_code == 3
+
+
+def test_publish_site_scoped_run_waits_while_the_anchor_wait_is_still_waiting(io):
+    """--only publish-site must report waiting (exit 3), not blocked (4), behind a waiting dependency."""
+    state = new_state(io, done=("spotify_publish",))
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
+    advance(state, STEPS, io.ctx, only=["wait_anchor_feed"])
+    r = advance(state, STEPS, io.ctx, only=["publish-site"])
+    assert r.exit_code == 3 and r.wake_in is not None
+
+
+# ---- youtube ids ---------------------------------------------------------------------------------------------------
+
+def test_a_video_id_that_is_not_11_safe_characters_is_never_accepted(io):
+    state = new_state(io, done=("thumbnails", "youtube_publish"), youtube_id='x" ; evil = "1')
+    r = advance(state, STEPS, io.ctx, only=["youtube_wait_public"])
+    assert r.exit_code == 1 and "not a YouTube video id" in r.steps[0]["message"]
+
+
+def test_the_watch_link_in_the_yaml_is_parsed_as_a_url_not_by_string_splitting(io):
+    meta = copy.deepcopy(__import__("tests.release_fakes", fromlist=["META"]).META)
+    meta["episode"]["links"]["youtube_full"] = "https://www.youtube.com/watch?v=FULL46_abcd&t=5s"
+    write_meta(io, meta)
+    io.urls["https://www.youtube.com/oembed"] = (200, "{}")
+    state = new_state(io, done=("thumbnails", "youtube_publish"))
+    out = steps.youtube_wait_public(io.ctx, state, True)
+    assert out.status == "done" and out.facts["youtube_id"] == "FULL46_abcd"
+
+
+def test_the_youtube_link_is_written_via_a_fresh_read_so_concurrent_yaml_edits_survive(io):
+    state = new_state(io, done=("thumbnails", "youtube_publish"))
+    io.urls[feed.YOUTUBE_CHANNEL_FEED_URL] = (200, YT)
+
+    def oembed():
+        meta_path = io.repo / "episodes/Episode46/SIB_E46_metadata.yaml"
+        edited = copy.deepcopy(__import__("tests.release_fakes", fromlist=["META"]).META)
+        edited["episode"]["tagline"] = "edited while we were polling"
+        import yaml
+        meta_path.write_text(yaml.safe_dump(edited, sort_keys=False))
+        return (200, "{}")
+    io.urls["https://www.youtube.com/oembed"] = oembed
+    steps.youtube_wait_public(io.ctx, state, True)
+    text = (io.repo / "episodes/Episode46/SIB_E46_metadata.yaml").read_text()
+    assert "edited while we were polling" in text and "youtu.be/FULL46_abcd" in text
+
+
+# ---- deploy safety ------------------------------------------------------------------------------------------------------
+
+def test_deploy_refuses_when_not_on_the_deploy_branch_and_touches_nothing(io):
+    state = _deploy_state(io)
+    _git_script(io, branch="feature/x")
+    out = steps.site_deploy(io.ctx, state, True)
+    assert out.status == "failed" and "not 'main'" in out.message
+    assert not any(c.startswith(("git add", "git commit", "git push", "git fetch")) for c in _cmds(io))
+
+
+def test_deploy_checks_behind_before_it_commits_anything(io):
+    state = _deploy_state(io)
+    _git_script(io, behind="2")
+    steps.site_deploy(io.ctx, state, True)
+    assert not any(c.startswith(("git add", "git commit")) for c in _cmds(io))
+
+
+def test_deploy_refuses_to_push_an_unrelated_commit_it_did_not_make(io):
+    """ahead=1 but HEAD is somebody's commit and the working files are clean: not ours to push."""
+    state = _deploy_state(io)
+    _git_script(io, dirty="", ahead="1", head="theirs")
+    out = steps.site_deploy(io.ctx, state, True)
+    assert out.status == "failed" and "not the commit this release made" in out.message
+    assert not any("git push" in c for c in _cmds(io))
+
+
+def test_deploy_refuses_when_the_push_would_carry_files_outside_the_release_paths(io):
+    state = _deploy_state(io)
+    _git_script(io, ahead=("1", "2"), changed=("hugosite/content/episode/episode46.md", "scripts/podcast.py"))
+    out = steps.site_deploy(io.ctx, state, True)
+    assert out.status == "failed" and "scripts/podcast.py" in out.message
+    assert not any("git push" in c for c in _cmds(io))
+
+
+@pytest.mark.parametrize("bad", ["hugosite/static/img/episode/Episode46/.env", "hugosite/content/guest/x.pem",
+                                 "hugosite/static/credentials.json", "episodes/Episode46/SIB_E46_release_state.json"])
+def test_deploy_refuses_secret_or_state_looking_paths(io, bad):
+    state = _deploy_state(io)
+    _git_script(io, dirty=f"?? {bad}")
+    out = steps.site_deploy(io.ctx, state, True)
+    assert out.status == "failed" and "refusing" in out.message
+    assert not any(c.startswith(("git add", "git commit", "git push")) for c in _cmds(io))
+
+
+@pytest.mark.parametrize("slug", ["", "../x", "Jenny White", "a/b"])
+def test_a_bad_guest_slug_never_reaches_git(io, slug):
+    meta = copy.deepcopy(__import__("tests.release_fakes", fromlist=["META"]).META)
+    meta["episode"]["guest"]["slug"] = slug
+    write_meta(io, meta)
+    state = new_state(io, done=("episode_page", "wait_anchor_feed", "publish_site_assets"), youtube_id="FULL46_abcd",
+                      anchor_ready_at=T0.isoformat())
+    _git_script(io)
+    r = advance(state, STEPS, io.ctx, only=["site_deploy"], go=["site_deploy"])
+    assert r.exit_code == 1 and not any(c.startswith("git") for c in _cmds(io))
+
+
+def test_deploy_with_no_site_files_at_all_is_an_error_not_an_empty_commit(io):
+    state = new_state(io, youtube_id="FULL46_abcd", anchor_ready_at=T0.isoformat())     # episode page never written
+    meta = copy.deepcopy(__import__("tests.release_fakes", fromlist=["META"]).META)
+    meta["episode"]["guest"]["slug"] = "nobodyhere"
+    write_meta(io, meta)
+    _git_script(io)
+    with pytest.raises(RuntimeError, match="no site files"):
+        steps.site_deploy(io.ctx, state, True)
+
+
+def test_the_release_commit_is_recorded_before_the_push_so_a_crash_can_resume(io):
+    state = _deploy_state(io)
+    _git_script(io)
+
+    def crash_on_push():
+        raise KeyboardInterrupt()
+    io.run_results = {**io.run_results, "git push": crash_on_push}
+    with pytest.raises(KeyboardInterrupt):
+        steps.site_deploy(io.ctx, state, True)
+    assert ReleaseState.load(state.path, grants_dir=io.ctx.grants_dir).facts["release_commit_sha"] == "abc"
+    # resume: already committed (clean tree), 1 ahead, HEAD is ours -> push proceeds
+    _git_script(io, dirty="", ahead="1")
+    io.ran.clear()
+    out = steps.site_deploy(io.ctx, ReleaseState.load(state.path, grants_dir=io.ctx.grants_dir), True)
+    assert any("git push" in c for c in _cmds(io)) and out.status == "waiting"
+
+
+# ---- amplify ----------------------------------------------------------------------------------------------------------------
+
+def _wait_job(io, rc=0, stderr="", status="RUNNING"):
+    io.run_results["get-job"] = RunResult(rc, json.dumps({"job": {"summary": {"status": status, "jobId": "101"}}})
+                                          if rc == 0 else "", stderr)
+
+
+def test_a_transient_aws_error_waits_and_only_the_fifth_in_a_row_fails(io):
+    state = new_state(io, done=("site_deploy",), amplify_job_id="101")
+    _wait_job(io, rc=255, stderr="Could not connect to the endpoint URL")
+    for i in range(4):
+        r = advance(state, STEPS, io.ctx, only=["wait_amplify_build"])
+        assert r.exit_code == 3, i
+        io.clock.tick(130)
+    r = advance(state, STEPS, io.ctx, only=["wait_amplify_build"])
+    assert r.exit_code == 1 and "Could not connect" in r.steps[0]["message"]
+
+
+def test_a_successful_poll_resets_the_transient_error_count(io):
+    state = new_state(io, done=("site_deploy",), amplify_job_id="101", amplify_errors=3)
+    _wait_job(io, status="RUNNING")
+    advance(state, STEPS, io.ctx, only=["wait_amplify_build"])
+    assert state.facts["amplify_errors"] == 0
+
+
+def test_a_missing_aws_binary_fails_at_once_instead_of_waiting(io):
+    state = new_state(io, done=("site_deploy",), amplify_job_id="101")
+    _wait_job(io, rc=127, stderr="aws: No such file or directory")
+    assert advance(state, STEPS, io.ctx, only=["wait_amplify_build"]).exit_code == 1
+
+
+def test_a_failed_build_names_the_command_that_starts_a_new_one(io):
+    state = new_state(io, amplify_job_id="101")
+    _wait_job(io, status="FAILED")
+    out = steps.wait_amplify_build(io.ctx, state, True)
+    assert "release retry 46 site_deploy --force" in out.message
+
+
+def test_after_a_forced_retry_the_build_that_was_given_up_on_is_not_adopted_again(io):
+    state = _deploy_state(io, amplify_excluded_jobs=["100"])
+    dead = {"jobId": "100", "status": "RUNNING", "commitId": "abc", "startTime": (T0 + timedelta(seconds=5)).isoformat()}
+    _git_script(io, jobs=[dead], dirty="", ahead="0", head="abc")
+    out = steps.site_deploy(io.ctx, state, True)
+    assert out.status == "done" and out.facts["amplify_job_id"] == "101"       # a fresh build was started
+
+
+def test_amplify_start_times_may_be_iso_with_z_or_epoch_milliseconds(io):
+    state = _deploy_state(io)
+    job = {"jobId": "100", "status": "RUNNING", "commitId": "abc",
+           "startTime": int((T0 + timedelta(seconds=5)).timestamp() * 1000)}
+    _git_script(io, jobs=[job])
+    out = steps.site_deploy(io.ctx, state, True)
+    assert out.facts["amplify_job_id"] == "100"
+    assert out.facts["amplify_job_started_at"] == (T0 + timedelta(seconds=5)).isoformat()
+
+
+# ---- verification -------------------------------------------------------------------------------------------------------
+
+def test_a_transient_http_error_after_the_grace_window_is_retried_not_failed(io):
+    a = anchor_items(BASE, newest=46)
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(a))
+    io.urls[feed.PODTRAC_RSS_URL] = (503, "")
+    state = _verify_state(io, 3600)                  # long past the CDN grace window
+    for _ in range(4):
+        assert steps.verify_podtrac_feed(io.ctx, state, True).status == "waiting"
+        state.facts.update(verify_http_errors=state.facts.get("verify_http_errors", 0) + 1)
+    assert steps.verify_podtrac_feed(io.ctx, state, True).status == "failed"
+
+
+def test_verify_requires_the_canonical_url_as_well_as_the_cache_busted_one(io):
+    a = anchor_items(BASE, newest=46)
+    good, stale = rss(podtrac(a)), rss(podtrac(anchor_items(BASE)))
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(a))
+    io.urls[feed.PODTRAC_RSS_URL + "?release="] = (200, good)
+    io.urls[feed.PODTRAC_RSS_URL] = (200, stale)                  # CloudFront still serves the old file
+    io.run_results["xsltproc"] = RunResult(0, good, "")
+    out = steps.verify_podtrac_feed(io.ctx, _verify_state(io, 3600), True)
+    assert out.status == "failed" and "canonical URL is still stale" in out.message
+
+
+def test_the_local_transform_runs_without_network_access(io):
+    a = anchor_items(BASE, newest=46)
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(a))
+    io.urls[feed.PODTRAC_RSS_URL] = (200, rss(podtrac(a)))
+    io.run_results["xsltproc"] = RunResult(0, rss(podtrac(a)), "")
+    steps.verify_podtrac_feed(io.ctx, _verify_state(io, 10), True)
+    assert "--nonet" in next(c for c in io.ran if c[0] == "xsltproc")
+
+
+def test_a_stale_build_is_reported_as_the_amplify_link_and_names_the_retry(io):
+    """Stale-build retry path: build started before the Anchor feed had the episode."""
+    a = anchor_items(BASE, newest=46)
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(a))
+    io.urls[feed.PODTRAC_RSS_URL] = (200, rss(podtrac(anchor_items(BASE))))
+    io.run_results["xsltproc"] = RunResult(0, rss(podtrac(a)), "")
+    state = new_state(io, done=("spotify_publish",), anchor_ready_at=T0.isoformat(),
+                      amplify_job_started_at=(T0 - timedelta(minutes=5)).isoformat(),
+                      amplify_job_ended_at=(io.clock() - timedelta(hours=1)).isoformat())
+    out = steps.verify_podtrac_feed(io.ctx, state, True)
+    assert out.status == "failed" and "rebuild needed" in out.message and out.message.startswith("Amplify build:")
+
+
+# ---- missing binaries ---------------------------------------------------------------------------------------------------------
+
+# ---- round 2 ------------------------------------------------------------------------------------------------
+
+def test_an_unusable_xsltproc_is_not_blamed_for_a_stale_live_feed(io):
+    """N5: tool missing / timed out / failing for another reason -> the stale feed is the Amplify build's fault."""
+    a = anchor_items(BASE, newest=46)
+    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(a))
+    io.urls[feed.PODTRAC_RSS_URL] = (200, rss(podtrac(anchor_items(BASE))))      # live file is stale
+    for rc in (127, 124, 6):
+        io.run_results["xsltproc"] = RunResult(rc, "", "boom")
+        out = steps.verify_podtrac_feed(io.ctx, _verify_state(io, 3600), True)
+        assert out.status == "failed" and out.message.startswith("Amplify build:"), rc
+
+
+def test_a_hostile_anchor_feed_never_reaches_xsltproc_and_is_not_written_world_readable(io):
+    evil = ('<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY a "x">]><rss><channel><item><title>&a;</title>'
+            "</item></channel></rss>")
+    assert steps._local_transform(io.ctx, evil) is None
+    assert not any(c[0] == "xsltproc" for c in io.ran)
+    steps._local_transform(io.ctx, rss(anchor_items(2)))
+    f = io.log_dir / "anchor_rss.xml"
+    assert oct(f.stat().st_mode & 0o777) == "0o600" and oct(io.log_dir.stat().st_mode & 0o777) == "0o700"
+
+
+def test_a_crashed_push_does_not_lead_to_a_duplicate_amplify_build(io):
+    """N7: pushed_at is recorded before the push; after a crash the auto-build grace window still applies."""
+    state = _deploy_state(io)
+    _git_script(io)
+
+    def crash_on_push():
+        raise KeyboardInterrupt()
+    io.run_results = {**io.run_results, "git push": crash_on_push}
+    with pytest.raises(KeyboardInterrupt):
+        steps.site_deploy(io.ctx, state, True)
+    assert ReleaseState.load(state.path, grants_dir=io.ctx.grants_dir).facts["pushed_at"] == io.clock().isoformat()
+    # the push actually went through; the next tick finds a clean tree, nothing ahead, no build yet
+    _git_script(io, dirty="", ahead="0")
+    io.clock.tick(30)
+    out = steps.site_deploy(io.ctx, ReleaseState.load(state.path, grants_dir=io.ctx.grants_dir), True)
+    assert out.status == "waiting" and not any("start-job" in " ".join(c) for c in io.ran)
+
+
+def test_pushed_sha_survives_an_amplify_error_after_a_successful_push(io):
+    state = _deploy_state(io)
+    for dep in ("episode_page", "wait_anchor_feed", "publish_site_assets"):
+        state.transition(dep, "done", T0)
+    _git_script(io)
+    io.run_results["list-jobs"] = RunResult(255, "", "ExpiredToken")
+    r = advance(state, STEPS, io.ctx, only=["site_deploy"], go=["site_deploy"])
+    assert r.exit_code == 1 and "ExpiredToken" in r.steps[0]["message"]
+    saved = ReleaseState.load(state.path, grants_dir=io.ctx.grants_dir)
+    assert saved.facts["pushed_sha"] == "abc" and saved.facts["pushed_at"]
+    assert sum(1 for c in io.ran if c[:2] == ["git", "push"]) == 1
+
+
+def test_the_push_subset_check_does_not_follow_renames(io):
+    state = _deploy_state(io)
+    _git_script(io)
+    steps.site_deploy(io.ctx, state, True)
+    assert any(c[:3] == ["git", "diff", "--no-renames"] for c in io.ran)
+
+
+def test_an_empty_rc_file_means_the_process_is_still_running_not_failed(io):
+    state = _spotify_ready(io)
+    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
+    io.log_dir.mkdir(parents=True, exist_ok=True)
+    (io.log_dir / "spotify_publish.rc").write_text("")        # the shell created it but has not written yet
+    io.clock.tick(200)
+    r = advance(state, STEPS, io.ctx, only=["spotify_publish"])
+    assert r.exit_code == 3 and "still running" in r.steps[0]["message"]
+
+
+def test_site_deploy_with_the_anchor_wait_marked_by_hand_says_what_to_do_not_keyerror(io):
+    state = new_state(io, done=("wait_anchor_feed",), youtube_id="FULL46_abcd")      # no anchor_ready_at
+    steps.episode_page(io.ctx, state, True)
+    _git_script(io)
+    out = steps.site_deploy(io.ctx, state, True)
+    assert out.status == "failed" and "marked done by hand" in out.message
+    assert "retry 46 wait_anchor_feed --force" in out.message
+    assert not any(c[0] == "git" for c in io.ran)
+
+
+def test_an_unsafe_artifacts_base_is_reported_with_the_fix_not_a_traceback(io, tmp_path, monkeypatch):
+    base = tmp_path / "unsafe"
+    base.mkdir(mode=0o755)
+    os.chmod(base, 0o755)
+    monkeypatch.setattr(config, "ARTIFACTS_BASE", base)
+    state = new_state(io, episode_folder="/eps/Episode46")
+    r = advance(state, STEPS, io.ctx, only=["transcribe"])
+    assert r.exit_code == 1 and f"chmod 700 {base}" in r.steps[0]["message"]
+    assert "retry 46 transcribe" in r.steps[0]["message"] and io.spawned == []
+
+
+def test_thumbnails_refuse_a_slug_that_is_not_lowercase_alphanumerics(io):
+    meta = copy.deepcopy(__import__("tests.release_fakes", fromlist=["META"]).META)
+    meta["episode"]["guest"]["slug"] = "--evil"
+    write_meta(io, meta)
+    r = advance(new_state(io), STEPS, io.ctx, only=["thumbnails"])
+    assert r.exit_code == 1 and io.spawned == []
+
+
+def test_youtube_link_is_written_through_the_locked_yaml_updater(io, monkeypatch):
+    from scripts.podcast_lib.release import intake
+    calls = []
+    real = intake.update_yaml
+    monkeypatch.setattr(intake, "update_yaml", lambda p, fn: calls.append(p) or real(p, fn))
+    io.urls["https://www.youtube.com/oembed"] = (200, "{}")
+    state = new_state(io, youtube_id="FULL46_abcd")
+    steps.youtube_wait_public(io.ctx, state, True)
+    assert calls and calls[0].name == "SIB_E46_metadata.yaml"
+
+
+# ---- the real xsltproc (W11) -------------------------------------------------------------------------------
+
+XSL_OK = ('<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">'
+          '<xsl:template match="/"><ok/></xsl:template></xsl:stylesheet>')
+XSL_UNPARSEABLE = '<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:template'
+XSL_BAD_XPATH = ('<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">'
+                 '<xsl:template match="/"><xsl:value-of select="bad("/></xsl:template></xsl:stylesheet>')
+
+
+def _real_transform(tmp_path, xsl, xml):
+    import shutil
+
+    from scripts.podcast_lib.release import context
+    if shutil.which("xsltproc") is None:
+        pytest.skip("SKIPPED: xsltproc is not installed, so the real exit-code contract is NOT verified here")
+    repo = tmp_path / "xrepo"
+    (repo / "hugosite").mkdir(parents=True)
+    (repo / "hugosite" / "anchor-podtrac-rss-transform.xsl").write_text(xsl)
+    ctx = Context(episode=46, repo=repo, log_dir=tmp_path / "xlogs", now=lambda: T0, http_get=lambda u: (599, ""),
+                  run=lambda argv: context.run_command(argv, repo), spawn=None, pid_alive=lambda p: False)
+    return steps._local_transform(ctx, xml)
+
+
+@pytest.mark.real_process
+def test_real_xsltproc_a_working_stylesheet_returns_its_output(tmp_path):
+    assert "<ok/>" in _real_transform(tmp_path, XSL_OK, "<a/>")
+
+
+@pytest.mark.parametrize("xsl", [XSL_UNPARSEABLE, XSL_BAD_XPATH])
+@pytest.mark.real_process
+def test_real_xsltproc_a_broken_stylesheet_is_the_stylesheets_fault(tmp_path, xsl):
+    """rc 4 (does not parse) and rc 10 (fails while running) are blamed on the XSL: the empty string."""
+    assert _real_transform(tmp_path, xsl, "<a/>") == ""
+
+
+@pytest.mark.real_process
+def test_real_xsltproc_a_malformed_document_is_not_the_stylesheets_fault(tmp_path):
+    """rc 6: the live feed is blamed on Amplify, not on a good XSL."""
+    assert _real_transform(tmp_path, XSL_OK, "<a><b></a>") is None
+
+
+# ---- YouTube Studio (browser upload) -------------------------------------------------------------
+
+def test_the_youtube_preview_is_the_upload_a_go_approves(io):
+    state = new_state(io, done=("thumbnails",), youtube_visibility="unlisted", youtube_publish_at="now")
+    msg = steps.youtube_publish(io.ctx, state, False).message
+    assert "publish-episode-youtube 46" in msg and "--visibility=unlisted" in msg
+    assert msg.split(" | ")[0].endswith("--upload")  # the approval names a real upload, not a dry run
+    assert "visibility unlisted" in msg and "publish now" in msg
+    assert f"video {state.facts['master_video']}" in msg
+    assert "d1/thumbnail-youtube-1920x1080.png" in msg and "0 chapter(s)" in msg
+
+
+def test_a_scheduled_youtube_video_cannot_be_approved_unless_it_is_public(io):
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    state = new_state(io, done=("thumbnails",), youtube_visibility="unlisted", youtube_publish_at="2031-01-01T10:00")
+    with pytest.raises(NotReadyToApprove, match="goes public"):
+        steps.youtube_publish(io.ctx, state, False)
+
+
+def test_a_go_starts_the_upload_and_exit_75_is_blocked_on_user_with_the_login_command(io):
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="now")
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    assert len(io.spawned) == 1 and "--upload" in io.spawned[0]
+    io.finish("youtube_publish", 75)  # the child stopped before any upload: not signed in
+    io.clock.tick(200)  # the step is polling every 120 s
+    r = advance(state, STEPS, io.ctx, only=["youtube_publish"])
+    st = state.step("youtube_publish")
+    assert st["status"] == "blocked_on_user" and st.get("needs") == ["youtube_logged_in"]
+    assert "python3 -m scripts.podcast_lib.youtube_studio login" in r.steps[0]["message"]
+    assert "youtube_logged_in" in r.needs_user
+    assert st.get("pid") is None and not state.has_go("youtube_publish")  # the start is not spent by a sign-in gap
+
+
+def test_exit_76_is_blocked_on_user_about_the_channel(io):
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="now")
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    io.finish("youtube_publish", 76)
+    io.clock.tick(200)
+    r = advance(state, STEPS, io.ctx, only=["youtube_publish"])
+    assert state.status("youtube_publish") == "blocked_on_user" and "SIB_YOUTUBE_CHANNEL" in r.steps[0]["message"]
+
+
+def test_any_other_exit_of_the_upload_is_still_a_failure(io):
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="now")
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    io.finish("youtube_publish", 1)
+    io.clock.tick(200)
+    advance(state, STEPS, io.ctx, only=["youtube_publish"])
+    assert state.status("youtube_publish") == "failed"
+
+
+# ---- YouTube: fail closed, per-start token, login cache forgotten on a sign-in refusal -----------------
+
+def test_youtube_visibility_and_time_are_never_defaulted(io):
+    """Why: a missing answer must not become a silent public video or an immediate publish."""
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    no_vis = new_state(io, done=("thumbnails",), youtube_publish_at="now")
+    with pytest.raises(NotReadyToApprove, match="youtube_visibility is not set"):
+        steps.youtube_publish(io.ctx, no_vis, False)
+    no_time = new_state(io, done=("thumbnails",), youtube_visibility="public")
+    with pytest.raises(NotReadyToApprove, match="youtube_publish_at is not set"):
+        steps.youtube_publish(io.ctx, no_time, False)
+
+
+def test_on_the_default_advance_path_a_missing_answer_blocks_and_nothing_starts(io):
+    state = new_state(io, done=("thumbnails",), youtube_publish_at="now")   # visibility never answered
+    r = advance(state, STEPS, io.ctx, only=["youtube_publish"])
+    assert r.steps[0]["status"] == "blocked_on_user" and "youtube_visibility is not set" in r.steps[0]["message"]
+    assert io.spawned == []
+    go = advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    assert io.spawned == [] and "youtube_visibility is not set" in go.steps[0]["message"]
+
+
+def test_a_go_starts_the_child_with_a_fresh_token_and_a_preview_starts_nothing(io):
+    """Why (SEC-B): the token goes to the child's spawn env and the grants store (its sha256 only). Nothing repo-side."""
+    import hashlib
+    import re as _re
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="now")
+    steps.youtube_publish(io.ctx, state, False)
+    assert io.spawned == [] and not any("token" in k for k in state.facts)
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    token = io.spawn_env[0].get("SIB_RELEASE_CHILD", "")
+    assert _re.fullmatch(r"[0-9a-f]{32}", token)
+    assert not any(token in str(v) for v in state.facts.values())
+    record = GrantStore(io.ctx.grants_dir, 46).load()["children"]["go:youtube_publish"]
+    assert record["sha256"] == hashlib.sha256(token.encode()).hexdigest()
+
+
+def test_the_preview_names_the_channel_and_the_publish_instant_in_eastern_and_utc(io, monkeypatch):
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", "UC" + "d" * 22)
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="2031-01-02T07:00")
+    msg = steps.youtube_publish(io.ctx, state, False).message
+    assert "publish 2031-01-02 07:00 EST (2031-01-02 12:00 UTC)" in msg
+    assert "channel UC" + "d" * 22 in msg
+    inputs = steps._youtube_inputs(io.ctx, state)
+    assert inputs["youtube_channel"] == "UC" + "d" * 22
+    assert inputs["youtube_publish_instant"] == "2031-01-02 07:00 EST (2031-01-02 12:00 UTC)"
+
+
+@pytest.mark.parametrize("rc", [75, 76])
+def test_a_sign_in_refusal_forgets_the_cached_login(io, rc):
+    """W2: a 75 or 76 means the cached pass is false; the next intake must check again, not trust it."""
+    io.log_dir.mkdir(parents=True, exist_ok=True)
+    cache = io.log_dir / "youtube_login_ok.json"
+    cache.write_text('{"at": "2026-12-05T10:00:00"}')
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="now")
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    io.finish("youtube_publish", rc)
+    io.clock.tick(200)
+    advance(state, STEPS, io.ctx, only=["youtube_publish"])
+    assert state.status("youtube_publish") == "blocked_on_user"
+    assert not cache.exists(), f"exit {rc} left the cached sign-in in place"

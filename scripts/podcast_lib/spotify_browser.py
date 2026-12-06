@@ -76,7 +76,9 @@ def run_ab(*args: str, timeout: int = 120) -> str:
         "--user-agent", USER_AGENT,
         *args,
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    # agent-browser needs no credentials: it gets the environment without API keys, PATs or SPOTIFY_* values.
+    clean_env = {k: v for k, v in os.environ.items() if not re.search(r"(?:_API_KEY|_PAT|_TOKEN)$|^SPOTIFY_", k)}
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=clean_env)
     if result.returncode != 0:
         raise RuntimeError(
             f"agent-browser failed (rc={result.returncode}):\n"

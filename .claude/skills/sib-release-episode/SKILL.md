@@ -1,0 +1,61 @@
+---
+name: sib-release-episode
+description: Main SIB python3 -m scripts.podcast_lib.release workflow: runs every step from transcript to live Podtrac feed check for one episode by calling `python3 -m scripts.podcast_lib.release advance`, and keeps polling under /loop until done or failed. Use when the user says to release, ship or publish a Software in Blue episode end to end, or asks for the status of a release.
+---
+
+# sib-release-episode
+
+All logic lives in `scripts/podcast_lib/release/`. This skill never reimplements it, never edits the metadata YAML or the state file by hand, and relays command output verbatim.
+
+Start it as `/loop /sib-release-episode <EPISODE>` (dynamic mode, no interval) so waits survive: YouTube processing, the Anchor RSS and the Amplify build can each take from minutes to hours.
+
+## Order (the engine checks dependencies; listed for orientation)
+
+`sib-intake` -> `sib-prepare-content` (transcribe, clips, social drafts, thumbnails, guest page) -> `sib-publish-episode` (YouTube, wait public, Spotify, wait Anchor feed) -> `sib-publish-site` (episode page, deploy, Amplify build, Podtrac feed check) -> `sib-retrospective`.
+
+The site is deployed only after the Anchor RSS has the episode, because the site build copies that feed into `https://www.softwareinblue.com/anchor_podtrac_rss.xml`, which Apple Podcasts and others poll.
+
+## Each tick
+
+1. First tick only, when the user is present: run `sib-intake` until nothing is open (or the user stops).
+2. Run exactly:
+
+```bash
+python3 -m scripts.podcast_lib.release advance <EPISODE> --json
+```
+
+   Unattended loop sessions should run with `SIB_UNATTENDED=1` set once for the whole session (the user's settings.json `env` block, see the plan doc), not as a prefix on each command. Under it a bare `yes` or `--go` is refused even on a terminal; only a valid one-time token the user minted in their own terminal (`status <EPISODE> --token --for go_<step>`, then pasted into the chat and passed as `SIB_CONFIRM_TOKEN`) is accepted. Never set or unset it yourself.
+
+3. Read `exit`, `wake_in`, `needs_user`, `notify` from the JSON and act by this table. Do not interpret step messages, do not retry on your own, do not run a step's command yourself.
+
+| Exit | Meaning | Action |
+|------|---------|--------|
+| 0 | every step is done | report the step lines, run `sib-retrospective`, **do not schedule a wake** |
+| 3 | waiting / running (also exit 3 `busy`: another release command holds the lock; `wake_in` 60) | `ScheduleWakeup` with `delaySeconds = wake_in` and prompt `/sib-release-episode <EPISODE>`. If `needs_user` is not empty: user present -> run `sib-intake`; unattended and `notify` is true -> one PushNotification naming the keys |
+| 5 | only the user can unblock | user present -> run `sib-intake`, then step 2 again. Unattended -> if `notify` is true send one PushNotification with the `needs_user` keys and their prompts (it repeats every 4 hours while they stay open); if `wake_in` is null (blocked on the user for more than 24 hours; `note` says so) do NOT schedule a wake and tell the user once; otherwise `ScheduleWakeup` with `delaySeconds = wake_in` (1800); run `sib-retrospective` once when this state is first reached |
+| 4 | blocked, integration pending | tell the user the `blocked` step messages verbatim, run `sib-retrospective`, do not schedule a wake |
+| 1 | a step failed | tell the user the failed step's message verbatim (it names the broken link: Spotify publish, Anchor feed, Amplify build, xsltproc, ...) and the command `python3 -m scripts.podcast_lib.release retry <EPISODE> <STEP>`. For `youtube_publish` and `spotify_publish` that command is refused once an attempt was recorded, because the step may already have acted outside: tell the user to check YouTube / Spotify for Creators / Buffer first, then `retry <EPISODE> <STEP> --force` (it needs a fresh `go_<STEP>` from the user; a go is spent by one start, so a Spotify 2FA re-run needs a new go too) or `mark <EPISODE> <STEP>` if it did happen (`mark` works on a failed step and needs the user's terminal or a token for `mark:<STEP>`). A failed `site_deploy` build is retried with `retry <EPISODE> site_deploy --force` (human only; it also resets `wait_amplify_build` and `verify_podtrac_feed`, skips the failed build and needs a fresh `go_site_deploy`). Send a PushNotification if unattended; run `sib-retrospective`; do not schedule a wake |
+| 2 | no state file, bad arguments, or a refused go | read stderr. If it starts with `No release state`: run `python3 -m scripts.podcast_lib.release init <EPISODE>`, then step 2 again. If it says `refused: ... needs a human`: tell the user the exact command to run in their own terminal; do not retry. Any other text is a usage error: fix the arguments, never run `init` for it |
+
+## Rules
+
+- Outward-facing steps (`youtube_publish`, `spotify_publish`, `site_deploy`) run only after the user said yes to that step in `sib-intake`. Never pass `--go` on your own initiative, never run `answer go_*` yourself, never use a token (`SIB_CONFIRM_TOKEN`, `--confirm-token-stdin`) that did not come from the user's own message. The code refuses an approval unless it comes from an interactive terminal or a valid one-time token the user minted (a token also works under `SIB_UNATTENDED=1`; a bare `yes` or `--go` never does), and a grant only counts for the exact command and inputs it was shown. That is a guard against an unattended session approving itself by accident. It is NOT a security boundary: anything that can run commands as the user can get around it. Following this rule is what keeps it safe.
+- `init` exit 1 means the Anchor feed could not be read, so no baseline was recorded. That is not a step: wait a few minutes and run `init` again; do not use `retry`.
+- A scoped run (`--only publish-site`) queued behind a wait outside its selection exits 3, not 4; keep waiting.
+- Nothing is lost if the session ends: the state is in `episodes/Episode<NN>/SIB_E<NN>_release_state.json`. Starting this skill again resumes; every step checks the outside world before acting.
+- Status only: `python3 -m scripts.podcast_lib.release status <EPISODE>`.
+
+## Exit codes
+
+| Exit | Meaning | What to do |
+|------|---------|------------|
+| 0 | done | report the printed lines; go to the next step |
+| 3 | waiting / running; also a selected step queued behind a wait outside the selection, or another release command holds the lock (`wake_in` 60) | run the same command again after `wake_in` seconds |
+| 5 | needs the user | run the `sib-intake` skill, then this command again |
+| 4 | blocked (integration pending) | relay the printed message verbatim; stop |
+| 1 | failed | relay the printed message verbatim (it names the broken link); stop |
+| 2 | no state file, bad arguments, or a refused `go` | read the printed message. Only if it says `No release state` run `python3 -m scripts.podcast_lib.release init <EPISODE>`; otherwise fix the arguments. `refused: ... needs a human` means the user must run that command in a terminal (see `sib-intake`) |
+
+## Next step
+
+`sib-retrospective` (always the last step of a run).
