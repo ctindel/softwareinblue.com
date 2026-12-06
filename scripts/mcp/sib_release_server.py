@@ -3,24 +3,37 @@
 
 Two tools and nothing else:
 
-  release_status(episode)         steps (name, status, link), needs_user keys, wake_in, exit
+  release_status(episode)         the steps of one episode, as `status --json` carries them
   release_intake(episode, scope)  the intake checklist as key and state only
 
-WHY READ-ONLY IS BY ENUMERATION. The release CLI can approve things: go_* items, confirm items, one-time tokens,
-retries and overrides. This process never builds an argv for any of that. Every subprocess argv is built here
-from a validated int (0..999) and a fixed enum, and `_assert_read_only` refuses anything that is not `status` or
-`intake` with --json. Maggie can never self-approve: no tool mints tokens, answers go_* items or edits grants.
+WHAT THIS SERVER DOES NOT DERIVE. `status --json` carries only each step's name, group, status, message and
+next_check_at. The engine's exit code, wake interval and needs-user list come from `advance --json`, which runs a
+tick (it can publish). They are computed inside advance._report, which also writes state, so they cannot be
+re-computed here. This server reports what the reads carry and nothing more.
 
-NEVER A STALE PASS. A failure (state lock busy, engine error, timeout, unreadable or inconsistent output) is
+ONE SNAPSHOT PER TOOL. release_status is one read of one file, so it cannot mix two moments of the episode. The
+two tools are two reads: a caller that needs both steps and open questions reads both, and they may differ by an
+engine tick between them.
+
+BUSY IS DEFENSIVE. The real `status` and `intake` commands take no episode lock and never exit 3. The exit-3 branch
+is kept only so an unexpected busy reply is reported as busy and never as data. A separate concurrency limit
+(MAX_CONCURRENT) answers excess calls busy at once, so a looping caller cannot create unbounded processes.
+
+NEVER A STALE PASS. A failure (engine error, timeout, unreadable or inconsistent output, oversized output) is
 returned as {status, broken_link, since, retry_after_s}, never as data. There is no cache, so there is no earlier
 result to replay.
 
-EGRESS. Every string returned passes through `egressed`, a tree walker, which removes this server's own token,
-any Bearer value, and anything the release redact rules recognise. A new field added to a result cannot skip it.
+WRITE AND APPROVAL SURFACE. Every subprocess argv is built here from a validated int (0..999) and a fixed enum.
+`_assert_read_only` refuses any argv that is not `status` or `intake` with --json, and any argv containing a
+release write or approval word. Maggie can never self-approve: no tool mints tokens, answers go_* items or edits
+grants.
 
-TRANSPORT. HTTP MCP on SIB_RELEASE_BIND (an IP literal, default 127.0.0.1; bind the Mac's Tailscale IP to reach it
-from the container). Bearer auth with SIB_RELEASE_MCP_TOKEN (at least 24 URL-safe characters; the server refuses to
-start without one). The auth middleware is plain ASGI, so it is testable without the `mcp` package. Only
+EGRESS. Every string returned passes `egressed`, a tree walker, which removes this server's own token, any Bearer
+value, and anything the release redact rules recognise. Links keep scheme, host and path only.
+
+TRANSPORT. HTTP MCP on SIB_RELEASE_BIND (an IP literal, default 127.0.0.1; an IPv6 literal is allowed and bracketed
+in the Host allowlist). Bearer auth with SIB_RELEASE_MCP_TOKEN (at least 24 URL-safe characters; the server refuses
+to start without one). The auth middleware is plain ASGI, so it is testable without the `mcp` package. Only
 `build_fastmcp` and `serve` need `mcp` and `uvicorn`.
 """
 from __future__ import annotations
@@ -29,15 +42,16 @@ import functools
 import hmac
 import ipaddress
 import json
-import math
 import os
 import re
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
+from urllib.parse import urlsplit
 
 from scripts.podcast_lib.release.redact import redact
 
@@ -57,8 +71,14 @@ MIN_TOKEN_CHARS = 24  # secret-guard: allow (a length, not a secret)
 ENV_ALLOW = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "USER", "LOGNAME")
 CLI_TIMEOUT_S = 60
 RETRY_AFTER_S = 60
-BUSY_EXIT = 3  # the release CLI: another command holds the episode's state lock
+BUSY_EXIT = 3  # defensive: the release CLI's status and intake take no lock, so this is not expected
 GRANTS_PREFIX = "grants:"  # the release CLI's first word on stderr when the grants store is unusable
+MAX_CONCURRENT = 2  # tool calls in flight at once; excess calls are answered busy immediately
+CONCURRENCY_RETRY_S = 5
+MAX_CLI_STDOUT_BYTES = 1024 * 1024
+MAX_CLI_STDERR_BYTES = 64 * 1024
+MESSAGE_CHARS = 500  # a step message is clipped to this many characters before it is returned
+TOKEN_PREFIX_MIN = 8  # a piece of the token this long, left at a cut, is dropped
 
 # Defence in depth: the argv builders above never produce these, and `_assert_read_only` refuses them anyway.
 FORBIDDEN_ARGV = frozenset({"--go", "--token", "--confirm-token", "--token-stdin", "--confirm-token-stdin", "answer",
@@ -66,12 +86,14 @@ FORBIDDEN_ARGV = frozenset({"--go", "--token", "--confirm-token", "--token-stdin
                             "init"})
 
 STEP_STATUSES = frozenset({"pending", "running", "waiting", "blocked", "blocked_on_user", "done", "failed"})
-INTAKE_STATES = frozenset({"missing", "invalid", "task"})  # an open intake row; `ok` rows are listed by key only
 _STEP_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
+_GROUP = re.compile(r"[a-z][a-z0-9-]{0,63}")  # groups are hyphenated, e.g. publish-episode
 _KEY = re.compile(r"[a-z][a-z0-9_]{0,63}")
+_OPEN_STATE = re.compile(r"missing|invalid|task")  # the states an open intake row can carry
 _LINK = re.compile(r"https://[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]{1,280}")
-_TOKEN = re.compile(r"[A-Za-z0-9._~-]{24,512}")  # URL-safe: it travels in a header and is compared byte for byte
+_TOKEN = re.compile(r"[A-Za-z0-9._~-]{1,512}")  # URL-safe: it travels in a header; the length is MIN_TOKEN_CHARS
 _BEARER = re.compile(r"(?i)\bbearer\s+\S+")
+_slots = threading.BoundedSemaphore(MAX_CONCURRENT)
 
 
 class Unavailable(Exception):
@@ -138,17 +160,21 @@ def _shape(exc: Unavailable) -> dict[str, Any]:
 def _guarded(tool: Callable[..., dict]) -> Callable[..., dict]:
     @functools.wraps(tool)
     def wrapper(*args: Any, **kwargs: Any) -> dict:
+        if not _slots.acquire(blocking=False):  # over the concurrency limit: answered now, nothing is started
+            return _shape(Unavailable("busy", None, CONCURRENCY_RETRY_S))
         try:
             return tool(*args, **kwargs)
         except Unavailable as exc:
             return _shape(exc)
         except Exception:  # a bug must not reach the caller as data, and its text may hold a secret: no text is kept
             return _shape(Unavailable("error", "mac_server"))
+        finally:
+            _slots.release()
     return wrapper
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# The release CLI: fixed argv, no shell, closed stdin, allowlisted environment, bounded time.
+# The release CLI: fixed argv, no shell, closed stdin, allowlisted environment, bounded time and output.
 # ---------------------------------------------------------------------------------------------------------------
 
 def _child_env() -> dict[str, str]:
@@ -157,23 +183,56 @@ def _child_env() -> dict[str, str]:
     return env
 
 
+def _drain(pipe: Any, cap: int, sink: dict, key: str, kill: Callable[[], None]) -> None:
+    """Read one pipe to its end. Past `cap` bytes, stop the child and record the overflow instead of buffering more."""
+    buf = bytearray()
+    while True:
+        chunk = pipe.read(65536)
+        if not chunk:
+            sink[key] = (bytes(buf), False)
+            return
+        buf += chunk
+        if len(buf) > cap:
+            sink[key] = (b"", True)
+            kill()
+            return
+
+
 def _spawn(argv: list[str]) -> CliResult:
     """The one place a process starts. Replaced in tests through `spawn_cli`."""
     try:
-        done = subprocess.run(argv, cwd=str(REPO_ROOT), env=_child_env(), stdin=subprocess.DEVNULL,
-                              capture_output=True, timeout=CLI_TIMEOUT_S, shell=False, check=False)
-    except subprocess.TimeoutExpired:
-        raise Unavailable("unreachable", "engine", RETRY_AFTER_S) from None
+        proc = subprocess.Popen(argv, cwd=str(REPO_ROOT), env=_child_env(), stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False)
     except OSError:
         raise Unavailable("unreachable", "mac_server", RETRY_AFTER_S) from None
-    return CliResult(done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace"))
+    sink: dict = {}
+    readers = [threading.Thread(target=_drain, args=(proc.stdout, MAX_CLI_STDOUT_BYTES, sink, "out", proc.kill),
+                                daemon=True),
+               threading.Thread(target=_drain, args=(proc.stderr, MAX_CLI_STDERR_BYTES, sink, "err", proc.kill),
+                                daemon=True)]
+    for t in readers:
+        t.start()
+    try:
+        proc.wait(timeout=CLI_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        for t in readers:
+            t.join(10)
+        raise Unavailable("unreachable", "engine", RETRY_AFTER_S) from None
+    for t in readers:
+        t.join(10)
+    if set(sink) != {"out", "err"} or sink["out"][1] or sink["err"][1]:  # a missing or oversized stream is never data
+        raise _engine()
+    return CliResult(proc.returncode, sink["out"][0].decode("utf-8", "replace"),
+                     sink["err"][0].decode("utf-8", "replace"))
 
 
 spawn_cli: Callable[[list[str]], CliResult] = _spawn  # replaced in tests
 
 
 def _assert_read_only(argv: list[str]) -> None:
-    if (argv[1:3] != ["-m", CLI_MODULE] or len(argv) < 5 or argv[3] not in READ_COMMANDS
+    if (len(argv) < 5 or argv[1:3] != ["-m", CLI_MODULE] or argv[3] not in READ_COMMANDS
             or argv[-1] != "--json" or FORBIDDEN_ARGV.intersection(argv)):
         raise RuntimeError("refusing a release command that is not a read")
 
@@ -199,7 +258,7 @@ def _run(argv: list[str], ok_rcs: tuple[int, ...]) -> tuple[int, Any]:
             return result.rc, json.loads(result.stdout)
         except ValueError:
             raise _engine() from None
-    if result.rc == BUSY_EXIT:
+    if result.rc == BUSY_EXIT:  # defensive: see the module docstring
         raise Unavailable("busy", None, RETRY_AFTER_S)
     if result.rc == 2 and any(line.startswith(GRANTS_PREFIX) for line in result.stderr.splitlines()):
         raise Unavailable("error", "auth")
@@ -223,36 +282,64 @@ def _scope(value: Any) -> str:
 
 
 def _link(message: str) -> Optional[str]:
+    """The first https URL in a message, reduced to scheme, host and path. Query, fragment and userinfo are dropped:
+    they carry keys, signatures and passwords."""
     found = _LINK.search(message)
-    return found.group(0) if found else None
-
-
-def _due(value: Any) -> Optional[datetime]:
-    if value is None:
+    if not found:
         return None
+    try:
+        parts = urlsplit(found.group(0))
+    except ValueError:
+        return None
+    host = parts.netloc.rpartition("@")[2]
+    return f"https://{host}{parts.path}" if host else None
+
+
+def _clip(text: str) -> str:
+    """Cut a message to MESSAGE_CHARS. A cut can split a token, so a trailing piece of the token is dropped too."""
+    if len(text) <= MESSAGE_CHARS:
+        return text
+    body = text[: MESSAGE_CHARS - 3]
+    token = os.environ.get(TOKEN_ENV, "")
+    for n in range(len(token) - 1, TOKEN_PREFIX_MIN - 1, -1):
+        if token and body.endswith(token[:n]):
+            body = body[:-n]
+            break
+    return body + "..."
+
+
+def _due(value: Any) -> None:
+    """next_check_at, when present, must be an ISO time. It is returned as the engine wrote it."""
+    if value is None:
+        return
     if not isinstance(value, str):
         raise _engine()
     try:
-        due = datetime.fromisoformat(value)
+        datetime.fromisoformat(value)
     except ValueError:
         raise _engine() from None
-    return due if due.tzinfo else due.replace(tzinfo=timezone.utc)
+
+
+def _is(value: Any, pattern: re.Pattern) -> bool:
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
 
 
 def _steps(data: Any) -> list[dict[str, Any]]:
-    """The step rows of `status --json`, checked. An empty list is refused: it would otherwise read as all done."""
+    """The step rows of `status --json`, checked. An empty list is refused: it must never read as all done."""
     if not isinstance(data, dict) or not isinstance(data.get("steps"), list) or not data["steps"]:
         raise _engine()
     rows = []
     for row in data["steps"]:
         if not isinstance(row, dict):
             raise _engine()
-        name, status, message = row.get("step"), row.get("status"), row.get("message", "")
-        if (not isinstance(name, str) or not _STEP_NAME.fullmatch(name) or not isinstance(status, str)
+        name, group, status = row.get("step"), row.get("group"), row.get("status")
+        message = row.get("message", "")
+        if (not _is(name, _STEP_NAME) or not _is(group, _GROUP) or not isinstance(status, str)
                 or status not in STEP_STATUSES or not isinstance(message, str)):
             raise _engine()
-        rows.append({"name": name, "status": status, "link": _link(message),
-                     "due": _due(row.get("next_check_at"))})
+        _due(row.get("next_check_at"))
+        rows.append({"name": name, "group": group, "status": status, "message": _clip(message),
+                     "link": _link(message), "next_check_at": row.get("next_check_at")})
     return rows
 
 
@@ -265,35 +352,17 @@ def _intake(data: Any, rc: int) -> tuple[list[dict[str, str]], list[str]]:
         if not isinstance(row, dict):
             raise _engine()
         key, state = row.get("key"), row.get("status")
-        if (not isinstance(key, str) or not _KEY.fullmatch(key) or not isinstance(state, str)
-                or state not in INTAKE_STATES):
+        if not _is(key, _KEY) or not _is(state, _OPEN_STATE):
             raise _engine()
         open_rows.append({"key": key, "state": state})
     ok_keys = []
     for key in data["ok"]:
-        if not isinstance(key, str) or not _KEY.fullmatch(key):
+        if not _is(key, _KEY):
             raise _engine()
         ok_keys.append(key)
     if (rc == 0) != (not open_rows):  # exit 0 = nothing open, exit 5 = questions open: the two must agree
         raise _engine()
     return open_rows, ok_keys
-
-
-def _wake_in(steps: list[dict[str, Any]], now: datetime) -> Optional[int]:
-    waits = [max(0, math.ceil((s["due"] - now).total_seconds())) for s in steps
-             if s["status"] in ("waiting", "running") and s["due"] is not None]
-    return min(waits) if waits else None
-
-
-def _exit_code(statuses: list[str], needs_user: list[str]) -> int:
-    """The `advance` vocabulary: 1 failed, 5 needs the user, 4 blocked, 0 done, 3 not finished yet."""
-    if "failed" in statuses:
-        return 1
-    if needs_user or "blocked_on_user" in statuses:
-        return 5
-    if "blocked" in statuses:
-        return 4
-    return 0 if all(s == "done" for s in statuses) else 3
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -303,25 +372,15 @@ def _exit_code(statuses: list[str], needs_user: list[str]) -> int:
 @egressed
 @_guarded
 def release_status(episode: int) -> dict:
-    """Where one episode's release stands: steps (name, status, link), keys the user must still answer, seconds
-    until the next check (wake_in), and exit (0 done, 1 failed, 3 not finished, 4 blocked, 5 needs the user).
+    """The steps of one episode as `status --json` carries them: name, group, status, message (clipped), link
+    (scheme, host and path of the first https URL in the message) and next_check_at.
 
-    Built from `status --json` and `intake --json` (release scope). Any failure is a shape with status
-    unreachable, busy or error, never a result.
+    One read, so it cannot mix two moments. It does NOT carry the engine's exit code, wake interval or needs-user
+    list: those come from `advance --json`, which runs a tick and is not called here. Open questions: release_intake.
     """
     ep = _episode(episode)
-    _, status_data = _run(_status_argv(ep), (0,))
-    steps = _steps(status_data)
-    intake_rc, intake_data = _run(_intake_argv(ep, "release"), (0, 5))
-    open_rows, _ = _intake(intake_data, intake_rc)
-    needs_user = [row["key"] for row in open_rows]
-    return {
-        "episode": ep,
-        "steps": [{"name": s["name"], "status": s["status"], "link": s["link"]} for s in steps],
-        "needs_user": needs_user,
-        "wake_in": _wake_in(steps, clock()),
-        "exit": _exit_code([s["status"] for s in steps], needs_user),
-    }
+    _, data = _run(_status_argv(ep), (0,))
+    return {"episode": ep, "steps": _steps(data)}
 
 
 @egressed
@@ -329,8 +388,8 @@ def release_status(episode: int) -> dict:
 def release_intake(episode: int, scope: str = "all") -> dict:
     """The intake checklist for one episode as {key, state} rows (state: ok, missing, invalid or task).
 
-    Values are never returned: a go_* row carries only its key and state, so a preview of what an approval would
-    run stays with the person who approves it.
+    A separate read from release_status. Values are never returned: a go_* row carries only its key and state, so a
+    preview of what an approval would run stays with the person who approves it.
     """
     ep = _episode(episode)
     cli_scope = _scope(scope)
@@ -369,13 +428,21 @@ def load_config(env: Mapping[str, str]) -> Config:
         raise ConfigError(f"{TOKEN_ENV} may use only letters, digits and . _ ~ - (it is sent in a header)")
     bind = env.get(BIND_ENV, DEFAULT_BIND)
     try:
-        ipaddress.ip_address(bind)
+        address = ipaddress.ip_address(bind)
     except ValueError:
         raise ConfigError(f"{BIND_ENV} must be an IP address literal, not a hostname or host:port") from None
+    if address.is_unspecified:
+        raise ConfigError(f"{BIND_ENV} must name one address; 0.0.0.0 and :: would expose every interface")
     raw_port = env.get(PORT_ENV, str(DEFAULT_PORT))
     if not raw_port.isdigit() or not 1 <= int(raw_port) <= 65535:
         raise ConfigError(f"{PORT_ENV} must be a TCP port number")
     return Config(token=token, bind=bind, port=int(raw_port))
+
+
+def transport_hosts(bind: str, port: int) -> tuple[list[str], list[str]]:
+    """(allowed Host headers, allowed Origins) for one bind address. An IPv6 literal is bracketed, as in a URL."""
+    host = f"[{bind}]" if ":" in bind else bind
+    return [f"{host}:{port}", host], [f"http://{host}:{port}"]
 
 
 class BearerAuth:
@@ -428,12 +495,9 @@ def serve(env: Optional[Mapping[str, str]] = None) -> None:
 
     mcp.settings.host = cfg.bind
     mcp.settings.port = cfg.port
-    # DNS-rebinding protection with the one address this server is reached by.
+    hosts, origins = transport_hosts(cfg.bind, cfg.port)  # DNS-rebinding protection for the one address in use
     mcp.settings.transport_security = TransportSecuritySettings(
-        enable_dns_rebinding_protection=True,
-        allowed_hosts=[f"{cfg.bind}:{cfg.port}", cfg.bind],
-        allowed_origins=[f"http://{cfg.bind}:{cfg.port}"],
-    )
+        enable_dns_rebinding_protection=True, allowed_hosts=hosts, allowed_origins=origins)
     import uvicorn
 
     app = BearerAuth(mcp.streamable_http_app(), cfg.token)

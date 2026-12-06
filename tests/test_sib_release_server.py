@@ -128,7 +128,7 @@ class FakePopen:
 
     def wait(self, timeout=None):
         self.wait_timeout = timeout
-        if self.timeout:
+        if self.timeout and timeout is not None:  # only a bounded wait can time out; the reap after a kill cannot
             raise subprocess.TimeoutExpired(self.argv, timeout)
         return self.returncode
 
@@ -340,19 +340,21 @@ def test_spawn_failure_on_the_mac_is_unreachable_mac_server(monkeypatch):
 
 
 def test_output_over_the_cap_is_refused_as_an_error(monkeypatch):
-    # Why: an unbounded stdout is a memory exhaustion path. Past the cap the read is refused, never truncated
-    # into something that parses.
-    big = b"{" + b" " * (srv.MAX_CLI_STDOUT_BYTES + 10) + b"}"
-    fake_popen(monkeypatch, stdout=big)
+    # Why: an unbounded stdout is a memory exhaustion path. The payload is valid JSON that WOULD be read, so only
+    # the cap can refuse it.
+    doc = status_doc([step("wait_build", "done")])
+    doc["facts"] = {"pad": "x" * (srv.MAX_CLI_STDOUT_BYTES + 10)}
+    fake_popen(monkeypatch, stdout=json.dumps(doc).encode())
     monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
     assert srv.release_status(46) == {"status": "error", "broken_link": "engine", "since": SINCE,
                                       "retry_after_s": None}
 
 
 def test_stderr_over_the_cap_is_refused_as_an_error(monkeypatch):
-    fake_popen(monkeypatch, stdout=b"{}", stderr=b"x" * (srv.MAX_CLI_STDERR_BYTES + 10), returncode=0)
+    # Why: stderr is read too; a valid stdout does not excuse an oversized stderr.
+    fake_popen(monkeypatch, stdout=json.dumps(intake_doc()).encode(), stderr=b"x" * (srv.MAX_CLI_STDERR_BYTES + 10))
     monkeypatch.setattr(srv, "spawn_cli", srv._spawn)
-    assert srv.release_intake(46)["status"] == "error"
+    assert srv.release_intake(46) == {"status": "error", "broken_link": "engine", "since": SINCE, "retry_after_s": None}
 
 
 def test_output_just_under_the_cap_is_still_read(monkeypatch):
@@ -509,7 +511,7 @@ def test_message_is_scrubbed_and_clipped_without_leaking_a_token_prefix(cli):
     cli.routes["status"] = ok(status_doc([step("wait_build", "done", message)]))
     msg = srv.release_status(46)["steps"][0]["message"]
     assert len(msg) <= srv.MESSAGE_CHARS
-    assert TOKEN[:20] not in msg and TOKEN not in msg
+    assert TOKEN[:srv.TOKEN_PREFIX_MIN] not in msg and TOKEN not in msg  # the cut left 17 characters of it
     assert msg.endswith("...") or "<redacted>" in msg
 
 
@@ -617,6 +619,12 @@ def test_short_token_refused_and_the_error_never_echoes_it(short):
     with pytest.raises(srv.ConfigError) as info:
         srv.load_config({srv.TOKEN_ENV: short})
     assert short not in str(info.value)
+
+
+def test_bearer_middleware_refuses_a_short_token_on_its_own():
+    # Why: the middleware is also a boundary: built with a short token it must refuse, whatever load_config said.
+    with pytest.raises(srv.ConfigError):
+        srv.BearerAuth(None, "x" * (srv.MIN_TOKEN_CHARS - 1))
 
 
 def test_a_token_of_exactly_the_minimum_length_is_accepted():
