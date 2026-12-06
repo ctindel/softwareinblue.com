@@ -1,0 +1,158 @@
+"""No local path leaves the asset sync: not in a failed step's message, not in a done message, not in the CLI output.
+
+Why: `release status` and the logs are read by people and pasted into chat. An absolute path names this machine's
+folders. Each leak site below was a real message (found by grep, and by review rounds 1 and 2). Every case checks the
+stored step message and the CLI output; a case with a known broken link also checks that the link is named.
+"""
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+
+import pytest
+
+from scripts.podcast_lib import asset_sync, config
+from scripts.podcast_lib.commands import sync_assets as cmd
+from scripts.podcast_lib.release import steps
+from tests.release_fakes import FakeIO, isolate_asset_sync, new_state
+from tests.test_release_steps import SYNC_INPUTS
+
+ABS = re.compile(r"(^|[\s'\"(:=,])/\S")  # an absolute path token: a slash at the start of a word
+
+
+def assert_no_local_path(text: str, tmp_path: Path) -> None:
+    assert str(tmp_path) not in text, text
+    assert str(Path.home()) not in text, text
+    assert not ABS.search(text), text
+
+
+@pytest.fixture
+def io(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "ARTIFACTS_BASE", tmp_path / "artifacts")
+    return FakeIO(tmp_path)
+
+
+@pytest.fixture
+def drive(io, monkeypatch, tmp_path):
+    return isolate_asset_sync(io, monkeypatch, tmp_path)
+
+
+def _archive(tmp_path: Path) -> Path:
+    return tmp_path / "archive" / "Episode46" / "generated"
+
+
+def _archive_symlink(io, tmp_path, monkeypatch):
+    _archive(tmp_path).mkdir(parents=True)
+    (_archive(tmp_path) / "d1").mkdir()
+    target = tmp_path / "elsewhere.png"
+    target.write_bytes(b"x")
+    (_archive(tmp_path) / "d1" / "thumbnail-youtube-1920x1080.png").symlink_to(target)
+
+
+def _archive_directory(io, tmp_path, monkeypatch):
+    (_archive(tmp_path) / "d1" / "thumbnail-youtube-1920x1080.png").mkdir(parents=True)
+
+
+def _archive_subfolder_is_file(io, tmp_path, monkeypatch):
+    _archive(tmp_path).mkdir(parents=True)
+    (_archive(tmp_path) / "d1").write_bytes(b"not a folder")
+
+
+def _state_folder_loose(io, tmp_path, monkeypatch):
+    loose = Path.home() / ".config" / "sib-buffer"
+    loose.mkdir(parents=True)
+    loose.chmod(0o755)
+
+
+def _generated_root_is_a_link(io, tmp_path, monkeypatch):
+    real = tmp_path / "elsewhere-generated"
+    real.mkdir()
+    (io.repo / "design").mkdir(parents=True, exist_ok=True)
+    (io.repo / "design" / "generated").symlink_to(real, target_is_directory=True)
+
+
+def _episode_folder_is_a_link(io, tmp_path, monkeypatch):
+    root = io.repo / "design" / "generated"
+    root.mkdir(parents=True)
+    real = tmp_path / "elsewhere-episode"
+    real.mkdir()
+    (root / "Episode46").symlink_to(real, target_is_directory=True)
+
+
+def _generated_folder_empty(io, tmp_path, monkeypatch):
+    (io.repo / "design" / "generated" / "Episode46").mkdir(parents=True)
+
+
+def _ledger_write_fails(io, tmp_path, monkeypatch):
+    def full_disk(folder, data):
+        raise OSError(28, "No space left on device", str(tmp_path / "ledger" / f"{folder}.json"))
+    monkeypatch.setattr(asset_sync, "write_ledger", full_disk)
+
+
+# (case id, setup, link the step must name or None, the episode for the CLI call or None for --all discovery)
+CASES = [
+    ("archive_file_is_a_link", _archive_symlink, "local_copy", "46"),
+    ("archive_file_is_a_folder", _archive_directory, "local_copy", "46"),
+    ("archive_folder_is_a_file", _archive_subfolder_is_file, "local_copy", "46"),
+    ("state_folder_not_private", _state_folder_loose, "unexpected", "46"),
+    ("generated_root_is_a_link", _generated_root_is_a_link, None, None),
+    ("episode_folder_is_a_link", _episode_folder_is_a_link, None, None),
+    ("generated_folder_empty", _generated_folder_empty, "plan", "46"),
+    ("ledger_write_fails", _ledger_write_fails, "ledger", "46"),
+]
+
+
+@pytest.mark.parametrize("name, setup, link, cli_episode", CASES, ids=[c[0] for c in CASES])
+def test_no_local_path_reaches_the_step_message_or_the_cli_output(io, drive, tmp_path, monkeypatch, capsys,
+                                                                  name, setup, link, cli_episode):
+    """Why: each case is a real refusal or failure at one leak site. The step message, and the CLI output for the same
+    condition, must name the broken link (where there is one) and show no absolute path."""
+    setup(io, tmp_path, monkeypatch)
+    state = new_state(io, done=SYNC_INPUTS)
+    out = steps.sync_assets(io.ctx, state, True)
+    assert_no_local_path(out.message, tmp_path)
+    if link:
+        assert link in out.message, out.message
+    capsys.readouterr()
+    cmd.run(cli_episode, local=True, drive=True, go=cli_episode is not None, runner=drive, sleep=lambda s: None)
+    captured = capsys.readouterr()
+    assert_no_local_path(captured.out + captured.err, tmp_path)
+
+
+def test_a_successful_sync_stores_no_local_path_in_its_done_message(io, drive, tmp_path):
+    """Why: the progress lines of a real run name the archive and the ledger. They are stored as the done message, so
+    they must be scrubbed too, not only the failures."""
+    state = new_state(io, done=SYNC_INPUTS)
+    out = steps.sync_assets(io.ctx, state, True)
+    assert out.status == "done", out.message
+    assert_no_local_path(out.message, tmp_path)
+    assert "<archive>" in out.message or "<generated>" in out.message, out.message
+
+
+def test_an_unknown_error_is_labelled_unexpected_and_its_path_is_dropped(io, monkeypatch, tmp_path):
+    """Why: an exception the step did not expect (an OSError carries the file it failed on) must not pass through raw.
+    It is labelled `unexpected` with its type, and only the OS error text is kept, never the filename."""
+    secret = tmp_path / "home" / "work" / "secret.png"
+
+    def boom(episode, *, go, **_):
+        raise OSError(13, "Permission denied", str(secret))
+    monkeypatch.setattr(asset_sync, "sync_episode", boom)
+    state = new_state(io, done=SYNC_INPUTS)
+    out = steps.sync_assets(io.ctx, state, True)
+    assert out.message == "sync-assets: unexpected: OSError: Permission denied", out.message
+    assert_no_local_path(out.message, tmp_path)
+
+
+def test_the_cli_turns_an_unknown_error_into_a_labelled_exit_1_without_a_path(io, drive, tmp_path, monkeypatch, capsys):
+    """Why: a stray OSError from the CLI would print a traceback that names the file. It must instead exit 1 with a
+    labelled, scrubbed line."""
+    secret = tmp_path / "home" / "work" / "secret.png"
+
+    def boom(*args, **kwargs):
+        raise OSError(13, "Permission denied", str(secret))
+    monkeypatch.setattr(asset_sync, "plan_episode", boom)
+    assert cmd.run("46", local=True, drive=True, go=False, runner=drive) == 1
+    err = capsys.readouterr().err
+    assert "failed: unexpected OSError: Permission denied" in err
+    assert_no_local_path(err, tmp_path)
