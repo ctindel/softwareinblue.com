@@ -1,0 +1,101 @@
+schema_version: 1
+episode:
+  number: 46
+  posting_date: '2026-12-08'
+  duration: '1:00:08'
+  hugo_title: Episode 46 | Jenny White | Strategic Account Director at Televerde
+  tagline: I went for the money, and found a career
+  tagline_highlight: found a career
+  guest:
+    slug: jennywhite
+    full_name: Jenny White
+    full_title: Strategic Account Director on the field sales team at Televerde
+    short_title: Strategic Account Director at Televerde
+    company: Televerde
+    headshot_original: hugosite/static/img/guest/jennywhite.jpg
+    headshot_bg_removed: hugosite/static/img/episode/Episode46/headshots/jennywhite-nobg.png
+    twitter_handle: ''
+    twitter_title: Strategic Account Director at Televerde
+    linkedin: https://www.linkedin.com/in/jenny-whitetv/
+    bio: Jenny White started as an SDR at Televerde in 2019. She was promoted to Account Executive in 2022 and to Strategic Account Director in 2024. Televerde staffs its engagement centers with incarcerated women in the Arizona and Indiana Departments of Corrections. Jenny first came across the company while serving a sentence at Perryville Correctional Facility in Arizona.
+  hosts:
+  - Chad Tindel
+  - Steve Mayzak
+  images:
+    balloon_no_overlay: hugosite/static/img/episode/Episode46/illustrations/SIB_E46_Balloon_no_overlay.png
+    balloon_with_overlay: hugosite/static/img/episode/Episode46/illustrations/SIB_E46_Balloon_with_overlay.png
+    podcast_cover_canonical: hugosite/static/img/episode/Episode46/w1/podcast-cover-3000x3000.png
+  links:
+    youtube_full: ''
+    spotify: ''
+    apple_podcasts: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_youtube_text: ''
+  long_description: 'How did a sales career start inside a prison call center, and what does it take to succeed selling a human service in a world full of AI?
+
+
+    Jenny White is a Strategic Account Director on the field sales team at Televerde, a B2B outsourced sales and marketing firm that provides strategic sales and marketing support, mostly for tech and SaaS companies. She has been with the company for seven years, including just over three on the sales team, after starting her career there as an SDR.
+
+
+    Televerde staffs its engagement centers with incarcerated women in the Arizona and Indiana Departments of Corrections. Jenny first came across the company while serving a sentence at Perryville Correctional Facility in Arizona, and she has since built her career in sales on the company''s team.
+
+    '
+  links_mentioned: []
+  twitter_topic: how a human sales service competes with AI SDR tools and how AI is changing the SDR role  # INFERRED, needs review
+  show_notes: []
+clips: []  # not yet populated; clip timestamps come from the clips pipeline, not invented here
+templates:
+  footer: 'Subscribe to us on your favorite social media platforms to get notified about new episodes!
+
+
+    Our website: https://softwareinblue.com
+
+
+    Twitter: https://twitter.com/softwareinblue
+
+
+    LinkedIn: https://linkedin.com/company/softwareinblue
+
+
+    Youtube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg
+
+
+    TikTok: https://www.tiktok.com/@softwareinblue
+
+
+    Apple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125
+
+
+    Spotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2
+
+    '
+  clip_long: 'In this short clip, {guest_name}, {guest_title}, joins Chad Tindel and Steve Mayzak to discuss {clip_description}.
+
+
+    View the full episode here:
+
+
+    {episode_youtube_full}
+
+
+    {footer}
+
+    '
+  clip_twitter: In this short clip {guest_twitter_or_name}, {twitter_title}, tells @ctindel and @smayzak {clip_description}.
+  episode_long: '{long_description}
+
+
+    Episode #{episode_number} of "Can I get that software in blue?", a podcast by and for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
+
+
+    {footer}
+
+
+    Links mentioned in the episode:
+
+
+    {links_mentioned_block}
+
+    '
+  episode_twitter: In ep. {episode_number}, {guest_twitter_or_name}, {twitter_title}, joins @ctindel and @smayzak to discuss {twitter_topic}.
