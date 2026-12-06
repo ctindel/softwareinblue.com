@@ -26,3 +26,22 @@ Episode*/artifacts/
 
 # Brainstorming visual companion (transient mockups)
 .superpowers/
+
+# Release engine (podcast release ...): per-episode state, event log, retro snapshots and run logs.
+# They hold facts and bookkeeping, never meant for git.
+episodes/*/*_release_state.json
+episodes/*/*.events.jsonl
+episodes/*/*.retro_before/
+**/release/Episode*/
+
+# Secrets: block all env files at any depth (.env itself is already ignored above).
+# Templates (*.env.example) are re-allowed below.
+.env.*
+*.env
+**/.env
+**/.env.*
+**/*.env
+!.env.example
+!**/.env.example
+!*.env.example
+!**/*.env.example
