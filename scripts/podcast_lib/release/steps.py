@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import config, outbound, youtube_studio
-from . import amplify, feed, pages
+from . import amplify, feed, pages, site_assets
 from .advance import NotReadyToApprove, Outcome, Step
 from .context import Context, clear_secret, read_secret
 from .private import open_private, private_dir
@@ -132,8 +132,9 @@ def _guest_name(ctx: Context) -> Optional[str]:
     return yget(load_meta(ctx), "episode.guest.full_name")
 
 
-def _img_dir(ctx: Context) -> Path:
-    return ctx.repo / "hugosite" / "static" / "img" / "episode" / f"Episode{ctx.episode:02d}"
+def _gen_dir(ctx: Context) -> Path:
+    """The gitignored folder the thumbnails step renders into (the site copy is made by publish_site_assets)."""
+    return config.generated_dir(ctx.episode, ctx.repo)
 
 
 def _podcast(*args: object) -> list[str]:
@@ -200,7 +201,7 @@ def _pending(skill: str, how: str):
 
 
 def _thumbs_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
-    d = _img_dir(ctx)
+    d = _gen_dir(ctx)
     wanted = [d / "d1" / "thumbnail-youtube-1920x1080.png", d / "d2" / "podcast-cover-3000x3000.png",
               d / "w1" / "podcast-cover-3000x3000.png"]
     return Outcome("done", "thumbnail set exists") if all(p.exists() for p in wanted) else None
@@ -216,6 +217,21 @@ def thumbnails(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
         return Outcome("failed", "thumbnails: gen_sib_exports finished but the d1/d2/w1 files are missing "
                                  f"(skipped variant? see log {ctx.log_dir / 'thumbnails.log'})")
     return out
+
+
+def _assets_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
+    if site_assets.is_published(ctx.episode, ctx.repo):
+        return Outcome("done", "site images match the generated ones")
+    return None
+
+
+def publish_site_assets(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
+    """Copy the two generated images the site links into the tracked folder. A missing source fails loudly."""
+    try:
+        results = site_assets.publish(ctx.episode, ctx.repo)
+    except site_assets.SiteAssetError as e:
+        return Outcome("failed", f"site images: {e}")
+    return Outcome("done", "site images: " + ", ".join(f"{name} {status}" for name, status in results))
 
 
 def _guest_page_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
@@ -257,11 +273,11 @@ def _youtube_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
 
 
 def _thumb(ctx: Context) -> Path:
-    return _img_dir(ctx) / "d1" / "thumbnail-youtube-1920x1080.png"
+    return _gen_dir(ctx) / "d1" / "thumbnail-youtube-1920x1080.png"
 
 
 def _spotify_cover(ctx: Context) -> Path:
-    return _img_dir(ctx) / "d2" / "podcast-cover-3000x3000.png"
+    return _gen_dir(ctx) / "d2" / "podcast-cover-3000x3000.png"
 
 
 def _need_file(path: Path, what: str) -> str:
@@ -496,7 +512,7 @@ def episode_page(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
 def _site_paths(ctx: Context) -> list[str]:
     slug = yget(load_meta(ctx), "episode.guest.slug") or ""
     candidates = [pages.episode_page_path(ctx.episode), pages.guest_page_path(slug),  # PageError on a bad slug
-                  f"hugosite/static/img/episode/Episode{ctx.episode:02d}"]
+                  *site_assets.site_image_paths(ctx.episode)]  # the two images only, never the episode folder
     candidates += [p.relative_to(ctx.repo).as_posix()
                    for p in (ctx.repo / "hugosite" / "static" / "img" / "guest").glob(f"{slug}.*")]
     paths = [c for c in candidates if (ctx.repo / c).exists()]
@@ -786,7 +802,7 @@ def _fingerprint(path: Path) -> str:
 def _media_inputs(ctx: Context, state: ReleaseState) -> dict:
     """Everything a publish child reads from the metadata YAML and from disk, whole, not field by field."""
     meta = load_meta(ctx)
-    d = _img_dir(ctx)
+    d = _gen_dir(ctx)
     video = state.facts.get("master_video")
     return {
         "yaml.episode": meta.get("episode"), "yaml.chapters": meta.get("chapters"),
@@ -842,8 +858,11 @@ def build_steps() -> list[Step]:
              approval=_spotify_inputs),
         Step("wait_anchor_feed", E, wait_anchor_feed, deps=("spotify_publish",), timeout_s=24 * 3600,
              link="Anchor feed", not_before=lambda st: st.facts.get("publish_at")),
+        Step("publish_site_assets", S, publish_site_assets, deps=("thumbnails",), probe=_assets_done,
+             link="site images"),
         Step("episode_page", S, episode_page, deps=("guest_page", "youtube_wait_public"), link="episode page"),
-        Step("site_deploy", S, site_deploy, deps=("episode_page", "wait_anchor_feed"), external=True,
+        Step("site_deploy", S, site_deploy, deps=("episode_page", "wait_anchor_feed", "publish_site_assets"),
+             external=True,
              probe=_deploy_done, timeout_s=1800, poll_s=60, link="Amplify trigger",
              approval=_deploy_inputs),
         Step("wait_amplify_build", S, wait_amplify_build, deps=("site_deploy",), timeout_s=45 * 60, poll_s=120,

@@ -15,7 +15,17 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --only thumbnails --jso
 
 ## What it does
 
-Runs `design/gen_sib_exports.py <N> <slug>` detached. Done when `d1/thumbnail-youtube-1920x1080.png`, `d2/podcast-cover-3000x3000.png` and `w1/podcast-cover-3000x3000.png` exist under `hugosite/static/img/episode/Episode<NN>/`. Run `python3 design/preflight.py <N>` first if it fails; clip thumbnails are produced by `design/gen_clip_thumbnails.py` (see `podcast-postprocessing`).
+Runs `design/gen_sib_exports.py <N> <slug>` detached. Renders go to the gitignored `design/generated/Episode<NN>/` (not the tracked site tree). Done when `d1/thumbnail-youtube-1920x1080.png`, `d2/podcast-cover-3000x3000.png` and `w1/podcast-cover-3000x3000.png` exist there. Run `python3 design/preflight.py <N>` first if it fails; clip thumbnails are produced by `design/gen_clip_thumbnails.py` (see `podcast-postprocessing`).
+
+## Publish the site images
+
+The site uses only two of the renders: `w1/podcast-cover-3000x3000.png` and `w1/profilepic-instagram-320x320.png`. They are copied into the tracked `hugosite/static/img/episode/Episode<NN>/w1/` by:
+
+```bash
+python3 podcast.py publish-site-assets <EPISODE> [--dry-run]
+```
+
+It is also the `publish_site_assets` release step, which runs after thumbnails and before the deploy. Exit 0 when each file is `copied` or `unchanged`; `--dry-run` reports `would copy` and writes nothing. Exit 2 when a render is missing (the message names its path, for example the Episode46 profile picture until it is rendered) or a path is a link. A refusal writes nothing, so re-run after rendering.
 
 
 ## Exit codes

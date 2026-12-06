@@ -287,12 +287,12 @@ links under one heading, drop secondary references, shorten paragraph
 prose) until the render fits.
 
 **Episode art (the per-episode square Spotify cover) uses the D2
-variant — `hugosite/static/img/episode/Episode<NN>/d2/podcast-cover-3000x3000.png`.**
+variant — `design/generated/Episode<NN>/d2/podcast-cover-3000x3000.png` (gitignored render).**
 The script uploads that file as Spotify's "show art" on each episode
 to match the D-series (DOAC-style) branding used on YouTube thumbnails.
 Hugo's `episode_image` front-matter still points at the W1 variant for
 the website — only Spotify gets D2. The video thumbnail (1920×1080) is
-the D1 variant: `hugosite/static/img/episode/Episode<NN>/d1/thumbnail-youtube-1920x1080.png`.
+the D1 variant: `design/generated/Episode<NN>/d1/thumbnail-youtube-1920x1080.png`.
 
 ### Phase B — Clip drip (6–12 months later, per-clip)
 
@@ -551,13 +551,12 @@ The CLI writes audio artifacts to `/tmp/sib/artifacts/Episode<N>/<YYYYMMDD-HH:MM
 - `transcript.raw.json`, `transcript.aligned.json` — stage checkpoints (resume-friendly)
 - `speakers.json`, `metadata.json`
 
-Design artifacts are committed under `hugosite/static/img/episode/Episode<N>/`
-(so Hugo serves them straight off the static path — `episode_image` in the
-front matter points at `img/episode/Episode<N>/w1/podcast-cover-3000x3000.png`):
+Design inputs are committed under `hugosite/static/img/episode/Episode<N>/`:
 - `headshots/<slug>-nobg.png` — BG-removed guest headshots
 - `illustrations/SIB_E<N>_Balloon_no_overlay.png` — AI-generated balloon scene (from ChatGPT)
 - `illustrations/SIB_E<N>_Balloon_with_overlay.png` — same with the wordmark added by `design/add_wordmark_overlay.py`
-- `<variant>/<size>.png` — final thumbnail exports (variants directly under EpisodeN/, no thumbnails/ subdir)
+
+Renders are not committed. They go to the gitignored `design/generated/Episode<N>/<variant>/<size>.png` (clip cards under `clips/`). Only the two images the site links are copied into the tracked tree, to `hugosite/static/img/episode/Episode<N>/w1/` (`podcast-cover-3000x3000.png` and `profilepic-instagram-320x320.png`) by `python3 podcast.py publish-site-assets <N>`, which the release's `publish_site_assets` step also runs. `episode_image` in the front matter points at `img/episode/Episode<N>/w1/profilepic-instagram-320x320.png`.
 
 ## Design pipeline scripts
 

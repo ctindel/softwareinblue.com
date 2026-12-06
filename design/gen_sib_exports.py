@@ -7,12 +7,14 @@ browser. Deterministic, fast, no Chrome version surprises.
 Layout primitives (text panels, photo circles, magazine splits, whimsical
 balloon backdrops) are implemented directly in Pillow draw calls.
 
-Per-episode artifacts (under hugosite/ so Hugo can serve them directly):
-  hugosite/static/img/episode/Episode<N>/
-      headshots/<slug>-nobg.png
-      illustrations/SIB_E<N>_Balloon_no_overlay.png
-      illustrations/SIB_E<N>_Balloon_with_overlay.png
-      <variant>/<size>.png
+Inputs (tracked, under hugosite/static/img/episode/Episode<N>/):
+  headshots/<slug>-nobg.png
+  illustrations/SIB_E<N>_Balloon_no_overlay.png
+  illustrations/SIB_E<N>_Balloon_with_overlay.png
+
+Outputs (gitignored, under design/generated/Episode<N>/):
+  <variant>/<size>.png
+  `podcast publish-site-assets N` copies the two images the site links into the tracked tree.
 
 Usage:
   python3 design/gen_sib_exports.py [EPISODE_NUM] [GUEST_SLUG]
@@ -47,11 +49,14 @@ except ValueError:
 GUEST_SLUG = sys.argv[2] if len(sys.argv) > 2 else "robertakang"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))  # the folder rule lives in scripts/podcast_lib/config.py
+from scripts.podcast_lib.config import generated_dir  # noqa: E402
+
+# Tracked inputs (headshot, balloon illustrations) stay in the site tree.
 EPISODE_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EPISODE_ID}"
-# Variant subdirectories live directly under EPISODE_DIR (no thumbnails/
-# wrapper) so Hugo can reference e.g. img/episode/Episode44/w1/podcast-cover.png
-# directly from front-matter and templates.
-OUT_DIR = EPISODE_DIR
+# Renders go to the gitignored design/generated/ folder, one directory per variant. Only the two images the
+# site links are copied into the tracked tree, by `podcast publish-site-assets`.
+OUT_DIR = generated_dir(EPISODE_ID, REPO_ROOT)
 
 PHOTO_SRC = EPISODE_DIR / "headshots" / f"{GUEST_SLUG}-nobg.png"
 BALLOON_NO_SRC = EPISODE_DIR / "illustrations" / f"SIB_E{EPISODE_ID}_Balloon_no_overlay.png"

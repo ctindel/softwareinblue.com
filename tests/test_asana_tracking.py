@@ -359,14 +359,14 @@ def test_apply_without_flag_is_a_dry_run(fake, episodes, tmp_path):
 def test_apply_creates_everything_then_second_apply_creates_nothing(fake, episodes, tmp_path):
     code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
     assert code == 0, out
-    assert "created 106" in out  # 11 parents + 95 subtasks (80 clip + 15 release)
+    assert "created 107" in out  # 11 parents + 96 subtasks (80 clip + 16 release)
     assert len(fake.sections) == 4
     parents = [t for t in fake.tasks.values() if t["parent"] is None]
     assert len(parents) == 11
     code2, out2, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
     assert code2 == 0
     assert "created 0" in out2 and "updated 0" in out2
-    assert len(fake.tasks) == 11 + 10 * 8 + 15
+    assert len(fake.tasks) == 11 + 10 * 8 + 16
 
 
 def test_apply_never_completes_or_sends_completed(fake, episodes, tmp_path):

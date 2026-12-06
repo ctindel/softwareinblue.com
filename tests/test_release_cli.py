@@ -564,7 +564,7 @@ def test_a_retry_does_not_publish_again_until_the_user_says_go_again(io, monkeyp
 def test_a_failed_amplify_build_can_be_retried_end_to_end_into_a_new_job(io, monkeypatch):
     """failed build -> `retry site_deploy --force` -> downstream steps reset -> a NEW job is started and polled."""
     write_meta(io)
-    state = new_state(io, done=("thumbnails", "spotify_publish", "wait_anchor_feed", "episode_page",
+    state = new_state(io, done=("thumbnails", "spotify_publish", "wait_anchor_feed", "episode_page", "publish_site_assets",
                                 "site_deploy"), youtube_id="FULL46_abcd", anchor_ready_at=T0.isoformat(),
                       amplify_job_id="100", pushed_sha="abc", amplify_job_started_at=T0.isoformat())
     state.transition("wait_amplify_build", "failed", io.ctx.now(), "Amplify build: job 100 FAILED")
@@ -603,6 +603,15 @@ def test_forced_retry_of_site_deploy_remembers_the_old_build_as_excluded(io, mon
     assert runner.invoke(cli.app, ["retry", "46", "site_deploy", "--force"]).exit_code == 0
     facts = _load(io).facts
     assert facts["amplify_excluded_jobs"] == ["100"] and "amplify_job_id" not in facts
+
+
+def test_a_forced_retry_of_thumbnails_sends_the_site_images_back_through_their_publish_step(io, monkeypatch):
+    """Why: a re-rendered cover must be copied again. If the publish step stayed done, the old image would stay in
+    the tree and the next deploy would ship it."""
+    new_state(io, done=("thumbnails", "publish_site_assets"))
+    _human(monkeypatch)
+    assert runner.invoke(cli.app, ["retry", "46", "thumbnails", "--force"]).exit_code == 0
+    assert _load(io).status("publish_site_assets") == "pending"
 
 
 def test_mark_of_a_step_an_outward_facing_step_depends_on_needs_a_human(io, monkeypatch):
@@ -805,7 +814,7 @@ def test_go_all_reports_the_steps_it_cannot_grant_and_still_grants_the_rest(io, 
 
 
 def _failed_deploy_state(io, **facts):
-    state = new_state(io, done=("thumbnails", "spotify_publish", "wait_anchor_feed", "episode_page"),
+    state = new_state(io, done=("thumbnails", "spotify_publish", "wait_anchor_feed", "episode_page", "publish_site_assets"),
                       anchor_ready_at=T0.isoformat(), pushed_sha="abc", pushed_at=T0.isoformat(), **facts)
     state.transition("site_deploy", "failed", io.ctx.now(), "Amplify list-jobs: AccessDenied")
     state.save()
