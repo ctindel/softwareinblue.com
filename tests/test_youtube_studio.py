@@ -1112,3 +1112,15 @@ def test_an_episodes_escape_error_does_not_print_the_episodes_path(paths, tmp_pa
     with pytest.raises(ys.SpecError, match="must be under") as e:
         ys.validate(_spec(paths, video=outside))
     assert str((paths["repo"] / "episodes").resolve()) not in str(e.value)
+
+
+def test_an_escape_from_a_relative_argument_prints_no_absolute_path(paths, masters, monkeypatch):
+    """Why (F-4): with a relative argument, every absolute path in the message was added by the code, not typed by
+    the user. The message must name the argument only."""
+    other = masters.parent / "Other"
+    other.mkdir()
+    (other / "SIB_E46_Final.mp4").write_bytes(b"x")
+    monkeypatch.chdir(masters)
+    with pytest.raises(ys.SpecError, match="must be under") as e:
+        ys.validate(_spec(paths, video=Path("../Other/SIB_E46_Final.mp4"), video_root=masters))
+    assert str(masters.resolve()) not in str(e.value) and str(paths["repo"]) not in str(e.value)
