@@ -405,11 +405,13 @@ def test_the_env_root_is_used_when_the_option_is_absent(repo, masters, monkeypat
     assert f"video root:  {masters}" in r.output
 
 
-def test_the_option_wins_over_an_env_root_that_would_admit_the_video(repo, masters, monkeypatch):
+def test_the_option_wins_over_an_env_root_that_would_admit_the_video(repo, masters, monkeypatch, tmp_path):
     """Why: the operator's explicit flag is what the run is approved with; a stale env value must not widen it."""
     monkeypatch.setenv("SIB_VIDEO_ROOT", str(masters))
+    other = tmp_path / "other"
+    other.mkdir()
     _stub_upload(monkeypatch, Upload())
-    r = runner.invoke(app, _outside(repo, masters, "--video-root", str(repo)))
+    r = runner.invoke(app, _outside(repo, masters, "--video-root", str(other)))
     assert r.exit_code == 2 and "must be under" in r.output
 
 

@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import stat
 import sys
 import time
 from dataclasses import dataclass
@@ -203,12 +204,15 @@ def video_root_from_env() -> Optional[str]:
     return os.environ.get(VIDEO_ROOT_ENV, "").strip() or None
 
 
-def check_video_root(raw: str) -> Path:
+def check_video_root(raw: str, repo: Optional[Path] = None) -> Path:
     """Validate the one extra root a master video may come from. Returns its real path.
 
     Refused: a relative path, a missing path, a non-directory, a symlink (the path given), a folder not owned
     by the current user, `/`, the home directory, the denied system folders, or fewer than
-    VIDEO_ROOT_MIN_PARTS named components (so /Users/x is refused and /Users/x/Documents is not).
+    VIDEO_ROOT_MIN_PARTS named components (so /Users/x is refused and /Users/x/Documents is not). Also refused:
+    a folder that is the repo or contains it (the repo, its parent, ~/src), a folder inside the repo other than
+    the repo's episodes/ folder (which needs no option), and a folder that group or others can write (any
+    group- or world-writable mode; owner-only such as 0o755 or 0o700 is fine). `repo` defaults to REPO_ROOT.
     """
     p = Path(raw)
     if not p.is_absolute():
@@ -224,8 +228,18 @@ def check_video_root(raw: str) -> Path:
         raise SpecError(f"video root is the home directory, which is not allowed: {real}")
     if len(real.parts) - 1 < VIDEO_ROOT_MIN_PARTS:
         raise SpecError(f"video root {real} is too shallow: it needs at least {VIDEO_ROOT_MIN_PARTS} path components")
-    if real.stat().st_uid != _current_uid():
+    st = real.stat()
+    if st.st_uid != _current_uid():
         raise SpecError(f"video root {real} is not owned by the current user")
+    repo_real = (REPO_ROOT if repo is None else repo).resolve()
+    if os.path.commonpath([str(real), str(repo_real)]) == str(real):
+        raise SpecError(f"video root {real} is or contains the repo {repo_real}: not allowed")
+    if os.path.commonpath([str(real), str(repo_real)]) == str(repo_real) and real != (repo_real / "episodes").resolve():
+        raise SpecError(f"video root {real} is inside the repo {repo_real}: not allowed (the repo's episodes/ "
+                        "folder needs no option; any other folder inside the repo is refused)")
+    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise SpecError(f"video root {real} is writable by its group or by others (mode {stat.S_IMODE(st.st_mode):o}); "
+                        "make it owner-only, for example chmod 755")
     return real
 
 

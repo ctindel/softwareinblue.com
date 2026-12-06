@@ -310,7 +310,7 @@ def _video_root_for(ctx: Context, state: ReleaseState) -> Optional[str]:
         raise NotReadyToApprove("the master video is outside episodes/: answer episode_folder (its folder is the "
                                 "video root for the upload)")
     try:
-        root = youtube_studio.check_video_root(_arg(folder, "episode_folder"))
+        root = youtube_studio.check_video_root(_arg(folder, "episode_folder"), repo=ctx.repo)
     except youtube_studio.SpecError as e:
         raise NotReadyToApprove(f"the master video is outside episodes/ and its folder cannot be the video "
                                 f"root: {e}") from None
