@@ -50,6 +50,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -74,6 +75,7 @@ MIN_TOKEN_CHARS = 24  # secret-guard: allow (a length, not a secret)
 ENV_ALLOW = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "USER", "LOGNAME")
 CLI_TIMEOUT_S = 60
 READER_JOIN_S = 5  # how long a reader may take to finish once the child is gone
+WAIT_TICK_S = 0.1  # how often a waiting read checks its stop flag and its deadline
 RETRY_AFTER_S = 60
 BUSY_EXIT = 3  # defensive: the release CLI's status and intake take no lock, so this is not expected
 GRANTS_PREFIX = "grants:"  # the release CLI's first word on stderr when the grants store is unusable
@@ -196,17 +198,54 @@ def _guarded(body: Callable[..., dict]) -> Callable[..., dict]:
     return wrapper
 
 
+def _deliver(loop: asyncio.AbstractEventLoop, future: "asyncio.Future", outcome: dict) -> None:
+    """Hand the worker's outcome to the awaiting task (on the loop). A closed loop means the caller has gone."""
+    def settle() -> None:
+        if not future.done():
+            future.set_result(outcome)
+
+    try:
+        loop.call_soon_threadsafe(settle)
+    except RuntimeError:
+        pass
+
+
 def _async_tool(body: Callable[..., dict]) -> Callable[..., Any]:
-    """An MCP tool: the slot is taken on the event loop BEFORE dispatch, and the blocking body runs in a worker
-    thread, so a slow engine call never stalls the loop (FastMCP runs a sync tool on the loop itself)."""
+    """An MCP tool. The concurrency slot belongs to the WORKER thread, not to the awaiting task: the worker holds it
+    until its engine child is killed and reaped, then releases it. So the cap counts live children. A cancelled
+    caller (a client that disconnected) only sets the worker's stop flag; the worker kills its child within one wait
+    tick and releases the slot. The slot is taken on the event loop before dispatch, so a busy answer is immediate and
+    nothing is started for it. Nothing is released on the awaiting side, so it cannot be released twice."""
     @functools.wraps(body)
     async def wrapper(*args: Any, **kwargs: Any) -> dict:
         if not _slots.acquire(blocking=False):
             return _busy()
+        loop = asyncio.get_running_loop()
+        future: asyncio.Future = loop.create_future()
+        stop = threading.Event()
+
+        def work() -> None:
+            _CALL.stop = stop
+            try:
+                outcome = _shaped(body, args, kwargs)
+            except BaseException:  # _shaped shapes every Exception; anything else must still settle the caller
+                outcome = _shape(Unavailable("error", "mac_server"))
+            finally:
+                _CALL.stop = None
+                _slots.release()  # after the child is killed and reaped
+            _deliver(loop, future, outcome)
+
+        thread = threading.Thread(target=work, name="work", daemon=True)
         try:
-            return await asyncio.to_thread(_shaped, body, args, kwargs)
-        finally:
+            thread.start()
+        except RuntimeError:  # no worker could start: nothing ran, so the slot is given back here, once
             _slots.release()
+            return _shape(Unavailable("error", "mac_server"))
+        try:
+            return await future
+        except asyncio.CancelledError:
+            stop.set()  # the worker stops its child and releases the slot; this side releases nothing
+            raise
     return wrapper
 
 
@@ -244,12 +283,22 @@ def _drain(pipe: Any, cap: int, sink: dict, key: str, kill: Callable[[], None]) 
             return
 
 
+_CALL = threading.local()  # the stop flag of the MCP call this thread serves; unset for a sync call
+
+
+def _stop_requested() -> bool:
+    stop = getattr(_CALL, "stop", None)
+    return stop is not None and stop.is_set()
+
+
 def _spawn(argv: list[str]) -> CliResult:
     """The one place a process starts. Replaced in tests through `spawn_cli`.
 
     Whatever happens after Popen (a reader that cannot start, a wait that raises, a timeout, an overflow), the
     `finally` kills the group if the child still runs, reaps it, and closes the pipes once the readers are done.
     """
+    if _stop_requested():  # the caller has gone before the child started: nothing to run
+        raise Unavailable("unreachable", "mac_server", RETRY_AFTER_S)
     try:
         proc = subprocess.Popen(argv, cwd=str(REPO_ROOT), env=_child_env(), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False, start_new_session=True)
@@ -263,10 +312,16 @@ def _spawn(argv: list[str]) -> CliResult:
                                       daemon=True)
             reader.start()
             readers.append(reader)
-        try:
-            proc.wait(timeout=CLI_TIMEOUT_S)
-        except subprocess.TimeoutExpired:
-            raise Unavailable("unreachable", "engine", RETRY_AFTER_S) from None
+        deadline = time.monotonic() + CLI_TIMEOUT_S
+        while True:  # a ticked wait: a cancelled call stops within one tick, not at the timeout
+            try:
+                proc.wait(timeout=WAIT_TICK_S)
+                break
+            except subprocess.TimeoutExpired:
+                if _stop_requested():  # the caller is gone; the finally kills the group and reaps the child
+                    raise Unavailable("unreachable", "mac_server", RETRY_AFTER_S) from None
+                if time.monotonic() >= deadline:
+                    raise Unavailable("unreachable", "engine", RETRY_AFTER_S) from None
         for reader in readers:
             reader.join(READER_JOIN_S)
         if any(r.is_alive() for r in readers):  # a grandchild still holds a pipe: the group goes

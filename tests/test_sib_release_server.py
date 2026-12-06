@@ -79,6 +79,9 @@ def _short_engine_timeout(monkeypatch):
     yield
     for child in list(FakePopen.LIVE):  # release any fake child a test left hanging
         child._die()
+    for worker in threading.enumerate():  # a worker still running would release into the next test's slots
+        if worker.name == "work":
+            worker.join(5)
 
 
 @pytest.fixture(autouse=True)
@@ -331,6 +334,11 @@ def test_mcp_arguments_are_not_coerced_before_the_tool_sees_them(monkeypatch):
     assert _payload(asyncio.run(mcp.call_tool("release_status", {"episode": 46})))["episode"] == 46
 
 
+def _settled() -> bool:
+    """No child is alive AND every slot is back: the slot is released after the child is reaped, a moment later."""
+    return not FakePopen.LIVE and srv._slots._value == srv.MAX_CONCURRENT
+
+
 async def _until(pred, timeout: float) -> bool:
     deadline = time.monotonic() + timeout
     while not pred():
@@ -372,7 +380,7 @@ def test_a_cancelled_call_kills_its_child_within_two_seconds(monkeypatch):
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
-        assert await _until(lambda: not FakePopen.LIVE, 2.0), "the child outlived the cancelled call"
+        assert await _until(_settled, 2.0), "the child outlived the cancelled call"
         return time.monotonic() - t0
 
     elapsed = asyncio.run(main())
@@ -397,7 +405,8 @@ def test_cancelled_calls_never_exceed_the_cap_on_live_children(monkeypatch):
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
-            assert await _until(lambda: not FakePopen.LIVE, 2.0)
+            assert await _until(_settled, 2.0)
+        assert await _until(_settled, 2.0)
         return srv._slots._value
 
     assert asyncio.run(main()) == srv.MAX_CONCURRENT  # the slots are back in full
@@ -420,7 +429,7 @@ def test_busy_only_while_children_truly_live(monkeypatch):
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
-        assert await _until(lambda: not FakePopen.LIVE, 2.0)
+        assert await _until(_settled, 2.0)
         assert srv._slots._value == srv.MAX_CONCURRENT
         fourth = asyncio.create_task(tool(46))  # the children are dead: this one starts a child
         assert await _until(lambda: len(made) == 3, 5)
@@ -429,6 +438,55 @@ def test_busy_only_while_children_truly_live(monkeypatch):
             await fourth
 
     asyncio.run(main())
+
+
+class CountingSemaphore(threading.BoundedSemaphore):
+    """Counts successful acquires and releases, so a test can check that every slot is given back exactly once."""
+
+    def __init__(self, value: int) -> None:
+        super().__init__(value)
+        self.acquired = 0
+        self.released = 0
+
+    def acquire(self, blocking: bool = True, timeout=None) -> bool:
+        got = super().acquire(blocking, timeout) if timeout is not None else super().acquire(blocking)
+        if got:
+            self.acquired += 1
+        return got
+
+    def release(self, n: int = 1) -> None:
+        super().release()
+        self.released += 1
+
+
+def test_every_acquired_slot_is_released_exactly_once_across_cancels_and_failures(monkeypatch):
+    # Why: a double release (the awaiting side and the worker both releasing) or a dropped release both break the cap
+    # without any visible error at the call site. Acquires and releases must match, one for one.
+    counting = CountingSemaphore(srv.MAX_CONCURRENT)
+    monkeypatch.setattr(srv, "_slots", counting)
+    monkeypatch.setattr(srv, "CLI_TIMEOUT_S", 30)
+    popen_factory(monkeypatch, hang=True)
+    tool = srv._async_tool(srv._status_body)
+
+    async def main():
+        for _ in range(4):  # cancelled mid-call
+            task = asyncio.create_task(tool(46))
+            await asyncio.sleep(0.05)
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        assert await _until(_settled, 3.0)
+
+    asyncio.run(main())
+    assert await_settled_counts(counting)
+
+
+def await_settled_counts(counting) -> bool:
+    deadline = time.monotonic() + 3.0
+    while counting.acquired != counting.released and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert counting.acquired == counting.released, (counting.acquired, counting.released)
+    return True
 
 
 def test_the_slot_is_released_only_after_the_child_is_reaped(monkeypatch):
@@ -443,7 +501,7 @@ def test_the_slot_is_released_only_after_the_child_is_reaped(monkeypatch):
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
-        assert await _until(lambda: not FakePopen.LIVE, 2.0)
+        assert await _until(_settled, 2.0)
 
     asyncio.run(main())
     assert made[0].slots_at_reap < srv.MAX_CONCURRENT  # one slot was still held at the reap
