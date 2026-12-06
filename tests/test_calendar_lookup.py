@@ -305,3 +305,7 @@ def test_no_guest_still_searches_the_show_terms():
     fake = FakeCalendar()
     run(fake, guest_name=None, company=None)
     assert fake.queries() == {"Software in Blue", "SIB", None}
+
+
+def test_the_module_documents_the_credentials_deletion_risk():
+    assert "credentials.enc" in cl.__doc__ and "Back up" in cl.__doc__

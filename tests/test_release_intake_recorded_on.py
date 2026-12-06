@@ -232,3 +232,16 @@ def test_status_says_recorded_on_is_unset_instead_of_hiding_it(cli_io):
     new_state(cli_io)
     assert json.loads(runner.invoke(cli.app, ["status", "46", "--json"]).stdout)["recorded_on"] is None
     assert "recorded_on: (not set" in runner.invoke(cli.app, ["status", "46"]).stdout
+
+
+def test_the_skill_and_schema_doc_describe_ask_or_confirm_and_the_calendar_risk():
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    skill = (root / ".claude/skills/sib-intake/SKILL.md").read_text()
+    for needle in ("recorded_on", "confirm one of these or give the date", "Never guess", "docs/podcast-episode-metadata.md",
+                   "credentials.enc", "SIB_CALENDAR_GWS_CONFIG"):
+        assert needle in skill, needle
+    doc = (root / "docs/podcast-episode-metadata.md").read_text()
+    from scripts.podcast_lib import episode_schema
+    for key in episode_schema.YOUTUBE_FIELDS:
+        assert f"`{key}`" in doc, f"schema doc must describe youtube.{key}"

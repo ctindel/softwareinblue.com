@@ -1,0 +1,107 @@
+# Per-episode metadata file
+
+One file per episode holds everything the post-processing needs:
+`episodes/Episode<NN>/SIB_E<NN>_metadata.yaml`. Channel-wide YouTube settings live once in
+`episodes/_defaults.yaml` and are merged **under** each episode's values (the episode wins; an empty value
+`''`, `null` or `[]` counts as missing and falls back; `false` is a real value).
+
+- Machine check: `scripts/podcast_lib/episode_schema.py` (`validate_metadata`), enforced by
+  `episode_meta.load_episode_meta`, which raises `EpisodeMetaError` naming every offending key.
+- Typed accessor for the YouTube follow-up: `episode_meta.youtube_settings(meta) -> YoutubeSettings`
+  (all fields resolved, defaults merged).
+- Missing facts are **asked for, never guessed**: `python3 -m scripts.podcast_lib.release intake <EPISODE>`.
+  The facts that cannot be defaulted (the recording date, the guest, the posting date, ...) are intake items; the
+  `youtube:` block has defaults and is edited in the file.
+
+YAML gotcha: bare `off` / `on` / `no` are booleans in YAML 1.1. Quote them (`comments: 'off'`); the schema
+rejects an unquoted one with a message instead of guessing. Booleans must be real booleans (`false`, not `"false"`).
+
+Writers: **intake** = `release answer` (the only code path that stores an owner answer), **pipeline** = a release
+step or command, **owner** = edited by hand. Readers are the code that consumes the key.
+
+## `episode:` (existing keys, unchanged)
+
+| Key | Meaning | Written by | Read by / needed for |
+|---|---|---|---|
+| `number` | Episode id (`46`, `23.5`) | intake/skeleton | loader, every step |
+| `posting_date` | Site date, `YYYY-MM-DD` | intake `posting_date` | guest page, episode page, calendar lookup window |
+| `duration` | `H:MM:SS` of the master video | intake `episode_folder` (ffprobe) | episode page |
+| `hugo_title` | Episode and YouTube title | intake `youtube_title` | youtube_publish, wait_public, episode page |
+| `tagline`, `tagline_highlight` | Thumbnail headline and the words painted (pipe-separated list ok) | intake | thumbnails (`design/gen_sib_exports.py` via the loader) |
+| `long_description` | YouTube description and page body | intake / drafting | youtube_publish, episode page |
+| `topics` | Topic tags | intake `youtube_tags` | YouTube tags (when `youtube.tags` is empty), site |
+| `hosts` | Host names | intake | episode page |
+| `guest.*` | `slug, full_name, full_title, short_title, company, headshot_original, headshot_bg_removed, twitter_handle, twitter_title, linkedin, bio, bio_source` | intake `guest_*`, pipeline (`headshot_bg_removed`) | guest page, thumbnails, posts |
+| `links.*` | `youtube_full, spotify, apple_podcasts, posted_*` | pipeline (wait_public, publish) | episode page, clip posts |
+| `links_mentioned`, `show_notes` | Links in the episode | owner / drafting | Spotify description, episode page |
+| `twitter_topic` | Topic phrase for the episode post template | drafting | posting templates |
+| `images.balloon_no_overlay`, `images.balloon_with_overlay`, `images.podcast_cover_canonical` | Repo-relative image files | pipeline (thumbnails) | thumbnails, site |
+
+Top level also has `clips:` (clip definitions: timestamps, quote, `description`, `overlay_text`, `links`) written by
+the clips step, and `templates:` (generic post text copied from the previous episode).
+
+## `episode:` (new)
+
+| Key | Meaning | Written by | Read by / needed for | Example |
+|---|---|---|---|---|
+| `recorded_on` | Recording date `YYYY-MM-DD`. **No default.** Resolution: already set, else calendar suggestions the owner must confirm, else the owner gives it. Never later than the posting date, never in the future. | intake `recorded_on` | `youtube_publish` (Studio "Recording date"); accessor `YoutubeSettings.recorded_on` | `recorded_on: '2026-11-20'` |
+| `images.thumbnail_youtube` | Repo-relative YouTube thumbnail (d1, 1920x1080). Empty = the generated `design/generated/Episode<NN>/d1/thumbnail-youtube-1920x1080.png` | pipeline / owner | `youtube.thumbnail` resolution | `hugosite/static/img/episode/Episode46/d1/thumbnail-youtube-1920x1080.png` |
+| `images.site_images` | Extra site image files for the episode page | pipeline / owner | site deploy | `[hugosite/static/img/episode/Episode46/w1/a.png]` |
+
+## `youtube:` (new; every key optional, defaults in `episodes/_defaults.yaml`)
+
+Unknown keys are an error (a typo like `comment:` must not be silently ignored).
+
+| Key | Allowed values | Default | YouTube Studio field (video details) |
+|---|---|---|---|
+| `visibility` | `public`, `unlisted`, `private` | `public` | Visibility (Save or publish) |
+| `publish_at` | ISO datetime **with offset**, e.g. `2026-12-08T10:00:00-05:00` | none (episode only) | Visibility > Schedule date and time |
+| `comments` | `'off'`, `'on'`, `'hold'` | `'off'` | Comments and ratings > Comments: Off / On / Hold potentially inappropriate |
+| `made_for_kids` | bool | `false` | Audience > Made for kids |
+| `age_restricted` | bool | `false` | Audience > Age restriction |
+| `category` | text, a Studio category name | `Science & Technology` | Category |
+| `language` | BCP-47 tag | `en-US` | Video language |
+| `altered_content` | bool (AI disclosure) | `false` | Altered content |
+| `paid_promotion` | bool | `false` | Paid promotion |
+| `license` | `youtube`, `creative_commons` | `youtube` | License |
+| `allow_embedding` | bool | `true` | Allow embedding |
+| `notify_subscribers` | bool | `true` | Publish to subscriptions feed and notify subscribers |
+| `automatic_chapters` | bool | `true` | Automatic chapters |
+| `automatic_places` | bool | `true` | Automatic places |
+| `automatic_concepts` | bool | `true` | Automatic concepts |
+| `shorts_remixing` | `allow`, `audio_only`, `'off'` | `allow` | Shorts remixing |
+| `tags` | list of text | `[]` (then `episode.topics`) | Tags |
+| `thumbnail` | repo-relative path | none (then `images.thumbnail_youtube`, then the generated d1 path) | Thumbnail |
+| `title` | text | none (then `episode.hugo_title`) | Title |
+| `description_extra` | list of paragraphs appended after the long description | `[]` | Description |
+
+`episode.recorded_on` maps to Studio "Recording date" (it is under `episode:`, not `youtube:`, because it is a fact
+about the recording). Studio labels are as of writing: the follow-up that applies them must check the live UI.
+Writers: **owner** (by hand) or a future intake item; the accessor is the only reader the automation should use.
+Needed by: `youtube_publish`. `youtube_studio.py` and `commands/publish_episode_youtube.py` do not read the block
+yet; that follow-up only has to apply `YoutubeSettings`. Note: intake's `youtube_visibility` and
+`youtube_publish_at` facts still decide the run today; `youtube.visibility` / `youtube.publish_at` are the stored
+episode-level equivalents and are to be reconciled in that follow-up.
+
+## `social:` (new; every key optional)
+
+Post copy per platform. Platforms: `linkedin_company`, `linkedin_personal`, `youtube_community` (optional).
+
+```yaml
+social:
+  episode:
+    linkedin_company: "Episode 46 is out: ..."
+    linkedin_personal: "I sat down with Jenny White ..."
+    youtube_community: ""
+  clips:                      # cross-reference clips[] by number; the clip's own text stays in clips[]
+    - number: 1
+      linkedin_company: "..."
+```
+
+`social.clips[].number` must be the `number` of an existing entry in `clips:`; the clip's `description` and
+`overlay_text` stay where they are. Writers: drafting (`sib-social-drafts`) or owner. Readers: social/Buffer
+publishing (not yet wired to this block; today posts are rendered from `templates:` by `posting.py`).
+
+## Example
+
+See `episodes/Episode46/SIB_E46_metadata.yaml` (youtube block filled; `recorded_on` empty pending owner confirmation).
