@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -152,12 +153,41 @@ def _unescape(text: str) -> str:
     return re.sub(r"\\(.)", r"\1", text)
 
 
+def gws_upload_target(args: list[str], cwd: Optional[str]) -> Path:
+    """The file gws reads for an --upload, or gws's own refusal (the rule seen with gws `drive files create`).
+
+    gws takes --upload only for a path inside its working directory: an absolute path, or one that resolves outside
+    it, is error[validation]. A value starting with '-' is read as a flag. A call with no directory of its own (cwd
+    None) runs in gws's scratch directory, so every upload there is refused."""
+    from scripts.podcast_lib.drive_share import DriveError
+    raw = args[args.index("--upload") + 1]
+    if raw.startswith("-"):
+        raise DriveError("gws drive files create failed: error[validation]: error: unexpected argument "
+                         f"'{raw[:2]}' found")
+    if cwd is None or os.path.isabs(raw):
+        raise DriveError(f"gws drive files create failed: error[validation]: --upload '{raw}' resolves to "
+                         f"'{raw}' which is outside the current directory")
+    base = Path(cwd).resolve()
+    target = (base / raw).resolve()
+    if not target.is_relative_to(base):
+        raise DriveError(f"gws drive files create failed: error[validation]: --upload '{raw}' resolves to "
+                         f"'{target}' which is outside the current directory")
+    if not target.is_file():
+        raise DriveError(f"gws drive files create failed: error[validation]: --upload '{raw}': no such file")
+    return target
+
+
 class FakeGws:
     """Scripted `gws` for drive_share. Keeps a store of Drive files; honours the `q` clauses drive_share sends
-    (parent, name with \\-escapes, mimeType) and records every argv in `calls`."""
+    (parent, name with \\-escapes, mimeType) and records every argv in `calls`.
+
+    An --upload is read the way gws reads it (gws_upload_target), so a path gws would refuse raises here too. `cwds`
+    and `uploads` record the working directory of each call and the argv of each upload as it was sent."""
 
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
+        self.cwds: list[Optional[str]] = []
+        self.uploads: list[tuple[list[str], Optional[str]]] = []
         self.files: dict[str, dict[str, Any]] = {}
         self.fail_on: Optional[str] = None
         self.permission_bodies: list[dict[str, Any]] = []
@@ -176,8 +206,10 @@ class FakeGws:
                            "trashed": False}
         return fid
 
-    def __call__(self, args: list[str], timeout: Optional[int] = None, account: Optional[str] = None) -> Any:
+    def __call__(self, args: list[str], timeout: Optional[int] = None, account: Optional[str] = None,
+                 cwd: Optional[str] = None) -> Any:
         self.calls.append(list(args))
+        self.cwds.append(cwd)
         self.accounts_used.append(account)
         if self.fail_on and self.fail_on in " ".join(args):
             from scripts.podcast_lib.drive_share import DriveError
@@ -201,9 +233,10 @@ class FakeGws:
                    "mimeType": body.get("mimeType", ""), "size": None, "md5Checksum": None, "ownedByMe": True,
                    "trashed": False}
             if "--upload" in args:
-                path = Path(args[args.index("--upload") + 1])
-                rec["size"] = str(path.stat().st_size) if path.exists() else "0"
-                rec["md5Checksum"] = hashlib.md5(path.read_bytes()).hexdigest() if path.exists() else None
+                self.uploads.append((list(args), cwd))
+                path = gws_upload_target(args, cwd)
+                rec["size"] = str(path.stat().st_size)
+                rec["md5Checksum"] = hashlib.md5(path.read_bytes()).hexdigest()
                 rec["mimeType"] = args[args.index("--upload-content-type") + 1]
             self.files[fid] = rec
             return {"id": fid}

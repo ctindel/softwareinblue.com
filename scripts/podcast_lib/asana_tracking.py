@@ -123,6 +123,8 @@ RELEASE_SUBTASKS: tuple[SubSpec, ...] = (
             "verify_podtrac_feed", False),
     SubSpec("podtrac-feed", "Verify https://www.softwareinblue.com/anchor_podtrac_rss.xml contains "
             "Episode {ep} (step verify_podtrac_feed)", "verify_podtrac_feed", False),
+    SubSpec("sync-assets", "Copy the generated assets of Episode {ep} to the local archive and Drive; "
+            "does not block the release (step sync_assets)", "sync_assets", False),
     SubSpec("verify", "Verify every URL recorded", None, False, (), verify=True),
 )
 

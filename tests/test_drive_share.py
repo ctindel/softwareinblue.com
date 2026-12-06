@@ -7,8 +7,8 @@ link Buffer will fetch is a video and not an HTML page.
 from __future__ import annotations
 
 import hashlib
-import hashlib
 import json
+import os
 import stat
 from pathlib import Path
 
@@ -615,3 +615,62 @@ def test_sweep_lists_only_entries_whose_posts_are_published_and_removes_nothing_
     assert gws.deleted == [] and "dry run" in capsys.readouterr().out
     drive_share.sweep(apply=True)
     assert len(gws.deleted) == 1
+
+
+# ---- a clip upload runs from the file's own folder with a relative path -------------------------------------------
+
+def test_an_upload_names_its_file_relative_to_its_own_folder(gws, tmp_path):
+    """Why: gws accepts --upload only for a path inside its working directory, and refuses an absolute path. So the
+    upload runs from the file's own folder and names the file ./<name>, the same rule the asset sync follows."""
+    local = tmp_path / "SIB_E46_clip1V.mov"
+    local.write_bytes(b"clip bytes")
+    drive_share.ensure_uploaded(local, "folder")
+    (args, cwd), = gws.uploads
+    assert cwd == os.path.realpath(tmp_path)
+    assert args[args.index("--upload") + 1] == "./SIB_E46_clip1V.mov"
+
+
+def test_the_drive_copy_holds_the_bytes_of_the_local_clip(gws, tmp_path):
+    """Why: the relative path must reach the right file. The md5 Drive stores is checked against the local one before a
+    clip is shared; the bytes checked here are the ones the relative path named."""
+    local = tmp_path / "SIB_E46_clip1V.mov"
+    local.write_bytes(b"the right bytes")
+    file_id = drive_share.ensure_uploaded(local, "folder")
+    assert gws.files[file_id]["md5Checksum"] == hashlib.md5(b"the right bytes").hexdigest()
+
+
+def test_a_clip_name_starting_with_a_dash_is_uploaded_as_a_path_not_a_flag(gws, tmp_path):
+    """Why: a bare -name is read by gws as a flag and refused. The ./ form makes it a path, so the clip uploads."""
+    local = tmp_path / "-SIB_E46_clip1V.mov"
+    local.write_bytes(b"dash")
+    file_id = drive_share.ensure_uploaded(local, "folder")
+    (args, _), = gws.uploads
+    assert args[args.index("--upload") + 1] == "./-SIB_E46_clip1V.mov"
+    assert gws.files[file_id]["name"] == "-SIB_E46_clip1V.mov"
+
+
+def test_a_folder_reached_through_a_link_is_named_by_its_real_path(gws, tmp_path):
+    """Why: gws resolves the working directory and the file separately. Naming the real folder keeps both on one path,
+    even when the folder is reached through a link (on macOS /var is a link to /private/var)."""
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "SIB_E46_clip1V.mov").write_bytes(b"linked")
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    drive_share.ensure_uploaded(link / "SIB_E46_clip1V.mov", "folder")
+    (args, cwd), = gws.uploads
+    assert cwd == os.path.realpath(real)
+    assert args[args.index("--upload") + 1] == "./SIB_E46_clip1V.mov"
+
+
+def test_calls_that_upload_nothing_keep_the_scratch_directory(gws):
+    """Why: only an upload needs a working directory of its own. A folder lookup or create runs in the scratch
+    directory, so nothing is read from or written into the file tree by accident."""
+    drive_share.ensure_episode_folder(46, create=True)
+    assert gws.cwds and all(cwd is None for cwd in gws.cwds)
+
+
+def test_the_upload_location_is_the_real_parent_and_a_dot_relative_name(tmp_path):
+    """Why: one rule for every upload in the code base (the asset sync uses the same helper), tested without gws."""
+    local = tmp_path / "SIB_E46_clip1V.mov"
+    assert drive_share.upload_location(local) == (os.path.realpath(tmp_path), "./SIB_E46_clip1V.mov")
