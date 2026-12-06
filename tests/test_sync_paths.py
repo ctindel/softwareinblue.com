@@ -209,3 +209,24 @@ def test_an_os_error_while_planning_reaches_the_status_labelled_and_scrubbed(io,
     assert message.startswith("sync-assets: unexpected: OSError"), message
     assert_no_local_path(message, tmp_path)
 
+
+
+def test_the_step_scrubs_a_path_that_a_future_error_carries(io, monkeypatch, tmp_path):
+    """Why: the step is the last layer before the status. A sync error that names a path, from a site not yet fixed,
+    must still be stored without it."""
+    def leaky(episode, *, go, **_):
+        raise asset_sync.SyncFailed("drive_upload:d1/x.png", f"403 forbidden at {tmp_path / 'home' / 'x.png'}")
+    monkeypatch.setattr(asset_sync, "sync_episode", leaky)
+    out = steps.sync_assets(io.ctx, new_state(io, done=SYNC_INPUTS), True)
+    assert out.status == "failed" and "drive_upload:d1/x.png" in out.message, out.message
+    assert_no_local_path(out.message, tmp_path)
+
+
+def test_the_step_scrubs_a_path_in_progress_text_it_stores(io, monkeypatch, tmp_path):
+    """Why: the done message is the progress text of the run. A printed path from a future line must not be stored."""
+    def chatty(episode, *, go, **_):
+        print(f"copied into {tmp_path / 'archive' / 'x'}")
+    monkeypatch.setattr(asset_sync, "sync_episode", chatty)
+    out = steps.sync_assets(io.ctx, new_state(io, done=SYNC_INPUTS), True)
+    assert out.status == "done", out.message
+    assert_no_local_path(out.message, tmp_path)
