@@ -2064,7 +2064,7 @@ def test_a_private_or_draft_status_is_accepted(paths, body):
 def test_a_scheduled_draft_is_refused_and_the_message_says_scheduled(paths):
     """Why (survivor 7): the refusal must name what the page shows, not just refuse."""
     page = _draft_page(first_body="Scheduled for Jan 2, 2031 at 3:30 PM")
-    with pytest.raises(StudioError, match="scheduled"):
+    with pytest.raises(StudioError, match="is scheduled"):  # the state is named, not only the boilerplate
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
 
 

@@ -90,15 +90,18 @@ python3 podcast.py publish-episode-youtube <EPISODE> --resume-video-id <VIDEO_ID
 # (a) private, fill only: title, description, thumbnail, audience, Private, Save. Records nothing.
 python3 podcast.py publish-episode-youtube <EPISODE> --resume-video-id <VIDEO_ID>
 
-# (b) public: the same gate as the upload. Run it in a normal terminal window (not a Claude `!` command).
+# (b) public, unlisted or scheduled (--publish-at): the same gate as the upload. Run it in a normal terminal window
+# (not a Claude `!` command). Only a verified public or scheduled result is recorded.
 python3 podcast.py publish-episode-youtube <EPISODE> --resume-video-id <VIDEO_ID> --visibility public
 ```
 
-- Refused before any browser opens: an id that is not 11 characters; `--video`, `--video-root` or `--upload` with it; a public or scheduled run without a terminal (stdin and stdout must be TTYs and `SIB_UNATTENDED` not `1`). The gate is a terminal check only; no typed confirmation is required. Nothing is typed for the public run.
-- Refused after opening, changing nothing: a video that is already Public, Unlisted or Scheduled; a page whose state cannot be read; a page whose URL names another channel.
+- Refused before any browser opens: an id that is not 11 characters; `--video`, `--video-root` or `--upload` with it; an unlisted, public or scheduled run without a terminal (stdin and stdout must be TTYs and `SIB_UNATTENDED` not `1`); a second video id already recorded for the episode. The gate is a terminal check only; no typed confirmation is required. Nothing is typed for the public run.
+- Refused after opening, changing nothing: a video whose status line shows Public, Unlisted, Scheduled, Premiere, Published or a view count; a status that cannot be read as a private draft (the word Draft on its own is never enough); a channel that is not the configured id as a whole path segment in the URL or in the page's own links (a look-alike id, or an id in a query string, is refused); a dashboard that is signed out or asks for a channel (the same errors as the upload).
 - Clicks are a fixed list: Save, the thumbnail upload control, the audience radio, the visibility radio and its Done, and the title, description and schedule fields. Nothing else is clicked (no Delete, Discard, Publish or the wizard's final button). No file input is touched.
+- Announcements are closed only after the channel and status are verified, and only the strict kind (see the upload section). Save, the audience and visibility radios, and the visibility editor's Done must each match exactly one element; otherwise the run stops before clicking.
+- `--headed` or `SIB_YOUTUBE_HEADED=1` shows the window for resume too (the option wins). A run started by the engine refuses resume.
 - After Save the page is loaded again and read back. One `[youtube] OK <field>` or `FAIL <field>` line is printed for title, description, visibility or schedule, and thumbnail. A FAIL stops the run and records nothing.
-- Only a public or scheduled result that is verified is written to the metadata and the episode page (the same record as the upload). A private run writes nothing.
+- Only a public or scheduled result that is verified is written to the metadata and the episode page (the same record as the upload). A private or unlisted run writes nothing.
 - The release engine never uses this mode (a test asserts it), and a run started by the engine refuses it.
 - Unverified until the first live run: that the edit page's URL carries the channel id (if it does not, the run refuses, safely); the draft-state wording ("Private", "Draft"); the Save button's label; the visibility editor's Done button; and whether the thumbnail check (the thumbnail element on a fresh load) confirms that this file, and not an older one, is set.
 
