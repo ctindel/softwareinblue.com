@@ -932,3 +932,183 @@ def test_a_video_root_writable_only_by_its_owner_is_accepted(tmp_path, mode):
     d.mkdir()
     d.chmod(mode)
     assert ys.check_video_root(str(d)) == d.resolve()
+
+
+# ---- F-1 / F-5: the repo, its folders and home are compared by identity (device and inode), not by strings.
+# APFS is case-insensitive and /System/Volumes/Data spells the same folders again (firmlinks). Where the alias
+# cannot be built, the test skips with a loud reason.
+
+DATA_VOLUME = Path("/System/Volumes/Data")
+
+
+def _case_alias(p: Path) -> Path:
+    alias = Path(str(p).swapcase())
+    if not alias.exists():
+        pytest.skip(f"LOUD: this filesystem is case-sensitive, so no case alias of {p} exists; the identity rule "
+                    "is then exercised by the firmlink and symlink tests only")
+    return alias
+
+
+def _firmlink(p: Path) -> Path:
+    if not DATA_VOLUME.is_dir():
+        pytest.skip("LOUD: /System/Volumes/Data does not exist on this machine (not macOS); no firmlink alias "
+                    "can be built")
+    alias = DATA_VOLUME / str(p).lstrip("/")
+    assert alias.is_dir(), f"firmlink spelling {alias} of {p} does not exist; the test cannot prove identity"
+    return alias
+
+
+def test_a_case_alias_of_the_repo_is_refused(paths):
+    """Why (F-1): the string 'SOFTWAREINBLUE' differs from 'softwareinblue' but both name the same folder on APFS."""
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(_case_alias(paths["repo"])))
+
+
+def test_a_case_alias_of_a_folder_inside_the_repo_is_refused(paths):
+    hugo = paths["repo"] / "hugosite"
+    hugo.mkdir()
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(_case_alias(hugo)))
+
+
+def test_a_case_alias_of_the_episodes_folder_is_accepted_by_identity(paths):
+    """Why: the episodes/ exception is the same folder, so it must be recognised by identity too."""
+    ep = paths["repo"] / "episodes"
+    assert os.path.samefile(ys.check_video_root(str(_case_alias(ep))), ep)
+
+
+def test_a_case_alias_of_the_home_directory_is_refused(masters):
+    home = Path(os.environ["HOME"])
+    with pytest.raises(ys.SpecError, match="home directory"):
+        ys.check_video_root(str(_case_alias(home)))
+
+
+def test_a_firmlink_spelling_of_the_repo_is_refused(paths):
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(_firmlink(paths["repo"])))
+
+
+def test_a_firmlink_spelling_of_a_folder_inside_the_repo_is_refused(paths):
+    hugo = paths["repo"] / "hugosite"
+    hugo.mkdir()
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(_firmlink(hugo)))
+
+
+def test_a_firmlink_spelling_of_the_home_directory_is_refused(masters):
+    """Why: /System/Volumes/Data/Users/<me> is the home directory; the string check of resolved paths missed it."""
+    with pytest.raises(ys.SpecError, match="home directory"):
+        ys.check_video_root(str(_firmlink(Path(os.environ["HOME"]))))
+
+
+def test_a_symlink_to_the_repo_parent_cannot_reach_the_repo_as_a_root(paths, tmp_path):
+    link = tmp_path / "to-parent"
+    link.symlink_to(paths["repo"].parent)
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(link / paths["repo"].name))
+
+
+def test_a_symlink_root_that_points_at_the_repo_parent_is_refused_as_a_symlink(paths, tmp_path):
+    link = tmp_path / "to-parent"
+    link.symlink_to(paths["repo"].parent)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.check_video_root(str(link))
+
+
+def test_a_video_root_with_dot_dot_is_refused(masters):
+    """Why: the root is compared as spelled; '..' in it would make the spelling and the identity disagree."""
+    with pytest.raises(ys.SpecError, match=r"'\.\.'"):
+        ys.check_video_root(str(masters / ".." / masters.name))
+
+
+# ---- F-2 / F-6: the checked, resolved path is what the upload uses, and a swap after the check is refused.
+
+def test_the_driver_is_given_the_resolved_path_not_the_original(paths, monkeypatch):
+    """Why (F-2): the original spelling re-resolves at use time; the driver must get the path that was checked."""
+    original = paths["repo"] / "episodes" / "Episode46" / ".." / "Episode46" / "Episode46_Final.mp4"
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, video=original), launch=_launch_with(page))
+    assert page.uploads == [("file_input", str(paths["video"].resolve()))]
+    assert ".." not in page.uploads[0][1]
+
+
+def test_a_swap_between_validate_and_the_upload_is_refused(paths, monkeypatch):
+    """Why (F-6): the file is replaced after validation and before the driver is given the path. Nothing uploads."""
+    real_validate = ys.validate
+
+    def validate_then_swap(spec):
+        checked = real_validate(spec)
+        paths["video"].write_bytes(b"a different file, not the one that was checked")
+        return checked
+    monkeypatch.setattr(ys, "validate", validate_then_swap)
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    with pytest.raises(StudioError, match="changed after it was checked"):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert page.uploads == []
+
+
+def test_a_video_replaced_by_a_symlink_after_validation_is_refused(paths, monkeypatch, tmp_path):
+    real_validate = ys.validate
+    outside = tmp_path / "outside.mp4"
+    outside.write_bytes(b"x" * 10)
+
+    def validate_then_link(spec):
+        checked = real_validate(spec)
+        paths["video"].unlink()
+        paths["video"].symlink_to(outside)
+        return checked
+    monkeypatch.setattr(ys, "validate", validate_then_link)
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    with pytest.raises(StudioError):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert page.uploads == []
+
+
+def test_validate_returns_the_resolved_path_and_the_identity_it_checked(paths):
+    checked = ys.validate(_spec(paths, video=paths["repo"] / "episodes" / "Episode46" / ".." / "Episode46"
+                                / "Episode46_Final.mp4"))
+    st = paths["video"].stat()
+    assert checked.path == paths["video"].resolve()
+    assert (checked.dev, checked.ino, checked.size) == (st.st_dev, st.st_ino, st.st_size)
+
+
+# ---- F-3: a symlink at ANY component between the root and the video is refused, not only the last one.
+
+def test_a_symlinked_folder_inside_the_root_is_refused_even_though_it_stays_inside(paths, masters):
+    real = masters / "in"
+    real.mkdir()
+    (real / "SIB_E46_Final.mp4").write_bytes(b"x")
+    (masters / "lnk2").symlink_to(real)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, video=masters / "lnk2" / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_a_symlink_at_a_deeper_component_under_the_root_is_refused(paths, masters):
+    deep = masters / "real" / "deep"
+    deep.mkdir(parents=True)
+    (deep / "SIB_E46_Final.mp4").write_bytes(b"x")
+    (masters / "lnk").symlink_to(masters / "real")
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, video=masters / "lnk" / "deep" / "SIB_E46_Final.mp4", video_root=masters))
+
+
+# ---- F-4: an escape error names the argument the user gave, not the absolute resolved or episodes paths.
+
+def test_an_escape_error_names_only_the_argument(paths, masters, tmp_path):
+    other = masters.parent / "Other"
+    other.mkdir()
+    (other / "SIB_E46_Final.mp4").write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="must be under") as e:
+        ys.validate(_spec(paths, video=masters / ".." / "Other" / "SIB_E46_Final.mp4", video_root=masters))
+    assert str(other.resolve()) not in str(e.value)
+
+
+def test_an_episodes_escape_error_does_not_print_the_episodes_path(paths, tmp_path):
+    outside = tmp_path / "Episode46_Final.mp4"
+    outside.write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="must be under") as e:
+        ys.validate(_spec(paths, video=outside))
+    assert str((paths["repo"] / "episodes").resolve()) not in str(e.value)
