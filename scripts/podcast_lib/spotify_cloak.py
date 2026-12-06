@@ -16,6 +16,8 @@ import yaml
 # scripts/podcast_lib/spotify_cloak.py → repo root is 2 dirs up.
 REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts" / "podcast_lib"))
+sys.path.insert(0, str(REPO))
+from scripts.podcast_lib.config import generated_dir  # noqa: E402
 from cloakbrowser import launch_persistent_context
 from dotenv import load_dotenv
 from spotify_description import render_description_html
@@ -40,11 +42,11 @@ def cover_path(num: int) -> Path:
     # Spotify episode art uses the D2 variant (square 3000×3000 cornflower
     # version of the DOAC-style cover). Matches the D-series branding on
     # YouTube thumbnails. Hugo's episode_image still points at w1.
-    return REPO / "hugosite" / "static" / "img" / "episode" / f"Episode{num:02d}" / "d2" / "podcast-cover-3000x3000.png"
+    return generated_dir(num, REPO) / "d2" / "podcast-cover-3000x3000.png"
 
 
 def thumbnail_path(num: int) -> Path:
-    return REPO / "hugosite" / "static" / "img" / "episode" / f"Episode{num:02d}" / "d1" / "thumbnail-youtube-1920x1080.png"
+    return generated_dir(num, REPO) / "d1" / "thumbnail-youtube-1920x1080.png"
 
 
 def metadata_yaml(num: int) -> dict:

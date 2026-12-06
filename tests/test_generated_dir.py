@@ -36,6 +36,7 @@ def test_an_id_that_is_not_an_episode_number_is_refused(tmp_path, bad):
         config.generated_dir(bad, tmp_path)
 
 
+@pytest.mark.real_process  # asks the real git; the conftest guard refuses subprocesses otherwise
 def test_generated_output_is_git_ignored():
     """Why: the renders are regenerable; if git stopped ignoring them they would be committed by accident."""
     p = config.generated_dir(46, REPO) / "w1" / "podcast-cover-3000x3000.png"

@@ -54,7 +54,7 @@ def ready_state(io, step):
 
 
 def deploy_state(io, **facts):
-    state = new_state(io, done=("episode_page", "wait_anchor_feed"), youtube_id="FULL46_abcd",
+    state = new_state(io, done=("episode_page", "wait_anchor_feed", "publish_site_assets"), youtube_id="FULL46_abcd",
                       anchor_ready_at=T0.isoformat(), **facts)
     page = io.repo / "hugosite/content/episode/episode46.md"
     page.parent.mkdir(parents=True, exist_ok=True)

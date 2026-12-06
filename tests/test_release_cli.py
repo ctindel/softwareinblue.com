@@ -564,7 +564,7 @@ def test_a_retry_does_not_publish_again_until_the_user_says_go_again(io, monkeyp
 def test_a_failed_amplify_build_can_be_retried_end_to_end_into_a_new_job(io, monkeypatch):
     """failed build -> `retry site_deploy --force` -> downstream steps reset -> a NEW job is started and polled."""
     write_meta(io)
-    state = new_state(io, done=("thumbnails", "spotify_publish", "wait_anchor_feed", "episode_page",
+    state = new_state(io, done=("thumbnails", "spotify_publish", "wait_anchor_feed", "episode_page", "publish_site_assets",
                                 "site_deploy"), youtube_id="FULL46_abcd", anchor_ready_at=T0.isoformat(),
                       amplify_job_id="100", pushed_sha="abc", amplify_job_started_at=T0.isoformat())
     state.transition("wait_amplify_build", "failed", io.ctx.now(), "Amplify build: job 100 FAILED")
@@ -814,7 +814,7 @@ def test_go_all_reports_the_steps_it_cannot_grant_and_still_grants_the_rest(io, 
 
 
 def _failed_deploy_state(io, **facts):
-    state = new_state(io, done=("thumbnails", "spotify_publish", "wait_anchor_feed", "episode_page"),
+    state = new_state(io, done=("thumbnails", "spotify_publish", "wait_anchor_feed", "episode_page", "publish_site_assets"),
                       anchor_ready_at=T0.isoformat(), pushed_sha="abc", pushed_at=T0.isoformat(), **facts)
     state.transition("site_deploy", "failed", io.ctx.now(), "Amplify list-jobs: AccessDenied")
     state.save()

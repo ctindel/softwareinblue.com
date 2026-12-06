@@ -576,7 +576,8 @@ def mark(episode: int = typer.Argument(...), step: str = typer.Argument(...),
 
 
 # Steps whose result is derived from the one before; a rebuilt deploy must re-run them.
-DOWNSTREAM_OF = {"site_deploy": ("wait_amplify_build", "verify_podtrac_feed")}
+DOWNSTREAM_OF = {"site_deploy": ("wait_amplify_build", "verify_podtrac_feed"),
+                 "thumbnails": ("publish_site_assets",)}  # a re-rendered cover must be copied into the site again
 DOWNSTREAM_FACTS = ("amplify_job_ended_at", "amplify_errors", "verify_http_errors")
 
 

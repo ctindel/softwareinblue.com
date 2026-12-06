@@ -230,3 +230,29 @@ class ArtifactPaths:
         check_artifacts_base()  # after creating: closes the window where another user could swap it
         make_private_dir(self.artifacts_dir.parent)
         make_private_dir(self.artifacts_dir)
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def episode_folder_name(episode_id: object) -> str:
+    """The folder name the tracked episode images use: Episode02, Episode45, Episode23.5.
+
+    Only a plain number (optionally with one decimal part) is accepted, so the name can never
+    carry a separator or a `..` into a path.
+    """
+    s = str(episode_id).strip()
+    if not re.fullmatch(r"[0-9]+(\.[0-9]+)?", s):
+        raise ValueError(f"episode id {str(episode_id)[:20]!r} must be a number like 46 or 23.5")
+    head, dot, tail = s.partition(".")
+    return f"Episode{int(head):02d}" + (f".{tail}" if dot else "")
+
+
+def generated_dir(episode_id: object, repo: Optional[Path] = None) -> Path:
+    """Where an episode's generated design renders go: design/generated/<EpisodeFolder>/ (gitignored).
+
+    Only the images the site links are copied from here into the tracked site folder
+    (`podcast publish-site-assets`).
+    """
+    root = REPO_ROOT if repo is None else repo
+    return root / "design" / "generated" / episode_folder_name(episode_id)

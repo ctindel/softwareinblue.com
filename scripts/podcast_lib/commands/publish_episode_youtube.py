@@ -40,7 +40,7 @@ from typing import Callable, Optional
 import typer
 import yaml
 
-from scripts.podcast_lib import human_gate, outbound, youtube_studio
+from scripts.podcast_lib import config, human_gate, outbound, youtube_studio
 from scripts.podcast_lib.release import pages
 from scripts.podcast_lib.release.redact import redact
 from scripts.podcast_lib.yaml_io import atomic_write_text, update_yaml
@@ -91,10 +91,7 @@ def _load_metadata(episode_num: int) -> dict:
 
 
 def _default_thumbnail(episode_num: int) -> Path:
-    return (
-        REPO_ROOT / "hugosite" / "static" / "img" / "episode"
-        / f"Episode{episode_num:02d}" / "d1" / "thumbnail-youtube-1920x1080.png"
-    )
+    return config.generated_dir(episode_num, REPO_ROOT) / "d1" / "thumbnail-youtube-1920x1080.png"
 
 
 def _build_description(meta: dict) -> str:

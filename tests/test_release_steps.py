@@ -82,6 +82,7 @@ def test_the_deploy_adds_the_two_site_images_by_name_and_never_the_episode_folde
     """Why: the episode folder also holds tracked design leftovers (c1, d2 ...); a whole-folder `git add` would
     commit them, and anything else that appears there later."""
     from scripts.podcast_lib.release import site_assets
+    new_state(io, done=("thumbnails",))
     site_assets.publish(46, io.repo)
     stray = io.repo / "hugosite/static/img/episode/Episode46/c1/old.png"
     stray.parent.mkdir(parents=True)
@@ -705,7 +706,7 @@ def test_a_bad_guest_slug_never_reaches_git(io, slug):
     meta = copy.deepcopy(__import__("tests.release_fakes", fromlist=["META"]).META)
     meta["episode"]["guest"]["slug"] = slug
     write_meta(io, meta)
-    state = new_state(io, done=("episode_page", "wait_anchor_feed"), youtube_id="FULL46_abcd",
+    state = new_state(io, done=("episode_page", "wait_anchor_feed", "publish_site_assets"), youtube_id="FULL46_abcd",
                       anchor_ready_at=T0.isoformat())
     _git_script(io)
     r = advance(state, STEPS, io.ctx, only=["site_deploy"], go=["site_deploy"])
@@ -886,7 +887,7 @@ def test_a_crashed_push_does_not_lead_to_a_duplicate_amplify_build(io):
 
 def test_pushed_sha_survives_an_amplify_error_after_a_successful_push(io):
     state = _deploy_state(io)
-    for dep in ("episode_page", "wait_anchor_feed"):
+    for dep in ("episode_page", "wait_anchor_feed", "publish_site_assets"):
         state.transition(dep, "done", T0)
     _git_script(io)
     io.run_results["list-jobs"] = RunResult(255, "", "ExpiredToken")

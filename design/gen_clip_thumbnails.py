@@ -6,7 +6,7 @@ For each clip and each of its three quotes this renders, for both D styles:
 at 9:16 (1080x1920), 16:9 (1920x1080) and 1:1 (1080x1080).
 
 Output:
-  hugosite/static/img/episode/Episode<NN>/clips/clip<I>/q<k>/<style>-<name>.png
+  design/generated/Episode<NN>/clips/clip<I>/q<k>/<style>-<name>.png  (gitignored)
 
 Everything (fonts, palette, photo, the highlight rectangle, scrim, footer
 wordmark) comes from design/gen_sib_exports.py. That module reads sys.argv and
@@ -159,7 +159,7 @@ def render_clip_quote(exp: ModuleType, quote: str, highlight: Optional[str],
 
 
 def clip_dir(exp: ModuleType, out_root: Optional[Path], clip_number: int, quote_index: int) -> Path:
-    root = out_root if out_root is not None else exp.EPISODE_DIR / "clips"
+    root = out_root if out_root is not None else exp.OUT_DIR / "clips"
     return root / f"clip{clip_number}" / f"q{quote_index}"
 
 
