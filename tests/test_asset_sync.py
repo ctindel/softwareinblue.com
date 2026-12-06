@@ -251,3 +251,49 @@ def test_a_local_copy_that_does_not_match_its_source_is_never_renamed_into_place
     assert "local_copy" in err and "x.png" in err
     assert not (target(env) / "x.png").exists()
     assert not [p for p in target(env).iterdir() if p.name.startswith(".sync-")]
+
+
+def test_all_discovers_only_canonical_episode_folders_and_ignores_look_alikes(env):
+    """Why: --all must sync real episodes only; a near-miss name such as Episode1x, a lowercase episode05, or a plain
+    file called Episode05 is not an episode folder, so it is skipped and nothing is synced from it."""
+    for name in ("Episode46", "Episode1x", "notes"):
+        (env.gen_root / name).mkdir()
+    (env.gen_root / "Episode05").write_text("a file, not an episode folder")
+    assert asset_sync.discover_episodes() == ["46"]
+
+
+def test_all_ignores_a_lowercase_episode_folder(env):
+    """Why: episode05 is not the Episode<NN> form the archive and Drive use; it is skipped, never renamed or synced.
+    (Kept apart from the file named Episode05 above: on a case-insensitive disk the two names are one entry.)"""
+    make_gen(env, {"a.txt": b"a"}, episode="46")
+    (env.gen_root / "episode05").mkdir()
+    assert asset_sync.discover_episodes() == ["46"]
+
+
+def test_all_refuses_a_non_canonical_episode_number_and_writes_nothing(env):
+    """Why: Episode5 or Episode046 would map to a differently named folder (Episode05, Episode46); the whole --all run
+    refuses before anything is copied, so the person can rename the folder on purpose."""
+    make_gen(env, {"a.txt": b"a"}, episode="46")
+    for bad in ("Episode5", "Episode046"):
+        (env.gen_root / bad).mkdir()
+        (env.gen_root / bad / "b.txt").write_bytes(b"b")
+        with pytest.raises(SyncRefused):
+            asset_sync.discover_episodes()
+        assert sync_assets.run(None, local=True, drive=False, go=True, runner=_no_drive) == 2
+        assert not env.local.exists()
+        (env.gen_root / bad / "b.txt").unlink()
+        (env.gen_root / bad).rmdir()
+
+
+def test_all_never_touches_a_symlinked_episode_folder_target(env, tmp_path):
+    """Why: a symlinked Episode folder can point at any directory; --all must refuse it and leave that target exactly
+    as it was, with nothing copied anywhere."""
+    make_gen(env, {"a.txt": b"a"}, episode="46")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_bytes(b"not ours")
+    (env.gen_root / "Episode47").symlink_to(outside)
+    assert sync_assets.run(None, local=True, drive=False, go=True, runner=_no_drive) == 1
+    assert sorted(p.name for p in outside.iterdir()) == ["keep.txt"]
+    assert (outside / "keep.txt").read_bytes() == b"not ours"
+    assert not env.local.exists()
