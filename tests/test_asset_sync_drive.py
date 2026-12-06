@@ -32,6 +32,27 @@ def mentions(args: list[str], word: str) -> bool:
     return any(word in a.lower() for i, a in enumerate(args) if i not in skip)
 
 
+def gws_upload_bytes(args: list[str], cwd: Optional[str]) -> bytes:
+    """Read the --upload file the way gws does, or fail with gws's own error.
+
+    Seen with `gws drive files create --dry-run`: an absolute --upload path, or one that resolves outside the working
+    directory, is refused with error[validation]; a value starting with '-' is parsed as a flag and refused.
+    A run with no directory of its own (cwd None) is the scratch dir, so any absolute path is outside it."""
+    raw = args[args.index("--upload") + 1]
+    if raw.startswith("-"):
+        raise DriveError("gws drive files create failed: error[validation]: error: unexpected argument "
+                         f"'{raw[:2]}' found")
+    if cwd is None or os.path.isabs(raw):
+        raise DriveError(f"gws drive files create failed: error[validation]: --upload '{raw}' resolves to "
+                         f"'{raw}' which is outside the current directory")
+    base = Path(cwd).resolve()
+    target = (base / raw).resolve()
+    if not target.is_relative_to(base):
+        raise DriveError(f"gws drive files create failed: error[validation]: --upload '{raw}' resolves to "
+                         f"'{target}' which is outside the current directory")
+    return target.read_bytes()
+
+
 class Killed(BaseException):
     """A simulated kill of the run. BaseException, so no handler in the sync can swallow it."""
 
@@ -42,6 +63,7 @@ class FakeDrive:
     def __init__(self) -> None:
         self.files: dict[str, dict[str, Any]] = {}
         self.calls: list[tuple[list[str], Optional[str]]] = []
+        self.runs: list[tuple[list[str], Optional[str], Optional[str]]] = []  # (argv, account, cwd) of every call
         self.fail_next: list[tuple[str, str]] = []      # (verb prefix, message); each entry fails one matching call
         self.fail_names: set[str] = set()                # create of these names is refused (400)
         self.lost_reply_names: set[str] = set()          # create stores the file, then answers 503
@@ -74,9 +96,10 @@ class FakeDrive:
     def writes(self) -> list[list[str]]:
         return [args for args, _ in self.calls if " ".join(args[:3]) in GWS_WRITES]
 
-    def __call__(self, args, timeout=None, account=None):
+    def __call__(self, args, timeout=None, account=None, cwd=None):
         args = list(args)
         self.calls.append((args, account))
+        self.runs.append((args, account, cwd))
         if mentions(args, "permission") or mentions(args, "anyone"):
             raise AssertionError(f"a permission call reached gws: {args[:3]}")
         verb = " ".join(args[:3])
@@ -89,9 +112,9 @@ class FakeDrive:
         if verb == "drive files get":
             return self._get(args)
         if verb == "drive files create":
-            return self._create(args, account)
+            return self._create(args, account, cwd)
         if verb == "drive files update":
-            return self._update(args, account)
+            return self._update(args, account, cwd)
         raise AssertionError(f"unexpected gws call: {verb}")
 
     @staticmethod
@@ -117,7 +140,7 @@ class FakeDrive:
         if account in self.refuse_accounts:
             raise DriveError(f"gws {verb} failed: 403 forbidden: insufficient permissions")
 
-    def _create(self, args, account):
+    def _create(self, args, account, cwd):
         body = json.loads(args[args.index("--json") + 1])
         self._refused(account, "drive files create")
         parent = body.get("parents", [None])[0]
@@ -127,7 +150,7 @@ class FakeDrive:
         if name in self.fail_names:
             raise DriveError("gws drive files create failed: 400 bad request")
         mime = args[args.index("--upload-content-type") + 1]
-        data = Path(args[args.index("--upload") + 1]).read_bytes()
+        data = gws_upload_bytes(args, cwd)
         md5 = "0" * 32 if name in self.corrupt_names else None
         self.corrupt_names.discard(name)
         fid = self.add(name, parent, mime, data, md5=md5)
@@ -139,10 +162,10 @@ class FakeDrive:
             raise DriveError("gws drive files create failed: 503 backend error")
         return {"id": fid}
 
-    def _update(self, args, account):
+    def _update(self, args, account, cwd):
         self._refused(account, "drive files update")
         fid = self._param(args)["fileId"]
-        data = Path(args[args.index("--upload") + 1]).read_bytes()
+        data = gws_upload_bytes(args, cwd)
         self.files[fid]["data"] = data
         self.files[fid]["md5"] = hashlib.md5(data).hexdigest()
         return {"id": fid}
@@ -502,3 +525,76 @@ def test_local_only_does_not_read_the_ledger_at_all(env, drive):
     assert sync_assets.run("46", local=True, drive=False, go=True, runner=drive, sleep=[].append) == 0
     assert [p.name for p in archive_files(env)] == ["a.txt"]
     assert drive.calls == []
+
+
+def upload_runs(drive: FakeDrive) -> list[tuple[list[str], Optional[str]]]:
+    """(argv, cwd) of every gws call that sends a file (create or update)."""
+    return [(args, cwd) for args, _, cwd in drive.runs if "--upload" in args]
+
+
+def test_create_runs_from_the_file_parent_with_a_relative_upload_argument(env, drive):
+    """Why: gws takes --upload only for a path inside its working directory, so the upload runs from the file's own
+    folder (its real, resolved path) and names the file as ./<basename>. An absolute path is refused by gws."""
+    make_gen(env, {"a1/b.png": b"bravo"})
+    assert go(drive) == 0
+    creates = [(a, c) for a, c in upload_runs(drive) if a[:3] == ["drive", "files", "create"]]
+    assert len(creates) == 1
+    argv, cwd = creates[0]
+    assert cwd == os.path.realpath(env.gen_root / "Episode46" / "a1")
+    assert argv[argv.index("--upload") + 1] == "./b.png"
+
+
+def test_update_runs_from_the_file_parent_with_a_relative_upload_argument(env, drive):
+    """Why: the update path sends the same file bytes and is refused by the same gws rule, so it gets the same cwd
+    and relative argument as create."""
+    make_gen(env, {"a1/b.png": b"one"})
+    assert go(drive) == 0
+    make_gen(env, {"a1/b.png": b"one, now longer"})
+    drive.runs.clear()
+    assert go(drive) == 0
+    updates = [(a, c) for a, c in upload_runs(drive) if a[:3] == ["drive", "files", "update"]]
+    assert len(updates) == 1
+    argv, cwd = updates[0]
+    assert cwd == os.path.realpath(env.gen_root / "Episode46" / "a1")
+    assert argv[argv.index("--upload") + 1] == "./b.png"
+
+
+def test_no_gws_argument_is_an_absolute_path(env, drive):
+    """Why: an absolute path in any argv is the form gws refuses when it is outside the working directory; the run
+    must never send one, for uploads or for any other call."""
+    make_gen(env, {"a.txt": b"a", "a1/b.png": b"b"})
+    assert go(drive) == 0
+    assert drive.runs
+    for argv, _, _ in drive.runs:
+        assert not [a for a in argv if os.path.isabs(a)], argv[:3]
+
+
+def test_calls_without_an_upload_keep_gws_in_its_scratch_directory(env, drive):
+    """Why: list, get and folder create never read a local file; they stay in the scratch directory (cwd None, which
+    drive_share maps to a fresh temp dir), so a stray gws output file cannot land in the source tree."""
+    make_gen(env, {"a.txt": b"a"})
+    assert go(drive) == 0
+    plain = [cwd for args, _, cwd in drive.runs if "--upload" not in args]
+    assert plain
+    assert all(cwd is None for cwd in plain)
+
+
+def test_a_file_whose_name_starts_with_a_dash_is_uploaded_as_a_path_not_a_flag(env, drive):
+    """Why: a bare -rf.png is read by gws as a flag and refused. The ./ form makes it a path, so the file uploads."""
+    make_gen(env, {"-rf.png": b"dash"})
+    assert go(drive) == 0
+    (argv, _), = upload_runs(drive)
+    assert argv[argv.index("--upload") + 1] == "./-rf.png"
+    assert len(drive.named("-rf.png")) == 1
+    assert ledger()["-rf.png"]["drive_file_id"] == drive.named("-rf.png")[0]
+
+
+def test_a_run_passes_gws_upload_validation_for_create_and_update(env, drive):
+    """Why: regression for the first real run, which failed with gws's 'outside the current directory' validation error
+    on the absolute --upload path. The fake enforces gws's rule on every upload, so this run fails on the old code."""
+    seed_generated(drive)
+    make_gen(env, {"a1/b.png": b"one"})
+    assert go(drive) == 0
+    make_gen(env, {"a1/b.png": b"one, changed"})
+    assert go(drive) == 0
+    assert [a[:3] for a, _ in upload_runs(drive)] == [["drive", "files", "create"], ["drive", "files", "update"]]

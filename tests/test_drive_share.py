@@ -381,6 +381,19 @@ def test_gws_runs_in_a_scratch_directory_never_the_repo(monkeypatch):
     assert not Path(seen["cwd"]).exists()  # the scratch directory is removed after the call
 
 
+def test_gws_can_run_in_a_given_directory_for_a_relative_upload(monkeypatch, tmp_path):
+    """Why: gws accepts --upload only for a path inside its working directory, so the asset sync runs an upload in the
+    file's own folder. The default stays the scratch directory; a caller may name its own."""
+    seen: dict = {}
+
+    def run(argv, **kw):
+        seen["cwd"] = kw["cwd"]
+        return _Proc()
+    monkeypatch.setattr(drive_share.subprocess, "run", run)
+    REAL_GWS(["drive", "files", "create"], cwd=tmp_path)
+    assert Path(seen["cwd"]) == tmp_path
+
+
 def test_gws_scratch_output_never_lands_in_the_repo(monkeypatch):
     def run(argv, **kw):
         Path(kw["cwd"], "download.html").write_text("<html>stray</html>")  # what gws does on delete
