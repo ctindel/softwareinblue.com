@@ -86,6 +86,10 @@ class FakeLocator:
 
     def set_input_files(self, path: str) -> None:
         self.page.uploads.append((self.key, path))
+        n = len(self.page.uploads)
+        if n in self.page.accept_on:  # this selection is accepted: the details form appears
+            self.page.visible.add("title_box")
+        self.page.on_file_set(self.page, n)
 
     def wait_for(self, state: str, timeout: int) -> None:
         if self.key not in self.page.visible:
@@ -126,8 +130,15 @@ class FakePage:
         self.body = "YouTube Studio"
         self.gotos: list[str] = []
         self.on_goto = lambda url: None
+        self.dialogs: list["FakeDialog"] = []  # every role=dialog element, in DOM order
+        self.dialog_clicks: list[tuple[str, str]] = []  # (heading, button name) for each click on a dialog
+        self.accept_on: set[int] = set()  # file selections (1-based) after which the details form appears
+        self.form_on_dismiss = False  # closing any dialog makes the details form appear
+        self.on_file_set = lambda page, n: None  # hook: runs after each file selection
 
-    def get_by_role(self, role: str, name) -> FakeLocator:
+    def get_by_role(self, role: str, name=None) -> FakeLocator:
+        if role == "dialog" and name is None:  # the driver lists every dialog and reads each one
+            return FakeDialogList(self)
         if role == "link":
             raise AssertionError("the video link must be looked up inside the upload dialog, never on the page")
         return FakeLocator(self, _key_for(role, name.pattern))
@@ -169,6 +180,91 @@ class FakeContext:
     @property
     def storage_state(self):
         raise AssertionError("the driver read storage state")
+
+
+class FakeDialog:
+    """A role=dialog element. Its first line is the heading, as the driver reads it."""
+
+    def __init__(self, heading: str, body: str = "", buttons: tuple[str, ...] = ("Got it",)) -> None:
+        self.heading = heading
+        self.body = body
+        self.buttons = list(buttons)
+        self.visible = True
+
+    def text(self) -> str:
+        return f"{self.heading}\n\n{self.body}"
+
+
+def _modal(heading: str = "You're all set", buttons: tuple[str, ...] = ("Got it",)) -> FakeDialog:
+    """The announcement in the 2026-12-06 Episode 46 snapshot."""
+    return FakeDialog(heading, "You already have access to this feature.\n\nTry refreshing the page.", buttons)
+
+
+def _upload_dialog() -> FakeDialog:
+    """The Upload dialog before a file is chosen (snapshot text), with an allowlisted button to tempt a click."""
+    return FakeDialog("Upload videos",
+                      "Drag and drop video files to upload\n\nSelect files\n\n"
+                      "By submitting your videos to YouTube, you acknowledge that you agree to YouTube's "
+                      "Terms of Service and Community Guidelines.",
+                      buttons=("Select files", "Got it"))
+
+
+class FakeDialogList:
+    def __init__(self, page: FakePage) -> None:
+        self.page = page
+
+    def count(self) -> int:
+        return len(self.page.dialogs)
+
+    def nth(self, i: int) -> "FakeDialogNode":
+        return FakeDialogNode(self.page, self.page.dialogs[i])
+
+
+class FakeDialogNode:
+    def __init__(self, page: FakePage, dialog: FakeDialog) -> None:
+        self.page = page
+        self.dialog = dialog
+
+    def is_visible(self) -> bool:
+        return self.dialog.visible
+
+    def inner_text(self) -> str:
+        return self.dialog.text()
+
+    def get_by_role(self, role: str, name=None) -> "FakeButtonList":
+        assert role == "button" and name is None, "a dialog's buttons are read by role only"
+        return FakeButtonList(self.page, self.dialog)
+
+
+class FakeButtonList:
+    def __init__(self, page: FakePage, dialog: FakeDialog) -> None:
+        self.page = page
+        self.dialog = dialog
+
+    def count(self) -> int:
+        return len(self.dialog.buttons)
+
+    def nth(self, i: int) -> "FakeButtonNode":
+        return FakeButtonNode(self.page, self.dialog, self.dialog.buttons[i])
+
+
+class FakeButtonNode:
+    def __init__(self, page: FakePage, dialog: FakeDialog, name: str) -> None:
+        self.page = page
+        self.dialog = dialog
+        self.name = name
+
+    def is_visible(self) -> bool:
+        return True
+
+    def inner_text(self) -> str:
+        return self.name
+
+    def click(self) -> None:
+        self.page.dialog_clicks.append((self.dialog.heading, self.name))
+        self.page.dialogs.remove(self.dialog)  # a click on a button closes its dialog
+        if self.page.form_on_dismiss:
+            self.page.visible.add("title_box")
 
 
 UPLOAD_DIALOG_PRESENT = {"upload_dialog", "video_link"}
@@ -1124,3 +1220,190 @@ def test_an_escape_from_a_relative_argument_prints_no_absolute_path(paths, maste
     with pytest.raises(ys.SpecError, match="must be under") as e:
         ys.validate(_spec(paths, video=Path("../Other/SIB_E46_Final.mp4"), video_root=masters))
     assert str(masters.resolve()) not in str(e.value) and str(paths["repo"]) not in str(e.value)
+
+
+# ---------------------------------------------------------------------------
+# Announcement dialogs over the upload (the Episode 46 live failure, 2026-12-06).
+# "You're all set / Got it" sat over the Upload dialog; the file was never accepted and the
+# details form never appeared. The driver closes ONLY allowlisted announcements and never
+# clicks anything else.
+# ---------------------------------------------------------------------------
+
+def _studio_at_upload(*, dialogs=(), accept_on=(1,), form_on_dismiss: bool = False, on_file_set=None) -> FakePage:
+    """Signed-in Studio before any file is chosen: the details form is hidden until a selection is accepted."""
+    p = _signed_in_studio()
+    p.visible.discard("title_box")
+    p.dialogs = list(dialogs)
+    p.accept_on = set(accept_on)
+    p.form_on_dismiss = form_on_dismiss
+    if on_file_set is not None:
+        p.on_file_set = on_file_set
+    _edit_page_shows(p, visibility="Public")
+    return p
+
+
+def _record_sleeps(monkeypatch, paths_clock_tick, on_sleep=None) -> list[float]:
+    """Wrap the fake clock's sleep so each slice is recorded; `on_sleep(n)` runs after the n-th slice."""
+    sleeps: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        paths_clock_tick(seconds)
+        if on_sleep is not None:
+            on_sleep(len(sleeps))
+    monkeypatch.setattr(ys, "_sleep", sleep)
+    return sleeps
+
+
+def test_an_announcement_over_studio_is_closed_before_the_upload_starts(paths, capsys):
+    """Why: the live run stalled behind 'You're all set' before any file was chosen. Closing it is what lets the
+    upload begin, and the closing is logged so a run that needed it says so."""
+    page = _studio_at_upload(dialogs=[_modal()])
+    res = ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert res.video_id == "AAAAAAAAAAA"
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+    assert page.uploads == [("file_input", str(paths["video"]))]
+    assert "[youtube] dismissed-interstitial: You're all set" in capsys.readouterr().err
+
+
+def test_a_modal_that_appears_after_the_file_is_chosen_is_closed_and_the_form_then_appears_without_a_second_choice(paths):
+    """Why: when the modal is what hid the form, closing it is enough; choosing the file again would risk a second upload."""
+    page = _studio_at_upload(accept_on=(), form_on_dismiss=True,
+                             on_file_set=lambda p, n: p.dialogs.append(_modal()))
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+    assert len(page.uploads) == 1
+
+
+@pytest.mark.parametrize("buttons", [("Next",), ("got it",), ("Got it!",), ("Dismiss all",), ("Got it", "Learn more"), ()])
+def test_a_dialog_with_any_button_off_the_allowlist_is_never_clicked_and_stops_the_run(paths, buttons):
+    """Why: an unknown dialog may be asking something (a publish or a discard); a guess could commit the upload."""
+    page = _studio_at_upload(dialogs=[_modal(heading="Heads up", buttons=buttons)])
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    err = exc.value
+    assert err.step == "open-studio"
+    assert "Heads up" in str(err) and str(err.snapshot) in str(err)
+    assert page.dialog_clicks == [] and page.uploads == []
+
+
+@pytest.mark.parametrize("word", ["Publish", "Schedule", "Save", "Done", "Delete", "Confirm", "Visibility",
+                                  "Public", "Private", "Unlisted", "Copyright", "Terms"])
+def test_a_dialog_that_mentions_a_forbidden_word_is_never_clicked_even_with_a_close_button(paths, word):
+    """Why: a Close on a dialog about publishing or deleting is not an announcement; it must not be pressed."""
+    page = _studio_at_upload(dialogs=[FakeDialog("Notice", f"Choose {word} to continue.", buttons=("Close",))])
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "open-studio"
+    assert page.dialog_clicks == []
+
+
+def test_the_upload_dialog_is_never_closed_even_with_an_allowlisted_button(paths):
+    """Why: closing the Upload dialog would cancel the upload the driver is in the middle of."""
+    page = _studio_at_upload(dialogs=[_upload_dialog()], accept_on=())
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"  # the form never came; the dialog was left alone
+    assert page.dialog_clicks == []
+
+
+def test_the_upload_dialog_is_exempt_by_its_heading_alone(paths):
+    """Why: the heading exemption must hold even when the dialog text has no forbidden word."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("Upload videos", "Select files", buttons=("Got it",))]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 0
+    assert page.dialog_clicks == []
+
+
+def test_at_most_three_dialogs_are_closed_per_check():
+    """Why: a loop of announcements must not turn one check into an unbounded run of clicks."""
+    page = FakePage()
+    page.dialogs = [_modal(heading=f"News {i}") for i in range(5)]
+    log: list[str] = []
+    assert ys.dismiss_interstitials(page, log.append) == 3
+    assert len(page.dialog_clicks) == 3 and len(page.dialogs) == 2
+    assert sum(m.startswith("[youtube] dismissed-interstitial: ") for m in log) == 3
+
+
+def test_a_hidden_dialog_is_ignored_even_when_its_text_would_stop_the_run():
+    page = FakePage()
+    hidden = FakeDialog("Delete this video?", "This cannot be undone.", buttons=("Next",))
+    hidden.visible = False
+    page.dialogs = [hidden]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 0
+
+
+def test_an_unknown_dialog_that_appears_while_the_form_is_awaited_stops_the_run_without_a_click(paths, monkeypatch):
+    """Why: the unknown dialog can appear at any point in the wait; the wait must not carry on past it."""
+    page = _studio_at_upload(accept_on=())
+    _record_sleeps(monkeypatch, ys._sleep, on_sleep=lambda n: page.dialogs.append(
+        FakeDialog("Confirm your changes", "Save the edits now.", buttons=("Got it",))) if n == 2 else None)
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form" and "Confirm your changes" in str(exc.value)
+    assert page.dialog_clicks == []
+
+
+def test_the_file_is_chosen_again_once_after_a_dialog_is_closed_and_the_form_still_has_not_appeared(paths):
+    """Why: the modal may have swallowed the first selection; the second, 10 s later, is the one the form answers."""
+    times: list[float] = []
+
+    def on_file_set(p, n):
+        times.append(ys._now())
+        if n == 1:
+            p.dialogs.append(_modal())
+    page = _studio_at_upload(accept_on=(2,), on_file_set=on_file_set)
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert len(page.uploads) == 2 and page.uploads[1] == ("file_input", str(paths["video"]))
+    assert times == [0.0, 10.0]  # not before the 10 s bound
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+
+
+def test_the_file_is_chosen_at_most_once_more_even_when_more_dialogs_keep_coming(paths):
+    """Why: a second upload must never start because a dialog keeps reappearing."""
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: p.dialogs.append(_modal()))
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"
+    assert len(page.uploads) == 2
+    assert len(page.dialog_clicks) == 2
+
+
+def test_the_file_is_not_chosen_again_while_the_upload_is_running(paths):
+    """Why: a second selection during a running upload would start a second upload of the same video."""
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: p.dialogs.append(_modal()))
+    page.body = "Uploading Episode46_Final.mp4 12%"
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"
+    assert len(page.uploads) == 1
+
+
+def test_the_file_is_not_chosen_again_when_no_dialog_was_closed(paths):
+    """Why: without an interstitial there is no known cause, so the driver waits rather than guessing."""
+    page = _studio_at_upload(accept_on=())
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"
+    assert len(page.uploads) == 1
+
+
+def test_the_details_form_is_polled_in_five_second_slices_and_dialogs_are_checked_between_them(paths, monkeypatch):
+    """Why: a modal that appears mid-wait must be closed by the next slice, not after the whole 120 s."""
+    page = _studio_at_upload(accept_on=(), form_on_dismiss=True)
+    sleeps = _record_sleeps(monkeypatch, ys._sleep,
+                            on_sleep=lambda n: page.dialogs.append(_modal()) if n == 2 else None)
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert sleeps == [5, 5]
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+
+
+def test_the_details_form_wait_is_still_120_seconds_in_total(paths, monkeypatch):
+    """Why: polling in slices must not lengthen or shorten the wait a stuck upload gets."""
+    assert ys.UI_TIMEOUT_S == 120
+    page = _studio_at_upload(accept_on=())
+    sleeps = _record_sleeps(monkeypatch, ys._sleep)
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"
+    assert sleeps == [5] * 24 and sum(sleeps) == 120
