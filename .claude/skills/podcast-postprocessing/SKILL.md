@@ -382,7 +382,7 @@ Drive copies are private: the sync never changes a permission. Each upload is ch
 size and md5 Drive stores, and a file is recorded in `~/.config/sib-buffer/asset-ledgers/` (0600)
 only after that check. A rerun uploads only files whose sha256 changed. Nothing is ever deleted on
 either side. A failure stops the run and names the link (`local_copy`, `drive_auth`,
-`drive_folder`, `drive_upload:<path>`, `verify:<path>`, `ledger`); rerun after fixing it.
+`drive_folder`, `drive_upload:<path>`, `verify:<path>`, `ledger`; `plan` for a refusal while planning, with no absolute path in the message); rerun after fixing it. The first real sync of an episode is run by hand, `python3 podcast.py sync-assets <N> --go`, before the release engine's `sync_assets` step is relied on: a long first upload holds the episode's release lock while it runs, so every other release command for that episode waits (exit 3) until it finishes.
 
 **Caveats:** the initial full sync is about 6,900 files and 2.8 GB. It is resumable (the ledger is
 written after each file), but the dry run counts Drive work from the ledger only, not from Drive.

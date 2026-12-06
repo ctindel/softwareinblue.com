@@ -19,7 +19,7 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --only publish-site --j
 ```
 
 3. Act on the exit code. On exit 3, run the same command again after `wake_in` seconds (under `/loop`: `ScheduleWakeup` with `delaySeconds = wake_in` and this skill as the prompt).
-4. When the run ends (exit 0, 1, or 5 with nobody to answer), run `sib-retrospective`.
+4. When the run ends (exit 0, 5 with nobody to answer, or 1 for a failure other than `sync_assets` alone), run `sib-retrospective`.
 
 ## Exit codes
 
@@ -29,7 +29,7 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --only publish-site --j
 | 3 | waiting / running; also a selected step queued behind a wait outside the selection, or another release command holds the lock (`wake_in` 60) | run the same command again after `wake_in` seconds |
 | 5 | needs the user | run the `sib-intake` skill, then this command again |
 | 4 | blocked (integration pending) | relay the printed message verbatim; stop |
-| 1 | failed | relay the printed message verbatim (it names the broken link); stop |
+| 1 | failed | **Exception: `sync_assets` alone.** When the only `failed` row is `sync_assets`, the site publish is not stopped: relay its message verbatim (it names the broken link), tell the user `python3 -m scripts.podcast_lib.release retry <EPISODE> sync_assets` once the link is fixed, then keep going. A waiting row -> run this command again after 300 s; `needs_user` not empty -> handle it as exit 5 does; nothing waiting and nothing needed -> run `sib-retrospective` and stop. Otherwise relay the printed message verbatim (it names the broken link); stop |
 | 2 | no state file, bad arguments, or a refused `go` | read the printed message. Only if it says `No release state` run `python3 -m scripts.podcast_lib.release init <EPISODE>`; otherwise fix the arguments. `refused: ... needs a human` means the user must run that command in a terminal (see `sib-intake`) |
 
 ## Next step

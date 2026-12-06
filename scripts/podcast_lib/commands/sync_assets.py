@@ -6,7 +6,7 @@ exit code it gives.
 
 Dry run is the default: it prints the counts and bytes that --go would copy and upload, reads the source and the
 ledger, and calls no gws command and writes nothing. --go runs, one episode at a time, and stops at the first broken
-link (the message names it: local_copy, drive_auth, drive_folder, drive_upload:<path>, verify:<path>, ledger).
+link (the message names it: plan, local_copy, drive_auth, drive_folder, drive_upload:<path>, verify:<path>, ledger).
 Exit codes: 0 done or dry run; 1 failed (the link is named; progress already recorded is kept); 2 refused (nothing
 changed: bad arguments, an unsafe state, or another sync running).
 """

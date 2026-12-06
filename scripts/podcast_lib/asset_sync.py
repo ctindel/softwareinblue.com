@@ -13,7 +13,8 @@ Drive copies are PRIVATE. This module never changes a permission and never calls
 Dry run is the default: it reads the source and the ledger and prints what --go would copy and upload. It makes no
 gws call and writes nothing. Its Drive count comes from the ledger alone; the real run also looks at Drive by name.
 
-A broken link stops the run at once and is named: local_copy, drive_auth, drive_folder, drive_upload:<relpath>,
+A broken link stops the run at once and is named: plan (a refusal while planning, from the release step), local_copy,
+drive_auth, drive_folder, drive_upload:<relpath>,
 verify:<relpath>, or ledger. Exit codes: 0 done or dry run; 1 failed (link named); 2 refused (nothing changed).
 """
 from __future__ import annotations
@@ -127,10 +128,10 @@ def local_target(folder: str) -> Path:
     target = episode_dir / GENERATED_SUBDIR
     for part in (episode_dir, target):
         if part.is_symlink():
-            raise SyncFailed("local_copy", f"{part} is a symlink; refused")
+            raise SyncFailed("local_copy", f"{part.relative_to(archive).as_posix()} is a symlink; refused")
     real_root = os.path.realpath(archive)
     if os.path.commonpath([os.path.realpath(target), real_root]) != real_root:
-        raise SyncFailed("local_copy", f"{target} resolves outside the archive root; refused")
+        raise SyncFailed("local_copy", f"{folder}/{GENERATED_SUBDIR} resolves outside the archive root; refused")
     return target
 
 
@@ -208,7 +209,7 @@ def _walk(directory: Path, prefix: str, out: list[tuple[str, Path]]) -> None:
 def scan_source(gen: Path) -> list[Source]:
     """Every file under the generated dir, sorted, with its digest. Symlinks anywhere in it are refused."""
     if gen.is_symlink() or not gen.is_dir():
-        raise SyncRefused(f"{gen} is not a directory (or is a symlink)")
+        raise SyncRefused(f"{gen.name} is not a directory (or is a symlink)")
     found: list[tuple[str, Path]] = []
     _walk(gen, "", found)
     return [Source(rel, path, digest_of(path)) for rel, path in found]
@@ -281,14 +282,15 @@ def read_ledger(folder: str) -> dict[str, dict[str, Any]]:
     try:
         fd = open_private(path, os.O_RDONLY)
     except (PrivateFileError, OSError) as e:
-        raise SyncRefused(f"{path}: {e}") from None
+        raise SyncRefused(f"{path.name} is not a private file (a regular file, owned by you, mode 0600); "
+                          "fix its mode by hand") from None
     with os.fdopen(fd) as f:
         try:
             data = json.load(f)
         except ValueError:
-            raise SyncRefused(f"{path} is not valid JSON; fix or move it by hand") from None
+            raise SyncRefused(f"{path.name} is not valid JSON; fix or move it by hand") from None
     if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
-        raise SyncRefused(f"{path} does not hold a relpath-to-entry mapping; fix or move it by hand")
+        raise SyncRefused(f"{path.name} does not hold a relpath-to-entry mapping; fix or move it by hand")
     return data
 
 
@@ -528,7 +530,7 @@ def plan_episode(episode: str, *, local: bool, drive: bool) -> EpisodePlan:
     gen = _generated_dir(episode)
     sources = scan_source(gen)
     if not sources:
-        raise SyncRefused(f"{gen} holds no files; nothing to sync")
+        raise SyncRefused(f"{gen.name} holds no files; nothing to sync")
     copies = plan_local(sources, local_target(folder)) if local else None
     ledger = None
     if drive:
@@ -561,15 +563,25 @@ def apply_episode(plan: EpisodePlan, *, local: bool, drive: bool, go: bool, allo
             print(f"  drive: {done} file(s) uploaded or updated; ledger {ledger_path(folder)}")
 
 
+def _planned(episode: str) -> EpisodePlan:
+    """plan_episode for the release engine: a refusal there names its link `plan`, so the stored failure says where
+    it broke. Nothing was written, and the message carries no absolute path."""
+    try:
+        return plan_episode(episode, local=True, drive=True)
+    except SyncRefused as e:
+        raise SyncFailed("plan", str(e)) from None
+
+
 def sync_episode(episode: str, *, go: bool, runner: Optional[Runner] = None,
                  sleep: Callable[[float], None] = time.sleep) -> EpisodePlan:
     """One episode, local and Drive: what `sync-assets <N> --go` does for it. The release engine calls this.
 
     Every check runs first, under the run lock, so a refusal writes nothing. Without `go` it only plans. Raises
-    SyncBusy (another sync holds the lock), SyncRefused, or SyncFailed, whose `link` names the broken link."""
+    SyncBusy (another sync holds the lock), or SyncFailed whose `link` names the broken link (`plan` for a planning
+    refusal)."""
     if not go:
-        return plan_episode(episode, local=True, drive=True)
+        return _planned(episode)
     with run_lock():
-        plan = plan_episode(episode, local=True, drive=True)
+        plan = _planned(episode)
         apply_episode(plan, local=True, drive=True, go=True, allow_fallback=False, runner=runner, sleep=sleep)
     return plan
