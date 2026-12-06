@@ -1756,3 +1756,14 @@ def test_a_title_that_differs_only_by_whitespace_is_accepted(paths):
     page = _signed_in_studio()
     _edit_page_shows(page, visibility="Public", title="Episode 46 |\u00a0Jenny  White")
     assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+@pytest.mark.parametrize("word", ["Discard", "Cancel", "Remove", "Leave", "Delete", "Replace", "Abort", "Save",
+                                  "Publish", "Schedule", "Terms", "Copyright", "Confirm", "Done", "Visibility"])
+def test_each_blocking_word_alone_stops_an_otherwise_announcement_dialog(word):
+    """Why (F-4): each word is a reason to stop, not only the upload words. Tested alone, so no other word can mask it."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("Notice", f"Choose {word.lower()} to continue.", buttons=("Close",))]
+    with pytest.raises(ys.UnknownDialog):
+        ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == []
