@@ -328,3 +328,15 @@ def test_a_symlinked_archive_root_is_still_the_owners_choice_and_syncs(env, tmp_
     make_gen(env, {"x.txt": b"new"})
     assert local_run() == 0
     assert (real / "Episode46" / "generated" / "x.txt").read_bytes() == b"new"
+
+
+def test_a_symlinked_generated_folder_that_stays_inside_the_archive_is_still_refused(env):
+    """Why: a link can point at a sibling folder that is still inside the archive root; the root check alone would
+    accept it, so the symlink check is what keeps a copy from landing in the wrong episode's folder."""
+    make_gen(env, {"x.txt": b"new"})
+    sibling = env.local / "Episode99" / "generated"
+    sibling.mkdir(parents=True)
+    (env.local / "Episode46").mkdir()
+    (env.local / "Episode46" / "generated").symlink_to(sibling)
+    assert local_run() == 1
+    assert list(sibling.iterdir()) == []

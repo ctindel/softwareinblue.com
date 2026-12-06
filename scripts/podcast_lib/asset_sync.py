@@ -114,6 +114,21 @@ def local_root() -> Path:
     return Path(os.environ.get(LOCAL_ROOT_ENV) or DEFAULT_LOCAL_ROOT).expanduser()
 
 
+def local_target(folder: str) -> Path:
+    """<archive>/<Episode<NN>>/generated. Refused when the Episode or generated folder is a symlink, or when it resolves
+    outside the archive root. The archive root itself is the owner's configured location and may be a link."""
+    archive = local_root()
+    episode_dir = archive / folder
+    target = episode_dir / GENERATED_SUBDIR
+    for part in (episode_dir, target):
+        if part.is_symlink():
+            raise SyncFailed("local_copy", f"{part} is a symlink; refused")
+    real_root = os.path.realpath(archive)
+    if os.path.commonpath([os.path.realpath(target), real_root]) != real_root:
+        raise SyncFailed("local_copy", f"{target} resolves outside the archive root; refused")
+    return target
+
+
 def drive_root_id() -> str:
     fid = os.environ.get(DRIVE_ROOT_ENV) or DRIVE_ROOT_ID
     if not drive_share.FILE_ID.fullmatch(fid):
@@ -498,7 +513,7 @@ def sync_episode(episode: str, *, local: bool, drive: bool, go: bool, allow_fall
         raise SyncRefused(f"{gen} holds no files; nothing to sync")
     print(f"{folder}: {len(sources)} files, {_mb(sum(s.digest.size for s in sources))} in {gen}")
     if local:
-        target = local_root() / folder / GENERATED_SUBDIR
+        target = local_target(folder)
         copies = plan_local(sources, target)
         print(f"  local: copy {len(copies)} file(s) ({_mb(sum(c.source.digest.size for c in copies))}); "
               f"{len(sources) - len(copies)} already identical -> {target}")
