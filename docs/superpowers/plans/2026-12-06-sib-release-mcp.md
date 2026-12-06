@@ -38,7 +38,7 @@ Any failure returns `{status, broken_link, since, retry_after_s}` and nothing el
 | `status` | When | `broken_link` | `retry_after_s` |
 |---|---|---|---|
 | `busy` | more than `MAX_CONCURRENT` (2) calls are in flight: the excess call is answered at once and starts nothing (`retry_after_s` 5). The release CLI's exit 3 (a held state lock) also maps here as a defensive branch. | `null` | 5 or 60 |
-| `unreachable` | the CLI did not finish within 60 s, or the Mac could not start it | `engine` or `mac_server` | 60 |
+| `unreachable` | the CLI did not finish within 60 s (the child's process group is killed and reaped), or the Mac could not start it | `engine` or `mac_server` | 60 |
 | `error` | the CLI refused or failed; its JSON is malformed or inconsistent; a stream exceeded its cap; or the input was invalid | `null` for invalid input; `engine`, or `auth` when the grants store is unusable | `null` |
 
 Exit 3 is defensive. The real `status` and `intake` commands take no episode lock, so they never exit 3 in normal
@@ -55,15 +55,23 @@ itself never returns it.
 | Calls in flight | `MAX_CONCURRENT` = 2 | `busy`, `retry_after_s` 5, nothing is started |
 | CLI stdout | 1 MiB | the child is stopped; `error`, `engine` |
 | CLI stderr | 64 KiB | the child is stopped; `error`, `engine` |
+| Cleanup | any failure after the child starts (a reader that cannot start, a wait that raises, a timeout, an overflow) | the child's process group is killed, the child is reaped, the pipes are closed |
 | CLI wall time | 60 s | the child is killed; `unreachable`, `engine` |
 | Step message | 500 characters | clipped with `...`; a trailing piece of the token is removed |
+
+### Event loop and worker threads
+
+The MCP registration (`MCP_TOOLS`) is async. The concurrency slot is taken on the event loop before the work is
+dispatched, and the blocking body runs in a worker thread (`asyncio.to_thread`). FastMCP would otherwise run a sync
+tool on the loop itself, so one slow engine call would stall every request, including the `busy` answer. The plain
+sync tools (`TOOLS`) keep the same names and signatures for direct Python callers and the tests.
 
 ## Configuration
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `SIB_RELEASE_MCP_TOKEN` | (required) | Bearer token, at least 24 characters from `A-Z a-z 0-9 . _ ~ -`. The server refuses to start without it. |
-| `SIB_RELEASE_BIND` | `127.0.0.1` | An IP literal: IPv4, or IPv6 (for example `fd7a:115c:a1e0::1`, the Tailscale ULA form). Hostnames are refused. `0.0.0.0` and `::` are refused, because they would expose every interface. |
+| `SIB_RELEASE_BIND` | `127.0.0.1` | An IP literal: IPv4, or IPv6 (for example `fd7a:115c:a1e0::1`, the Tailscale ULA form). Hostnames are refused. Every wildcard spelling is refused: `0.0.0.0`, `::`, `::0`, `0:0:0:0:0:0:0:0`, and the IPv4-mapped `::ffff:0.0.0.0` and `::ffff:0:0`. The check compares the address value, so it does not depend on the Python version. |
 | `SIB_RELEASE_PORT` | `8851` | TCP port. |
 
 An IPv6 bind is written in brackets in the Host and Origin allowlist (`[::1]:8851`, `http://[::1]:8851`), which is how
@@ -97,12 +105,16 @@ environment allowlist, `shell=False`, stdin closed, the output and concurrency l
 rule, the `go_*` rule, link and message reduction, the egress walker, IPv4 and IPv6 allowlists, bearer auth with a fake
 ASGI app, and state immutability in a fake run.
 
+Verified with `mcp` 1.30.0 in a throwaway venv (`mcp<2`: the 2.x series removed `FastMCP`, which the codebase's
+carousel server uses): the FastMCP registration, the bearer-gated HTTP app through the starlette test client, the
+event-loop test (three slow calls, the third answered `busy` at once), and the strict argument schema (`True`, `46.0`
+and `"46"` refused). Under the system Python, where `mcp` is not
+installed, those four tests are skipped (the registration, the transport, the event loop, and the argument coercion).
+
 Not verified:
 
-- The real `mcp` registration and HTTP transport. The `mcp` package is not installed in this environment, so those two
-  tests are skipped.
+- `mcp` 2.x. The codebase's API is the 1.x `FastMCP`; a move to 2.x would need a port.
+- A live HTTP server bound to a Tailscale address, and a client on the other end of it.
 - The engine's real `status --json` and `intake --json` output beyond the fake shapes in the tests.
-- Whether FastMCP's pydantic layer coerces a string episode before it reaches the function. The function rejects
-  strings, but the framework may convert them first.
 - The launchd and caffeinate setup.
 - The engine's own read-only property: `status` and `intake` were read as code, not run against an episode.
