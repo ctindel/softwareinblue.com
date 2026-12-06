@@ -298,3 +298,16 @@ def test_the_cli_scrubs_a_path_in_an_unexpected_error_text(io, drive, tmp_path, 
     err = capsys.readouterr().err
     assert "failed: unexpected " in err and "~/work/secret.png" in err, err
     assert_no_local_path(err, tmp_path)
+
+
+def test_a_failed_drive_call_raises_its_text_without_a_path(io, drive, tmp_path):
+    """Why: the failure text of a broken link is scrubbed before it is cut to 300 characters. Checked at the layer that
+    raises it, not only through the step's second scrub."""
+    new_state(io, done=SYNC_INPUTS)
+    gen_file = io.repo / "design" / "generated" / "Episode46" / "d1" / "t.png"
+    drive.fail_next.append(("drive files create", f"400 bad request for {gen_file}"))
+    with pytest.raises(asset_sync.SyncFailed) as raised:
+        asset_sync.sync_episode("46", go=True, runner=drive, sleep=lambda s: None)
+    assert str(raised.value).startswith("drive_folder: "), str(raised.value)  # the first call is a folder create
+    assert "<generated>/Episode46/d1/t.png" in str(raised.value), str(raised.value)
+    assert_no_local_path(str(raised.value), tmp_path)
