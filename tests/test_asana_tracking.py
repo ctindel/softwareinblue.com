@@ -755,3 +755,41 @@ def test_checkpoint_skips_an_existing_parent_that_only_gets_a_missing_subtask(fa
     code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
     assert code == 0, out
     assert calls == [("ep42/clip15", "ep42/clip15/drive")]
+
+
+# ---- characterization: a release parent from before the sync step (F-5) -------------------------------------
+
+def _sync_subtasks(fake: FakeAsana) -> list[dict]:
+    return [t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep46/release/sync-assets"]
+
+
+def test_an_existing_release_parent_gets_only_the_sync_subtask_on_reapply(fake, episodes, tmp_path, monkeypatch):
+    """Why: a release task created before the sync step has 16 subtasks. Re-running apply must add the one missing
+    sync-assets subtask, once, and create nothing else."""
+    real = at.RELEASE_SUBTASKS
+    monkeypatch.setattr(at, "RELEASE_SUBTASKS", tuple(s for s in real if s.slug != "sync-assets"))
+    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+    assert _sync_subtasks(fake) == []
+    monkeypatch.setattr(at, "RELEASE_SUBTASKS", real)
+    before = len(fake.tasks)
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    assert len(fake.tasks) == before + 1 and len(_sync_subtasks(fake)) == 1
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0 and len(fake.tasks) == before + 1 and "created 0" in out
+
+
+def test_a_scheduled_release_parent_gets_no_sync_subtask(fake, episodes, tmp_path, monkeypatch):
+    """Why: a parent the user has placed in Scheduled is approved work. Apply must not add a subtask under it, even the
+    new one."""
+    real = at.RELEASE_SUBTASKS
+    monkeypatch.setattr(at, "RELEASE_SUBTASKS", tuple(s for s in real if s.slug != "sync-assets"))
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    parent = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep46/release")
+    scheduled = next(s for s in fake.sections.values() if s["name"] == "Scheduled")
+    parent["memberships"][0]["section"] = {"gid": scheduled["gid"]}
+    monkeypatch.setattr(at, "RELEASE_SUBTASKS", real)
+    code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    assert _sync_subtasks(fake) == []
+

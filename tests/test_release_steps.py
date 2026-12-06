@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import fcntl
 import json
 import os
 from datetime import timedelta
@@ -1295,4 +1296,55 @@ def test_a_planning_refusal_names_its_link_and_shows_no_absolute_path(io, monkey
     assert r.steps[0]["status"] == "failed" and r.exit_code == 1, msg
     assert msg.startswith(f"sync-assets: {link}: "), msg
     assert str(tmp_path) not in msg, msg
+
+
+# ---- characterization: the lock, the state migration and the planning-only call ------------------------------
+# These pass on the code as it is. Each one is mutation-checked: a change that breaks what it names must fail it.
+
+def test_real_lock_contention_is_a_wait_and_the_step_is_never_recorded_as_done(io, monkeypatch, sync):
+    """Why: the run lock is the one thing that stops two uploads at once. When another sync really holds it, the engine
+    must wait (exit 3), never report a failure, and never record the step done. This holds the real flock from a second
+    open file, not a fake."""
+    holder_dir = asset_sync.private_dir(asset_sync._state_dir())
+    holder = os.open(holder_dir / "asset-sync.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        with pytest.raises(asset_sync.SyncBusy):
+            with asset_sync.run_lock():
+                pass
+        state = new_state(io, done=SYNC_INPUTS)
+        r = only_sync(io, state)
+        assert r.steps[0]["status"] == "waiting" and r.exit_code == 3, r.steps[0]["message"]
+        assert "another asset sync" in r.steps[0]["message"]
+        assert state.status("sync_assets") == "waiting"
+        assert sync.calls == [] and not asset_sync.ledger_path("Episode46").exists()
+    finally:
+        os.close(holder)
+
+
+def test_a_state_file_from_before_the_step_gets_it_pending_and_it_runs_once_its_inputs_are_done(io, monkeypatch, sync):
+    """Why: Episode 46 is mid-release and its state file predates sync_assets. Loading it must add the step as pending
+    (not missing, not done), and the step must then run once its inputs are done. Otherwise that episode is silently
+    never synced."""
+    state = new_state(io, done=("thumbnails",))
+    raw = json.loads(state.path.read_text())
+    del raw["steps"]["sync_assets"]
+    state.path.write_text(json.dumps(raw))
+    loaded = ReleaseState.load(state.path, [s.name for s in STEPS], grants_dir=io.ctx.grants_dir)
+    assert loaded.status("sync_assets") == "pending"
+    loaded.transition("publish_site_assets", "done", T0)
+    loaded.save()
+    calls = record_sync(monkeypatch)
+    r = advance(loaded, STEPS, io.ctx, only=["sync_assets"])
+    assert calls == [("46", True)] and r.steps[0]["status"] == "done"
+
+
+def test_a_planning_only_call_copies_uploads_and_writes_nothing(io, tmp_path, sync):
+    """Why: `go=False` is the describe path. It plans and returns. A version that acted without the go would turn every
+    dry run into a real copy and upload, with no person having asked for one."""
+    new_state(io, done=SYNC_INPUTS)
+    plan = asset_sync.sync_episode("46", go=False)
+    assert len(plan.sources) == 4 and len(plan.copies) == 4
+    assert sync.calls == [] and not (tmp_path / "archive").exists()
+    assert not asset_sync.ledger_path("Episode46").exists()
 
