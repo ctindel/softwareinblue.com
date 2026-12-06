@@ -1,0 +1,713 @@
+"""YouTube Studio driver, tested against a scripted page. No browser, no network.
+
+The fake page defines ONLY the Playwright methods the driver may use. A stray
+`keyboard`, `type` or `press` call is an AttributeError, and a `fill` on the
+login path is an assertion, so "the script never types credentials" is checked
+by construction, not by reading the code.
+"""
+from __future__ import annotations
+
+import os
+import re
+import stat
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from scripts.podcast_lib import youtube_studio as ys
+from scripts.podcast_lib.youtube_studio import SELECTORS, StudioError, UploadSpec
+
+# Captured at import, before any fixture patches the module: the real launcher, so its kwargs can be checked.
+REAL_CLOAK_LAUNCH = ys._cloak_launch
+
+EDIT_BODY = "Visibility\n{vis}\n"
+
+
+# ---------------------------------------------------------------------------
+# Scripted page
+# ---------------------------------------------------------------------------
+
+def _key_for(role: str, pattern: str) -> str:
+    """Map a Playwright role lookup back to its SELECTORS key, so a test fails if the driver invents a selector."""
+    for key, (r, pat) in SELECTORS.items():
+        if r == role and pat == pattern:
+            return key
+    raise AssertionError(f"driver looked up {role!r} {pattern!r}, which is not in SELECTORS")
+
+
+class FakeLocator:
+    def __init__(self, page: "FakePage", key: str, scope: str | None = None) -> None:
+        self.page = page
+        self.key = key
+        self.scope = scope  # the key of the element this lookup was made inside, if any
+
+    @property
+    def first(self) -> "FakeLocator":
+        return self
+
+    def get_by_role(self, role: str, name) -> "FakeLocator":
+        if self.key != "upload_dialog":
+            raise AssertionError(f"{role} lookups are only allowed inside the upload dialog (got {self.key})")
+        return FakeLocator(self.page, _key_for(role, name.pattern), scope=self.key)
+
+    def count(self) -> int:
+        return 1 if self.key in self.page.present else 0
+
+    def is_visible(self) -> bool:
+        return self.key in self.page.visible
+
+    def is_enabled(self) -> bool:
+        return self.key in self.page.enabled
+
+    def is_checked(self) -> bool:
+        return self.key in self.page.checked
+
+    def click(self) -> None:
+        self.page.clicks.append(self.key)
+        if self.key.startswith("visibility_") or self.key == "not_made_for_kids":
+            self.page.checked = {k for k in self.page.checked if not k.startswith("visibility_")}
+            self.page.checked.add(self.key)
+
+    def fill(self, value: str) -> None:
+        self.page.fills.append((self.key, value))
+        self.page.values[self.key] = value
+
+    def evaluate(self, _js: str) -> str:
+        return self.page.readback.get(self.key, self.page.values.get(self.key, ""))
+
+    def get_attribute(self, name: str):
+        return self.page.attrs.get((self.key, name))
+
+    def inner_text(self) -> str:
+        return self.page.values.get(self.key, "")
+
+    def set_input_files(self, path: str) -> None:
+        self.page.uploads.append((self.key, path))
+
+    def wait_for(self, state: str, timeout: int) -> None:
+        if self.key not in self.page.visible:
+            raise TimeoutError(f"{self.key} never became {state} within {timeout} ms")
+
+
+class _FileChooser:
+    def __init__(self, page: "FakePage") -> None:
+        self.value = self
+        self.page = page
+
+    def set_files(self, path: str) -> None:
+        self.page.thumb_uploads.append(path)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> bool:
+        return False
+
+
+class FakePage:
+    """Only the methods the driver may call. Sets say which elements exist, show, are enabled or are selected."""
+
+    def __init__(self, url: str = "https://studio.youtube.com/") -> None:
+        self.url = url
+        self.present: set[str] = set()
+        self.visible: set[str] = set()
+        self.enabled: set[str] = set()
+        self.checked: set[str] = set()
+        self.values: dict[str, str] = {}
+        self.readback: dict[str, str] = {}  # what a read returns when it differs from what was typed
+        self.attrs: dict[tuple[str, str], str] = {}
+        self.clicks: list[str] = []
+        self.fills: list[tuple[str, str]] = []
+        self.uploads: list[tuple[str, str]] = []
+        self.thumb_uploads: list[str] = []
+        self.body = "YouTube Studio"
+        self.gotos: list[str] = []
+        self.on_goto = lambda url: None
+
+    def get_by_role(self, role: str, name) -> FakeLocator:
+        if role == "link":
+            raise AssertionError("the video link must be looked up inside the upload dialog, never on the page")
+        return FakeLocator(self, _key_for(role, name.pattern))
+
+    def locator(self, css: str) -> FakeLocator:
+        assert css == SELECTORS["file_input"][1], f"unexpected CSS selector {css!r}"
+        return FakeLocator(self, "file_input")
+
+    def goto(self, url: str, wait_until=None) -> None:
+        self.gotos.append(url)
+        self.url = url
+        self.on_goto(url)
+
+    def inner_text(self, _selector: str) -> str:
+        return self.body
+
+    def screenshot(self, path: str, full_page: bool = False) -> None:
+        Path(path).write_bytes(b"\x89PNG fake")
+
+    def expect_file_chooser(self) -> _FileChooser:
+        return _FileChooser(self)
+
+
+class FakeContext:
+    def __init__(self, page: FakePage) -> None:
+        self.pages = [page]
+        self.closed = False
+
+    def new_page(self) -> FakePage:  # pragma: no cover - a page exists in every test
+        raise AssertionError("the driver opened a second page")
+
+    def close(self) -> None:
+        self.closed = True
+
+    @property
+    def cookies(self):  # reading cookies out of the profile is forbidden
+        raise AssertionError("the driver read cookies")
+
+    @property
+    def storage_state(self):
+        raise AssertionError("the driver read storage state")
+
+
+UPLOAD_DIALOG_PRESENT = {"upload_dialog", "video_link"}
+
+
+def _signed_in_studio(url: str = "https://studio.youtube.com/") -> FakePage:
+    p = FakePage(url)
+    p.present |= {"create_button", "file_input", "title_box", "description_box", "thumbnail_button",
+                  "not_made_for_kids", "next_button", "visibility_private", "visibility_unlisted",
+                  "visibility_public", "visibility_schedule", "schedule_date", "schedule_time",
+                  "final_button", "upload_menu_item", "upload_dialog", "video_link", "thumbnail_image"}
+    p.visible |= {"create_button", "upload_menu_item", "title_box", "upload_dialog", "video_link"}
+    p.enabled |= {"next_button", "final_button", "create_button"}
+    p.attrs[("video_link", "href")] = "https://youtu.be/AAAAAAAAAAA"
+    return p
+
+
+def _signed_out_page() -> FakePage:
+    """Signed out: navigating to Studio is redirected to Google's sign-in, as the real site does."""
+    p = FakePage("https://accounts.google.com/signin")
+    p.on_goto = lambda url: setattr(p, "url", "https://accounts.google.com/signin")
+    return p
+
+
+def _edit_page_shows(page: FakePage, *, visibility: str = "Public", schedule: str | None = None,
+                     thumbnail: bool = True, title: str | None = None, description: str | None = None) -> None:
+    """What the saved video's edit page shows, once the driver navigates to it."""
+    def on_goto(url: str) -> None:
+        if "/edit" not in url:
+            return
+        page.body = (f"Scheduled for {schedule}" if schedule else EDIT_BODY.format(vis=visibility))
+        if title is not None:
+            page.readback["title_box"] = title
+        if description is not None:
+            page.readback["description_box"] = description
+        if not thumbnail:
+            page.present.discard("thumbnail_image")
+    page.on_goto = on_goto
+
+
+@pytest.fixture
+def paths(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    monkeypatch.setattr(ys, "REPO_ROOT", repo)
+    monkeypatch.setattr(ys, "PROFILE_DIR", tmp_path / "cfg" / "sib-youtube" / "profile")
+    monkeypatch.setattr(ys, "SNAPSHOT_ROOT", tmp_path / "cfg" / "sib-youtube" / "snapshots")
+    clock = {"t": 0.0}
+    monkeypatch.setattr(ys, "_now", lambda: clock["t"])
+
+    def tick(seconds: float) -> None:  # the fake clock advances when the driver sleeps
+        clock["t"] += seconds
+    monkeypatch.setattr(ys, "_sleep", tick)
+    ep = repo / "episodes" / "Episode46"
+    ep.mkdir(parents=True)
+    video = ep / "Episode46_Final.mp4"
+    video.write_bytes(b"x" * 10)
+    thumb = tmp_path / "thumb.png"
+    thumb.write_bytes(b"y" * 100)
+    return {"video": video, "thumb": thumb, "tmp": tmp_path, "repo": repo}
+
+
+def _spec(paths, **kw) -> UploadSpec:
+    base = dict(episode=46, video=paths["video"], thumbnail=paths["thumb"],
+                title="Episode 46 | Jenny White", description="Line one.\n\nLine two.",
+                visibility="public", publish_at=None, channel=None)
+    base.update(kw)
+    return UploadSpec(**base)
+
+
+def _launch_with(page: FakePage, calls: list | None = None):
+    def launch(profile, *, headless):
+        if calls is not None:
+            calls.append({"profile": Path(profile), "headless": headless})
+        return FakeContext(page)
+    return launch
+
+
+# ---------------------------------------------------------------------------
+# Upload flow and read-back on the saved video's edit page
+# ---------------------------------------------------------------------------
+
+def test_public_upload_fills_the_form_then_reads_the_saved_video_back(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    calls: list = []
+    res = ys.upload_video(_spec(paths), launch=_launch_with(page, calls))
+    assert res == ys.UploadResult(video_id="AAAAAAAAAAA")
+    assert calls == [{"profile": ys.PROFILE_DIR, "headless": True}]
+    assert ("title_box", "Episode 46 | Jenny White") in page.fills
+    assert ("description_box", "Line one.\n\nLine two.") in page.fills
+    assert page.uploads == [("file_input", str(paths["video"]))]
+    assert page.thumb_uploads == [str(paths["thumb"])]
+    assert "not_made_for_kids" in page.checked and "visibility_public" in page.checked
+    # the id is accepted only after the saved video was read back: public uploads are verified too
+    assert "https://studio.youtube.com/video/AAAAAAAAAAA/edit" in page.gotos
+
+
+def test_a_public_upload_whose_title_reads_back_differently_is_not_accepted(paths):
+    """Why: the id is written to the YAML; a public video with the wrong title must not be recorded as ours."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public", title="Something else")
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "verify-in-studio" and "title differs" in exc.value.detail
+
+
+def test_private_upload_checks_visibility_text_on_the_edit_page(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Private")
+    assert ys.upload_video(_spec(paths, visibility="private"), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert "visibility_private" in page.checked
+
+
+def test_a_visibility_that_does_not_match_the_plan_is_a_failure(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")  # saved as public, planned as unlisted
+    with pytest.raises(StudioError, match="visibility text is missing or is not unlisted"):
+        ys.upload_video(_spec(paths, visibility="unlisted"), launch=_launch_with(page))
+
+
+def test_a_saved_video_without_a_thumbnail_fails_loud(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public", thumbnail=False)
+    with pytest.raises(StudioError, match="no thumbnail on the video page"):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+
+
+def test_the_description_is_read_back_too(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public", description="Line one.")
+    with pytest.raises(StudioError, match="description differs"):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+
+
+def test_a_scheduled_upload_sets_the_date_and_time_and_checks_the_schedule_on_the_edit_page(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, schedule="Jan 2, 2031 at 3:30 PM")
+    spec = _spec(paths, publish_at=datetime(2031, 1, 2, 15, 30, tzinfo=ZoneInfo("America/New_York")))
+    assert ys.upload_video(spec, launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert ("schedule_date", "Jan 2, 2031") in page.fills and ("schedule_time", "3:30 PM") in page.fills
+    assert "visibility_schedule" in page.checked
+
+
+def test_a_schedule_that_reads_back_at_another_time_is_a_failure(paths):
+    """Why: a video that goes public at the wrong hour is the failure this check exists to catch."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, schedule="Jan 2, 2031 at 4:30 PM")
+    spec = _spec(paths, publish_at=datetime(2031, 1, 2, 15, 30, tzinfo=ZoneInfo("America/New_York")))
+    with pytest.raises(StudioError, match="scheduled for 'Scheduled for Jan 2, 2031 at 4:30 PM'"):
+        ys.upload_video(spec, launch=_launch_with(page))
+
+
+def test_the_schedule_is_written_in_the_show_zone_by_the_browser_and_the_text_is_english_only(paths):
+    """Why: Studio reads the date from text; a locale that prints 'janv.' must not pass as January."""
+    assert ys._studio_date(datetime(2031, 1, 2)) == "Jan 2, 2031"
+    assert ys._studio_time(datetime(2031, 1, 2, 15, 5)) == "3:05 PM"
+    assert ys._studio_time(datetime(2031, 1, 2, 0, 0)) == "12:00 AM"
+    assert ys._parse_schedule_text(re.search(ys.SCHEDULE_RE, "Scheduled for Jan 2, 2031 at 3:30 PM")) == \
+        datetime(2031, 1, 2, 15, 30)
+    assert re.search(ys.SCHEDULE_RE, "Scheduled for 2 janv. 2031 à 15:30") is None
+
+
+def test_a_missing_element_fails_at_its_step_with_a_screenshot_and_no_id(paths):
+    page = _signed_in_studio()
+    page.present.discard("title_box")  # the details form never appears
+    page.visible.discard("title_box")
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    err = exc.value
+    assert err.step == "details-form"
+    assert "details-form" in str(err) and str(err.snapshot) in str(err)
+    folder = err.snapshot
+    assert folder == ys.SNAPSHOT_ROOT / "Episode46"
+    assert stat.S_IMODE(os.stat(folder).st_mode) == 0o700
+    png = next(folder.glob("*-details-form.png"))
+    txt = next(folder.glob("*-details-form.txt"))
+    assert png.read_bytes().startswith(b"\x89PNG")
+    assert "step: details-form" in txt.read_text() and "url: https://studio.youtube.com" in txt.read_text()
+    assert stat.S_IMODE(os.stat(txt).st_mode) == 0o600
+    assert page.uploads  # the file was already sent before this failed: a side effect happened
+    assert "AAAAAAAAAAA" not in str(err)
+
+
+def test_a_snapshot_is_redacted_before_it_is_written(paths):
+    page = _signed_in_studio()
+    page.present.discard("title_box")
+    page.visible.discard("title_box")
+    page.body = "error page: POSTIZ_TOKEN=abc123secretvalue visible"
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    text = next(exc.value.snapshot.glob("*.txt")).read_text()
+    assert "abc123secretvalue" not in text and "<redacted>" in text
+
+
+def test_a_field_that_does_not_stick_is_a_failure_not_a_silent_mismatch(paths):
+    page = _signed_in_studio()
+    page.readback["description_box"] = "Line one."  # Studio dropped the second paragraph
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "description" and "expected" in exc.value.detail
+
+
+def test_an_older_video_link_elsewhere_on_the_page_is_never_used(paths):
+    """Why: an old link that comes first must not become the id of the new upload.
+
+    The fake page refuses any link lookup made outside the upload dialog, so the only link read is the
+    dialog's own. The older link is a page-level element and is simply never looked up.
+    """
+    page = _signed_in_studio()
+    page.attrs[("video_link", "href")] = "https://youtu.be/NEWNEWNEWNE"
+    _edit_page_shows(page, visibility="Public")
+    res = ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert res.video_id == "NEWNEWNEWNE"
+
+
+def test_a_share_link_without_a_video_id_fails_and_records_nothing(paths):
+    page = _signed_in_studio()
+    page.attrs[("video_link", "href")] = "https://studio.youtube.com/channel/UC/"
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "read-video-id"
+
+
+def test_the_not_made_for_kids_answer_must_stick(paths, monkeypatch):
+    page = _signed_in_studio()
+    original_click = FakeLocator.click
+
+    def click_that_does_not_select(self):
+        if self.key == "not_made_for_kids":
+            self.page.clicks.append(self.key)  # clicked, but the radio never becomes selected
+            return
+        original_click(self)
+    monkeypatch.setattr(FakeLocator, "click", click_that_does_not_select)
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "audience" and "not made for kids" in exc.value.detail
+
+
+# ---------------------------------------------------------------------------
+# The browser: zone, locale, profile, and the guard
+# ---------------------------------------------------------------------------
+
+def test_the_browser_runs_in_the_show_zone_and_locale(paths, monkeypatch, tmp_path):
+    """Why: the schedule is typed in the show's zone, so the browser must be in that zone too."""
+    import cloakbrowser
+    seen: dict = {}
+    monkeypatch.setattr(cloakbrowser, "launch_persistent_context",
+                        lambda profile, **kw: seen.update(kw, profile=profile) or object())
+    REAL_CLOAK_LAUNCH(tmp_path / "p", headless=True)
+    assert seen["timezone"] == "America/New_York" and seen["locale"] == "en-US"
+    assert seen["humanize"] is True and seen["headless"] is True
+
+
+def test_the_guard_fires_when_a_test_reaches_the_real_launcher(paths):
+    """Why: the guard must not be swallowed by the driver's own error handling (it is a BaseException)."""
+    with pytest.raises(BaseException) as exc:
+        ys._open_context(headless=True)
+    assert type(exc.value).__name__ == "YouTubeBrowserRefused"  # the conftest guard, not a StudioError
+    assert not isinstance(exc.value, Exception)
+
+
+def test_a_launch_failure_is_a_studio_error_with_the_profile_named(paths):
+    def busy(profile, *, headless):
+        raise RuntimeError("ProcessSingleton: profile locked")
+    with pytest.raises(StudioError, match="could not open the browser profile"):
+        ys._open_context(headless=True, launch=busy)
+
+
+# ---------------------------------------------------------------------------
+# Login: a human does it; the script only watches
+# ---------------------------------------------------------------------------
+
+def test_login_opens_headed_waits_for_the_human_and_never_types_or_reads_cookies(paths, monkeypatch, capsys):
+    page = _signed_out_page()  # the signed-out state
+    calls: list = []
+    ticks = {"n": 0}
+
+    def human_signs_in(seconds):
+        ticks["n"] += 1
+        if ticks["n"] == 2:  # the human finishes signing in after two polls
+            page.url = "https://studio.youtube.com/"
+            page.present.add("create_button")
+            page.visible.add("create_button")
+    monkeypatch.setattr(ys, "_sleep", human_signs_in)
+    rc = ys.login(launch=_launch_with(page, calls))
+    assert rc == 0
+    assert calls == [{"profile": ys.PROFILE_DIR, "headless": False}]
+    assert page.fills == [] and page.uploads == [] and page.clicks == []  # nothing typed, nothing clicked
+    assert "signed in" in capsys.readouterr().out
+
+
+def test_login_gives_up_at_the_timeout_and_says_so(paths, capsys):
+    page = _signed_out_page()
+    rc = ys.login(timeout_s=10, launch=_launch_with(page))
+    assert rc == 1
+    assert "not signed in before the timeout" in capsys.readouterr().err
+
+
+def test_login_treats_a_channel_chooser_as_signed_in(paths):
+    page = FakePage("https://studio.youtube.com/")
+    page.present.add("channel_chooser")
+    page.visible.add("channel_chooser")
+    assert ys.login(launch=_launch_with(page)) == 0
+
+
+# ---------------------------------------------------------------------------
+# check-login exit codes
+# ---------------------------------------------------------------------------
+
+def test_check_login_is_0_when_signed_in_and_headless(paths):
+    page = _signed_in_studio()
+    calls: list = []
+    assert ys.check_login(None, launch=_launch_with(page, calls)) == 0
+    assert calls[0]["headless"] is True
+
+
+def test_check_login_is_75_when_redirected_to_sign_in(paths, capsys):
+    page = _signed_out_page()
+    assert ys.check_login(None, launch=_launch_with(page)) == 75
+    assert "python3 -m scripts.podcast_lib.youtube_studio login" in capsys.readouterr().err
+
+
+def test_check_login_is_76_when_studio_asks_for_a_channel_and_none_is_set(paths, capsys):
+    page = FakePage("https://studio.youtube.com/")
+    page.present.add("channel_chooser")
+    page.visible.add("channel_chooser")
+    assert ys.check_login(None, launch=_launch_with(page)) == 76
+    assert "SIB_YOUTUBE_CHANNEL" in capsys.readouterr().err
+
+
+def test_check_login_opens_the_configured_channel_and_is_76_if_studio_lands_elsewhere(paths):
+    cid = "UC" + "a" * 22
+    page = _signed_in_studio()
+    # Studio ignores the channel URL and opens the account's default channel instead.
+    page.on_goto = lambda url: setattr(page, "url", "https://studio.youtube.com/")
+    assert ys.check_login(cid, launch=_launch_with(page)) == 76
+    assert page.gotos[0] == f"https://studio.youtube.com/channel/{cid}"
+
+
+def test_check_login_is_0_when_the_configured_channel_is_the_one_open(paths):
+    cid = "UC" + "a" * 22
+    page = _signed_in_studio()
+    page.on_goto = lambda url: setattr(page, "url", url)  # the channel URL is kept
+    assert ys.check_login(cid, launch=_launch_with(page)) == 0
+
+
+def test_check_login_is_1_when_the_profile_cannot_be_opened(paths, capsys):
+    def busy(profile, *, headless):
+        raise RuntimeError("ProcessSingleton: profile locked")
+    assert ys.check_login(None, launch=busy) == 1
+    assert "could not open the browser profile" in capsys.readouterr().err
+
+
+def test_check_login_main_returns_the_exit_code(paths, monkeypatch):
+    page = _signed_out_page()
+    monkeypatch.setattr(ys, "_launch", _launch_with(page))
+    assert ys.main(["check-login"]) == 75
+
+
+def test_a_stuck_page_is_a_failure_with_a_snapshot_not_a_guess(paths):
+    page = FakePage("https://www.youtube.com/somewhere-else")  # not Studio and not a sign-in page
+    with pytest.raises(StudioError) as exc:
+        ys.StudioPage(page, "check-login").open(None)
+    assert exc.value.step == "open-studio" and exc.value.snapshot is not None
+
+
+# ---------------------------------------------------------------------------
+# Time: a typed publish time is America/New_York, whatever the machine's zone is
+# ---------------------------------------------------------------------------
+
+def test_a_naive_publish_time_is_eastern_even_when_the_machine_is_not(monkeypatch):
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    try:
+        when = ys.parse_publish_at("2026-12-08T07:00")
+        assert when == datetime(2026, 12, 8, 7, 0, tzinfo=ZoneInfo("America/New_York"))
+        assert when.astimezone(timezone.utc) == datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)  # EST is UTC-5
+    finally:
+        monkeypatch.delenv("TZ", raising=False)
+        time.tzset()
+
+
+def test_an_offset_publish_time_is_converted_to_eastern(monkeypatch):
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    try:
+        when = ys.parse_publish_at("2026-12-08T12:00+00:00")
+        assert when.hour == 7 and str(when.tzinfo) == "America/New_York"
+    finally:
+        monkeypatch.delenv("TZ", raising=False)
+        time.tzset()
+
+
+def test_a_publish_time_in_the_past_is_refused_in_eastern_time(paths):
+    soon_past = datetime.now(ZoneInfo("America/New_York")) - timedelta(minutes=5)
+    with pytest.raises(ys.SpecError, match="in the past"):
+        ys.validate(_spec(paths, visibility="public", publish_at=soon_past.replace(second=0, microsecond=0)))
+
+
+def test_a_publish_time_with_seconds_is_refused(paths):
+    future = datetime(2031, 1, 1, 10, 0, 30, tzinfo=ZoneInfo("America/New_York"))
+    with pytest.raises(ys.SpecError, match="to the minute"):
+        ys.validate(_spec(paths, visibility="public", publish_at=future))
+
+
+# ---------------------------------------------------------------------------
+# Pure helpers and validation
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("url,ready,chooser,expect", [
+    ("https://accounts.google.com/ServiceLogin", False, False, "signed_out"),
+    ("https://studio.youtube.com/", True, False, "ready"),
+    ("https://studio.youtube.com/", False, True, "chooser"),
+    ("https://studio.youtube.com/", False, False, "loading"),
+    ("https://www.youtube.com/", True, True, "loading"),
+    ("about:blank", False, False, "loading"),
+])
+def test_classify(url, ready, chooser, expect):
+    assert ys.classify(url, ready=ready, chooser=chooser) == expect
+
+
+@pytest.mark.parametrize("link,expect", [
+    ("https://youtu.be/AAAAAAAAAAA", "AAAAAAAAAAA"),
+    ("https://www.youtube.com/watch?v=BBBBBBBBBBB&feature=share", "BBBBBBBBBBB"),
+    ("https://studio.youtube.com/video/CCCCCCCCCCC/edit", "CCCCCCCCCCC"),
+    ("https://www.youtube.com/shorts/DDDDDDDDDDD", "DDDDDDDDDDD"),
+    ("https://studio.youtube.com/channel/UC" + "a" * 22, None),
+    ("", None),
+])
+def test_video_id_from_link(link, expect):
+    assert ys.video_id_from_link(link) == expect
+
+
+def test_validate_refuses_what_would_fail_later(paths):
+    ys.validate(_spec(paths))  # the good case passes
+    cases = {
+        "title too long": dict(title="x" * 101),
+        "empty title": dict(title="  "),
+        "description too long": dict(description="x" * 5001),
+        "bad visibility": dict(visibility="friends"),
+        "schedule not public": dict(visibility="private", publish_at=datetime(2031, 1, 1, 10, tzinfo=ZoneInfo("America/New_York"))),
+        "schedule in the past": dict(publish_at=datetime(2001, 1, 1, 10, tzinfo=ZoneInfo("America/New_York"))),
+        "bad channel": dict(channel="@softwareinblue"),
+    }
+    for name, kw in cases.items():
+        with pytest.raises(ys.SpecError):
+            ys.validate(_spec(paths, **kw))
+    big = paths["tmp"] / "big.png"
+    big.write_bytes(b"0" * (2 * 1024 * 1024 + 1))
+    with pytest.raises(ys.SpecError, match="2 MB"):
+        ys.validate(_spec(paths, thumbnail=big))
+    with pytest.raises(ys.SpecError, match="not a file"):
+        ys.validate(_spec(paths, video=paths["repo"] / "episodes" / "missing.mp4"))
+
+
+def test_the_thumbnail_must_be_png_or_jpg(paths):
+    gif = paths["tmp"] / "thumb.gif"
+    gif.write_bytes(b"g")
+    with pytest.raises(ys.SpecError, match=r"\.png or \.jpg"):
+        ys.validate(_spec(paths, thumbnail=gif))
+    jpg = paths["tmp"] / "thumb.jpg"
+    jpg.write_bytes(b"j")
+    ys.validate(_spec(paths, thumbnail=jpg))
+
+
+def test_the_video_must_be_an_mp4_under_episodes(paths):
+    outside = paths["tmp"] / "Episode46_Final.mp4"
+    outside.write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="must be under"):
+        ys.validate(_spec(paths, video=outside))
+    audio = paths["video"].with_suffix(".m4a")
+    audio.write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match=r"\.mp4"):
+        ys.validate(_spec(paths, video=audio))
+
+
+def test_a_video_reached_through_a_symlink_is_refused(paths):
+    link = paths["repo"] / "episodes" / "Episode46" / "link.mp4"
+    link.symlink_to(paths["video"])
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, video=link))
+
+
+def test_a_symlinked_thumbnail_is_refused(paths):
+    link = paths["tmp"] / "link.png"
+    link.symlink_to(paths["thumb"])
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, thumbnail=link))
+
+
+def test_a_private_dir_that_is_a_symlink_is_refused(tmp_path):
+    target = tmp_path / "elsewhere"
+    target.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(target)
+    with pytest.raises(OSError, match="symlink"):
+        ys._private_dir(link)
+
+
+def test_snapshots_older_than_14_days_are_deleted_and_recent_ones_kept(tmp_path):
+    root = tmp_path / "snapshots"
+    old_dir = root / "Episode01"
+    old_dir.mkdir(parents=True)
+    old = old_dir / "old.txt"
+    old.write_text("x")
+    new = old_dir / "new.txt"
+    new.write_text("y")
+    now = time.time()
+    os.utime(old, (now - 15 * 86400, now - 15 * 86400))
+    os.utime(new, (now - 1 * 86400, now - 1 * 86400))
+    assert ys.prune_snapshots(root, now=now) == 1
+    assert not old.exists() and new.exists()
+
+
+def test_channel_is_read_from_the_environment_and_must_be_a_channel_id(monkeypatch):
+    monkeypatch.delenv("SIB_YOUTUBE_CHANNEL", raising=False)
+    assert ys.channel_from_env() is None
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", "  UC" + "b" * 22 + " ")
+    assert ys.channel_from_env() == "UC" + "b" * 22
+
+
+@pytest.mark.parametrize("value", ["@softwareinblue", "https://youtube.com/channel/UCxxxxxxxxxxxxxxxxxxxxxx", "UC123"])
+def test_a_channel_that_is_not_an_id_is_refused_when_read(monkeypatch, value):
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", value)
+    with pytest.raises(ys.SpecError, match="channel id"):
+        ys.channel_from_env()
+
+
+def test_the_selectors_are_one_lookup_each_by_role_or_a_single_file_input():
+    roles = {"button", "menuitem", "textbox", "radio", "combobox", "link", "heading", "img", "dialog", "css"}
+    for key, (kind, pattern) in SELECTORS.items():
+        assert kind in roles, key
+        if kind != "css":
+            re.compile(pattern)  # every role pattern is a valid regex
+    assert SELECTORS["file_input"][0] == "css"
+    assert SELECTORS["video_link"][0] == "link" and SELECTORS["upload_dialog"][0] == "dialog"
+
+
+def test_an_error_message_is_redacted_before_it_is_printed():
+    """S-G: exception text that carries a secret is scrubbed where the error is built, not only in files."""
+    err = StudioError("upload", "failed with POSTIZ_TOKEN=abc123secretvalue in the page")
+    assert "abc123secretvalue" not in str(err) and "<redacted>" in str(err)

@@ -1,0 +1,368 @@
+"""`publish-episode-youtube`: dry run by default, --upload gating, the id is written only after verification.
+
+Everything outside the repo is faked: the browser (youtube_studio._launch raises if reached), the upload
+(youtube_studio.upload_video is replaced), oEmbed (wait_public is replaced). No network, no browser.
+"""
+from __future__ import annotations
+
+import urllib.error
+import secrets
+from datetime import datetime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+import typer
+import yaml
+from typer.testing import CliRunner
+
+from scripts.podcast_lib import human_gate, outbound
+from scripts.podcast_lib import youtube_studio as ys
+from scripts.podcast_lib.commands import publish_episode_youtube as pub
+from scripts.podcast_lib.release.grants import GrantStore
+
+runner = CliRunner()
+app = typer.Typer()
+app.command()(pub.run)
+
+ID = "AAAAAAAAAAA"
+PAGE = '+++\ntitle = "Episode 46 | Jenny White"\nyoutube = ""\n+++\n'
+META = {
+    "episode": {
+        "number": 46,
+        "hugo_title": "Episode 46 | Jenny White",
+        "long_description": "Word one.\n\nWord two.",
+        "topics": ["sales"],
+        "links": {},
+    },
+    "chapters": [{"timestamp": "0:00", "title": "Intro"}],
+}
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    ep = root / "episodes" / "Episode46"
+    ep.mkdir(parents=True)
+    (ep / "SIB_E46_metadata.yaml").write_text(yaml.safe_dump(META, sort_keys=False))
+    (ep / "Episode46_Final.mp4").write_bytes(b"v" * 10)
+    page = root / "hugosite" / "content" / "episode" / "episode46.md"
+    page.parent.mkdir(parents=True)
+    page.write_text(PAGE)
+    (root / "thumb.png").write_bytes(b"t" * 100)
+
+    monkeypatch.setattr(pub, "REPO_ROOT", root)
+    monkeypatch.setattr(ys, "REPO_ROOT", root)
+    monkeypatch.setattr(ys, "PROFILE_DIR", tmp_path / "cfg" / "profile")
+    monkeypatch.setattr(ys, "SNAPSHOT_ROOT", tmp_path / "cfg" / "snapshots")
+    monkeypatch.delenv("SIB_YOUTUBE_CHANNEL", raising=False)
+    monkeypatch.delenv("SIB_RELEASE_CHILD", raising=False)
+    monkeypatch.delenv("SIB_UNATTENDED", raising=False)
+
+    def no_browser(*a, **kw):
+        raise AssertionError("a browser was opened")
+    monkeypatch.setattr(ys, "_launch", no_browser)
+
+    def no_oembed(video_id, **kw):
+        raise AssertionError("oEmbed was asked")
+    monkeypatch.setattr(pub, "wait_public", no_oembed)
+    return root
+
+
+@pytest.fixture
+def person(monkeypatch):
+    """A person at a terminal: the human gate passes. Tests that need no person leave this out."""
+    monkeypatch.setattr(human_gate, "_stdin_tty", lambda: True)
+    monkeypatch.setattr(human_gate, "_stdout_tty", lambda: True)
+
+
+def _args(root: Path, *extra: str) -> list[str]:
+    return ["46", "--video", str(root / "episodes/Episode46/Episode46_Final.mp4"),
+            "--thumbnail", str(root / "thumb.png"), *extra]
+
+
+def _yaml(root: Path) -> str:
+    return (root / "episodes/Episode46/SIB_E46_metadata.yaml").read_text()
+
+
+def _page(root: Path) -> str:
+    return (root / "hugosite/content/episode/episode46.md").read_text()
+
+
+class Upload:
+    """Replaces youtube_studio.upload_video; returns or raises what the test asks for."""
+
+    def __init__(self, result=None, raises=None) -> None:
+        self.calls: list[ys.UploadSpec] = []
+        self.result = result if result is not None else ys.UploadResult(video_id=ID)
+        self.raises = raises
+
+    def __call__(self, spec, **kw):
+        self.calls.append(spec)
+        if self.raises:
+            raise self.raises
+        return self.result
+
+
+def _stub_upload(monkeypatch, upload: Upload) -> Upload:
+    monkeypatch.setattr(ys, "upload_video", upload)
+    return upload
+
+
+# ---- dry run is the default -------------------------------------------------------------------
+
+def test_no_flag_is_a_dry_run_that_opens_nothing_and_changes_nothing(repo, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload(raises=AssertionError("uploaded in a dry run")))
+    r = runner.invoke(app, _args(repo))
+    assert r.exit_code == 0, r.output
+    assert up.calls == []
+    assert "dry run" in r.output and "nothing was opened or uploaded" in r.output
+    assert "Episode 46 | Jenny White" in r.output
+    assert "visibility:  private" in r.output  # the default
+    assert "(10 bytes)" in r.output and "(100 bytes)" in r.output
+    assert _yaml(repo) == yaml.safe_dump(META, sort_keys=False) and _page(repo) == PAGE
+
+
+def test_the_plan_says_the_tags_are_not_applied(repo, monkeypatch):
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo))
+    assert "NOT applied" in r.output and "sales" in r.output
+
+
+def test_the_plan_shows_the_publish_instant_in_eastern_and_utc(repo, monkeypatch):
+    """Why: a typed 07:00 must be read as 07:00 ET, and the operator must see both clocks to check it."""
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--visibility", "public", "--publish-at", "2026-12-08T07:00"))
+    assert r.exit_code == 0, r.output
+    assert "2026-12-08 07:00 EST (2026-12-08 12:00 UTC)" in r.output
+
+
+def test_a_publish_time_with_an_offset_is_shown_in_eastern(repo, monkeypatch):
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--visibility", "public", "--publish-at", "2026-12-08T12:00+00:00"))
+    assert "2026-12-08 07:00 EST" in r.output
+
+
+def test_the_plan_shows_the_channel_and_the_help_names_the_zone(repo, monkeypatch):
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", "UC" + "c" * 22)
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo))
+    assert "channel:     UC" + "c" * 22 in r.output
+    h = runner.invoke(app, ["--help"])
+    assert "America/New_York" in h.output and "--publish-at" in h.output
+
+
+def test_upload_and_dry_run_together_are_refused(repo, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--dry-run"))
+    assert r.exit_code == 2 and up.calls == []
+
+
+def test_a_missing_video_is_refused_before_anything_else(repo, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, ["46", "--video", str(repo / "nope.mp4"), "--thumbnail", str(repo / "thumb.png")])
+    assert r.exit_code == 2 and "not a file" in r.output and up.calls == []
+
+
+def test_a_video_outside_episodes_is_refused_with_exit_2(repo, monkeypatch, tmp_path):
+    """S-F: the path must be an .mp4 under episodes/."""
+    outside = tmp_path / "Episode46_Final.mp4"
+    outside.write_bytes(b"x")
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, ["46", "--video", str(outside), "--thumbnail", str(repo / "thumb.png"), "--upload"])
+    assert r.exit_code == 2 and "must be under" in r.output and up.calls == []
+
+
+def test_a_bad_channel_setting_is_refused_with_exit_2(repo, monkeypatch):
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", "@softwareinblue")
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 2 and "channel id" in r.output and up.calls == []
+
+
+# ---- --upload gates the real upload -----------------------------------------------------------
+
+def test_a_private_upload_needs_no_person_and_records_the_verified_id(repo, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0, r.output
+    assert len(up.calls) == 1 and up.calls[0].visibility == "private"
+    assert f"recorded {ID}" in r.output
+
+
+def test_a_public_upload_without_a_person_is_refused_by_the_human_gate(repo, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--visibility", "public"))
+    assert r.exit_code == 2 and "interactive terminal" in r.output and up.calls == []
+
+
+def test_a_scheduled_upload_without_a_person_is_refused_by_the_human_gate(repo, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--visibility", "public", "--publish-at", "2031-01-02T10:00"))
+    assert r.exit_code == 2 and up.calls == []
+
+
+def test_a_public_upload_with_a_person_is_verified_with_oembed(repo, monkeypatch, person):
+    up = _stub_upload(monkeypatch, Upload())
+    asked: list[str] = []
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: asked.append(vid) or True)
+    r = runner.invoke(app, _args(repo, "--upload", "--visibility", "public"))
+    assert r.exit_code == 0, r.output
+    assert asked == [ID] and up.calls[0].visibility == "public"
+
+
+def test_a_forged_release_child_token_is_refused_for_a_public_upload(repo, monkeypatch):
+    """Why (SEC-H1): a 32-hex value that passed a shape check was enough to skip the gate. Only a token the
+    engine recorded in the grants store passes; an all-zero value was never issued."""
+    monkeypatch.setenv("SIB_RELEASE_CHILD", "0" * 32)
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: True)
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--visibility", "public"))
+    assert r.exit_code == 2 and "interactive terminal" in r.output and up.calls == []
+
+
+def test_a_recorded_release_child_token_passes_the_gate_once(repo, monkeypatch):
+    token = secrets.token_hex(16)
+    GrantStore(None, 46).issue_child(outbound.YOUTUBE_PUBLISH_SCOPE, token, datetime.now(timezone.utc))
+    monkeypatch.setenv("SIB_RELEASE_CHILD", token)
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: True)
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--visibility", "public"))
+    assert r.exit_code == 0, r.output
+    assert len(up.calls) == 1
+    assert GrantStore(None, 46).load()["children"] == {}  # spent: the record is gone
+
+
+def test_a_scheduled_upload_is_verified_in_studio_not_with_oembed(repo, monkeypatch, person):
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--visibility", "public", "--publish-at", "2031-01-02T10:00"))
+    assert r.exit_code == 0, r.output
+    assert up.calls[0].publish_at == datetime(2031, 1, 2, 10, 0, tzinfo=ZoneInfo("America/New_York"))
+
+
+def test_publish_at_with_a_private_video_is_refused(repo, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--publish-at", "2031-01-02T10:00"))
+    assert r.exit_code == 2 and "needs --visibility public" in r.output and up.calls == []
+
+
+def test_an_episode_that_already_has_a_youtube_link_is_refused_before_any_upload(repo, monkeypatch):
+    """W4: a second upload would duplicate the video. Refused with exit 2 and nothing touched."""
+    meta = yaml.safe_load(_yaml(repo))
+    meta["episode"]["links"] = {"youtube_full": "https://youtu.be/ZZZZZZZZZZZ"}
+    (repo / "episodes/Episode46/SIB_E46_metadata.yaml").write_text(yaml.safe_dump(meta, sort_keys=False))
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 2 and "already" in r.output and up.calls == []
+
+
+def test_an_episode_page_that_already_has_a_youtube_id_is_refused_before_any_upload(repo, monkeypatch):
+    (repo / "hugosite/content/episode/episode46.md").write_text(PAGE.replace('youtube = ""', 'youtube = "ZZZZZZZZZZZ"'))
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 2 and "ZZZZZZZZZZZ" in r.output and up.calls == []
+
+
+# ---- the id is written only after success and verification ------------------------------------
+
+def test_nothing_is_recorded_when_the_upload_fails(repo, monkeypatch):
+    _stub_upload(monkeypatch, Upload(raises=ys.StudioError("upload-x", "boom")))
+    before_yaml, before_page = _yaml(repo), _page(repo)
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 1 and "nothing recorded" in r.output
+    assert _yaml(repo) == before_yaml and _page(repo) == before_page
+
+
+def test_a_public_video_that_fails_oembed_is_not_recorded_but_its_id_is_printed(repo, monkeypatch, person):
+    _stub_upload(monkeypatch, Upload())
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: False)
+    before_yaml, before_page = _yaml(repo), _page(repo)
+    r = runner.invoke(app, _args(repo, "--upload", "--visibility", "public"))
+    assert r.exit_code == 1 and "NOT verified" in r.output and ID in r.output
+    assert _yaml(repo) == before_yaml and _page(repo) == before_page
+
+
+def test_a_verified_id_is_written_to_the_yaml_and_the_episode_page(repo, monkeypatch):
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0, r.output
+    assert f"youtube_full: https://youtu.be/{ID}" in _yaml(repo)
+    assert f'youtube = "{ID}"' in _page(repo)
+
+
+def test_a_conflicting_existing_link_refuses_and_writes_nothing(repo, monkeypatch):
+    """Belt and braces: the W4 refusal catches this before upload; record_video also refuses to overwrite."""
+    meta = yaml.safe_load(_yaml(repo))
+    meta["episode"]["links"] = {"youtube_full": "https://youtu.be/ZZZZZZZZZZZ"}
+    (repo / "episodes/Episode46/SIB_E46_metadata.yaml").write_text(yaml.safe_dump(meta, sort_keys=False))
+    before_yaml, before_page = _yaml(repo), _page(repo)
+    with pytest.raises(pub.RecordError, match="not overwriting"):
+        pub.record_video(repo, 46, ID)
+    assert _yaml(repo) == before_yaml and _page(repo) == before_page
+
+
+def test_a_page_with_another_id_stops_the_record_before_the_yaml_is_touched(repo):
+    (repo / "hugosite/content/episode/episode46.md").write_text(PAGE.replace('youtube = ""', 'youtube = "ZZZZZZZZZZZ"'))
+    before_yaml = _yaml(repo)
+    with pytest.raises(pub.RecordError, match="not overwriting"):
+        pub.record_video(repo, 46, ID)
+    assert _yaml(repo) == before_yaml
+
+
+def test_recording_the_same_id_again_changes_nothing(repo):
+    assert pub.record_video(repo, 46, ID)  # first time: YAML and page change
+    assert pub.record_video(repo, 46, ID) == []  # second time: already there
+
+
+def test_without_an_episode_page_only_the_yaml_is_written(repo):
+    (repo / "hugosite/content/episode/episode46.md").unlink()
+    changed = pub.record_video(repo, 46, ID)
+    assert [p.name for p in changed] == ["SIB_E46_metadata.yaml"]
+
+
+# ---- exit codes the release engine maps ------------------------------------------------------
+
+def test_not_signed_in_exits_75_and_names_the_login_command(repo, monkeypatch):
+    _stub_upload(monkeypatch, Upload(raises=ys.NotSignedIn("redirected to sign-in")))
+    before_yaml = _yaml(repo)
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 75
+    assert "python3 -m scripts.podcast_lib.youtube_studio login" in r.output
+    assert _yaml(repo) == before_yaml
+
+
+def test_a_channel_choice_exits_76(repo, monkeypatch):
+    _stub_upload(monkeypatch, Upload(raises=ys.ChannelChoice("set SIB_YOUTUBE_CHANNEL")))
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 76 and "SIB_YOUTUBE_CHANNEL" in r.output
+
+
+# ---- oEmbed polling and its network failure mode (no network: the call is replaced) ---------
+
+def test_wait_public_polls_until_oembed_answers_200(monkeypatch):
+    answers = iter([404, 404, 200])
+    sleeps: list[float] = []
+    assert pub.wait_public(ID, status=lambda vid: next(answers), sleep=sleeps.append,
+                           clock=lambda: 0.0) is True
+    assert sleeps == [30, 30]
+
+
+def test_wait_public_gives_up_at_its_bound(monkeypatch):
+    t = {"now": 0.0}
+
+    def tick(seconds):
+        t["now"] += seconds
+    assert pub.wait_public(ID, timeout_s=60, interval_s=30, status=lambda vid: 404,
+                           sleep=tick, clock=lambda: t["now"]) is False
+
+
+def test_oembed_status_maps_http_and_network_errors(monkeypatch):
+    def http_404(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+    def offline(req, timeout):
+        raise urllib.error.URLError("no route")
+    monkeypatch.setattr(pub.urllib.request, "urlopen", http_404)
+    assert pub._oembed_status(ID) == 404
+    monkeypatch.setattr(pub.urllib.request, "urlopen", offline)
+    assert pub._oembed_status(ID) == 599
