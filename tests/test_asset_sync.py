@@ -5,6 +5,7 @@ through a symlink or outside its root, and a dry run must change nothing, so the
 """
 from __future__ import annotations
 
+import os
 import stat
 from pathlib import Path
 from types import SimpleNamespace
@@ -232,3 +233,21 @@ def test_all_discovery_uses_the_same_root_as_generated_dir(env):
     make_gen(env, {"a.png": b"x"}, episode="46")
     assert asset_sync._generated_dir("46").parent == env.gen_root
     assert asset_sync.discover_episodes() == ["46"]
+
+
+def test_a_local_copy_that_does_not_match_its_source_is_never_renamed_into_place(env, monkeypatch, capsys):
+    """Why: a short or corrupt write must never become the archive's copy; the sha256 check after the copy is the only
+    thing that stops it, so this test fails if that check is removed."""
+    make_gen(env, {"x.png": b"GOOD-BYTES"})
+    real_chmod = os.chmod
+
+    def corrupt_after_copy(path, mode, *args, **kwargs):
+        real_chmod(path, mode, *args, **kwargs)
+        Path(path).write_bytes(b"BAD!-BYTES")  # the temp copy is damaged after it was written, same length
+
+    monkeypatch.setattr(asset_sync.os, "chmod", corrupt_after_copy)
+    assert local_run() == 1
+    err = capsys.readouterr().err
+    assert "local_copy" in err and "x.png" in err
+    assert not (target(env) / "x.png").exists()
+    assert not [p for p in target(env).iterdir() if p.name.startswith(".sync-")]
