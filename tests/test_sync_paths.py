@@ -59,10 +59,10 @@ def _archive_subfolder_is_file(io, tmp_path, monkeypatch):
     (_archive(tmp_path) / "d1").write_bytes(b"not a folder")
 
 
-def _state_folder_loose(io, tmp_path, monkeypatch):
-    loose = Path.home() / ".config" / "sib-buffer"
-    loose.mkdir(parents=True)
-    loose.chmod(0o755)
+def _state_folder_is_a_file(io, tmp_path, monkeypatch):
+    """The sync's state folder exists as a plain file: creating it fails with an OSError that carries the path."""
+    (Path.home() / ".config").mkdir(parents=True)
+    (Path.home() / ".config" / "sib-buffer").write_bytes(b"not a folder")
 
 
 def _generated_root_is_a_link(io, tmp_path, monkeypatch):
@@ -86,7 +86,7 @@ def _generated_folder_empty(io, tmp_path, monkeypatch):
 
 def _ledger_write_fails(io, tmp_path, monkeypatch):
     def full_disk(folder, data):
-        raise OSError(28, "No space left on device", str(tmp_path / "ledger" / f"{folder}.json"))
+        raise OSError(f"no space left on device: {tmp_path / 'ledger' / (folder + '.json')}")  # no errno: the path is in the text
     monkeypatch.setattr(asset_sync, "write_ledger", full_disk)
 
 
@@ -95,7 +95,7 @@ CASES = [
     ("archive_file_is_a_link", _archive_symlink, "local_copy", "46"),
     ("archive_file_is_a_folder", _archive_directory, "local_copy", "46"),
     ("archive_folder_is_a_file", _archive_subfolder_is_file, "local_copy", "46"),
-    ("state_folder_not_private", _state_folder_loose, "unexpected", "46"),
+    ("state_folder_is_a_file", _state_folder_is_a_file, "unexpected", "46"),
     ("generated_root_is_a_link", _generated_root_is_a_link, None, None),
     ("episode_folder_is_a_link", _episode_folder_is_a_link, None, None),
     ("generated_folder_empty", _generated_folder_empty, "plan", "46"),
@@ -109,7 +109,8 @@ def test_no_local_path_reaches_the_step_message_or_the_cli_output(io, drive, tmp
     """Why: each case is a real refusal or failure at one leak site. The step message, and the CLI output for the same
     condition, must name the broken link (where there is one) and show no absolute path."""
     setup(io, tmp_path, monkeypatch)
-    state = new_state(io, done=SYNC_INPUTS)
+    # the empty-folder case must not get render files from new_state, so it skips them (media=False)
+    state = new_state(io, done=SYNC_INPUTS, media=name != "generated_folder_empty")
     out = steps.sync_assets(io.ctx, state, True)
     assert_no_local_path(out.message, tmp_path)
     if link:
@@ -140,7 +141,7 @@ def test_an_unknown_error_is_labelled_unexpected_and_its_path_is_dropped(io, mon
     monkeypatch.setattr(asset_sync, "sync_episode", boom)
     state = new_state(io, done=SYNC_INPUTS)
     out = steps.sync_assets(io.ctx, state, True)
-    assert out.message == "sync-assets: unexpected: OSError: Permission denied", out.message
+    assert out.message == "sync-assets: unexpected: PermissionError: Permission denied", out.message
     assert_no_local_path(out.message, tmp_path)
 
 
@@ -154,5 +155,17 @@ def test_the_cli_turns_an_unknown_error_into_a_labelled_exit_1_without_a_path(io
     monkeypatch.setattr(asset_sync, "plan_episode", boom)
     assert cmd.run("46", local=True, drive=True, go=False, runner=drive) == 1
     err = capsys.readouterr().err
-    assert "failed: unexpected OSError: Permission denied" in err
+    assert "failed: unexpected PermissionError: Permission denied" in err
     assert_no_local_path(err, tmp_path)
+
+
+def test_the_cli_scrubs_a_refusal_that_carries_a_path(io, drive, tmp_path, monkeypatch, capsys):
+    """Why: a refusal from any check that names a folder must still not print it. The CLI scrubs what it prints."""
+    def refuse(*args, **kwargs):
+        raise asset_sync.SyncRefused(f"the folder {tmp_path / 'x'} is wrong")
+    monkeypatch.setattr(asset_sync, "discover_episodes", refuse)
+    assert cmd.run(None, local=True, drive=True, go=False, runner=drive) == 2
+    err = capsys.readouterr().err
+    assert "refused: the folder <path> is wrong" in err
+    assert_no_local_path(err, tmp_path)
+

@@ -240,8 +240,8 @@ def _sync_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
     """Done when a fresh plan has nothing to copy locally and nothing to upload (the ledger is the Drive record)."""
     try:
         plan = asset_sync.plan_episode(str(ctx.episode), local=True, drive=True)
-    except (asset_sync.SyncRefused, asset_sync.SyncFailed):
-        return None  # not done: the run reports why
+    except Exception:  # not done: sync_assets reports why, labelled and scrubbed (the engine's generic handler would not)
+        return None
     if plan.copies or any(not asset_sync.up_to_date(plan.ledger.get(s.rel), s) for s in plan.sources):
         return None
     return Outcome("done", f"{len(plan.sources)} generated files match the local archive and the Drive ledger")
@@ -260,11 +260,16 @@ def sync_assets(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
         with contextlib.redirect_stdout(out):  # the sync's progress lines go into the message, not into --json output
             asset_sync.sync_episode(str(ctx.episode), go=True)
     except asset_sync.SyncBusy as e:
-        return Outcome("waiting", f"sync-assets: {e}", next_check_in=300)
-    except (asset_sync.SyncFailed, asset_sync.SyncRefused) as e:
-        return Outcome("failed", f"sync-assets: {e}")
+        return Outcome("waiting", asset_sync.scrub(f"sync-assets: {e}"), next_check_in=300)
+    except asset_sync.SyncFailed as e:  # the link is named; its message has no local path (see asset_sync.scrub)
+        return Outcome("failed", asset_sync.scrub(f"sync-assets: {e}"))
+    except asset_sync.SyncRefused as e:
+        return Outcome("failed", asset_sync.scrub(f"sync-assets: refused: {e}"))
+    except Exception as e:  # any other error: labelled "unexpected", and an OSError gives only its strerror, never its path
+        detail = e.strerror if isinstance(e, OSError) and e.strerror else str(e)
+        return Outcome("failed", asset_sync.scrub(f"sync-assets: unexpected: {type(e).__name__}: {detail}"))
     lines = [ln.strip() for ln in out.getvalue().splitlines() if ln.strip()]
-    return Outcome("done", "sync-assets: " + (" | ".join(lines) or "nothing to do"))
+    return Outcome("done", asset_sync.scrub("sync-assets: " + (" | ".join(lines) or "nothing to do")))
 
 
 def _guest_page_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:

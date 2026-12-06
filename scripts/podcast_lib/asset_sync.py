@@ -146,14 +146,14 @@ def discover_episodes() -> list[str]:
     """Episode ids (for --all) from the Episode<NN> folders under the generated root, in numeric order."""
     root = generated_root()
     if root.is_symlink() or not root.is_dir():
-        raise SyncRefused(f"{root} is not a directory; nothing to discover")
+        raise SyncRefused("the generated folder is not a directory; nothing to discover")
     found: list[str] = []
     for entry in sorted(root.iterdir()):
         m = EPISODE_DIR.fullmatch(entry.name)
         if not m:
             continue
         if entry.is_symlink():
-            raise SyncFailed("local_copy", f"{entry} is a symlink; refused")
+            raise SyncFailed("local_copy", f"{entry.name} is a symlink; refused")
         if entry.name != episode_folder(m.group(1)):
             raise SyncRefused(f"{entry.name} is not in the Episode<NN> form")
         if entry.is_dir():
@@ -170,7 +170,7 @@ def safe_join(root: Path, rel: str) -> Path:
     for part in parts:
         path = path / part
         if path.is_symlink():
-            raise SyncFailed("local_copy", f"{path} is a symlink; refused")
+            raise SyncFailed("local_copy", f"{path.relative_to(root).as_posix()} is a symlink; refused")
     real_root = os.path.realpath(root)
     if os.path.commonpath([os.path.realpath(path), real_root]) != real_root:
         raise SyncFailed("local_copy", f"{rel!r} resolves outside the asset root; refused")
@@ -217,13 +217,13 @@ def scan_source(gen: Path) -> list[Source]:
 
 # ---- local copy --------------------------------------------------------------------------
 
-def _up_to_date_local(dest: Path, want: Digest) -> bool:
+def _up_to_date_local(dest: Path, want: Digest, rel: str) -> bool:
     if dest.is_symlink():
-        raise SyncFailed("local_copy", f"{dest} is a symlink; refused")
+        raise SyncFailed("local_copy", f"{rel} is a symlink; refused")
     if not dest.exists():
         return False
     if not dest.is_file():
-        raise SyncFailed("local_copy", f"{dest} is not a plain file; refused")
+        raise SyncFailed("local_copy", f"{rel} is not a plain file; refused")
     if dest.stat().st_size != want.size:
         return False
     return digest_of(dest).sha256 == want.sha256
@@ -234,7 +234,7 @@ def plan_local(sources: list[Source], target: Path) -> list[LocalCopy]:
     copies: list[LocalCopy] = []
     for src in sources:
         dest = safe_join(target, src.rel)
-        if not _up_to_date_local(dest, src.digest):
+        if not _up_to_date_local(dest, src.digest, src.rel):
             copies.append(LocalCopy(src, dest))
     return copies
 
@@ -246,7 +246,7 @@ def copy_local(copies: list[LocalCopy]) -> None:
             c.dest.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=c.dest.parent, prefix=".sync-", suffix=".tmp")
         except OSError as e:
-            raise SyncFailed("local_copy", f"cannot prepare {c.dest}: {e.strerror}") from e
+            raise SyncFailed("local_copy", f"cannot prepare {c.source.rel}: {scrub(str(e.strerror or e))}") from e
         try:
             with os.fdopen(fd, "wb") as out, open(c.source.path, "rb") as src:
                 for chunk in iter(lambda: src.read(CHUNK), b""):
@@ -260,7 +260,7 @@ def copy_local(copies: list[LocalCopy]) -> None:
         except BaseException as e:
             Path(tmp).unlink(missing_ok=True)
             if isinstance(e, OSError):
-                raise SyncFailed("local_copy", f"{c.source.rel}: {e.strerror or e}") from e
+                raise SyncFailed("local_copy", f"{c.source.rel}: {scrub(str(e.strerror or e))}") from e
             raise
 
 
@@ -500,7 +500,7 @@ def sync_drive(folder: str, sources: list[Source], ledger: dict[str, dict[str, A
         try:
             persist(ledger)
         except OSError as e:
-            raise SyncFailed("ledger", f"could not write the ledger after {item.rel} ({e.strerror or e}); the Drive "
+            raise SyncFailed("ledger", f"could not write the ledger after {item.rel} ({scrub(str(e.strerror or e))}); the Drive "
                                        "file exists but is not recorded") from e
         print(f"  uploaded {item.rel} ({item.digest.size} bytes)")
         changed += 1
@@ -508,6 +508,25 @@ def sync_drive(folder: str, sources: list[Source], ledger: dict[str, dict[str, A
 
 
 # ---- the command ----------------------------------------------------------------------------
+
+_ABS_TOKEN = re.compile(r"(?<![\w.~>])/[^\s'\"),;:]*")
+
+
+def scrub(text: str) -> str:
+    """A message with this machine's paths removed. The generated, archive and repo roots and the home folder become
+    <generated>, <archive>, <repo> and ~; any other absolute path becomes <path>. Every message that leaves this module
+    (a failed step, the CLI, the progress lines) goes through here, so none names a local folder."""
+    roots = [(str(generated_root()), "<generated>"), (str(local_root()), "<archive>"),
+             (str(REPO_ROOT), "<repo>"), (str(Path.home()), "~")]
+    for raw, placeholder in sorted(roots, key=lambda r: -len(r[0])):
+        if raw and raw != "/":
+            text = text.replace(raw, placeholder)
+    return _ABS_TOKEN.sub("<path>", text)
+
+
+def _say(line: str) -> None:
+    print(scrub(line))
+
 
 def _mb(n: int) -> str:
     return f"{n / 1_000_000:.1f} MB"
@@ -543,24 +562,24 @@ def apply_episode(plan: EpisodePlan, *, local: bool, drive: bool, go: bool, allo
                   runner: Optional[Runner], sleep: Callable[[float], None]) -> None:
     """Copy and upload one planned episode. Only called after every episode's plan succeeded."""
     folder, sources = plan.folder, plan.sources
-    print(f"{folder}: {len(sources)} files, {_mb(sum(s.digest.size for s in sources))} in {plan.gen}")
+    _say(f"{folder}: {len(sources)} files, {_mb(sum(s.digest.size for s in sources))} in {plan.gen}")
     if local and plan.copies is not None:
         copies = plan.copies
-        print(f"  local: copy {len(copies)} file(s) ({_mb(sum(c.source.digest.size for c in copies))}); "
+        _say(f"  local: copy {len(copies)} file(s) ({_mb(sum(c.source.digest.size for c in copies))}); "
               f"{len(sources) - len(copies)} already identical -> {local_root() / folder / GENERATED_SUBDIR}")
         if go and copies:
             copy_local(copies)
-            print(f"  local: copied {len(copies)} file(s)")
+            _say(f"  local: copied {len(copies)} file(s)")
     if drive and plan.ledger is not None:
         ledger = plan.ledger
         todo = [s for s in sources if not up_to_date(ledger.get(s.rel), s)]
-        print(f"  drive: upload {len(todo)} file(s) ({_mb(sum(s.digest.size for s in todo))}); "
+        _say(f"  drive: upload {len(todo)} file(s) ({_mb(sum(s.digest.size for s in todo))}); "
               f"{len(sources) - len(todo)} up to date by ledger -> Software_in_Blue/{folder}/{GENERATED_SUBDIR}/")
         if go and todo:
             client = DriveClient(runner=runner, sleep=sleep, allow_fallback=allow_fallback)
             client._retrying("drive_auth", client.probe_root)
             done = sync_drive(folder, sources, ledger, client, persist=lambda data: write_ledger(folder, data))
-            print(f"  drive: {done} file(s) uploaded or updated; ledger {ledger_path(folder)}")
+            _say(f"  drive: {done} file(s) uploaded or updated; ledger {ledger_path(folder)}")
 
 
 def _planned(episode: str) -> EpisodePlan:
