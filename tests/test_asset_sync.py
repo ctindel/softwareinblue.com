@@ -297,3 +297,34 @@ def test_all_never_touches_a_symlinked_episode_folder_target(env, tmp_path):
     assert sorted(p.name for p in outside.iterdir()) == ["keep.txt"]
     assert (outside / "keep.txt").read_bytes() == b"not ours"
     assert not env.local.exists()
+
+
+@pytest.mark.parametrize("link_at", ["episode", "generated"])
+def test_a_symlink_in_the_local_destination_is_refused_and_nothing_is_written_outside(env, tmp_path, capsys, link_at):
+    """Why: the archive's Episode<NN> or generated folder can be a symlink to another directory; a copy through it
+    would write outside the archive. The destination's own folders are checked, not only what is below them."""
+    make_gen(env, {"x.txt": b"new"})
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_bytes(b"not ours")
+    env.local.mkdir(parents=True)
+    if link_at == "episode":
+        (env.local / "Episode46").symlink_to(outside)
+    else:
+        (env.local / "Episode46").mkdir()
+        (env.local / "Episode46" / "generated").symlink_to(outside)
+    assert local_run() == 1
+    assert "local_copy" in capsys.readouterr().err
+    assert sorted(p.name for p in outside.iterdir()) == ["keep.txt"]
+    assert (outside / "keep.txt").read_bytes() == b"not ours"
+
+
+def test_a_symlinked_archive_root_is_still_the_owners_choice_and_syncs(env, tmp_path):
+    """Why: the archive root is where the owner keeps the archive (possibly on another disk behind a link); only
+    folders inside it are refused. This pins that boundary so the symlink check cannot silently widen."""
+    real = tmp_path / "real-archive"
+    real.mkdir()
+    env.local.symlink_to(real)
+    make_gen(env, {"x.txt": b"new"})
+    assert local_run() == 0
+    assert (real / "Episode46" / "generated" / "x.txt").read_bytes() == b"new"
