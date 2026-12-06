@@ -1564,3 +1564,102 @@ def test_an_interrupt_during_the_upload_prints_the_warning_before_the_browser_cl
     with pytest.raises(KeyboardInterrupt):
         ys.upload_video(_spec(paths), launch=_launch_with(page))
     assert WARNING.format(link=LIVE_WIZARD_LINK) in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# --headed: a visible browser window for the owner to watch. It changes the LAUNCH MODE only.
+# ---------------------------------------------------------------------------
+
+HEADED_LOG = "[youtube] headed mode: the browser window is visible; do not click in it while the upload runs"
+
+
+def _recording_launch(page: FakePage, calls: list):
+    """Like _launch_with, but also keeps the FakeContext so a test can see when it is closed."""
+    contexts: list[FakeContext] = []
+
+    def launch(profile, *, headless):
+        calls.append({"headless": headless})
+        ctx = FakeContext(page)
+        contexts.append(ctx)
+        return ctx
+    launch.contexts = contexts  # type: ignore[attr-defined]
+    return launch
+
+
+def test_the_upload_is_headless_by_default(paths):
+    """Why: the unattended engine and every existing run stay headless; --headed is opt-in only."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    calls: list = []
+    ys.upload_video(_spec(paths), launch=_recording_launch(page, calls))
+    assert calls == [{"headless": True}]
+
+
+def test_headed_opens_the_visible_window_and_clicks_exactly_what_headless_clicks(paths):
+    """Why: the owner watches the same upload. A different click sequence would mean a different upload."""
+    results = []
+    for headed in (False, True):
+        page = _signed_in_studio()
+        _edit_page_shows(page, visibility="Public")
+        calls: list = []
+        ys.upload_video(_spec(paths), launch=_recording_launch(page, calls), headed=headed)
+        results.append((calls, page.clicks, page.fills, page.uploads, page.gotos))
+    (hl_calls, *hl_actions), (hd_calls, *hd_actions) = results
+    assert hl_calls == [{"headless": True}] and hd_calls == [{"headless": False}]
+    assert hl_actions == hd_actions
+
+
+def test_headed_prints_the_loud_line_before_the_window_is_used(paths, capsys):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_recording_launch(page, []), headed=True)
+    err = capsys.readouterr().err
+    assert HEADED_LOG in err
+    assert err.index(HEADED_LOG) < err.index("[youtube] create-menu")  # said before the window is used
+
+
+def test_headless_prints_no_headed_line(paths, capsys):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_recording_launch(page, []))
+    assert "headed mode" not in capsys.readouterr().err
+
+
+def test_a_headed_window_stays_open_until_the_upload_returns(paths, monkeypatch):
+    """Why: the owner is watching. Closing the window early would cut a transfer that is still running."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    launch = _recording_launch(page, [])
+    seen_open: list[bool] = []
+    real_upload = ys.StudioPage.upload
+
+    def watched(self, spec, checked):
+        seen_open.append(not launch.contexts[0].closed)  # the window is still open when the upload starts
+        result = real_upload(self, spec, checked)
+        seen_open.append(not launch.contexts[0].closed)  # and still open when the upload returns
+        return result
+    monkeypatch.setattr(ys.StudioPage, "upload", watched)
+    ys.upload_video(_spec(paths), launch=launch, headed=True)
+    assert seen_open == [True, True]
+    assert launch.contexts[0].closed  # closed once, after the upload returned
+
+
+@pytest.mark.parametrize("option, env, expected", [
+    (False, None, False),
+    (False, "", False),
+    (False, "0", False),
+    (False, "1", True),
+    (False, "true", False),  # only "1" turns the window on: nothing guessed
+    (True, None, True),
+    (True, "0", True),  # the option wins over the environment
+    (True, "1", True),
+])
+def test_resolve_headed_option_wins_and_only_1_in_the_environment_turns_the_window_on(option, env, expected):
+    environ = {} if env is None else {ys.HEADED_ENV: env}
+    assert ys.resolve_headed(option, environ) is expected
+
+
+def test_the_environment_switch_has_the_name_the_docs_and_the_engine_scrub_use():
+    assert ys.HEADED_ENV == "SIB_YOUTUBE_HEADED"
+    from scripts.podcast_lib import secrets_env
+    assert ys.HEADED_ENV in secrets_env.NOT_INHERITED

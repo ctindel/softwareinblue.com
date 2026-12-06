@@ -95,11 +95,13 @@ class Upload:
 
     def __init__(self, result=None, raises=None) -> None:
         self.calls: list[ys.UploadSpec] = []
+        self.kwargs: list[dict] = []
         self.result = result if result is not None else ys.UploadResult(video_id=ID)
         self.raises = raises
 
     def __call__(self, spec, **kw):
         self.calls.append(spec)
+        self.kwargs.append(kw)
         if self.raises:
             raise self.raises
         return self.result
@@ -475,3 +477,54 @@ def test_a_recorded_release_child_token_passes_the_gate_once_through_the_root(re
     r = runner.invoke(app, _outside(repo, masters, "--video-root", str(masters), "--upload", "--visibility", "public"))
     assert r.exit_code == 0, r.output
     assert len(up.calls) == 1 and GrantStore(None, 46).load()["children"] == {}
+
+
+# ---- --headed: a visible window for the owner; SIB_YOUTUBE_HEADED=1 is the same switch ----------------
+
+RELEASE_TOKEN = "0" * 32
+
+
+def test_the_upload_is_headless_by_default(repo, monkeypatch):
+    monkeypatch.delenv(ys.HEADED_ENV, raising=False)
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0 and up.kwargs[-1]["headed"] is False
+
+
+def test_headed_option_asks_for_the_visible_window(repo, monkeypatch):
+    monkeypatch.delenv(ys.HEADED_ENV, raising=False)
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--headed"))
+    assert r.exit_code == 0 and up.kwargs[-1]["headed"] is True
+
+
+def test_the_environment_switch_alone_asks_for_the_visible_window(repo, monkeypatch):
+    monkeypatch.setenv(ys.HEADED_ENV, "1")
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0 and up.kwargs[-1]["headed"] is True
+
+
+def test_the_option_wins_over_the_environment_switch(repo, monkeypatch):
+    monkeypatch.setenv(ys.HEADED_ENV, "0")
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--headed"))
+    assert r.exit_code == 0 and up.kwargs[-1]["headed"] is True
+
+
+def test_headed_with_dry_run_is_accepted_and_does_nothing_extra(repo, monkeypatch):
+    monkeypatch.setenv(ys.HEADED_ENV, "1")
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--headed", "--dry-run"))
+    assert r.exit_code == 0 and up.calls == []
+    assert "dry run" in r.output and "headed mode" not in r.output
+
+
+def test_the_release_engine_child_ignores_headed_even_if_asked(repo, monkeypatch):
+    """Why: the engine runs unattended. A window must never be asked for by its run, flag or environment."""
+    monkeypatch.setenv("SIB_RELEASE_CHILD", RELEASE_TOKEN)
+    monkeypatch.setenv(ys.HEADED_ENV, "1")
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--headed"))
+    assert r.exit_code == 0 and up.kwargs[-1]["headed"] is False
+    assert "ignored for a release-engine run" in r.output
