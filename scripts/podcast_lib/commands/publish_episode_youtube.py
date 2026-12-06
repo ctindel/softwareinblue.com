@@ -28,6 +28,7 @@ SIB_YOUTUBE_CHANNEL).
 """
 from __future__ import annotations
 
+import os
 import re
 import time
 import urllib.error
@@ -267,6 +268,11 @@ def run(
     visibility: str = typer.Option("private", help="public | unlisted | private (default private)."),
     upload: bool = typer.Option(False, "--upload", help="Really upload. Without it this is a dry run."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print the plan (this is already the default)."),
+    headed: bool = typer.Option(
+        False, "--headed",
+        help="Show the browser window during the upload, so you can watch it. Same steps and checks; do not click "
+             "in the window. Default: headless. Or set SIB_YOUTUBE_HEADED=1.",
+    ),
 ) -> None:
     if upload and dry_run:
         typer.echo("--upload and --dry-run cannot be combined", err=True)
@@ -296,9 +302,13 @@ def run(
             typer.echo(f"refused: {e}", err=True)
             raise typer.Exit(2)
 
+    headed = youtube_studio.resolve_headed(headed)
+    if headed and youtube_studio.RELEASE_CHILD_ENV in os.environ:  # the engine runs unattended: never a window
+        typer.echo("headed mode is ignored for a release-engine run (it runs unattended)", err=True)
+        headed = False
     typer.echo("uploading to YouTube Studio ...")
     try:
-        result = youtube_studio.upload_video(spec)
+        result = youtube_studio.upload_video(spec, headed=headed)
     except youtube_studio.NotSignedIn as e:
         typer.echo(redact(f"not signed in: {e}. Run: {youtube_studio.LOGIN_COMMAND}"), err=True)
         raise typer.Exit(youtube_studio.EXIT_NOT_SIGNED_IN)

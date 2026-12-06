@@ -75,6 +75,10 @@ Automating YouTube Studio is against YouTube's Terms of Service and Google's sig
 - The Studio labels, the visibility text, the schedule text, and the thumbnail element are unverified until the first live run. A mismatch is a failure with a snapshot.
 - Announcement dialogs over the upload (for example "You're all set / Got it", seen in the Episode 46 live run) are closed and logged as `[youtube] dismissed-interstitial: <heading>`, but only when every visible button is one of Got it, Dismiss, No thanks, Not now, Close and no Publish, Save, Delete or similar word is in the dialog; the Upload dialog is never closed. Any other dialog fails the step with a snapshot and no click. If the file was not accepted, it is chosen again once, and only when no upload has started. Each dismissal is printed, so a run that needed one shows it in its output.
 
+## Watching an upload (--headed)
+
+`--headed` (or `SIB_YOUTUBE_HEADED=1` in the environment; the option wins) shows the Studio browser window while the upload runs, so the owner can watch it. It changes the launch mode only: the same steps, clicks and checks run, and no gate, video-root rule, dialog allowlist or wizard rule is relaxed. A loud line says the window is visible. Do not click in the window while the upload runs. The window stays open until the command returns. `--headed` with `--dry-run` does nothing extra. The release engine never passes `--headed` and never gives its child the `SIB_YOUTUBE_HEADED` variable; a run started by the engine ignores both and stays headless. Without `--headed` nothing changes.
+
 ## Next step
 
 `sib-youtube-wait-public`

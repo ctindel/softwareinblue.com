@@ -59,7 +59,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Mapping, Optional
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -77,6 +77,10 @@ SNAPSHOT_KEEP_DAYS = 14
 STUDIO_URL = "https://studio.youtube.com"
 LOGIN_COMMAND = "python3 -m scripts.podcast_lib.youtube_studio login"
 RELEASE_CHILD_ENV = "SIB_RELEASE_CHILD"  # set by the release engine (steps._detached) for the one approved start
+# "1" shows the browser window during an upload so the owner can watch. Launch mode only: never a different click.
+# The release engine never passes it on (secrets_env.NOT_INHERITED).
+HEADED_ENV = "SIB_YOUTUBE_HEADED"
+HEADED_LOG = "[youtube] headed mode: the browser window is visible; do not click in it while the upload runs"
 EXIT_NOT_SIGNED_IN = 75
 EXIT_CHANNEL_CHOICE = 76
 
@@ -969,10 +973,23 @@ def login(*, timeout_s: int = LOGIN_TIMEOUT_S, launch: Optional[Callable[..., An
         ctx.close()
 
 
-def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = None) -> UploadResult:
-    """Upload and publish per `spec`. Raises NotSignedIn / ChannelChoice before any side effect, StudioError after."""
+def resolve_headed(option: bool, environ: Optional[Mapping[str, str]] = None) -> bool:
+    """--headed wins. Without it, SIB_YOUTUBE_HEADED=1 shows the window; any other value (or none) is headless."""
+    if option:
+        return True
+    env = os.environ if environ is None else environ
+    return env.get(HEADED_ENV, "") == "1"
+
+
+def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = None, headed: bool = False) -> UploadResult:
+    """Upload and publish per `spec`. Raises NotSignedIn / ChannelChoice before any side effect, StudioError after.
+
+    `headed` changes only the launch mode: the same steps, clicks and checks run in a visible window.
+    """
     checked = validate(spec)
-    ctx = _open_context(headless=True, launch=launch)
+    if headed:
+        _say(HEADED_LOG, err=True)
+    ctx = _open_context(headless=not headed, launch=launch)
     studio: Optional[StudioPage] = None
     try:
         studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
