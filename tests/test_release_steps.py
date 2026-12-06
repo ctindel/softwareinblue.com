@@ -1259,3 +1259,40 @@ def test_the_sync_describes_and_never_acts_without_a_go(io, monkeypatch, sync):
     out = steps.sync_assets(io.ctx, new_state(io, done=SYNC_INPUTS), False)
     assert calls == [] and out.message
 
+
+PLAN_REFUSALS = [("missing", "plan"), ("no_files", "plan"), ("archive_symlink", "local_copy"),
+                 ("bad_ledger", "plan"), ("bad_drive_root", "plan")]
+
+
+@pytest.mark.parametrize("case, link", PLAN_REFUSALS)
+def test_a_planning_refusal_names_its_link_and_shows_no_absolute_path(io, monkeypatch, tmp_path, sync, case, link):
+    """Why: a refusal from the planning checks stops the step before any write. It must name its link (`plan`, or
+    `local_copy` for a link in the archive) so the person knows what to fix. It must not print an absolute path from
+    this machine into `status`: paths appear only relative to the generated folder or the archive."""
+    archive_episode = tmp_path / "archive" / "Episode46"
+    if case == "missing":
+        state = new_state(io, done=SYNC_INPUTS, media=False)         # no generated folder at all
+    elif case == "no_files":
+        state = new_state(io, done=SYNC_INPUTS, media=False)
+        (io.repo / "design/generated/Episode46").mkdir(parents=True)  # present but empty
+    elif case == "archive_symlink":
+        state = new_state(io, done=SYNC_INPUTS)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        archive_episode.parent.mkdir(parents=True)
+        archive_episode.symlink_to(elsewhere, target_is_directory=True)
+    elif case == "bad_ledger":
+        state = new_state(io, done=SYNC_INPUTS)
+        path = asset_sync.ledger_path("Episode46")
+        asset_sync.private_dir(path.parent)
+        path.write_text("{not json")
+        path.chmod(0o600)
+    else:
+        state = new_state(io, done=SYNC_INPUTS)
+        monkeypatch.setenv(asset_sync.DRIVE_ROOT_ENV, "not a folder id!")
+    r = only_sync(io, state)
+    msg = r.steps[0]["message"]
+    assert r.steps[0]["status"] == "failed" and r.exit_code == 1, msg
+    assert msg.startswith(f"sync-assets: {link}: "), msg
+    assert str(tmp_path) not in msg, msg
+
