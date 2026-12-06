@@ -1,7 +1,7 @@
 """Typed loader for the SIB episode metadata YAML used by the thumbnail design scripts.
 
-The file is read with PyYAML (yaml_io.load_mapping), so quoted, unquoted, folded and block
-scalars all give the value the YAML means. The design scripts used to regex the raw text, which
+The file is parsed with PyYAML (yaml.safe_load, the loader yaml_io.load_mapping uses), so quoted,
+unquoted, folded and block scalars all give the value the YAML means. The read is bounded (see _read_bounded). The design scripts used to regex the raw text, which
 matched only double-quoted values and rendered "(missing tagline)" for everything else.
 """
 from __future__ import annotations
@@ -16,13 +16,12 @@ from typing import Any
 
 import yaml
 
-from scripts.podcast_lib.yaml_io import load_mapping
-
 log = logging.getLogger(__name__)
 
 # Real metadata files are a few KB. Refusing anything larger before parsing bounds the cost of a
 # hostile or corrupt file: a 1 MiB plain file parses in about 0.2 s, a 60 MB file about 11 s.
 MAX_METADATA_BYTES = 1024 * 1024
+_CHUNK_BYTES = 64 * 1024
 
 
 class EpisodeMetaError(ValueError):
@@ -85,23 +84,61 @@ def load_episode_meta(path: Path, expected_number: str | None = None) -> Episode
 
 
 def _read_mapping(path: Path) -> dict[str, Any]:
-    """Size-check, then parse. Every failure to stat, read, or parse becomes EpisodeMetaError naming the file."""
+    """Read, size-cap, decode, and parse. Every failure becomes EpisodeMetaError naming the file."""
+    raw = _read_bounded(path)
     try:
-        info = os.stat(path)
-    except OSError as exc:
-        raise EpisodeMetaError(f"{path}: cannot stat episode metadata: {exc}") from exc
-    if not stat.S_ISREG(info.st_mode):
-        raise EpisodeMetaError(f"{path}: episode metadata must be a regular file")
-    if info.st_size > MAX_METADATA_BYTES:
-        raise EpisodeMetaError(f"{path}: is {info.st_size} bytes, over the {MAX_METADATA_BYTES}-byte limit "
-                               f"for episode metadata; refusing to parse it")
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise EpisodeMetaError(f"{path}: is not UTF-8 text: {exc}") from exc
     try:
-        return load_mapping(path)
-    except OSError as exc:
-        raise EpisodeMetaError(f"{path}: cannot read episode metadata: {exc}") from exc
-    except (yaml.YAMLError, ValueError, RecursionError) as exc:
+        # Same loader as yaml_io.load_mapping (yaml.safe_load), applied to the bytes read under the cap.
+        data = yaml.safe_load(text)
+    except (yaml.YAMLError, RecursionError) as exc:
         # RecursionError: PyYAML recurses on nesting depth, and a deep document exceeds Python's limit.
         raise EpisodeMetaError(f"{path}: cannot read as a YAML mapping: {exc}") from exc
+    if not isinstance(data, dict):
+        raise EpisodeMetaError(f"{path}: is empty or not a YAML mapping")
+    return data
+
+
+def _read_bounded(path: Path) -> bytes:
+    """Open once, check the open descriptor, and read at most MAX_METADATA_BYTES + 1 bytes from it.
+
+    Checking the descriptor (not the path) and reading through it closes the gap between a stat and a
+    read: the checks and the read all apply to the same inode. O_NONBLOCK makes opening a FIFO return at
+    once, so a FIFO is refused by fstat rather than blocking the open. Symlinks are followed on purpose:
+    tracked metadata may be a symlink (see tests/test_yaml_io.py).
+
+    Limit: a path replaced by another regular file under the cap after open is not detectable, because
+    it is not the descriptor's file. Growth of the open file is detected by the bounded read.
+    """
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError as exc:
+        raise EpisodeMetaError(f"{path}: cannot open episode metadata: {exc}") from exc
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise EpisodeMetaError(f"{path}: episode metadata must be a regular file")
+        if info.st_size > MAX_METADATA_BYTES:
+            raise EpisodeMetaError(f"{path}: is {info.st_size} bytes, over the {MAX_METADATA_BYTES}-byte limit "
+                                   f"for episode metadata; refusing to read it")
+        chunks: list[bytes] = []
+        total = 0
+        while total <= MAX_METADATA_BYTES:
+            chunk = os.read(fd, min(_CHUNK_BYTES, MAX_METADATA_BYTES + 1 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        if total > MAX_METADATA_BYTES:
+            raise EpisodeMetaError(f"{path}: grew past the {MAX_METADATA_BYTES}-byte limit while being read; "
+                                   f"refusing to parse it")
+        return b"".join(chunks)
+    except OSError as exc:
+        raise EpisodeMetaError(f"{path}: cannot read episode metadata: {exc}") from exc
+    finally:
+        os.close(fd)
 
 
 def _number(path: Path, raw: Any) -> str:
