@@ -287,12 +287,12 @@ links under one heading, drop secondary references, shorten paragraph
 prose) until the render fits.
 
 **Episode art (the per-episode square Spotify cover) uses the D2
-variant — `hugosite/static/img/episode/Episode<NN>/d2/podcast-cover-3000x3000.png`.**
+variant — `design/generated/Episode<NN>/d2/podcast-cover-3000x3000.png` (gitignored render).**
 The script uploads that file as Spotify's "show art" on each episode
 to match the D-series (DOAC-style) branding used on YouTube thumbnails.
 Hugo's `episode_image` front-matter still points at the W1 variant for
 the website — only Spotify gets D2. The video thumbnail (1920×1080) is
-the D1 variant: `hugosite/static/img/episode/Episode<NN>/d1/thumbnail-youtube-1920x1080.png`.
+the D1 variant: `design/generated/Episode<NN>/d1/thumbnail-youtube-1920x1080.png`.
 
 ### Phase B — Clip drip (6–12 months later, per-clip)
 
@@ -369,6 +369,24 @@ checks that a direct link returns `video/*` and not an HTML page. Every share is
 **Caveats:** a shared file stays public. Whether Buffer fetches a `.mov` through the direct
 link (large files can return an HTML interstitial) is unverified until a real post is tested
 with `probe` first.
+
+### Generated assets sync (`sync-assets`)
+
+`scripts/podcast_lib/asset_sync.py` copies an episode's generated tree (`design/generated/Episode<NN>/`)
+one way to the local archive (`~/Documents/Business/Software_in_Blue/Episode<NN>/generated/`) and to
+`Software_in_Blue/Episode<NN>/generated/` on the Elastic Drive. `sync-assets EPISODE | --all
+[--local-only|--drive-only] [--go]`. Dry run is the default and calls nothing and writes nothing.
+`--go` runs; a second run is refused while one holds the lock.
+
+Drive copies are private: the sync never changes a permission. Each upload is checked against the
+size and md5 Drive stores, and a file is recorded in `~/.config/sib-buffer/asset-ledgers/` (0600)
+only after that check. A rerun uploads only files whose sha256 changed. Nothing is ever deleted on
+either side. A failure stops the run and names the link (`local_copy`, `drive_auth`,
+`drive_folder`, `drive_upload:<path>`, `verify:<path>`, `ledger`); rerun after fixing it.
+
+**Caveats:** the initial full sync is about 6,900 files and 2.8 GB. It is resumable (the ledger is
+written after each file), but the dry run counts Drive work from the ledger only, not from Drive.
+Real gws upload, update and md5 behaviour is unverified until the first `--go` run.
 
 ### Spotify for Creators upload (browser automation)
 
@@ -551,13 +569,12 @@ The CLI writes audio artifacts to `/tmp/sib/artifacts/Episode<N>/<YYYYMMDD-HH:MM
 - `transcript.raw.json`, `transcript.aligned.json` — stage checkpoints (resume-friendly)
 - `speakers.json`, `metadata.json`
 
-Design artifacts are committed under `hugosite/static/img/episode/Episode<N>/`
-(so Hugo serves them straight off the static path — `episode_image` in the
-front matter points at `img/episode/Episode<N>/w1/podcast-cover-3000x3000.png`):
+Design inputs are committed under `hugosite/static/img/episode/Episode<N>/`:
 - `headshots/<slug>-nobg.png` — BG-removed guest headshots
 - `illustrations/SIB_E<N>_Balloon_no_overlay.png` — AI-generated balloon scene (from ChatGPT)
 - `illustrations/SIB_E<N>_Balloon_with_overlay.png` — same with the wordmark added by `design/add_wordmark_overlay.py`
-- `<variant>/<size>.png` — final thumbnail exports (variants directly under EpisodeN/, no thumbnails/ subdir)
+
+Renders are not committed. They go to the gitignored `design/generated/Episode<N>/<variant>/<size>.png` (clip cards under `clips/`). Only the two images the site links are copied into the tracked tree, to `hugosite/static/img/episode/Episode<N>/w1/` (`podcast-cover-3000x3000.png` and `profilepic-instagram-320x320.png`) by `python3 podcast.py publish-site-assets <N>`, which the release's `publish_site_assets` step also runs. `episode_image` in the front matter points at `img/episode/Episode<N>/w1/profilepic-instagram-320x320.png`.
 
 ## Design pipeline scripts
 

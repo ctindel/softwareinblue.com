@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render an HTML gallery for an episode's thumbnail variants.
 
-Writes  hugosite/static/img/episode/Episode<N>/index.html
+Reads and writes design/generated/Episode<N>/ (gitignored): writes index.html there beside the variants.
 
 Usage:
     python3 design/gen_thumbnail_gallery.py 44
@@ -13,9 +13,12 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))  # the folder rule lives in scripts/podcast_lib/config.py
+from scripts.podcast_lib.config import generated_dir  # noqa: E402
+
 EP = int(sys.argv[1]) if len(sys.argv) > 1 else 45
 
-THUMB_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EP:02d}"
+THUMB_DIR = generated_dir(EP, REPO_ROOT)
 EP_MD = REPO_ROOT / "hugosite" / "content" / "episode" / f"episode{EP}.md"
 
 VARIANTS = [

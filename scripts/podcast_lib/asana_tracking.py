@@ -112,6 +112,8 @@ RELEASE_SUBTASKS: tuple[SubSpec, ...] = (
             "spotify_publish", True, SPOTIFY_HOSTS),
     SubSpec("anchor-feed", "Wait until the Anchor RSS feed has Episode {ep} (step wait_anchor_feed)",
             "wait_anchor_feed", False),
+    SubSpec("site-images", "Copy the site images for Episode {ep} into the site folder (step publish_site_assets)",
+            "publish_site_assets", False),
     SubSpec("episode-page", "Write the Episode {ep} page (step episode_page)", "episode_page", False),
     SubSpec("site-deploy", "Site deploy: git push of the episode page (step site_deploy)",
             "site_deploy", False),

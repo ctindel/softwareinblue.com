@@ -27,9 +27,11 @@ from scripts.podcast_lib.commands import (
     publish_clip_youtube,
     publish_episode_spotify,
     publish_episode_youtube,
+    publish_site_assets,
     quotes,
     status,
     subtitle,
+    sync_assets,
     thumbnail,
     transcribe,
 )
@@ -59,6 +61,8 @@ app.command("publish-episode-spotify")(publish_episode_spotify.run)
 app.command("publish-episode-youtube")(publish_episode_youtube.run)
 app.command("publish-clip-youtube")(publish_clip_youtube.run)
 app.command("publish-clip-socials")(publish_clip_socials.run)
+app.command("sync-assets")(sync_assets.command)
+app.command("publish-site-assets")(publish_site_assets.run)
 app.add_typer(release_app, name="release")
 
 

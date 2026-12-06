@@ -16,6 +16,7 @@ def test_help_shows_all_subcommands() -> None:
         "clips", "quotes", "clip-thumbnail", "posts",
         "publish-episode-youtube", "publish-episode-spotify",
         "publish-clip-youtube", "publish-clip-socials",
+        "sync-assets", "publish-site-assets",
     ]:
         assert sub in result.stdout, f"Missing subcommand in help: {sub}"
 
