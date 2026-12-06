@@ -244,3 +244,57 @@ def test_a_transient_drive_error_is_printed_relative_not_with_its_paths(io, driv
     assert "transient error, retry in" in err, err
     assert "<repo>/x" in err and "~/y" in err and "<generated>/Episode46/d1/t.png" in err, err
     assert_no_local_path(err, tmp_path)
+
+
+# ---- F-15 and F-16: interrupts pass through, and the CLI scrubs its generic handler --------------------
+
+def test_a_keyboard_interrupt_or_exit_in_the_sync_is_never_a_failed_step(io, drive, monkeypatch):
+    """Why: Ctrl-C or a SystemExit during a long sync must stop the run, not be stored as a failed step. The step
+    wrapper catches Exception only, so both pass through it."""
+    state = new_state(io, done=SYNC_INPUTS)
+    for exc in (KeyboardInterrupt(), SystemExit(3)):
+        def interrupted(episode, *, go, **_):
+            raise exc
+        monkeypatch.setattr(asset_sync, "sync_episode", interrupted)
+        with pytest.raises(type(exc)):
+            steps.sync_assets(io.ctx, state, True)
+
+
+def test_the_done_probe_lets_an_interrupt_through(io, monkeypatch):
+    """Why: the probe runs before every step. An interrupt during it must not be swallowed as "not done"."""
+    state = new_state(io, done=SYNC_INPUTS)
+
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt()
+    monkeypatch.setattr(asset_sync, "plan_episode", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        steps._sync_done(io.ctx, state)
+
+
+def test_the_cli_lets_an_interrupt_or_exit_through(io, drive, monkeypatch):
+    """Why: the CLI's catch-all turns an unknown error into exit 1. An interrupt or an exit must still end the command."""
+    new_state(io, done=SYNC_INPUTS)  # the renders must exist, or planning refuses before any apply
+    for exc in (KeyboardInterrupt(), SystemExit(3)):
+        def interrupted(plan, **_):
+            raise exc
+        monkeypatch.setattr(asset_sync, "apply_episode", interrupted)  # the CLI applies a plan itself
+        with pytest.raises(type(exc)):
+            cmd.run("46", local=True, drive=True, go=True, runner=drive, sleep=lambda s: None)
+
+
+@pytest.mark.parametrize("error", [
+    lambda secret: OSError(f"cannot read {secret}"),
+    lambda secret: RuntimeError(f"bad input at {secret}"),
+], ids=["oserror_without_strerror", "other_exception"])
+def test_the_cli_scrubs_a_path_in_an_unexpected_error_text(io, drive, tmp_path, monkeypatch, capsys, error):
+    """Why: the CLI's catch-all prints the error's text. An OSError with no strerror, or any other exception, can carry
+    a path in that text. The printed line must not."""
+    secret = tmp_path / "home" / "work" / "secret.png"
+
+    def boom(*args, **kwargs):
+        raise error(secret)
+    monkeypatch.setattr(asset_sync, "plan_episode", boom)
+    assert cmd.run("46", local=True, drive=True, go=False, runner=drive) == 1
+    err = capsys.readouterr().err
+    assert "failed: unexpected " in err and "~/work/secret.png" in err, err
+    assert_no_local_path(err, tmp_path)
