@@ -18,7 +18,7 @@ Groups the atomic skills `sib-site-deploy`, `sib-verify-podtrac-feed`. Each can 
 python3 -m scripts.podcast_lib.release advance <EPISODE> --only publish-site --json
 ```
 
-3. Act on the exit code. On exit 3, run the same command again after `wake_in` seconds (under `/loop`: `ScheduleWakeup` with `delaySeconds = wake_in` and this skill as the prompt).
+3. Act on the exit code (the table below; exit 1 has the `sync_assets` exception). On exit 3, run the same command again after `wake_in` seconds (under `/loop`: `ScheduleWakeup` with `delaySeconds = wake_in` and this skill as the prompt).
 4. When the run ends (exit 0, 5 with nobody to answer, or 1 for a failure other than `sync_assets` alone), run `sib-retrospective`.
 
 ## Exit codes

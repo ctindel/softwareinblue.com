@@ -53,7 +53,7 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --json
 | 3 | waiting / running; also a selected step queued behind a wait outside the selection, or another release command holds the lock (`wake_in` 60) | run the same command again after `wake_in` seconds |
 | 5 | needs the user | run the `sib-intake` skill, then this command again |
 | 4 | blocked (integration pending) | relay the printed message verbatim; stop |
-| 1 | failed | **Exception: `sync_assets` alone** (see step 3): when that is the only failed row, keep the loop going as step 3 says. Otherwise relay the printed message verbatim (it names the broken link); stop |
+| 1 | failed | **Exception: `sync_assets` alone.** When that is the only failed row, keep the loop going: a waiting row -> `ScheduleWakeup` with `delaySeconds = 300` and the same prompt; `needs_user` not empty -> handle it as exit 3 or 5 does; nothing waiting and nothing needed -> run `sib-retrospective` and stop. Otherwise relay the printed message verbatim (it names the broken link); stop |
 | 2 | no state file, bad arguments, or a refused `go` | read the printed message. Only if it says `No release state` run `python3 -m scripts.podcast_lib.release init <EPISODE>`; otherwise fix the arguments. `refused: ... needs a human` means the user must run that command in a terminal (see `sib-intake`) |
 
 ## Next step
