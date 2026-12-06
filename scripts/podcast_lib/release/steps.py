@@ -294,6 +294,31 @@ def _master_video(ctx: Context, state: ReleaseState) -> str:
     return _need_file(Path(_arg(video, "master_video")), "the master video")
 
 
+def _video_root_for(ctx: Context, state: ReleaseState) -> Optional[str]:
+    """--video-root for a master video outside the repo's episodes/: the intake's episode_folder, validated.
+
+    None for a video inside episodes/. Only the intake fact is used (never free text), and the video must sit
+    inside that folder, so the root the child is given is the one the operator's answer named.
+    """
+    if not state.facts.get("master_video"):
+        return None  # youtube_publish itself refuses a missing video; the approval digest only needs to not crash
+    video = Path(_arg(state.facts["master_video"], "master_video")).resolve()
+    if (ctx.repo / "episodes").resolve() in video.parents:
+        return None
+    folder = state.facts.get("episode_folder")
+    if not folder:
+        raise NotReadyToApprove("the master video is outside episodes/: answer episode_folder (its folder is the "
+                                "video root for the upload)")
+    try:
+        root = youtube_studio.check_video_root(_arg(folder, "episode_folder"))
+    except youtube_studio.SpecError as e:
+        raise NotReadyToApprove(f"the master video is outside episodes/ and its folder cannot be the video "
+                                f"root: {e}") from None
+    if os.path.commonpath([str(root), str(video)]) != str(root):
+        raise NotReadyToApprove(f"the master video {video} is not inside the episode folder {root}")
+    return str(root)
+
+
 def _forget_youtube_login(ctx: Context) -> None:
     """A 75/76 means the cached sign-in is no longer true: the next intake must check again."""
     (ctx.log_dir / YOUTUBE_LOGIN_CACHE).unlink(missing_ok=True)
@@ -325,10 +350,14 @@ def youtube_publish(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
                                 "public, or publish now")
     polling = go and bool(state.step("youtube_publish").get("pid"))  # argv is only used to start
     # --upload is part of what a go approves: the preview shows it, and only a go ever starts the child.
-    argv = [] if polling else _podcast("publish-episode-youtube", ctx.episode, f"--visibility={visibility}",
-                                       f"--video={_master_video(ctx, state)}",
-                                       f"--thumbnail={_need_file(_thumb(ctx), 'the YouTube thumbnail')}",
-                                       "--upload")
+    argv: list[str] = []
+    if not polling:
+        root = _video_root_for(ctx, state)
+        argv = _podcast("publish-episode-youtube", ctx.episode, f"--visibility={visibility}",
+                        f"--video={_master_video(ctx, state)}",
+                        *([f"--video-root={root}"] if root else []),
+                        f"--thumbnail={_need_file(_thumb(ctx), 'the YouTube thumbnail')}",
+                        "--upload")
     if scheduled:
         parse_publish_time(when)  # ValueError (-> failed) if it is not a time
         argv += [] if polling else [f"--publish-at={_arg(when, 'youtube_publish_at')}"]
@@ -817,10 +846,12 @@ def _media_inputs(ctx: Context, state: ReleaseState) -> dict:
 def _youtube_inputs(ctx: Context, state: ReleaseState) -> dict:
     f = state.facts
     when = f.get("youtube_publish_at")
+    root = _video_root_for(ctx, state)  # bound into the approval only when it is passed: in-repo digests are unchanged
     return {**_media_inputs(ctx, state),
             **{k: f.get(k) for k in ("youtube_visibility", "youtube_publish_at", "master_video")},
             "youtube_channel": youtube_studio.configured_channel(),
-            "youtube_publish_instant": _instant(when) if when else None}
+            "youtube_publish_instant": _instant(when) if when else None,
+            **({"youtube_video_root": root} if root else {})}
 
 
 def _spotify_inputs(ctx: Context, state: ReleaseState) -> dict:

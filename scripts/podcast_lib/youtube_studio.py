@@ -80,6 +80,11 @@ TITLE_MAX = 100
 DESCRIPTION_MAX = 5000
 THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024
 THUMBNAIL_SUFFIXES = (".png", ".jpg")
+# --video-root (or SIB_VIDEO_ROOT): one extra folder the master video may come from, outside the repo.
+VIDEO_ROOT_ENV = "SIB_VIDEO_ROOT"
+VIDEO_ROOT_SUFFIXES = (".mp4", ".mov")
+VIDEO_ROOT_DENIED = ("/", "/Users", "/tmp", "/private/tmp")  # also refused by the depth rule; listed for clarity
+VIDEO_ROOT_MIN_PARTS = 3  # named path components, not counting the leading /
 VISIBILITIES = ("public", "unlisted", "private")
 CHANNEL_ID_RE = re.compile(r"UC[A-Za-z0-9_-]{22}")
 VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
@@ -169,6 +174,7 @@ class UploadSpec:
     visibility: str  # public | unlisted | private
     publish_at: Optional[datetime]  # aware, in SHOW_ZONE; None to publish now
     channel: Optional[str]  # channel id (UC...), or None for the account's default channel
+    video_root: Optional[Path] = None  # --video-root: the one extra folder the video may come from
 
 
 @dataclass(frozen=True)
@@ -188,8 +194,65 @@ def parse_publish_at(value: str) -> datetime:
     return when.astimezone(SHOW_ZONE)
 
 
-def _check_video_path(video: Path) -> None:
-    """An .mp4 that is a regular file under episodes/, reached with no symlink in any component."""
+def _current_uid() -> int:
+    return os.getuid()
+
+
+def video_root_from_env() -> Optional[str]:
+    """SIB_VIDEO_ROOT as given, or None. Used only when --video-root is not passed (the option wins)."""
+    return os.environ.get(VIDEO_ROOT_ENV, "").strip() or None
+
+
+def check_video_root(raw: str) -> Path:
+    """Validate the one extra root a master video may come from. Returns its real path.
+
+    Refused: a relative path, a missing path, a non-directory, a symlink (the path given), a folder not owned
+    by the current user, `/`, the home directory, the denied system folders, or fewer than
+    VIDEO_ROOT_MIN_PARTS named components (so /Users/x is refused and /Users/x/Documents is not).
+    """
+    p = Path(raw)
+    if not p.is_absolute():
+        raise SpecError(f"video root must be an absolute path: {raw!r}")
+    if p.is_symlink():
+        raise SpecError(f"video root must not be a symlink: {p}")
+    if not p.is_dir():
+        raise SpecError(f"video root is not an existing directory: {p}")
+    real = p.resolve()
+    if str(real) in VIDEO_ROOT_DENIED:
+        raise SpecError(f"video root {real} is not allowed")
+    if real == Path.home().resolve():
+        raise SpecError(f"video root is the home directory, which is not allowed: {real}")
+    if len(real.parts) - 1 < VIDEO_ROOT_MIN_PARTS:
+        raise SpecError(f"video root {real} is too shallow: it needs at least {VIDEO_ROOT_MIN_PARTS} path components")
+    if real.stat().st_uid != _current_uid():
+        raise SpecError(f"video root {real} is not owned by the current user")
+    return real
+
+
+def _check_video_in_root(video: Path, root: Path) -> None:
+    """A master video inside the --video-root: .mp4 or .mov, 'Final' in the name, a regular file, no symlink
+    at the path itself, and its real path under the root's real path (so `..` and symlinked folders cannot escape)."""
+    if video.suffix.lower() not in VIDEO_ROOT_SUFFIXES:
+        raise SpecError(f"video must be an .mp4 or .mov file: {video.name}")
+    if "final" not in video.name.lower():
+        raise SpecError(f"video name must contain 'Final' (the master video rule): {video.name}")
+    if video.is_symlink():
+        raise SpecError(f"video is a symlink; give the real file: {video}")
+    real = video.resolve()
+    if not real.is_file():
+        raise SpecError(f"video is not a file: {real}")
+    if os.path.commonpath([str(root), str(real)]) != str(root) or real == root:
+        raise SpecError(f"video must be under {(REPO_ROOT / 'episodes').resolve()} or --video-root {root}: {real}")
+
+
+def _check_video_path(video: Path, video_root: Optional[Path] = None) -> None:
+    """An .mp4 that is a regular file under episodes/, reached with no symlink in any component.
+
+    With video_root (already checked by check_video_root), a video outside episodes/ may come from that root instead.
+    """
+    if video_root is not None and (REPO_ROOT / "episodes").resolve() not in video.resolve().parents:
+        _check_video_in_root(video, video_root)
+        return
     if video.suffix.lower() != ".mp4":
         raise SpecError(f"video must be an .mp4 file: {video.name}")
     real = video.resolve()
@@ -204,7 +267,8 @@ def _check_video_path(video: Path) -> None:
 
 def validate(spec: UploadSpec) -> None:
     """Raise SpecError for anything that would fail later, before a browser is opened."""
-    _check_video_path(spec.video)
+    root = check_video_root(str(spec.video_root)) if spec.video_root is not None else None
+    _check_video_path(spec.video, root)
     if spec.thumbnail.is_symlink() or not spec.thumbnail.is_file():
         raise SpecError(f"thumbnail not found or a symlink: {spec.thumbnail}")
     if spec.thumbnail.suffix.lower() not in THUMBNAIL_SUFFIXES:

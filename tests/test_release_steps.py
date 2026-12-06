@@ -1153,9 +1153,8 @@ def test_the_video_root_is_part_of_the_approval_digest_for_an_outside_video(io, 
     step = next(s for s in STEPS if s.name == "youtube_publish")
     assert steps._youtube_inputs(io.ctx, state)["youtube_video_root"] == str(folder)
     before = approval_digest(step, io.ctx, state)
-    other = tmp_path / "Other"
-    other.mkdir()
-    state.facts["episode_folder"] = str(other)
+    state.facts["episode_folder"] = str(folder.parent)  # a wider root that still holds the video: a different approval
+    assert steps._youtube_inputs(io.ctx, state)["youtube_video_root"] == str(folder.parent)
     assert approval_digest(step, io.ctx, state) != before
 
 

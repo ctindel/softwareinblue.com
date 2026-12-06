@@ -123,7 +123,7 @@ def _build_tags(meta: dict) -> list[str]:
 
 
 def build_spec(episode: int, video: Optional[Path], thumbnail: Optional[Path], publish_at: Optional[str],
-               visibility: str) -> youtube_studio.UploadSpec:
+               visibility: str, video_root: Optional[Path] = None) -> youtube_studio.UploadSpec:
     """Everything the upload needs, from the metadata YAML and the arguments. Raises SpecError for a bad plan."""
     meta = _load_metadata(episode)
     spec = youtube_studio.UploadSpec(
@@ -135,6 +135,7 @@ def build_spec(episode: int, video: Optional[Path], thumbnail: Optional[Path], p
         visibility=visibility,
         publish_at=youtube_studio.parse_publish_at(publish_at) if publish_at else None,
         channel=youtube_studio.channel_from_env(),
+        video_root=video_root,
     )
     youtube_studio.validate(spec)
     return spec
@@ -155,6 +156,8 @@ def print_plan(spec: youtube_studio.UploadSpec) -> None:
     typer.echo(f"  visibility:  {spec.visibility}")
     typer.echo(f"  publish at:  {_instant_text(spec.publish_at)}")
     typer.echo(f"  video:       {spec.video} ({spec.video.stat().st_size:,} bytes)")
+    if spec.video_root is not None:
+        typer.echo(f"  video root:  {spec.video_root}")
     typer.echo(f"  thumbnail:   {spec.thumbnail} ({spec.thumbnail.stat().st_size:,} bytes)")
     typer.echo(f"  channel:     {channel}")
     typer.echo(f"  chapters:    {len(meta.get('chapters') or [])}")
@@ -250,6 +253,11 @@ def record_video(repo: Path, episode: int, video_id: str) -> list[Path]:
 def run(
     episode: int = typer.Argument(..., help="Episode number, e.g. 45"),
     video: Path = typer.Option(None, help="Master video (.mp4, under episodes/). Default: the episode's *Final*.mp4."),
+    video_root: Path = typer.Option(
+        None, "--video-root",
+        help="One extra folder the --video may come from (absolute, owned by you, at least 3 levels deep). "
+             "A .mp4 or .mov with Final in its name. Default: $SIB_VIDEO_ROOT, else none.",
+    ),
     thumbnail: Path = typer.Option(None, help="Thumbnail (.png or .jpg, 2 MB max). Default: the d1 YouTube thumbnail."),
     publish_at: str = typer.Option(
         None, "--publish-at",
@@ -263,8 +271,9 @@ def run(
     if upload and dry_run:
         typer.echo("--upload and --dry-run cannot be combined", err=True)
         raise typer.Exit(2)
+    root = str(video_root) if video_root is not None else youtube_studio.video_root_from_env()
     try:
-        spec = build_spec(episode, video, thumbnail, publish_at, visibility)
+        spec = build_spec(episode, video, thumbnail, publish_at, visibility, Path(root) if root else None)
     except (FileNotFoundError, ValueError, youtube_studio.SpecError) as e:
         typer.echo(f"refused: {e}", err=True)
         raise typer.Exit(2)
