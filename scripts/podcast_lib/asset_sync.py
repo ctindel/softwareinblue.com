@@ -320,8 +320,15 @@ def run_lock() -> Iterator[None]:
 
 # ---- drive ------------------------------------------------------------------------------------
 
-def _gws_runner(args: list[str], *, timeout: int, account: str) -> Any:
-    return drive_share._gws(args, timeout=timeout, account=account)
+def _gws_runner(args: list[str], *, timeout: int, account: str, cwd: Optional[str] = None) -> Any:
+    return drive_share._gws(args, timeout=timeout, account=account, cwd=cwd)
+
+
+def upload_location(path: Path) -> tuple[str, str]:
+    """(working directory, --upload value) for one local file. gws takes --upload only for a path inside its working
+    directory (an absolute path is refused), so the directory is the file's real parent and the value is ./<basename>.
+    The ./ also keeps a name that starts with '-' from being read as a flag."""
+    return os.path.realpath(path.parent), f"./{path.name}"
 
 
 def _new_id(made: dict[str, Any]) -> str:
@@ -346,13 +353,14 @@ class DriveClient:
         self._children: dict[str, list[dict[str, Any]]] = {}
         self._dirs: dict[tuple[str, ...], str] = {}
 
-    def call(self, args: list[str], timeout: int = drive_share.GWS_TIMEOUT_S) -> Any:
-        """One gws call as the current account. A permission refusal moves to the next account only with
-        --allow-fallback-account, and the account that works is kept for the rest of the run."""
+    def call(self, args: list[str], timeout: int = drive_share.GWS_TIMEOUT_S, cwd: Optional[str] = None) -> Any:
+        """One gws call as the current account, run in `cwd` (None: the scratch dir). A permission refusal moves to
+        the next account only with --allow-fallback-account, and the account that works is kept for the rest of the
+        run."""
         while True:
             account = ACCOUNTS[self._index]
             try:
-                return self._runner(args, timeout=timeout, account=account)
+                return self._runner(args, timeout=timeout, account=account, cwd=cwd)
             except drive_share.DriveError as e:
                 nxt = self._index + 1
                 if nxt < len(ACCOUNTS) and PERMISSION.search(str(e)):
@@ -442,12 +450,13 @@ class DriveClient:
                 known = found["id"]
         mime = mimetypes.guess_type(item.name)[0] or "application/octet-stream"
         timeout = drive_share.upload_timeout(item.digest.size)
+        cwd, upload = upload_location(item.path)
         if known is not None:
             self.call(["drive", "files", "update", "--params", json.dumps({"fileId": known}),
-                       "--upload", str(item.path), "--upload-content-type", mime], timeout=timeout)
+                       "--upload", upload, "--upload-content-type", mime], timeout=timeout, cwd=cwd)
             return known, "updated"
         made = self.call(["drive", "files", "create", "--json", json.dumps({"name": item.name, "parents": [parent]}),
-                          "--upload", str(item.path), "--upload-content-type", mime], timeout=timeout)
+                          "--upload", upload, "--upload-content-type", mime], timeout=timeout, cwd=cwd)
         return _new_id(made), "created"
 
     def sync_file(self, folder: str, item: Source, entry: Optional[dict[str, Any]]) -> dict[str, Any]:
