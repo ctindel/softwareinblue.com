@@ -14,13 +14,13 @@ import re
 import shutil
 import sys
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Optional
 
 import yaml
 
-from .. import youtube_studio
+from .. import calendar_lookup, youtube_studio
 from .._publish_helpers import clip_paths
 from ..clip_files import ClipFileError
 from ..episode import EpisodeError, discover_master_video
@@ -63,6 +63,9 @@ class Item:
     problem: Optional[Callable[[Env], Optional[str]]] = None  # for checks / stored-value re-checks (open again)
     scope: str = "release"
     applies: Optional[Callable[[Env], bool]] = None
+    # Evidence shown next to the question: {"suggestions": [...], "note": str|None, "prompt": str}. It is
+    # never stored; only an explicit `answer` is.
+    lookup: Optional[Callable[[Env], dict[str, Any]]] = None
 
 
 # ---- metadata YAML ---------------------------------------------------------
@@ -192,6 +195,57 @@ def _date(value: str, env: Env) -> str:
         return date.fromisoformat(value.strip()).isoformat()
     except ValueError:
         raise IntakeError("expected YYYY-MM-DD") from None
+
+
+def _recorded_on(value: str, env: Env) -> str:
+    """The recording date: a real past date, not after the posting date. Only an explicit answer reaches here."""
+    day = date.fromisoformat(_date(value, env))
+    today = env.ctx.now().astimezone(calendar_lookup.TZ).date()
+    if day > today:
+        raise IntakeError("the recording date cannot be in the future")
+    posting = yget(env.meta, "episode.posting_date")
+    try:
+        if posting and day > date.fromisoformat(str(posting)):
+            raise IntakeError(f"the recording date cannot be after the posting date ({posting})")
+    except ValueError:
+        pass  # an unreadable posting_date is its own intake problem
+    return day.isoformat()
+
+
+def _master_date(env: Env) -> Optional[date]:
+    video = env.state.facts.get("master_video")
+    try:
+        return datetime.fromtimestamp(os.stat(video).st_mtime, calendar_lookup.TZ).date() if video else None
+    except OSError:
+        return None
+
+
+def _recorded_on_lookup(env: Env) -> dict[str, Any]:
+    """Propose recording dates from the owner's calendar. Evidence only: nothing here is stored or accepted."""
+    ask = "Recording date: give the date (YYYY-MM-DD)."
+    posting = yget(env.meta, "episode.posting_date")
+    try:
+        posting_date = date.fromisoformat(str(posting))
+    except ValueError:
+        return {"suggestions": [], "note": "posting_date is not known yet, so no calendar lookup was made", "prompt": ask}
+    if env.ctx.calendar_runner is None:
+        return {"suggestions": [], "note": "calendar lookup is not configured on this machine", "prompt": ask}
+    guest = yget(env.meta, G + "full_name")
+    company = yget(env.meta, G + "company")
+    master = _master_date(env)
+    key = (guest, company, posting_date, master)
+    res = env.ctx.calendar_cache.get(key)
+    if res is None:
+        res = env.ctx.calendar_cache[key] = calendar_lookup.find_recording_candidates(
+            guest_name=guest, company=company, posting_date=posting_date, master_date=master,
+            run=env.ctx.calendar_runner)
+    if res.candidates:
+        return {"suggestions": res.candidates, "note": res.error,
+                "prompt": "Recording date: confirm one of these or give the date (YYYY-MM-DD)."}
+    lo, hi = res.window
+    found = f"found nothing in your calendar between {lo} and {hi}"
+    note = f"{res.error}; and it {found}" if res.error else f"calendar lookup {found}"
+    return {"suggestions": [], "note": note, "prompt": ask}
 
 
 def _future(allow_now: bool) -> Callable[[str, Env], str]:
@@ -463,6 +517,8 @@ ITEMS: tuple[Item, ...] = (
     Item("youtube_publish_at", "When should YouTube publish the video?", "`now` or ISO datetime",
          "fact:youtube_publish_at", ("youtube_publish",), validate=_future(True),
          problem=_past_problem("youtube_publish_at", True)),
+    Item("recorded_on", "Recording date of the episode (shown in YouTube Studio).", "YYYY-MM-DD",
+         "yaml:episode.recorded_on", ("youtube_publish",), validate=_recorded_on, lookup=_recorded_on_lookup),
     Item("tagline", "Episode tagline (thumbnail headline).", "text, max 80", "yaml:episode.tagline",
          ("thumbnails",), validate=_text(80)),
     Item("tagline_highlight", "Which words of the tagline get the highlight?", "words taken from the tagline",
@@ -552,13 +608,17 @@ def checklist(ctx: Context, state: ReleaseState, *, scope: str = "release",
             error = item.problem(env) if item.problem else None
             status = "invalid" if error else "ok"
         shown = ", ".join(current) if isinstance(current, list) else current
+        evidence = item.lookup(env) if item.lookup and status != "ok" else None
         rows.append({
             "key": item.key, "status": status, "kind": item.kind, "prompt": item.prompt,
             "format": item.format, "options": list(item.options), "store": item.store,
             "steps": list(item.steps), "current": shown,
             "suggested": item.suggest(env) if item.suggest and status != "ok" else None,
             "error": error,
+            **({"suggestions": evidence["suggestions"], "note": evidence["note"]} if evidence else {}),
         })
+        if evidence:
+            rows[-1]["prompt"] = evidence["prompt"]
     candidates = state.facts.get("tagline_candidates")
     for r in rows:
         if r["key"] == "tagline" and candidates and r["status"] != "ok":

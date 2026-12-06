@@ -7,11 +7,12 @@ import shlex
 import subprocess
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
+from .. import calendar_lookup
 from ..config import ARTIFACTS_BASE
 from .private import open_private, private_dir
 from ..secrets_env import subprocess_env
@@ -39,6 +40,10 @@ class Context:
     spawn: Callable[[list[str], Path, Optional[dict[str, str]]], int]
     pid_alive: Callable[[int], bool]
     grants_dir: Optional[Path] = None  # None = ~/.cache/sib-release (per user, outside the repo)
+    # Read-only calendar lookup (calendar_lookup.CalendarRunner). None = not configured: intake says so and asks.
+    # Only real_context wires the real gws runner, so a test can never reach a real calendar by accident.
+    calendar_runner: Optional[Callable[[list[str]], Any]] = None
+    calendar_cache: dict = field(default_factory=dict)  # one lookup per process, not one per checklist
 
 
 MAX_HTTP_BYTES = 10 * 1024 * 1024
@@ -132,4 +137,5 @@ def real_context(episode: int, repo: Path = REPO_ROOT) -> Context:
         log_dir=ARTIFACTS_BASE.parent / "release" / f"Episode{episode}",
         now=lambda: datetime.now(timezone.utc),
         http_get=_http_get, run=run, spawn=spawn, pid_alive=_pid_alive,
+        calendar_runner=calendar_lookup.gws_runner(),
     )
