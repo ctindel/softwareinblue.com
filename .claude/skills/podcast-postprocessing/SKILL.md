@@ -64,7 +64,7 @@ podcast release EPISODE ...    # end-to-end release engine; see the sib-release-
 
 # Distribution (uses metadata YAML; Spotify and YouTube Studio are browser automation; socials use Buffer, clip files are hosted on Drive):
 podcast publish-episode-spotify EPISODE [--video PATH] [--cover PATH] [--publish-at ISO] [--test-login]
-podcast publish-episode-youtube EPISODE [--video PATH] [--thumbnail PATH] [--visibility public|unlisted|private] [--publish-at ISO] [--upload]   # dry run unless --upload
+podcast publish-episode-youtube EPISODE [--video PATH] [--video-root DIR] [--thumbnail PATH] [--visibility public|unlisted|private] [--publish-at ISO] [--upload]   # dry run unless --upload; --video-root (or SIB_VIDEO_ROOT) admits one folder outside episodes/ for a Final .mp4/.mov
 podcast publish-clip-youtube    EPISODE CLIP --publish-at ISO [--privacy P] [--post]   # dry run unless --post (Buffer, YouTube Short)
 podcast publish-clip-socials    EPISODE CLIP --publish-at ISO [--variants V,H] [--post] # dry run unless --post (Buffer, LinkedIn)
 python3 -m scripts.podcast_lib.drive_share plan|share|unshare|probe ...     # Drive hosting; share needs --share
