@@ -1894,7 +1894,7 @@ def _draft_page(*, url_channel=RESUME_CHANNEL, first_body=EDIT_BODY.format(vis="
 
     def on_goto(url: str) -> None:
         loads["n"] += 1
-        p.url = f"{STUDIO_URL}/channel/{url_channel}/video/{RESUME_ID}/edit" if url_channel else url
+        p.url = f"{ys.STUDIO_URL}/channel/{url_channel}/video/{RESUME_ID}/edit" if url_channel else url
         p.body = first_body if loads["n"] == 1 or after_save_body is None else after_save_body
     p.on_goto = on_goto
     return p
@@ -1952,7 +1952,7 @@ def test_resume_refuses_a_page_whose_state_it_cannot_read(paths):
 
 
 def test_resume_accepts_a_draft_shown_as_draft(paths):
-    page = _draft_page(first_body="Draft\nSIB E46 Final\n" + EDIT_BODY.format(vis="Private").replace("Visibility\n", ""))
+    page = _draft_page(first_body="Draft\nSIB E46 Final", after_save_body=EDIT_BODY.format(vis="Private"))
     assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
 
 
@@ -1983,7 +1983,13 @@ def test_resume_prints_one_ok_or_fail_line_per_field_after_the_fresh_load(paths,
 
 def test_a_readback_mismatch_is_a_fail_line_and_a_studio_error_at_resume_readback(paths, capsys):
     page = _draft_page()
-    page.readback["title_box"] = "Something else"  # what a fresh load shows
+    loaded = page.on_goto
+
+    def fresh_load_differs(url: str) -> None:  # only the reload after Save shows the wrong title
+        loaded(url)
+        if len(page.gotos) >= 2:
+            page.readback["title_box"] = "Something else"
+    page.on_goto = fresh_load_differs
     with pytest.raises(StudioError) as exc:
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
     assert exc.value.step == "resume-readback" and "title differs" in exc.value.detail

@@ -180,6 +180,8 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "schedule_date": ("textbox", r"^date"),
     "schedule_time": ("combobox", r"^time"),
     "final_button": ("button", r"^(done|publish|save|schedule)$"),  # last button of the dialog
+    "edit_save": ("button", r"^save$"),  # the edit page's Save (resume mode); not a publish
+    "visibility_done": ("button", r"^done$"),  # closes the visibility editor on the edit page (resume mode)
     "video_link": ("link", r"youtu\.be/|youtube\.com/(watch|video|shorts)"),  # "Video link", inside upload_dialog
     "channel_chooser": ("heading", r"choose a channel|select a channel|channel chooser"),
 }
@@ -410,6 +412,34 @@ def recheck_video(checked: CheckedVideo) -> None:
                                            "Run the plan again")
 
 
+def _check_plan(title: str, description: str, thumbnail: Path, visibility: str,
+                publish_at: Optional[datetime]) -> None:
+    """The checks an upload and a resume share, on the plan itself (no browser, no file)."""
+    if thumbnail.is_symlink() or not thumbnail.is_file():
+        raise SpecError(f"thumbnail not found or a symlink: {thumbnail}")
+    if thumbnail.suffix.lower() not in THUMBNAIL_SUFFIXES:
+        raise SpecError(f"thumbnail must be a .png or .jpg file: {thumbnail.name}")
+    size = thumbnail.stat().st_size
+    if size > THUMBNAIL_MAX_BYTES:
+        raise SpecError(f"thumbnail is {size:,} bytes; YouTube allows 2 MB at most")
+    if not title.strip() or len(title) > TITLE_MAX:
+        raise SpecError(f"title must be 1 to {TITLE_MAX} characters (got {len(title)})")
+    if len(description) > DESCRIPTION_MAX:
+        raise SpecError(f"description is {len(description)} characters; Studio allows {DESCRIPTION_MAX}")
+    if visibility not in VISIBILITIES:
+        raise SpecError(f"visibility {visibility!r} must be one of {', '.join(VISIBILITIES)}")
+    if publish_at is not None:
+        if publish_at.tzinfo is None:
+            raise SpecError("publish time must carry the zone (parse_publish_at does this)")
+        if publish_at.second or publish_at.microsecond:
+            raise SpecError("publish time must be to the minute (Studio's schedule has no seconds)")
+        if visibility != "public":
+            raise SpecError("--publish-at needs --visibility public: a scheduled video goes public at its time "
+                            "(this is an assumption; Studio's schedule was not checked against a live page)")
+        if publish_at <= datetime.now(SHOW_ZONE):
+            raise SpecError(f"publish time {publish_at.isoformat()} is in the past")
+
+
 def validate(spec: UploadSpec) -> CheckedVideo:
     """Raise SpecError for anything that would fail later, before a browser is opened. Returns what was checked."""
     root = base = None
@@ -417,32 +447,49 @@ def validate(spec: UploadSpec) -> CheckedVideo:
         root = check_video_root(str(spec.video_root))
         base = Path(spec.video_root)
     real = _check_video_path(spec.video, root, base)
-    if spec.thumbnail.is_symlink() or not spec.thumbnail.is_file():
-        raise SpecError(f"thumbnail not found or a symlink: {spec.thumbnail}")
-    if spec.thumbnail.suffix.lower() not in THUMBNAIL_SUFFIXES:
-        raise SpecError(f"thumbnail must be a .png or .jpg file: {spec.thumbnail.name}")
-    size = spec.thumbnail.stat().st_size
-    if size > THUMBNAIL_MAX_BYTES:
-        raise SpecError(f"thumbnail is {size:,} bytes; YouTube allows 2 MB at most")
-    if not spec.title.strip() or len(spec.title) > TITLE_MAX:
-        raise SpecError(f"title must be 1 to {TITLE_MAX} characters (got {len(spec.title)})")
-    if len(spec.description) > DESCRIPTION_MAX:
-        raise SpecError(f"description is {len(spec.description)} characters; Studio allows {DESCRIPTION_MAX}")
-    if spec.visibility not in VISIBILITIES:
-        raise SpecError(f"visibility {spec.visibility!r} must be one of {', '.join(VISIBILITIES)}")
-    if spec.publish_at is not None:
-        if spec.publish_at.tzinfo is None:
-            raise SpecError("publish time must carry the zone (parse_publish_at does this)")
-        if spec.publish_at.second or spec.publish_at.microsecond:
-            raise SpecError("publish time must be to the minute (Studio's schedule has no seconds)")
-        if spec.visibility != "public":
-            raise SpecError("--publish-at needs --visibility public: a scheduled video goes public at its time "
-                            "(this is an assumption; Studio's schedule was not checked against a live page)")
-        if spec.publish_at <= datetime.now(SHOW_ZONE):
-            raise SpecError(f"publish time {spec.publish_at.isoformat()} is in the past")
+    _check_plan(spec.title, spec.description, spec.thumbnail, spec.visibility, spec.publish_at)
     if spec.channel is not None and not CHANNEL_ID_RE.fullmatch(spec.channel):
         raise SpecError("SIB_YOUTUBE_CHANNEL must be a channel id: UC followed by 22 characters")
     return _checked(real)
+
+
+# ---------------------------------------------------------------------------
+# --resume-video-id: finish an EXISTING Studio draft. Nothing is uploaded and no file is chosen. A Public, Unlisted
+# or Scheduled video is refused before anything changes. The clicks are the fixed list below and nothing else.
+# ---------------------------------------------------------------------------
+
+RESUME_FIXED_CLICKS = frozenset({"edit_save", "thumbnail_button", "not_made_for_kids", "visibility_private",
+                                 "visibility_unlisted", "visibility_public", "visibility_schedule", "visibility_done"})
+
+
+@dataclass(frozen=True)
+class ResumeSpec:
+    video_id: str  # the 11-character id from the Studio URL
+    episode: int
+    thumbnail: Path
+    title: str
+    description: str
+    visibility: str  # public | unlisted | private (the value to set)
+    publish_at: Optional[datetime]  # as for UploadSpec
+    channel: Optional[str]  # the channel the page must be on: required in resume mode
+
+
+def check_resume_id(raw: str) -> str:
+    """The id, if it is exactly the 11 characters a Studio video id has. Only then may a URL be built from it."""
+    if not isinstance(raw, str) or not VIDEO_ID_RE.fullmatch(raw):
+        raise SpecError("--resume-video-id must be the 11-character id from the Studio URL (letters, digits, - and _)")
+    return raw
+
+
+def validate_resume(spec: ResumeSpec) -> None:
+    """Raise SpecError for anything that would fail later, before a browser is opened."""
+    check_resume_id(spec.video_id)
+    _check_plan(spec.title, spec.description, spec.thumbnail, spec.visibility, spec.publish_at)
+    if spec.channel is None:
+        raise SpecError("resume needs SIB_YOUTUBE_CHANNEL set to the channel id (UC...), so the page can be checked "
+                        "against it")
+    if not CHANNEL_ID_RE.fullmatch(spec.channel):
+        raise SpecError("SIB_YOUTUBE_CHANNEL must be a channel id: UC followed by 22 characters")
 
 
 def video_id_from_link(text: str) -> Optional[str]:
@@ -934,13 +981,9 @@ class StudioPage:
         self.verify_saved(video_id, spec)
         return UploadResult(video_id=video_id)
 
-    def verify_saved(self, video_id: str, spec: UploadSpec) -> None:
-        """Read the saved video back on its Studio page: title, description, visibility or schedule, thumbnail.
-
-        Runs for every upload, public ones included, before the id is accepted. Any difference is a failure.
-        The visibility and schedule wording and the thumbnail element are unverified selectors (see SELECTORS).
-        """
-        self.phase_to("verify-in-studio")
+    def _readback(self, video_id: str, spec: Any) -> list[tuple[str, Optional[str]]]:
+        """A fresh load of the video's Studio edit page: (field, problem or None) for the title, the description,
+        the visibility or schedule, and the thumbnail. A problem is the message that says what differs."""
         p = self.page
         try:
             p.goto(f"{STUDIO_URL}/video/{video_id}/edit", wait_until="domcontentloaded")
@@ -948,29 +991,119 @@ class StudioPage:
         except Exception as e:
             raise self.fail(f"video {video_id} could not be opened on its Studio page "
                             f"({type(e).__name__}: {e})") from e
-        problems: list[str] = []
+        results: list[tuple[str, Optional[str]]] = []
         title = _read(_loc(p, "title_box").first)
-        if _squash(title) != _squash(spec.title):
-            problems.append(f"title differs: {_first_difference(spec.title, title)}")
+        results.append(("title", None if _squash(title) == _squash(spec.title)
+                        else f"title differs: {_first_difference(spec.title, title)}"))
         description = _read(_loc(p, "description_box").first)
-        if _squash(description) != _squash(spec.description):
-            problems.append(f"description differs: {_first_difference(spec.description, description)}")
+        results.append(("description", None if _squash(description) == _squash(spec.description)
+                        else f"description differs: {_first_difference(spec.description, description)}"))
         body = p.inner_text("body")
         if spec.publish_at is not None:
             m = SCHEDULE_RE.search(body)
             if not m:
-                problems.append("no 'Scheduled for' text")
+                problem: Optional[str] = "no 'Scheduled for' text"
             elif _parse_schedule_text(m) != spec.publish_at.replace(tzinfo=None):
-                problems.append(f"scheduled for {m.group(0)!r}, expected {spec.publish_at:%b %d %Y %I:%M %p} "
-                                f"{SHOW_ZONE_NAME}")
+                problem = (f"scheduled for {m.group(0)!r}, expected {spec.publish_at:%b %d %Y %I:%M %p} "
+                           f"{SHOW_ZONE_NAME}")
+            else:
+                problem = None
+            results.append(("schedule", problem))
         else:
             m = VISIBILITY_RE.search(body)
-            if not m or m.group(1).lower() != spec.visibility:
-                problems.append(f"visibility text is missing or is not {spec.visibility}")
-        if _loc(p, "thumbnail_image").first.count() == 0:
-            problems.append("no thumbnail on the video page")
+            results.append(("visibility", None if m and m.group(1).lower() == spec.visibility
+                            else f"visibility text is missing or is not {spec.visibility}"))
+        results.append(("thumbnail", None if _loc(p, "thumbnail_image").first.count() > 0
+                        else "no thumbnail on the video page"))
+        return results
+
+    def verify_saved(self, video_id: str, spec: UploadSpec) -> None:
+        """Read the saved video back on its Studio page: title, description, visibility or schedule, thumbnail.
+
+        Runs for every upload, public ones included, before the id is accepted. Any difference is a failure.
+        The visibility and schedule wording and the thumbnail element are unverified selectors (see SELECTORS).
+        """
+        self.phase_to("verify-in-studio")
+        problems = [prob for _, prob in self._readback(video_id, spec) if prob]
         if problems:
             raise self.fail(f"video {video_id} is saved but does not match the plan: " + "; ".join(problems))
+
+    def _wait_saved(self, timeout_s: int) -> None:
+        deadline = _now() + timeout_s
+        while re.search(r"\bSaving\.\.\.", self.page.inner_text("body")):
+            if _now() >= deadline:
+                raise self.fail(f"Studio still shows 'Saving...' after {timeout_s}s")
+            _sleep(POLL_S)
+
+    def resume(self, spec: ResumeSpec) -> None:
+        """Finish an existing draft: fill, set thumbnail, audience and visibility, Save, then read back. No file input."""
+        p = self.page
+        self.phase_to("open-draft")
+        p.goto(f"{STUDIO_URL}/video/{spec.video_id}/edit", wait_until="domcontentloaded")
+        self._dismiss()
+        try:
+            _wait_visible(p, "title_box", UI_TIMEOUT_S)
+        except Exception as e:
+            raise self.fail(f"the edit page of {spec.video_id} did not show its title box ({type(e).__name__})") from e
+        if spec.channel not in p.url:
+            raise self.fail(f"the page is {p.url}, not on channel {spec.channel}; nothing was changed")
+        state = _draft_state(p.inner_text("body"))
+        if state != "draft":
+            raise self.fail(f"video {spec.video_id} is {state}; resume only finishes a private draft and never "
+                            f"touches a published or scheduled video; nothing was changed")
+        self._dismiss()
+
+        self.phase_to("resume-title")
+        self._fill_checked("title_box", spec.title, "title")
+        self.phase_to("resume-description")
+        self._fill_checked("description_box", spec.description, "description")
+        self.phase_to("resume-thumbnail")
+        with p.expect_file_chooser() as chooser:
+            _loc(p, "thumbnail_button").first.click()
+        chooser.value.set_files(str(spec.thumbnail))
+        self.phase_to("resume-audience")
+        self._click_checked("not_made_for_kids", "'not made for kids'")
+        self.phase_to(f"resume-visibility-{spec.visibility}")
+        if spec.publish_at is not None:
+            self._click_checked("visibility_schedule", "'Schedule'")
+            self._fill_checked("schedule_date", _studio_date(spec.publish_at), "schedule date")
+            self._fill_checked("schedule_time", _studio_time(spec.publish_at), "schedule time")
+        else:
+            self._click_checked(f"visibility_{spec.visibility}", f"visibility {spec.visibility}")
+        if _visible(p, "visibility_done"):
+            _loc(p, "visibility_done").first.click()
+        self._dismiss()
+
+        self.phase_to("resume-save")
+        self._wait_enabled("edit_save", UI_TIMEOUT_S)
+        _loc(p, "edit_save").first.click()
+        self._wait_saved(UI_TIMEOUT_S)
+
+        self.phase_to("resume-readback")
+        results = self._readback(spec.video_id, spec)
+        for field, problem in results:
+            _say(f"[youtube] OK {field}" if problem is None else f"[youtube] FAIL {field} ({problem})")
+        problems = [prob for _, prob in results if prob]
+        if problems:
+            raise self.fail(f"video {spec.video_id} was saved but does not match the plan: " + "; ".join(problems))
+
+    def resume_checked(self, spec: ResumeSpec) -> None:
+        try:
+            self.resume(spec)
+        except (StudioError, NotSignedIn, ChannelChoice):
+            raise
+        except Exception as e:
+            raise self.fail(f"{type(e).__name__}: {e}") from e
+
+
+def _draft_state(body: str) -> str:
+    """'draft' if the page shows a private draft; otherwise what it shows ('scheduled', 'public', 'unlisted') or 'unknown'."""
+    if SCHEDULE_RE.search(body):
+        return "scheduled"
+    m = VISIBILITY_RE.search(body)
+    if m:
+        return "draft" if m.group(1).lower() == "private" else m.group(1).lower()
+    return "draft" if re.search(r"\bDraft\b", body) else "unknown"
 
 
 def _wait_visible_locator(loc: Any, timeout_s: int) -> None:
@@ -1054,6 +1187,30 @@ def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = Non
         studio.open(spec.channel)
         return studio.upload(spec, checked)
     except BaseException as e:  # Ctrl-C and the like close the browser, and a transfer may be running with it
+        if studio is not None and not isinstance(e, StudioError):
+            warning = studio.upload_warning()
+            if warning:
+                _say(f"[youtube] {warning}.", err=True)
+        raise
+    finally:
+        ctx.close()
+
+
+def resume_draft(spec: ResumeSpec, *, launch: Optional[Callable[..., Any]] = None, headed: bool = False) -> str:
+    """Finish the existing draft `spec.video_id`. Returns the id after the saved page was read back.
+
+    Raises SpecError before any browser is opened; NotSignedIn / ChannelChoice / StudioError after.
+    """
+    validate_resume(spec)
+    if headed:
+        _say(HEADED_LOG, err=True)
+    ctx = _open_context(headless=not headed, launch=launch)
+    studio: Optional[StudioPage] = None
+    try:
+        studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
+        studio.resume_checked(spec)
+        return spec.video_id
+    except BaseException as e:
         if studio is not None and not isinstance(e, StudioError):
             warning = studio.upload_warning()
             if warning:

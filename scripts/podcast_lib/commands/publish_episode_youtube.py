@@ -251,6 +251,89 @@ def record_video(repo: Path, episode: int, video_id: str) -> list[Path]:
     return changed
 
 
+def print_resume_plan(spec: youtube_studio.ResumeSpec) -> None:
+    typer.echo("YouTube RESUME plan: RESUME existing draft (no upload). No file is chosen and nothing is uploaded.")
+    typer.echo(f"  video:       {spec.video_id}  ({youtube_studio.STUDIO_URL}/video/{spec.video_id}/edit)")
+    typer.echo(f"  title:       {spec.title}")
+    typer.echo(f"  description: first 300 of {len(spec.description)} characters:")
+    typer.echo(spec.description[:300])
+    typer.echo(f"  thumbnail:   {spec.thumbnail}")
+    typer.echo(f"  visibility:  {spec.visibility}")
+    typer.echo(f"  publish at:  {_instant_text(spec.publish_at)}")
+    typer.echo(f"  channel:     {spec.channel or 'not set (SIB_YOUTUBE_CHANNEL is required for resume)'}")
+
+
+def _resume(episode: int, video_id: str, video: Optional[Path], video_root: Optional[Path], thumbnail: Optional[Path],
+            publish_at: Optional[str], visibility: str, upload: bool, dry_run: bool, headed: bool) -> None:
+    """--resume-video-id: finish an existing draft. Never uploads; a published or scheduled result needs the gate."""
+    if video is not None or video_root is not None or upload:
+        typer.echo("refused: --resume-video-id uploads nothing; do not combine it with --video, --video-root or "
+                   "--upload", err=True)
+        raise typer.Exit(2)
+    if youtube_studio.RELEASE_CHILD_ENV in os.environ:
+        typer.echo("refused: resume is for a person at the terminal, not the release engine", err=True)
+        raise typer.Exit(2)
+    try:
+        youtube_studio.check_resume_id(video_id)
+        meta = _load_metadata(episode)
+        spec = youtube_studio.ResumeSpec(
+            video_id=video_id, episode=episode, thumbnail=thumbnail or _default_thumbnail(episode),
+            title=meta["episode"]["hugo_title"], description=_build_description(meta), visibility=visibility,
+            publish_at=youtube_studio.parse_publish_at(publish_at) if publish_at else None,
+            channel=youtube_studio.channel_from_env())
+        youtube_studio.validate_resume(spec)
+    except (FileNotFoundError, ValueError, youtube_studio.SpecError) as e:
+        typer.echo(f"refused: {e}", err=True)
+        raise typer.Exit(2)
+    print_resume_plan(spec)
+    if dry_run:
+        typer.echo("dry run: nothing was opened or changed. Remove --dry-run to finish the draft.")
+        raise typer.Exit(0)
+
+    existing = already_published(REPO_ROOT, episode)
+    if existing and video_id not in existing:
+        typer.echo(f"refused: {existing}. Not finishing a second video.", err=True)
+        raise typer.Exit(2)
+    if spec.visibility != "private" or spec.publish_at is not None:
+        try:  # the same gate as the upload: a person at a terminal, or the engine's child (never resume)
+            outbound.require_engine_or_human("finishing a YouTube draft as public or scheduled", episode=episode,
+                                             scope=outbound.YOUTUBE_PUBLISH_SCOPE)
+        except human_gate.HumanGateError as e:
+            typer.echo(f"refused: {e}", err=True)
+            raise typer.Exit(2)
+
+    typer.echo(f"resuming the existing draft {video_id} (no upload) ...")
+    try:
+        youtube_studio.resume_draft(spec, headed=headed)
+    except youtube_studio.NotSignedIn as e:
+        typer.echo(redact(f"not signed in: {e}. Run: {youtube_studio.LOGIN_COMMAND}"), err=True)
+        raise typer.Exit(youtube_studio.EXIT_NOT_SIGNED_IN)
+    except youtube_studio.ChannelChoice as e:
+        typer.echo(redact(str(e)), err=True)
+        raise typer.Exit(youtube_studio.EXIT_CHANNEL_CHOICE)
+    except youtube_studio.StudioError as e:
+        typer.echo(str(e), err=True)
+        typer.echo("nothing recorded. The draft may be partly edited: check YouTube Studio before retrying.", err=True)
+        raise typer.Exit(1)
+
+    if spec.visibility == "public" and spec.publish_at is None and not wait_public(video_id):
+        typer.echo(f"NOT verified (oEmbed did not answer 200). Video {video_id} exists; nothing recorded. "
+                   f"Check {youtube_studio.STUDIO_URL}/video/{video_id}/edit", err=True)
+        raise typer.Exit(1)
+    if spec.visibility == "private" and spec.publish_at is None:
+        typer.echo("private draft saved and read back; nothing recorded (the id is recorded only when public or "
+                   "scheduled)")
+        return
+    try:
+        changed = record_video(REPO_ROOT, episode, video_id)
+    except RecordError as e:
+        typer.echo(f"verified but NOT recorded: {e}. Video id: {video_id}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"recorded {video_id}")
+    for path in changed:
+        typer.echo(f"  wrote {path.relative_to(REPO_ROOT)}")
+
+
 def run(
     episode: int = typer.Argument(..., help="Episode number, e.g. 45"),
     video: Path = typer.Option(None, help="Master video (.mp4, under episodes/). Default: the episode's *Final*.mp4."),
@@ -268,12 +351,22 @@ def run(
     visibility: str = typer.Option("private", help="public | unlisted | private (default private)."),
     upload: bool = typer.Option(False, "--upload", help="Really upload. Without it this is a dry run."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print the plan (this is already the default)."),
+    resume_video_id: Optional[str] = typer.Option(
+        None, "--resume-video-id",
+        help="Finish an EXISTING Studio draft with this id (the 11 characters in its Studio URL). Uploads nothing: "
+             "no --video, --video-root or --upload with it. Private: fill and save only. Public or scheduled needs a "
+             "person at a terminal. A published or scheduled video is refused.",
+    ),
     headed: bool = typer.Option(
         False, "--headed",
         help="Show the browser window during the upload, so you can watch it. Same steps and checks; do not click "
              "in the window. Default: headless. Or set SIB_YOUTUBE_HEADED=1.",
     ),
 ) -> None:
+    if resume_video_id is not None:
+        _resume(episode, resume_video_id, video, video_root, thumbnail, publish_at, visibility, upload, dry_run,
+                headed)
+        return
     if upload and dry_run:
         typer.echo("--upload and --dry-run cannot be combined", err=True)
         raise typer.Exit(2)
