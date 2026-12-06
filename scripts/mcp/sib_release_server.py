@@ -548,13 +548,35 @@ async def _reject(scope: dict, send: Any) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
+def _strict_entry(tool: Callable[..., Any]) -> Callable[..., Any]:
+    """The MCP entry point for a tool, with a strict argument schema. Without it, pydantic converts the arguments
+    before the tool runs (True becomes 1, "46" becomes 46, 46.0 becomes 46), so the checks in the tool would not be
+    the boundary. With it, a bool, float or string is an argument error and the tool does not run."""
+    from typing import Annotated, get_type_hints
+
+    from pydantic import Strict
+
+    hints = get_type_hints(tool)
+    sig = inspect.signature(tool)
+    params = [p.replace(annotation=Annotated[hints[p.name], Strict()]) if p.name in hints else p
+              for p in sig.parameters.values()]
+
+    @functools.wraps(tool)
+    async def entry(**kwargs: Any) -> Any:
+        return await tool(**kwargs)
+
+    # What FastMCP reads for the schema. The return type is kept: without it the result is wrapped as {'result': ...}.
+    entry.__signature__ = sig.replace(parameters=params, return_annotation=hints.get("return", Any))
+    return entry
+
+
 def build_fastmcp() -> Any:
-    """The FastMCP server with exactly TOOLS registered. Needs the `mcp` package."""
+    """The FastMCP server with exactly MCP_TOOLS registered, strictly typed. Needs the `mcp` package."""
     from mcp.server.fastmcp import FastMCP
 
     mcp = FastMCP(name="sib-release")
     for name, tool in MCP_TOOLS.items():
-        mcp.add_tool(tool, name=name)
+        mcp.add_tool(_strict_entry(tool), name=name)
     return mcp
 
 
