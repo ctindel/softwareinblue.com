@@ -815,7 +815,7 @@ def test_a_symlinked_folder_inside_the_root_cannot_lead_outside_it(paths, master
     elsewhere.mkdir()
     (elsewhere / "SIB_E46_Final.mp4").write_bytes(b"x")
     (masters / "sub").symlink_to(elsewhere)
-    with pytest.raises(ys.SpecError, match="must be under"):
+    with pytest.raises(ys.SpecError, match="symlink"):  # F-3: refused at the symlinked component, nothing followed
         ys.validate(_spec(paths, video=masters / "sub" / "SIB_E46_Final.mp4", video_root=masters))
 
 
