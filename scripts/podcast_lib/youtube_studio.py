@@ -1034,9 +1034,6 @@ class StudioPage:
                 raise self.fail(f"Studio still shows 'Saving...' after {timeout_s}s")
             _sleep(POLL_S)
 
-    def _strict_announcement_up(self) -> bool:
-        return any(not _is_upload_dialog(d) and _announcement_button(d) is not None for d in _dialogs(self.page))
-
     def _unique(self, key: str, what: str) -> Any:
         """The one element for `key`. Zero or several is refused: a duplicate name is never guessed at."""
         loc = _loc(self.page, key)
@@ -1065,30 +1062,38 @@ class StudioPage:
     def resume(self, spec: ResumeSpec) -> None:
         """Finish an existing draft: fill, set thumbnail, audience and visibility, Save, then read back. No file input.
 
-        Order: the standard open (signed-out, chooser, settle), the edit page, the channel and the status read from the
-        URL and the page, and only then any announcement click (strict ones only, and only if the status is hidden).
+        The proof is structural and comes first: the standard open (signed-out, chooser), then the Content list at the
+        exact channel's path, with exactly one row linking this video whose status cell reads exactly 'Draft'. Only
+        then the edit page, whose path must be exactly this video's. Before the proof the only click allowed is a
+        strict announcement (_dismiss refuses anything else before clicking).
         """
         p = self.page
         self.phase_to("open-draft")
-        self.open(spec.channel)
-        self.phase_to("open-draft")
-        p.goto(f"{STUDIO_URL}/video/{spec.video_id}/edit", wait_until="domcontentloaded")
-        hrefs = p.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
-        problem = _channel_problem(p.url, list(hrefs), spec.channel)
+        self.open(spec.channel)  # the dashboard: signed-out and channel-chooser handling, reads only
+        self.phase_to("prove-draft")
+        p.goto(f"{STUDIO_URL}/channel/{spec.channel}/videos/upload", wait_until="domcontentloaded")
+        problem = _list_problem(p.url, spec.channel)
         if problem:
             raise self.fail(f"{problem}; nothing was changed")
-        state = _draft_state(p.inner_text("body"))
-        if state == "unknown" and self._strict_announcement_up():
-            self._dismiss()  # a blocking announcement may hide the status: close only strict ones, then read again
-            state = _draft_state(p.inner_text("body"))
-        if state != "draft":
-            raise self.fail(f"video {spec.video_id} is {state} (or its status cannot be read); resume only finishes a "
-                            f"private draft and never touches a published, unlisted or scheduled video; nothing was changed")
+        self._dismiss()  # strict announcements only, and only after the channel check; nothing else is clicked
+        problem = _draft_row_problem(p, spec.video_id)
+        if problem:
+            raise self.fail(f"{problem}; nothing was changed")
+
+        self.phase_to("open-draft")
+        p.goto(f"{STUDIO_URL}/video/{spec.video_id}/edit", wait_until="domcontentloaded")
+        if _video_path(p.url) != f"/video/{spec.video_id}/edit":
+            raise self.fail(f"the edit page opened {_video_path(p.url)}, not /video/{spec.video_id}/edit; "
+                            f"nothing was changed")
+        for status in _status_windows(p.inner_text("body")):
+            if re.search(r"\b(?:public|scheduled|published)\b", status):
+                _say(f"[youtube] WARNING: the edit page's Visibility line reads {status!r}, but the Content list "
+                     f"says Draft for {spec.video_id}. Check Studio before the save is trusted.", err=True)
+        self._dismiss()
         try:
             _wait_visible(p, "title_box", UI_TIMEOUT_S)
         except Exception as e:
             raise self.fail(f"the edit page of {spec.video_id} did not show its title box ({type(e).__name__})") from e
-        self._dismiss()
 
         self.phase_to("resume-title")
         self._fill_checked("title_box", spec.title, "title")
@@ -1132,53 +1137,56 @@ class StudioPage:
             raise self.fail(f"{type(e).__name__}: {e}") from e
 
 
-PUBLISHED_STATUS_WORDS = (("public", "public"), ("unlisted", "unlisted"), ("scheduled", "scheduled"),
-                          ("premieres?", "premiere"), ("published", "published"), ("views?", "views"))
-
-
-def _status_windows(body: str) -> list[tuple[str, str]]:
-    """For each 'Visibility' label: the label's line and the next non-empty line (the draft markers are read here),
-    and the label's line with the two after it (a published-like word anywhere there refuses the page)."""
-    windows = []
+def _status_windows(body: str) -> list[str]:
+    """Warning only: the text after each 'Visibility' label on the edit page. Never a proof of anything."""
+    out = []
     for m in re.finditer(r"\bvisibility\b", body, re.IGNORECASE):
         lines = [ln for ln in body[m.start():].splitlines() if ln.strip()]
-        windows.append((_fold(" ".join(lines[:2])), _fold(" ".join(lines[:3]))))
-    return windows
+        out.append(_fold(" ".join(lines[:3])))
+    return out
 
 
-def _draft_state(body: str) -> str:
-    """'draft' only on a positive private or draft marker in a Visibility status line, with no published-like word in
-    the status lines. Otherwise the state is named ('scheduled', 'public', 'premiere', ...) or it is 'unknown'.
-    The word 'Draft' on its own, anywhere else on the page, is never enough."""
-    if SCHEDULE_RE.search(body):
-        return "scheduled"
-    windows = _status_windows(body)
-    if not windows:
-        return "unknown"
-    for _, status in windows:
-        for pattern, state in PUBLISHED_STATUS_WORDS:
-            if re.search(rf"\b{pattern}\b", status):
-                return state
-    if any(re.search(r"\b(?:private|draft)\b", short) for short, _ in windows):
-        return "draft"
-    return "unknown"
+PUBLISHED_ROW_WORD_RE = re.compile(r"\b(?:public|unlisted|scheduled|premieres?|published|views?)\b")
 
 
-_CHANNEL_SEGMENT_RE = re.compile(r"(?:^|/)channel/([^/]+)(?=/|$)")
+def _video_path(href: str) -> str:
+    return urlsplit(href).path
 
 
-def _channel_problem(url: str, hrefs: list[str], channel: str) -> Optional[str]:
-    """None if the page is on `channel`: that exact id as a whole path segment in the URL, or in one of the page's
-    own links. A query string or a longer or prefixed id does not count. Another channel in the URL is a refusal."""
-    named_in_url = _CHANNEL_SEGMENT_RE.findall(urlsplit(url).path)
-    if any(c != channel for c in named_in_url):
-        return f"the page URL names another channel ({named_in_url[0]!r}), not {channel}"
-    if channel in named_in_url:
-        return None
-    link_channels = {c for h in hrefs for c in _CHANNEL_SEGMENT_RE.findall(urlsplit(h).path)}
-    if channel in link_channels:
-        return None
-    return f"neither the page URL nor its links name the channel {channel} as a whole path segment"
+def _list_problem(url: str, channel: str) -> Optional[str]:
+    """None if the Content list's final URL path is on `channel`: the exact id as a whole path segment."""
+    path = urlsplit(url).path
+    if not path.startswith(f"/channel/{channel}/"):
+        return f"the Content list is at {path or '/'}, not on channel {channel} (exact path segment)"
+    return None
+
+
+def _draft_row_problem(page: Any, video_id: str) -> Optional[str]:
+    """None if exactly one Content-list row links to this video (an anchor whose path is /video/<id>/edit or
+    /video/<id>) and that row's status cell reads exactly 'Draft', with no published-like word in the other cells.
+    The first cell (the title) is not checked for words. Anything else is a refusal."""
+    rows = page.get_by_role("row")
+    n = rows.count()
+    if n == 0:
+        return "the Content list shows no rows (its structure is not as expected)"
+    linking = []
+    for i in range(n):
+        row = rows.nth(i)
+        hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
+        if any(_video_path(h) in (f"/video/{video_id}/edit", f"/video/{video_id}") for h in hrefs):
+            linking.append(row)
+    if not linking:
+        return f"no Content-list row links to video {video_id}"
+    if len(linking) > 1:
+        return f"{len(linking)} Content-list rows link to video {video_id}; refusing to guess"
+    cells = linking[0].get_by_role("cell")
+    texts = [_squash(cells.nth(j).inner_text()) for j in range(cells.count())]
+    if texts.count("Draft") != 1:
+        return f"the row for video {video_id} has no single status cell reading exactly 'Draft' (cells: {texts})"
+    for text in texts[1:]:
+        if PUBLISHED_ROW_WORD_RE.search(_fold(text)):
+            return f"the row for video {video_id} shows a published-like word ({text!r}); it is not a draft"
+    return None
 
 
 def _wait_visible_locator(loc: Any, timeout_s: int) -> None:

@@ -354,10 +354,11 @@ def run(
     dry_run: bool = typer.Option(False, "--dry-run", help="Print the plan (this is already the default)."),
     resume_video_id: Optional[str] = typer.Option(
         None, "--resume-video-id",
-        help="Finish an EXISTING private Studio draft with this id (the 11 characters in its Studio URL). Uploads "
+        help="Finish an EXISTING draft with this id (the 11 characters in its Studio URL). It must show as Draft in "
+             "the channel's Content list (exactly one row; the title and description are not evidence). Uploads "
              "nothing: no --video, --video-root or --upload with it. Private: fill and save only, nothing recorded. "
              "Unlisted, public or scheduled: needs a person at a terminal; only public or scheduled, once verified, "
-             "is recorded. A published, unlisted or scheduled draft that is already out is refused.",
+             "is recorded.",
     ),
     headed: bool = typer.Option(
         False, "--headed",

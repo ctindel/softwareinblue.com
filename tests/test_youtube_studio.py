@@ -2029,10 +2029,10 @@ def test_resume_fills_the_fields_sets_the_thumbnail_answers_audience_and_saves_o
 
 def test_resume_refuses_a_page_on_another_channel(paths):
     """Why: the URL must name the channel the operator configured, or the edit could be on the wrong channel."""
-    page = _draft_page(url_channel="UC" + "e" * 22)
+    page = _draft_page(list_channel="UC" + "e" * 22)
     with pytest.raises(StudioError) as exc:
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
-    assert exc.value.step == "open-draft" and "channel" in exc.value.detail and page.fills == []
+    assert exc.value.step == "prove-draft" and "channel" in exc.value.detail and page.fills == []
 
 
 def test_resume_scheduled_sets_the_date_and_time_and_checks_the_schedule_after_save(paths):
@@ -2058,7 +2058,7 @@ def test_a_readback_mismatch_is_a_fail_line_and_a_studio_error_at_resume_readbac
 
     def fresh_load_differs(url: str) -> None:  # only the reload after Save shows the wrong title
         loaded(url)
-        if len(page.gotos) >= 3:  # dashboard, edit page, then the fresh load after Save
+        if len(page.gotos) >= 4:  # dashboard, Content list, edit page, then the fresh load after Save
             page.readback["title_box"] = "Something else"
     page.on_goto = fresh_load_differs
     with pytest.raises(StudioError) as exc:
@@ -2089,7 +2089,7 @@ def test_the_fixed_click_list_is_what_the_driver_uses(paths):
 
 def test_no_dialog_is_clicked_before_the_channel_is_verified(paths):
     """Why (F-7): a wrong-channel page is refused before any announcement is clicked."""
-    page = _draft_page(url_channel="UC" + "e" * 22)
+    page = _draft_page(list_channel="UC" + "e" * 22)
     page.dialogs = [_modal()]
     with pytest.raises(StudioError):
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
@@ -2194,7 +2194,8 @@ def test_a_draft_row_is_the_proof_whatever_the_edit_page_text_says(paths):
 
 def test_a_description_with_the_edit_path_as_plain_text_is_not_a_link(paths):
     """Why (F-15): an href written as text in a description is not an anchor, so it proves nothing."""
-    page = _draft_page(rows=[], first_body=f"Description: see /video/{RESUME_ID}/edit for Draft and Private")
+    # a row whose cells say the path in plain text, with no anchor: the text is not a link
+    page = _draft_page(rows=[FakeRow(hrefs=[], cells=[f"Description: see /video/{RESUME_ID}/edit", "Draft"])])
     with pytest.raises(StudioError) as exc:
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
     assert exc.value.step == "prove-draft" and "no Content-list row" in exc.value.detail
