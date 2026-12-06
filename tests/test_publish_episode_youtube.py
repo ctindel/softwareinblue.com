@@ -58,6 +58,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.delenv("SIB_YOUTUBE_CHANNEL", raising=False)
     monkeypatch.delenv("SIB_RELEASE_CHILD", raising=False)
     monkeypatch.delenv("SIB_UNATTENDED", raising=False)
+    monkeypatch.delenv("SIB_VIDEO_ROOT", raising=False)
 
     def no_browser(*a, **kw):
         raise AssertionError("a browser was opened")
@@ -366,3 +367,109 @@ def test_oembed_status_maps_http_and_network_errors(monkeypatch):
     assert pub._oembed_status(ID) == 404
     monkeypatch.setattr(pub.urllib.request, "urlopen", offline)
     assert pub._oembed_status(ID) == 599
+
+
+# ---- --video-root: one extra root for a master video that lives outside the repo -----------------
+
+@pytest.fixture
+def masters(repo, tmp_path):
+    """The real master video lives outside the repo (Episode 46 is in ~/Documents/...), so not under episodes/."""
+    d = tmp_path / "masters"
+    d.mkdir()
+    (d / "SIB_E46_Final.mp4").write_bytes(b"v" * 10)
+    return d
+
+
+def _outside(root: Path, masters: Path, *extra: str) -> list[str]:
+    return ["46", "--video", str(masters / "SIB_E46_Final.mp4"), "--thumbnail", str(root / "thumb.png"), *extra]
+
+
+def test_the_video_root_option_admits_the_master_video_outside_episodes(repo, masters, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload(raises=AssertionError("uploaded in a dry run")))
+    r = runner.invoke(app, _outside(repo, masters, "--video-root", str(masters)))
+    assert r.exit_code == 0, r.output
+    assert f"video root:  {masters}" in r.output and up.calls == []
+
+
+def test_without_the_video_root_the_same_video_is_still_refused(repo, masters, monkeypatch):
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _outside(repo, masters, "--upload"))
+    assert r.exit_code == 2 and "must be under" in r.output
+
+
+def test_the_env_root_is_used_when_the_option_is_absent(repo, masters, monkeypatch):
+    monkeypatch.setenv("SIB_VIDEO_ROOT", str(masters))
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _outside(repo, masters))
+    assert r.exit_code == 0, r.output
+    assert f"video root:  {masters}" in r.output
+
+
+def test_the_option_wins_over_an_env_root_that_would_admit_the_video(repo, masters, monkeypatch):
+    """Why: the operator's explicit flag is what the run is approved with; a stale env value must not widen it."""
+    monkeypatch.setenv("SIB_VIDEO_ROOT", str(masters))
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _outside(repo, masters, "--video-root", str(repo)))
+    assert r.exit_code == 2 and "must be under" in r.output
+
+
+def test_the_option_wins_over_an_invalid_env_root(repo, masters, monkeypatch):
+    monkeypatch.setenv("SIB_VIDEO_ROOT", "/")
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _outside(repo, masters, "--video-root", str(masters)))
+    assert r.exit_code == 0, r.output
+
+
+def test_an_unsafe_video_root_option_is_refused_with_exit_2(repo, masters, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload())
+    for bad in ("Documents/x", "/", "/usr/bin"):
+        r = runner.invoke(app, _outside(repo, masters, "--video-root", bad, "--upload"))
+        assert r.exit_code == 2 and "refused" in r.output and up.calls == [], bad
+
+
+def test_a_public_upload_through_the_video_root_still_needs_a_person(repo, masters, monkeypatch):
+    """Why: the root only widens where the file may come from; the public/scheduled human gate is unchanged."""
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _outside(repo, masters, "--video-root", str(masters), "--upload", "--visibility", "public"))
+    assert r.exit_code == 2 and "interactive terminal" in r.output and up.calls == []
+
+
+def test_a_scheduled_upload_through_the_video_root_still_needs_a_person(repo, masters, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _outside(repo, masters, "--video-root", str(masters), "--upload",
+                                    "--visibility", "public", "--publish-at", "2031-01-02T10:00"))
+    assert r.exit_code == 2 and "interactive terminal" in r.output and up.calls == []
+
+
+def test_a_private_upload_through_the_video_root_needs_no_person(repo, masters, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _outside(repo, masters, "--video-root", str(masters), "--upload"))
+    assert r.exit_code == 0, r.output
+    assert len(up.calls) == 1 and up.calls[0].video == masters / "SIB_E46_Final.mp4"
+    assert up.calls[0].video_root == masters
+
+
+def test_a_public_upload_through_the_video_root_with_a_person_is_verified_and_recorded(repo, masters, monkeypatch, person):
+    up = _stub_upload(monkeypatch, Upload())
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: True)
+    r = runner.invoke(app, _outside(repo, masters, "--video-root", str(masters), "--upload", "--visibility", "public"))
+    assert r.exit_code == 0, r.output
+    assert f"recorded {ID}" in r.output and up.calls[0].visibility == "public"
+
+
+def test_a_forged_release_child_token_still_fails_for_a_public_upload_through_the_root(repo, masters, monkeypatch):
+    monkeypatch.setenv("SIB_RELEASE_CHILD", "0" * 32)
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _outside(repo, masters, "--video-root", str(masters), "--upload", "--visibility", "public"))
+    assert r.exit_code == 2 and "interactive terminal" in r.output and up.calls == []
+
+
+def test_a_recorded_release_child_token_passes_the_gate_once_through_the_root(repo, masters, monkeypatch):
+    token = secrets.token_hex(16)
+    GrantStore(None, 46).issue_child(outbound.YOUTUBE_PUBLISH_SCOPE, token, datetime.now(timezone.utc))
+    monkeypatch.setenv("SIB_RELEASE_CHILD", token)
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: True)
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _outside(repo, masters, "--video-root", str(masters), "--upload", "--visibility", "public"))
+    assert r.exit_code == 0, r.output
+    assert len(up.calls) == 1 and GrantStore(None, 46).load()["children"] == {}

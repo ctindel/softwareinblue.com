@@ -174,6 +174,7 @@ def new_state(io: "FakeIO", done: tuple[str, ...] = (), media: bool | None = Non
         media = "thumbnails" in done or "youtube_wait_public" in done
     if media:
         facts.setdefault("master_video", add_media(io))
+        facts.setdefault("episode_folder", str(Path(facts["master_video"]).parent))  # intake sets both
     state = ReleaseState.new(state_path(46, io.repo), 46, [s.name for s in build_steps()], T0,
                              grants_dir=io.ctx.grants_dir)
     state.facts.update({"baseline_item_count": 47,

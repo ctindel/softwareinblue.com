@@ -1108,3 +1108,86 @@ def test_a_sign_in_refusal_forgets_the_cached_login(io, rc):
     advance(state, STEPS, io.ctx, only=["youtube_publish"])
     assert state.status("youtube_publish") == "blocked_on_user"
     assert not cache.exists(), f"exit {rc} left the cached sign-in in place"
+
+
+# ---- YouTube: a master video outside episodes/ is uploaded with the intake folder as its --video-root ----
+
+def _outside_video(io, tmp_path, name="Business/Episode46"):
+    folder = tmp_path / name
+    folder.mkdir(parents=True)
+    video = folder / "SIB_E46_Final.mp4"
+    video.write_bytes(b"video bytes")
+    return folder, video
+
+
+def test_an_outside_video_is_passed_with_the_intake_folder_as_its_video_root(io, tmp_path):
+    folder, video = _outside_video(io, tmp_path)
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(folder),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    msg = steps.youtube_publish(io.ctx, state, False).message
+    assert f"--video-root={folder}" in msg and f"--video={video}" in msg
+    assert msg.split(" | ")[0].endswith("--upload")
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    argv = io.spawned[-1]
+    assert f"--video-root={folder}" in argv and f"--video={video}" in argv
+    assert argv.index(f"--video-root={folder}") == argv.index(f"--video={video}") + 1
+
+
+def test_a_video_inside_episodes_gets_no_video_root_and_its_digest_is_unchanged(io):
+    folder = io.repo / "episodes" / "Episode46"
+    folder.mkdir(parents=True, exist_ok=True)  # write_meta made it
+    video = folder / "SIB_E46_Final.mp4"
+    video.write_bytes(b"video bytes")
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(folder),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    msg = steps.youtube_publish(io.ctx, state, False).message
+    assert "--video-root" not in msg
+    assert "youtube_video_root" not in steps._youtube_inputs(io.ctx, state)
+
+
+def test_the_video_root_is_part_of_the_approval_digest_for_an_outside_video(io, tmp_path):
+    from scripts.podcast_lib.release.advance import approval_digest
+    folder, video = _outside_video(io, tmp_path)
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(folder),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    step = next(s for s in STEPS if s.name == "youtube_publish")
+    assert steps._youtube_inputs(io.ctx, state)["youtube_video_root"] == str(folder)
+    before = approval_digest(step, io.ctx, state)
+    other = tmp_path / "Other"
+    other.mkdir()
+    state.facts["episode_folder"] = str(other)
+    assert approval_digest(step, io.ctx, state) != before
+
+
+def test_an_outside_video_without_an_episode_folder_is_not_ready_to_approve(io, tmp_path):
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    _folder, video = _outside_video(io, tmp_path)
+    state = new_state(io, done=("thumbnails",), master_video=str(video),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    state.facts.pop("episode_folder", None)
+    with pytest.raises(NotReadyToApprove, match="episode_folder"):
+        steps.youtube_publish(io.ctx, state, False)
+
+
+def test_an_episode_folder_that_is_the_home_directory_is_not_ready_to_approve(io, tmp_path, monkeypatch):
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    video = home / "SIB_E46_Final.mp4"
+    video.write_bytes(b"video bytes")
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(home),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    with pytest.raises(NotReadyToApprove, match="home directory"):
+        steps.youtube_publish(io.ctx, state, False)
+
+
+def test_a_video_that_is_not_inside_its_episode_folder_is_not_ready_to_approve(io, tmp_path):
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    _folder, video = _outside_video(io, tmp_path)
+    elsewhere = tmp_path / "Elsewhere"
+    elsewhere.mkdir()
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(elsewhere),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    with pytest.raises(NotReadyToApprove, match="not inside"):
+        steps.youtube_publish(io.ctx, state, False)
