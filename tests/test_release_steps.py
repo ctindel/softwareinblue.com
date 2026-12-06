@@ -39,6 +39,58 @@ def test_step_table_dependencies_enforce_feed_before_site_deploy():
     assert {s.name for s in STEPS if s.external} == {"youtube_publish", "spotify_publish", "site_deploy"}
 
 
+# ---- site images (publish_site_assets) ----------------------------------------------------------
+
+SITE_IMG = "hugosite/static/img/episode/Episode46/w1"
+
+
+def test_publish_site_assets_is_a_local_step_after_thumbnails_and_before_the_deploy():
+    """Why: the two images must be in the tracked tree before the deploy commits it. The copy is local, so it
+    needs no go; only the deploy that publishes the commit does."""
+    by = {s.name: s for s in STEPS}
+    names = [s.name for s in STEPS]
+    assert by["publish_site_assets"].deps == ("thumbnails",) and not by["publish_site_assets"].external
+    assert names.index("publish_site_assets") < names.index("episode_page")
+    assert "publish_site_assets" in by["site_deploy"].deps
+
+
+def test_the_site_images_count_as_done_only_when_both_copies_match_the_generated_ones(io):
+    """Why: a stale copy must not count as done, or the deploy would ship yesterday's cover."""
+    from scripts.podcast_lib.release import site_assets
+    state = new_state(io, done=("thumbnails",))
+    assert steps._assets_done(io.ctx, state) is None
+    site_assets.publish(46, io.repo)
+    assert steps._assets_done(io.ctx, state).status == "done"
+    (io.repo / SITE_IMG / "podcast-cover-3000x3000.png").write_bytes(b"stale")
+    assert steps._assets_done(io.ctx, state) is None
+
+
+def test_a_missing_generated_image_fails_the_step_and_the_deploy_never_starts(io):
+    """Why: the Episode46 profile picture is not rendered yet. The step must fail and name the file, and the deploy
+    must not commit or push a page whose image is not in the tree."""
+    state = new_state(io, done=("thumbnails", "episode_page", "wait_anchor_feed"), youtube_id="FULL46_abcd",
+                      anchor_ready_at=T0.isoformat())
+    (io.repo / "design/generated/Episode46/w1/profilepic-instagram-320x320.png").unlink()
+    _git_script(io)
+    r = advance(state, STEPS, io.ctx, only=["publish_site_assets"])
+    assert r.steps[0]["status"] == "failed" and "profilepic-instagram-320x320.png" in r.steps[0]["message"]
+    advance(state, STEPS, io.ctx, only=["site_deploy"], go=["site_deploy"])
+    assert not any(c.startswith(("git add", "git commit", "git push")) for c in _cmds(io))
+
+
+def test_the_deploy_adds_the_two_site_images_by_name_and_never_the_episode_folder(io):
+    """Why: the episode folder also holds tracked design leftovers (c1, d2 ...); a whole-folder `git add` would
+    commit them, and anything else that appears there later."""
+    from scripts.podcast_lib.release import site_assets
+    site_assets.publish(46, io.repo)
+    stray = io.repo / "hugosite/static/img/episode/Episode46/c1/old.png"
+    stray.parent.mkdir(parents=True)
+    stray.write_bytes(b"x")
+    paths = steps._site_paths(io.ctx)
+    assert sorted(p for p in paths if "img/episode" in p) == [
+        f"{SITE_IMG}/podcast-cover-3000x3000.png", f"{SITE_IMG}/profilepic-instagram-320x320.png"]
+
+
 # ---- Anchor wait -------------------------------------------------------------
 
 def test_anchor_wait_polls_until_the_episode_appears_then_records_guid_and_time(io):

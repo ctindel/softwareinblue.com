@@ -154,10 +154,10 @@ def write_meta(io: "FakeIO", meta: dict | None = None) -> Path:
 
 
 def add_media(io: "FakeIO") -> str:
-    """The files a finished thumbnails step leaves, and the master video; returns the video path."""
-    d = io.repo / "hugosite" / "static" / "img" / "episode" / "Episode46"
+    """The files a finished thumbnails step leaves (in the gitignored generated folder), and the master video; returns the video path."""
+    d = io.repo / "design" / "generated" / "Episode46"
     for rel in ("d1/thumbnail-youtube-1920x1080.png", "d2/podcast-cover-3000x3000.png",
-                "w1/podcast-cover-3000x3000.png"):
+                "w1/podcast-cover-3000x3000.png", "w1/profilepic-instagram-320x320.png"):
         (d / rel).parent.mkdir(parents=True, exist_ok=True)
         (d / rel).write_bytes(b"png " + rel.encode())
     video = io.repo / "masters" / "SIB_Episode46_Final.mp4"

@@ -92,7 +92,7 @@ def _mutate_yaml(io, fn):
 
 
 def _write_thumbs(io, text="a"):
-    d = io.repo / "hugosite/static/img/episode/Episode46"
+    d = io.repo / "design/generated/Episode46"
     for rel in ("d1/thumbnail-youtube-1920x1080.png", "d2/podcast-cover-3000x3000.png",
                 "w1/podcast-cover-3000x3000.png"):
         (d / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -110,7 +110,7 @@ MUTATIONS = {
     # adds a key and keeps the required links: a socials preview refuses an empty link before it digests
     "episode links": lambda io, st: _mutate_yaml(io, lambda m: m["episode"]["links"].update(extra="https://x.example/a")),
     "the thumbnail": lambda io, st: (_write_thumbs(io, "b")),
-    "the cover": lambda io, st: (io.repo / "hugosite/static/img/episode/Episode46/d2/podcast-cover-3000x3000.png"
+    "the cover": lambda io, st: (io.repo / "design/generated/Episode46/d2/podcast-cover-3000x3000.png"
                                  ).write_text("different cover"),
 }
 
@@ -506,7 +506,7 @@ def test_the_children_are_given_the_video_and_images_that_the_digest_covers(io):
     state = new_state(io, done=("thumbnails",), publish_at="2031-01-01T10:00",
                       youtube_visibility="public", youtube_publish_at="now")
     video = state.facts["master_video"]
-    img = "hugosite/static/img/episode/Episode46"
+    img = "design/generated/Episode46"
     yt = steps.youtube_publish(io.ctx, state, False).message
     sp = steps.spotify_publish(io.ctx, state, False).message
     assert f"--video={video}" in yt and f"{img}/d1/thumbnail-youtube-1920x1080.png" in yt
@@ -526,9 +526,9 @@ def test_a_go_cannot_be_approved_while_the_video_or_an_image_is_missing(io, gone
     if gone == "master_video":
         del state.facts["master_video"]
     elif gone == "thumb":
-        (io.repo / "hugosite/static/img/episode/Episode46/d1/thumbnail-youtube-1920x1080.png").unlink()
+        (io.repo / "design/generated/Episode46/d1/thumbnail-youtube-1920x1080.png").unlink()
     else:
-        (io.repo / "hugosite/static/img/episode/Episode46/d2/podcast-cover-3000x3000.png").unlink()
+        (io.repo / "design/generated/Episode46/d2/podcast-cover-3000x3000.png").unlink()
     with pytest.raises(NotReadyToApprove, match=words):
         digest(io, state, step)
     res = grant_steps(state, STEPS, io.ctx, [step])

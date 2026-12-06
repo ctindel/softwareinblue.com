@@ -605,6 +605,15 @@ def test_forced_retry_of_site_deploy_remembers_the_old_build_as_excluded(io, mon
     assert facts["amplify_excluded_jobs"] == ["100"] and "amplify_job_id" not in facts
 
 
+def test_a_forced_retry_of_thumbnails_sends_the_site_images_back_through_their_publish_step(io, monkeypatch):
+    """Why: a re-rendered cover must be copied again. If the publish step stayed done, the old image would stay in
+    the tree and the next deploy would ship it."""
+    new_state(io, done=("thumbnails", "publish_site_assets"))
+    _human(monkeypatch)
+    assert runner.invoke(cli.app, ["retry", "46", "thumbnails", "--force"]).exit_code == 0
+    assert _load(io).status("publish_site_assets") == "pending"
+
+
 def test_mark_of_a_step_an_outward_facing_step_depends_on_needs_a_human(io, monkeypatch):
     new_state(io)
     assert runner.invoke(cli.app, ["mark", "46", "wait_anchor_feed"]).exit_code == 2      # skips the feed gate
