@@ -2010,7 +2010,7 @@ def test_a_readback_mismatch_is_a_fail_line_and_a_studio_error_at_resume_readbac
 
     def fresh_load_differs(url: str) -> None:  # only the reload after Save shows the wrong title
         loaded(url)
-        if len(page.gotos) >= 2:
+        if len(page.gotos) >= 3:  # dashboard, edit page, then the fresh load after Save
             page.readback["title_box"] = "Something else"
     page.on_goto = fresh_load_differs
     with pytest.raises(StudioError) as exc:
@@ -2112,7 +2112,7 @@ def test_no_dialog_is_clicked_on_a_page_already_shown_as_public(paths):
 
 def test_a_hidden_status_is_read_after_one_strict_announcement_closes_and_only_then(paths):
     """Why (F-7): a blocking announcement may hide the page text. Only the strict announcement may be closed first."""
-    page = _draft_page(first_body="")
+    page = _draft_page(first_body="", after_save_body=EDIT_BODY.format(vis="Private"))
     page.dialogs = [_modal()]
     page.on_dialog_click = lambda dialog, name: setattr(page, "body", EDIT_BODY.format(vis="Private"))
     assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID

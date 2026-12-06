@@ -302,6 +302,7 @@ def _resume(episode: int, video_id: str, video: Optional[Path], video_root: Opti
             typer.echo(f"refused: {e}", err=True)
             raise typer.Exit(2)
 
+    headed = youtube_studio.resolve_headed(headed)  # the same rule as the upload: the option, else SIB_YOUTUBE_HEADED=1
     typer.echo(f"resuming the existing draft {video_id} (no upload) ...")
     try:
         youtube_studio.resume_draft(spec, headed=headed)
@@ -320,9 +321,9 @@ def _resume(episode: int, video_id: str, video: Optional[Path], video_root: Opti
         typer.echo(f"NOT verified (oEmbed did not answer 200). Video {video_id} exists; nothing recorded. "
                    f"Check {youtube_studio.STUDIO_URL}/video/{video_id}/edit", err=True)
         raise typer.Exit(1)
-    if spec.visibility == "private" and spec.publish_at is None:
-        typer.echo("private draft saved and read back; nothing recorded (the id is recorded only when public or "
-                   "scheduled)")
+    if spec.visibility != "public" and spec.publish_at is None:  # private or unlisted: saved, nothing recorded
+        typer.echo(f"saved and read back as {spec.visibility}; nothing recorded (the id is recorded only when the "
+                   "result is public or scheduled)")
         return
     try:
         changed = record_video(REPO_ROOT, episode, video_id)
@@ -353,9 +354,10 @@ def run(
     dry_run: bool = typer.Option(False, "--dry-run", help="Print the plan (this is already the default)."),
     resume_video_id: Optional[str] = typer.Option(
         None, "--resume-video-id",
-        help="Finish an EXISTING Studio draft with this id (the 11 characters in its Studio URL). Uploads nothing: "
-             "no --video, --video-root or --upload with it. Private: fill and save only. Public or scheduled needs a "
-             "person at a terminal. A published or scheduled video is refused.",
+        help="Finish an EXISTING private Studio draft with this id (the 11 characters in its Studio URL). Uploads "
+             "nothing: no --video, --video-root or --upload with it. Private: fill and save only, nothing recorded. "
+             "Unlisted, public or scheduled: needs a person at a terminal; only public or scheduled, once verified, "
+             "is recorded. A published, unlisted or scheduled draft that is already out is refused.",
     ),
     headed: bool = typer.Option(
         False, "--headed",

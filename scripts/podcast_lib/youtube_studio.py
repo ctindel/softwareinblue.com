@@ -181,7 +181,6 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "schedule_time": ("combobox", r"^time"),
     "final_button": ("button", r"^(done|publish|save|schedule)$"),  # last button of the dialog
     "edit_save": ("button", r"^save$"),  # the edit page's Save (resume mode); not a publish
-    "visibility_done": ("button", r"^done$"),  # closes the visibility editor on the edit page (resume mode)
     "video_link": ("link", r"youtu\.be/|youtube\.com/(watch|video|shorts)"),  # "Video link", inside upload_dialog
     "channel_chooser": ("heading", r"choose a channel|select a channel|channel chooser"),
 }
@@ -1035,22 +1034,60 @@ class StudioPage:
                 raise self.fail(f"Studio still shows 'Saving...' after {timeout_s}s")
             _sleep(POLL_S)
 
+    def _strict_announcement_up(self) -> bool:
+        return any(not _is_upload_dialog(d) and _announcement_button(d) is not None for d in _dialogs(self.page))
+
+    def _unique(self, key: str, what: str) -> Any:
+        """The one element for `key`. Zero or several is refused: a duplicate name is never guessed at."""
+        loc = _loc(self.page, key)
+        n = loc.count()
+        if n != 1:
+            raise self.fail(f"{what} matches {n} elements on the page, not exactly one; nothing was changed for it")
+        return loc.first
+
+    def _unique_checked(self, key: str, what: str) -> None:
+        loc = self._unique(key, what)
+        loc.click()
+        if not loc.is_checked():
+            raise RuntimeError(f"{what} did not become selected")
+
+    def _click_visibility_done(self) -> None:
+        """Done inside the visibility editor, if one is open: exactly one editor with exactly one Done."""
+        editors = [d for d in _dialogs(self.page) if "visibility" in _fold(d.text) and "done" in d.keys]
+        if not editors:
+            return
+        done_count = sum(d.keys.count("done") for d in editors)
+        if len(editors) != 1 or done_count != 1:
+            raise self.fail(f"the visibility editor shows {done_count} Done buttons; refusing to choose one")
+        d = editors[0]
+        d.shown[d.keys.index("done")].click()
+
     def resume(self, spec: ResumeSpec) -> None:
-        """Finish an existing draft: fill, set thumbnail, audience and visibility, Save, then read back. No file input."""
+        """Finish an existing draft: fill, set thumbnail, audience and visibility, Save, then read back. No file input.
+
+        Order: the standard open (signed-out, chooser, settle), the edit page, the channel and the status read from the
+        URL and the page, and only then any announcement click (strict ones only, and only if the status is hidden).
+        """
         p = self.page
         self.phase_to("open-draft")
+        self.open(spec.channel)
+        self.phase_to("open-draft")
         p.goto(f"{STUDIO_URL}/video/{spec.video_id}/edit", wait_until="domcontentloaded")
-        self._dismiss()
+        hrefs = p.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
+        problem = _channel_problem(p.url, list(hrefs), spec.channel)
+        if problem:
+            raise self.fail(f"{problem}; nothing was changed")
+        state = _draft_state(p.inner_text("body"))
+        if state == "unknown" and self._strict_announcement_up():
+            self._dismiss()  # a blocking announcement may hide the status: close only strict ones, then read again
+            state = _draft_state(p.inner_text("body"))
+        if state != "draft":
+            raise self.fail(f"video {spec.video_id} is {state} (or its status cannot be read); resume only finishes a "
+                            f"private draft and never touches a published, unlisted or scheduled video; nothing was changed")
         try:
             _wait_visible(p, "title_box", UI_TIMEOUT_S)
         except Exception as e:
             raise self.fail(f"the edit page of {spec.video_id} did not show its title box ({type(e).__name__})") from e
-        if spec.channel not in p.url:
-            raise self.fail(f"the page is {p.url}, not on channel {spec.channel}; nothing was changed")
-        state = _draft_state(p.inner_text("body"))
-        if state != "draft":
-            raise self.fail(f"video {spec.video_id} is {state}; resume only finishes a private draft and never "
-                            f"touches a published or scheduled video; nothing was changed")
         self._dismiss()
 
         self.phase_to("resume-title")
@@ -1062,21 +1099,20 @@ class StudioPage:
             _loc(p, "thumbnail_button").first.click()
         chooser.value.set_files(str(spec.thumbnail))
         self.phase_to("resume-audience")
-        self._click_checked("not_made_for_kids", "'not made for kids'")
+        self._unique_checked("not_made_for_kids", "'not made for kids'")
         self.phase_to(f"resume-visibility-{spec.visibility}")
         if spec.publish_at is not None:
-            self._click_checked("visibility_schedule", "'Schedule'")
+            self._unique_checked("visibility_schedule", "'Schedule'")
             self._fill_checked("schedule_date", _studio_date(spec.publish_at), "schedule date")
             self._fill_checked("schedule_time", _studio_time(spec.publish_at), "schedule time")
         else:
-            self._click_checked(f"visibility_{spec.visibility}", f"visibility {spec.visibility}")
-        if _visible(p, "visibility_done"):
-            _loc(p, "visibility_done").first.click()
+            self._unique_checked(f"visibility_{spec.visibility}", f"visibility {spec.visibility}")
+        self._click_visibility_done()
         self._dismiss()
 
         self.phase_to("resume-save")
         self._wait_enabled("edit_save", UI_TIMEOUT_S)
-        _loc(p, "edit_save").first.click()
+        self._unique("edit_save", "the edit page's Save").click()
         self._wait_saved(UI_TIMEOUT_S)
 
         self.phase_to("resume-readback")
@@ -1096,14 +1132,53 @@ class StudioPage:
             raise self.fail(f"{type(e).__name__}: {e}") from e
 
 
+PUBLISHED_STATUS_WORDS = (("public", "public"), ("unlisted", "unlisted"), ("scheduled", "scheduled"),
+                          ("premieres?", "premiere"), ("published", "published"), ("views?", "views"))
+
+
+def _status_windows(body: str) -> list[tuple[str, str]]:
+    """For each 'Visibility' label: the label's line and the next non-empty line (the draft markers are read here),
+    and the label's line with the two after it (a published-like word anywhere there refuses the page)."""
+    windows = []
+    for m in re.finditer(r"\bvisibility\b", body, re.IGNORECASE):
+        lines = [ln for ln in body[m.start():].splitlines() if ln.strip()]
+        windows.append((_fold(" ".join(lines[:2])), _fold(" ".join(lines[:3]))))
+    return windows
+
+
 def _draft_state(body: str) -> str:
-    """'draft' if the page shows a private draft; otherwise what it shows ('scheduled', 'public', 'unlisted') or 'unknown'."""
+    """'draft' only on a positive private or draft marker in a Visibility status line, with no published-like word in
+    the status lines. Otherwise the state is named ('scheduled', 'public', 'premiere', ...) or it is 'unknown'.
+    The word 'Draft' on its own, anywhere else on the page, is never enough."""
     if SCHEDULE_RE.search(body):
         return "scheduled"
-    m = VISIBILITY_RE.search(body)
-    if m:
-        return "draft" if m.group(1).lower() == "private" else m.group(1).lower()
-    return "draft" if re.search(r"\bDraft\b", body) else "unknown"
+    windows = _status_windows(body)
+    if not windows:
+        return "unknown"
+    for _, status in windows:
+        for pattern, state in PUBLISHED_STATUS_WORDS:
+            if re.search(rf"\b{pattern}\b", status):
+                return state
+    if any(re.search(r"\b(?:private|draft)\b", short) for short, _ in windows):
+        return "draft"
+    return "unknown"
+
+
+_CHANNEL_SEGMENT_RE = re.compile(r"(?:^|/)channel/([^/]+)(?=/|$)")
+
+
+def _channel_problem(url: str, hrefs: list[str], channel: str) -> Optional[str]:
+    """None if the page is on `channel`: that exact id as a whole path segment in the URL, or in one of the page's
+    own links. A query string or a longer or prefixed id does not count. Another channel in the URL is a refusal."""
+    named_in_url = _CHANNEL_SEGMENT_RE.findall(urlsplit(url).path)
+    if any(c != channel for c in named_in_url):
+        return f"the page URL names another channel ({named_in_url[0]!r}), not {channel}"
+    if channel in named_in_url:
+        return None
+    link_channels = {c for h in hrefs for c in _CHANNEL_SEGMENT_RE.findall(urlsplit(h).path)}
+    if channel in link_channels:
+        return None
+    return f"neither the page URL nor its links name the channel {channel} as a whole path segment"
 
 
 def _wait_visible_locator(loc: Any, timeout_s: int) -> None:
