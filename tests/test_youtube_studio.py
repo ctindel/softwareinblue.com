@@ -18,6 +18,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from scripts.podcast_lib import youtube_studio as ys
+from urllib.parse import urlsplit
+
 from scripts.podcast_lib.youtube_studio import SELECTORS, StudioError, UploadSpec
 
 # Captured at import, before any fixture patches the module: the real launcher, so its kwargs can be checked.
@@ -142,10 +144,13 @@ class FakePage:
         self.on_dialog_click = lambda dialog, name: None  # hook: runs after a click on a dialog's button
         self.counts: dict[str, int] = {}  # how many elements a SELECTORS key matches (default: 1 if present)
         self.hrefs: list[str] = []  # the page's links (a[href]), for the channel check
+        self.rows: list[FakeRow] = []  # the Content list's rows
 
     def get_by_role(self, role: str, name=None) -> FakeLocator:
         if role in ("dialog", "alertdialog") and name is None:  # the driver lists every dialog and reads each one
             return FakeDialogList(self, role)
+        if role == "row" and name is None:  # the Content list's rows
+            return FakeRowList(self)
         if role == "link":
             raise AssertionError("the video link must be looked up inside the upload dialog, never on the page")
         return FakeLocator(self, _key_for(role, name.pattern))
@@ -261,6 +266,65 @@ class FakeHrefs:
 
     def evaluate_all(self, _js: str) -> list[str]:
         return list(self.page.hrefs)
+
+
+class FakeRow:
+    """A table row on the Content list: its anchors' href attributes and its cells' text."""
+
+    def __init__(self, hrefs=(), cells=()) -> None:
+        self.hrefs = list(hrefs)
+        self.cells = list(cells)
+
+
+class FakeRowList:
+    def __init__(self, page: FakePage) -> None:
+        self.page = page
+
+    def count(self) -> int:
+        return len(self.page.rows)
+
+    def nth(self, i: int) -> "FakeRowNode":
+        return FakeRowNode(self.page.rows[i])
+
+
+class _FakeAttrList:
+    def __init__(self, values: list[str]) -> None:
+        self.values = values
+
+    def evaluate_all(self, _js: str) -> list[str]:
+        return list(self.values)
+
+
+class FakeRowNode:
+    def __init__(self, row: FakeRow) -> None:
+        self.row = row
+
+    def locator(self, css: str) -> _FakeAttrList:
+        assert css == "a[href]", css  # the driver reads anchors' hrefs, never a row's text
+        return _FakeAttrList(self.row.hrefs)
+
+    def get_by_role(self, role: str, name=None) -> "FakeCellList":
+        assert role == "cell" and name is None, "a row's cells are read by role only"
+        return FakeCellList(self.row.cells)
+
+
+class FakeCellList:
+    def __init__(self, cells: list[str]) -> None:
+        self.cells = cells
+
+    def count(self) -> int:
+        return len(self.cells)
+
+    def nth(self, i: int) -> "FakeCellNode":
+        return FakeCellNode(self.cells[i])
+
+
+class FakeCellNode:
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def inner_text(self) -> str:
+        return self.text
 
 
 class FakeTextboxList:
@@ -1900,25 +1964,35 @@ def _resume_spec(paths, **kw) -> ys.ResumeSpec:
     return ys.ResumeSpec(**base)
 
 
-def _draft_page(*, url_channel=RESUME_CHANNEL, first_body=EDIT_BODY.format(vis="Private"), after_save_body=None,
-                url_extra: str = "", hrefs: list[str] | None = None) -> FakePage:
-    """An existing draft's pages: the channel dashboard that open() reads first, then the edit page. The first edit
-    load shows `first_body`; loads after Save show `after_save_body`."""
+def _draft_row(video_id: str = RESUME_ID, status: str = "Draft") -> FakeRow:
+    """A Content-list row for an existing draft: an anchor to its edit page and a status cell."""
+    return FakeRow(hrefs=[f"/video/{video_id}/edit"], cells=["Episode 46 | Jenny White", status])
+
+
+def _draft_page(*, list_channel=RESUME_CHANNEL, rows=None, edit_path=None, first_body=EDIT_BODY.format(vis="Private"),
+                after_save_body=None) -> FakePage:
+    """An existing draft's pages: the channel dashboard (open() reads it first), the Content list, and the edit page.
+    The list's rows are `rows` (default: one Draft row for RESUME_ID). The first edit load shows `first_body`;
+    loads after Save show `after_save_body`."""
     p = FakePage()
     p.present |= RESUME_PRESENT | {"create_button"}
     p.visible |= {"title_box", "description_box", "create_button"}
     p.enabled |= {"edit_save"}
-    p.hrefs = list(hrefs) if hrefs is not None else [f"https://studio.youtube.com/channel/{RESUME_CHANNEL}"]
+    p.rows = list(rows) if rows is not None else [_draft_row()]
     edit_loads = {"n": 0}
 
     def on_goto(url: str) -> None:
-        if "/edit" not in url:  # the channel dashboard
-            p.url = f"{ys.STUDIO_URL}/channel/{RESUME_CHANNEL}"
+        path = urlsplit(url).path
+        if path.endswith("/videos/upload"):  # the Content list
+            p.url = (f"{ys.STUDIO_URL}/channel/{list_channel}/videos/upload" if list_channel
+                     else f"{ys.STUDIO_URL}/")
             return
-        edit_loads["n"] += 1
-        base = f"{ys.STUDIO_URL}/channel/{url_channel}" if url_channel else ys.STUDIO_URL
-        p.url = f"{base}/video/{RESUME_ID}/edit{url_extra}"
-        p.body = first_body if edit_loads["n"] == 1 or after_save_body is None else after_save_body
+        if path.endswith("/edit"):  # the edit page
+            edit_loads["n"] += 1
+            p.url = f"{ys.STUDIO_URL}{edit_path or f'/video/{RESUME_ID}/edit'}"
+            p.body = first_body if edit_loads["n"] == 1 or after_save_body is None else after_save_body
+            return
+        p.url = f"{ys.STUDIO_URL}/channel/{RESUME_CHANNEL}"  # the dashboard
     p.on_goto = on_goto
     return p
 
@@ -1951,32 +2025,6 @@ def test_resume_fills_the_fields_sets_the_thumbnail_answers_audience_and_saves_o
     assert "not_made_for_kids" in page.checked and "visibility_private" in page.checked
     assert "edit_save" in page.clicks
     assert set(page.clicks) <= RESUME_CLICKS  # never Delete, Discard, Publish, Done of the wizard, or anything else
-
-
-@pytest.mark.parametrize("body", [
-    EDIT_BODY.format(vis="Public"),
-    EDIT_BODY.format(vis="Unlisted"),
-    "Scheduled for Jan 2, 2031 at 3:30 PM",
-], ids=["public", "unlisted", "scheduled"])
-def test_resume_refuses_a_published_or_scheduled_video_before_any_change(paths, body):
-    """Why: this mode must never touch a video that is already out (or booked to go out)."""
-    page = _draft_page(first_body=body)
-    with pytest.raises(StudioError) as exc:
-        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
-    assert exc.value.step == "open-draft"
-    assert page.fills == [] and page.clicks == [] and page.thumb_uploads == []
-
-
-def test_resume_refuses_a_page_whose_state_it_cannot_read(paths):
-    page = _draft_page(first_body="Something else entirely")
-    with pytest.raises(StudioError) as exc:
-        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
-    assert exc.value.step == "open-draft" and page.fills == []
-
-
-def test_resume_accepts_a_draft_shown_as_draft(paths):
-    page = _draft_page(first_body="Visibility\nDraft", after_save_body=EDIT_BODY.format(vis="Private"))
-    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
 
 
 def test_resume_refuses_a_page_on_another_channel(paths):
@@ -2039,59 +2087,6 @@ def test_the_fixed_click_list_is_what_the_driver_uses(paths):
 
 # ---- PR 15 round 1: strict draft state, exact channel, verify-before-click, unique buttons (F-1..F-9, F-13) ----
 
-@pytest.mark.parametrize("body", [
-    "Visibility Public\nDraft", "Visibility: Public\nDraft", "Visibility\tPublic\nDraft", "Published\nDraft",
-    "Public\nDraft video", "Draft", "", "Visibility\nUnlisted", "Visibility\nPremiere",
-    "Visibility\nPrivate\nPublished on Dec 6, 2026", "Visibility\n\nSome text\nDraft", "Episode 46 | Draft",
-], ids=["public-same-line-draft", "public-colon", "public-tab", "published-draft", "public-draft-video",
-        "bare-draft", "empty", "unlisted", "premiere", "published-on", "draft-not-in-status", "draft-in-title"])
-def test_only_a_positive_private_or_draft_marker_in_the_status_area_is_a_draft(paths, body):
-    """Why (F-1, F-10): a published video must never be edited because the word 'Draft' is on the page."""
-    page = _draft_page(first_body=body)
-    with pytest.raises(StudioError) as exc:
-        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
-    assert exc.value.step == "open-draft"
-    assert page.fills == [] and page.clicks == [] and page.thumb_uploads == []
-
-
-@pytest.mark.parametrize("body", ["Visibility\nPrivate", "Visibility Draft", "Visibility\nDraft"],
-                         ids=["private", "draft-same-line", "draft-next-line"])
-def test_a_private_or_draft_status_is_accepted(paths, body):
-    page = _draft_page(first_body=body, after_save_body=EDIT_BODY.format(vis="Private"))
-    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
-
-
-def test_a_scheduled_draft_is_refused_and_the_message_says_scheduled(paths):
-    """Why (survivor 7): the refusal must name what the page shows, not just refuse."""
-    page = _draft_page(first_body="Scheduled for Jan 2, 2031 at 3:30 PM")
-    with pytest.raises(StudioError, match="is scheduled"):  # the state is named, not only the boilerplate
-        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
-
-
-@pytest.mark.parametrize("url_channel, url_extra, hrefs", [
-    ("UC" + "d" * 22 + "X", "", None),  # a longer id
-    ("x" + "UC" + "d" * 22, "", None),  # a prefix
-    ("UC" + "d" * 21, "", None),  # a shorter id
-    (None, "?next=/channel/" + "UC" + "d" * 22, ["https://studio.youtube.com/channel/UC" + "e" * 22]),  # query only
-    (None, "", [f"https://studio.youtube.com/channel/{RESUME_CHANNEL}X/videos"]),  # a href look-alike
-    (None, "", [f"https://studio.youtube.com/?c=/channel/{RESUME_CHANNEL}"]),  # a href query look-alike
-    (None, "", []),  # no link at all names the channel
-], ids=["longer", "prefix", "shorter", "query-only", "href-longer", "href-query", "no-link"])
-def test_a_channel_look_alike_is_refused_and_nothing_is_changed(paths, url_channel, url_extra, hrefs):
-    """Why (F-8, F-4): the exact channel as a whole path segment, from the URL or the page's links, or refuse."""
-    page = _draft_page(url_channel=url_channel, url_extra=url_extra, hrefs=hrefs)
-    with pytest.raises(StudioError) as exc:
-        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
-    assert exc.value.step == "open-draft" and "channel" in exc.value.detail
-    assert page.fills == [] and page.clicks == []
-
-
-def test_the_exact_channel_named_by_a_page_link_is_accepted_when_the_url_does_not_name_one(paths):
-    page = _draft_page(url_channel=None, hrefs=[f"https://studio.youtube.com/channel/{RESUME_CHANNEL}/videos"],
-                       after_save_body=EDIT_BODY.format(vis="Private"))
-    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
-
-
 def test_no_dialog_is_clicked_before_the_channel_is_verified(paths):
     """Why (F-7): a wrong-channel page is refused before any announcement is clicked."""
     page = _draft_page(url_channel="UC" + "e" * 22)
@@ -2099,24 +2094,6 @@ def test_no_dialog_is_clicked_before_the_channel_is_verified(paths):
     with pytest.raises(StudioError):
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
     assert page.dialog_clicks == [] and page.clicks == [] and page.fills == []
-
-
-def test_no_dialog_is_clicked_on_a_page_already_shown_as_public(paths):
-    """Why (F-7): a published page is refused before any announcement is clicked."""
-    page = _draft_page(first_body=EDIT_BODY.format(vis="Public"))
-    page.dialogs = [_modal()]
-    with pytest.raises(StudioError):
-        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
-    assert page.dialog_clicks == []
-
-
-def test_a_hidden_status_is_read_after_one_strict_announcement_closes_and_only_then(paths):
-    """Why (F-7): a blocking announcement may hide the page text. Only the strict announcement may be closed first."""
-    page = _draft_page(first_body="", after_save_body=EDIT_BODY.format(vis="Private"))
-    page.dialogs = [_modal()]
-    page.on_dialog_click = lambda dialog, name: setattr(page, "body", EDIT_BODY.format(vis="Private"))
-    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
-    assert page.dialog_clicks == [("You're all set", "Got it")]
 
 
 def test_resume_goes_through_the_same_signed_out_handling_as_upload(paths):
@@ -2191,3 +2168,166 @@ def test_fullwidth_button_names_are_folded_before_the_allowlist_check():
     page = FakePage()
     page.dialogs = [FakeDialog("You're all set", "Try refreshing the page.", buttons=("\uff27\uff4f\uff54 \uff49\uff54",))]
     assert ys.dismiss_interstitials(page, lambda m: None) == 1
+
+
+# ---- PR 15 round 2 (F-1, F-10, F-15, F-19, F-16, F-20, F-17, F-7, F-18, F-21, F-22, F-4, F-8). The draft proof is
+# STRUCTURAL: the Content list's URL path, one row that links the id through an anchor, and a status cell reading
+# exactly 'Draft'. Text on the page (titles, descriptions, status wording) is never the proof. --------------------
+
+FORGED_BODY = "Visibility Private tips\nx\nVisibility\nEveryone"  # a title/description forging a status line
+
+
+def test_forged_status_text_on_the_edit_page_does_not_make_a_row_a_draft(paths):
+    """Why (F-1, F-10, F-15, F-19): titles and descriptions can say anything. A forged Visibility line is not a proof."""
+    page = _draft_page(rows=[_draft_row(status="Public")], first_body=FORGED_BODY)
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft"
+    assert page.fills == [] and page.clicks == [] and page.thumb_uploads == []
+
+
+def test_a_draft_row_is_the_proof_whatever_the_edit_page_text_says(paths):
+    """Why: the proof is the Content list. The edit page's text is not what decides the draft."""
+    page = _draft_page(first_body=FORGED_BODY, after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+def test_a_description_with_the_edit_path_as_plain_text_is_not_a_link(paths):
+    """Why (F-15): an href written as text in a description is not an anchor, so it proves nothing."""
+    page = _draft_page(rows=[], first_body=f"Description: see /video/{RESUME_ID}/edit for Draft and Private")
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and "no Content-list row" in exc.value.detail
+    assert page.fills == [] and page.clicks == []
+
+
+@pytest.mark.parametrize("status", ["Public", "Unlisted", "Scheduled", "Premiere", "Published", "Private",
+                                    "Draft • Scheduled", "Draft • Public", "draft", "DRAFT", "Draft (unlisted)"],
+                         ids=["public", "unlisted", "scheduled", "premiere", "published", "private-not-draft",
+                              "draft-scheduled", "draft-public", "lowercase", "uppercase", "draft-unlisted"])
+def test_a_row_whose_status_cell_is_not_exactly_draft_is_refused(paths, status):
+    """Why (F-21, F-22): the status cell must read exactly 'Draft'. Anything else is refused, nothing is guessed."""
+    page = _draft_page(rows=[_draft_row(status=status)])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == [] and page.clicks == []
+
+
+@pytest.mark.parametrize("other_cell", ["Unlisted", "Premiere", "25 views", "Scheduled", "Published on Dec 6"],
+                         ids=["unlisted", "premiere", "views", "scheduled", "published-on"])
+def test_a_published_word_in_another_cell_of_the_draft_row_refuses(paths, other_cell):
+    page = _draft_page(rows=[FakeRow(hrefs=[f"/video/{RESUME_ID}/edit"],
+                                     cells=["Episode 46 | Jenny White", "Draft", other_cell])])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == []
+
+
+def test_a_title_cell_with_a_public_word_does_not_refuse_a_real_draft(paths):
+    """Why: the title is the first cell; a title may say Public. Only the other cells are checked for published words."""
+    page = _draft_page(rows=[FakeRow(hrefs=[f"/video/{RESUME_ID}/edit"],
+                                     cells=["Public speaking tips", "Draft", "Episode 46"])],
+                       after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+def test_a_published_row_with_the_same_id_refuses_the_resume(paths):
+    page = _draft_page(rows=[_draft_row(status="Public")])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == [] and page.clicks == []
+
+
+def test_two_rows_with_the_same_id_refuse_the_resume(paths):
+    page = _draft_page(rows=[_draft_row(), _draft_row()])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert "2 Content-list rows" in exc.value.detail and page.fills == [] and page.clicks == []
+
+
+def test_a_row_for_another_video_id_is_not_this_draft(paths):
+    """Why: the match is the exact id as the whole path; a longer or prefixed id is another video."""
+    page = _draft_page(rows=[FakeRow(hrefs=[f"/video/{RESUME_ID}X/edit"], cells=["t", "Draft"]),
+                             FakeRow(hrefs=[f"/video/x{RESUME_ID}/edit"], cells=["t", "Draft"])])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and "no Content-list row" in exc.value.detail
+
+
+def test_a_missing_list_structure_refuses_the_resume(paths):
+    page = _draft_page(rows=[])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and "structure" in exc.value.detail and page.fills == []
+
+
+@pytest.mark.parametrize("list_channel", ["UC" + "e" * 22, "UC" + "d" * 22 + "X", "x" + "UC" + "d" * 22, None],
+                         ids=["other", "longer", "prefix", "no-channel-in-path"])
+def test_a_list_url_not_on_the_exact_channel_is_refused_before_any_click(paths, list_channel):
+    """Why (F-16, F-20, F-8, F-4): the channel is proven by the list's final URL path, exactly, or the run stops."""
+    page = _draft_page(list_channel=list_channel)
+    page.dialogs = [_modal()]
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == [] and page.clicks == []
+    assert page.dialog_clicks == []
+
+
+def test_a_page_link_to_the_right_channel_does_not_prove_the_channel(paths):
+    """Why (F-16, F-20): a link to the configured channel on a page of another channel proves nothing."""
+    page = _draft_page(list_channel="UC" + "e" * 22)
+    page.hrefs = [f"https://studio.youtube.com/channel/{RESUME_CHANNEL}"]
+    with pytest.raises(StudioError):
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.fills == []
+
+
+def test_the_edit_page_must_be_the_requested_video_not_a_redirect(paths):
+    """Why (F-18): Studio could redirect the requested id to another draft. The edit URL path must be exactly the id's."""
+    page = _draft_page(edit_path=f"/video/{'B' * 11}/edit")
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "open-draft" and page.fills == [] and page.clicks == []
+
+
+def test_the_edit_url_may_carry_a_query_string(paths):
+    page = _draft_page(edit_path=f"/video/{RESUME_ID}/edit?from=content", after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+def test_only_a_strict_announcement_is_closed_before_the_proof_and_nothing_else_is_clicked(paths):
+    """Why (F-17, F-7): before the proof, only a strict announcement may be closed. No edit control is touched."""
+    page = _draft_page(rows=[_draft_row(status="Public")])
+    page.dialogs = [_modal()]
+    with pytest.raises(StudioError):
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+    assert page.clicks == [] and page.fills == [] and page.thumb_uploads == []
+
+
+def test_a_non_strict_dialog_before_the_proof_stops_the_run_without_a_click(paths):
+    page = _draft_page(rows=[])
+    page.dialogs = [FakeDialog("Discard upload?", "Your video will not be saved.", buttons=("Close",))]
+    with pytest.raises(StudioError):
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.dialog_clicks == [] and page.clicks == []
+
+
+def test_the_visibility_line_on_the_edit_page_only_warns_it_never_blocks(paths, capsys):
+    """Why (F-22): the edit page's wording is unverified. A published-looking line is a loud warning, not a verdict."""
+    page = _draft_page(first_body="Visibility\nPublic", after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+    assert "WARNING" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("which", ["audience", "visibility", "schedule"])
+def test_each_radio_must_match_exactly_one_element(paths, which):
+    """Why (F-21): audience, visibility and schedule radios are clicked only when exactly one matches."""
+    key = {"audience": "not_made_for_kids", "visibility": "visibility_private", "schedule": "visibility_schedule"}[which]
+    spec = _resume_spec(paths, publish_at=datetime(2031, 1, 2, 15, 30, tzinfo=ZoneInfo("America/New_York")),
+                        visibility="public") if which == "schedule" else _resume_spec(paths)
+    page = _draft_page(after_save_body=EDIT_BODY.format(vis="Private"))
+    page.counts[key] = 2
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(spec, launch=_launch_with(page))
+    assert exc.value.step.startswith("resume-") and key not in page.clicks
