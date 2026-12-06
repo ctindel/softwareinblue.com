@@ -127,7 +127,7 @@ def test_intake_argv_maps_scope_to_the_cli_scope(cli):
     srv.release_intake(46, "release")
     assert cli.calls[-1] == [sys.executable, "-m", srv.CLI_MODULE, "intake", "46", "--scope", "release", "--json"]
     srv.release_intake(46)  # default 'all' -> 'clips', which already includes every release-scope item
-    assert cli.calls[-1][5] == "clips"
+    assert cli.calls[-1] == [sys.executable, "-m", srv.CLI_MODULE, "intake", "46", "--scope", "clips", "--json"]
 
 
 @pytest.mark.parametrize("bad", [True, False, 1.0, 46.0, "46", b"46", None, [46], {"n": 46}, -1, 1000, 10 ** 9,
