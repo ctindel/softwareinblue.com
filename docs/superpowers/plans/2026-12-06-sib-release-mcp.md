@@ -8,14 +8,28 @@ server never builds an argv for it.
 
 | Tool | Arguments | Built from | Returns |
 |---|---|---|---|
-| `release_status` | `episode: int` (0..999) | `status N --json`, `intake N --scope release --json` | `{episode, steps: [{name, status, link}], needs_user: [key], wake_in, exit}` |
+| `release_status` | `episode: int` (0..999) | `status N --json` (one read) | `{episode, steps: [{name, group, status, message, link, next_check_at}]}` |
 | `release_intake` | `episode: int`, `scope: "release" \| "clips" \| "all"` (default `all`) | `intake N --scope S --json` (`all` runs `clips`, which already includes every release item) | `{rows: [{key, state}]}` |
 
+- `status` is one of `pending`, `running`, `waiting`, `blocked`, `blocked_on_user`, `done`, `failed`, as the engine
+  wrote it. `message` is clipped to 500 characters. `next_check_at` is the ISO time the engine recorded, unchanged.
+- `link` is the first `https://` URL in a step's message, reduced to scheme, host and path. The query string, fragment
+  and any `user:pass@` are dropped, because they carry keys, signatures and passwords. `null` when no URL is present.
 - `state` is `ok`, `missing`, `invalid` or `task`. A `go_*` row carries only its key and state. Its preview, suggested
   value and error are never returned.
-- `exit` follows the `advance` vocabulary: `1` a step failed, `5` needs the user, `4` blocked, `0` all done, `3` not
-  finished (see `wake_in`). `wake_in` is the smallest number of seconds until a waiting step is due, never negative.
-- `link` is the first `https://` URL in a step's message, or `null`.
+
+### What the server does not derive
+
+`status --json` carries only each step's name, group, status, message and next_check_at. The engine's exit code, wake
+interval and needs-user list come from `advance --json`. That command runs a tick, and a tick can publish, so this
+server does not call it. The engine computes those values inside `advance._report`, which also writes state, so they
+cannot be re-computed here without drifting from it. Open questions come from `release_intake`. Tools that need the
+engine's exit or wake time must read `advance` in their own terminal, not through this server.
+
+### Snapshots
+
+`release_status` is one read of one file, so it cannot mix two moments of the episode. `release_intake` is a separate
+read. A caller that reads both may see them differ by an engine tick between the two calls.
 
 ## Failures are shapes, never data
 
@@ -23,23 +37,37 @@ Any failure returns `{status, broken_link, since, retry_after_s}` and nothing el
 
 | `status` | When | `broken_link` | `retry_after_s` |
 |---|---|---|---|
-| `busy` | the release CLI exits 3 (the episode's state lock is held) | `null` | 60 |
-| `unreachable` | the CLI timed out (60 s), or the Mac could not start it | `engine` or `mac_server` | 60 |
-| `error` | the CLI refused or failed, its JSON is malformed or inconsistent, or the input was invalid | `null` for invalid input; `engine`, or `auth` when the grants store is unusable | `null` |
+| `busy` | more than `MAX_CONCURRENT` (2) calls are in flight: the excess call is answered at once and starts nothing (`retry_after_s` 5). The release CLI's exit 3 (a held state lock) also maps here as a defensive branch. | `null` | 5 or 60 |
+| `unreachable` | the CLI did not finish within 60 s, or the Mac could not start it | `engine` or `mac_server` | 60 |
+| `error` | the CLI refused or failed; its JSON is malformed or inconsistent; a stream exceeded its cap; or the input was invalid | `null` for invalid input; `engine`, or `auth` when the grants store is unusable | `null` |
+
+Exit 3 is defensive. The real `status` and `intake` commands take no episode lock, so they never exit 3 in normal
+operation. The branch exists so that an unexpected busy reply is reported as busy and never as data.
 
 `since` is when this call observed the failure. The server keeps no cache, so a failure can never replay an earlier
 pass. `tailscale` is a `broken_link` value that the caller reports when it cannot reach this address; the server
 itself never returns it.
+
+## Limits
+
+| Limit | Value | Behaviour past it |
+|---|---|---|
+| Calls in flight | `MAX_CONCURRENT` = 2 | `busy`, `retry_after_s` 5, nothing is started |
+| CLI stdout | 1 MiB | the child is stopped; `error`, `engine` |
+| CLI stderr | 64 KiB | the child is stopped; `error`, `engine` |
+| CLI wall time | 60 s | the child is killed; `unreachable`, `engine` |
+| Step message | 500 characters | clipped with `...`; a trailing piece of the token is removed |
 
 ## Configuration
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `SIB_RELEASE_MCP_TOKEN` | (required) | Bearer token, at least 24 characters from `A-Z a-z 0-9 . _ ~ -`. The server refuses to start without it. |
-| `SIB_RELEASE_BIND` | `127.0.0.1` | An IP literal. Set it to the Mac's Tailscale IP so the container can reach it. Hostnames are refused. |
+| `SIB_RELEASE_BIND` | `127.0.0.1` | An IP literal: IPv4, or IPv6 (for example `fd7a:115c:a1e0::1`, the Tailscale ULA form). Hostnames are refused. `0.0.0.0` and `::` are refused, because they would expose every interface. |
 | `SIB_RELEASE_PORT` | `8851` | TCP port. |
 
-Run it with `python3 -m scripts.mcp.sib_release_server` from the repository root. Only the token is required.
+An IPv6 bind is written in brackets in the Host and Origin allowlist (`[::1]:8851`, `http://[::1]:8851`), which is how
+browsers and clients send it. Run it with `python3 -m scripts.mcp.sib_release_server` from the repository root.
 
 Auth: the bearer header must be exactly `Authorization: Bearer <token>`, present once. Anything else gets `401` with a
 fixed body that contains no token and no hint of the expected value. The comparison uses `hmac.compare_digest`.
@@ -60,15 +88,21 @@ No tool mints tokens, answers `go_*` items or edits grants. The approval surface
 `advance --go`, `status --token`, and the grants directory) is not reachable through this server. The server enforces
 this in three places: the tool list is exactly two names, `_assert_read_only` refuses any argv that is not a read, and
 the argv builders take only a validated int and a fixed enum. Tests in `tests/test_sib_release_server.py` encode each
-of these.
+of these, one test per write word.
 
 ## Verified and not verified
 
-Verified here: the tool surface, argv shape under fuzzing, environment allowlist, `shell=False`, stdin closed, failure
-shapes, the no-stale-pass rule, the `go_*` rule, the egress walker, bearer auth with a fake ASGI app, and state
-immutability in a fake run.
+Verified here, with fakes only: the tool surface, argv shape under fuzzing, the read guard for each write word, the
+environment allowlist, `shell=False`, stdin closed, the output and concurrency limits, failure shapes, the no-stale-pass
+rule, the `go_*` rule, link and message reduction, the egress walker, IPv4 and IPv6 allowlists, bearer auth with a fake
+ASGI app, and state immutability in a fake run.
 
-Not verified: the real `mcp` package registration and transport (the `mcp` package is not installed in this
-environment, so those two tests are skipped); the engine's real `status --json` and `intake --json` output beyond the
-fake shapes in the tests; whether FastMCP's pydantic layer coerces a string episode before it reaches the function
-(the function rejects it, but the framework may convert it first); and the launchd and caffeinate setup.
+Not verified:
+
+- The real `mcp` registration and HTTP transport. The `mcp` package is not installed in this environment, so those two
+  tests are skipped.
+- The engine's real `status --json` and `intake --json` output beyond the fake shapes in the tests.
+- Whether FastMCP's pydantic layer coerces a string episode before it reaches the function. The function rejects
+  strings, but the framework may convert them first.
+- The launchd and caffeinate setup.
+- The engine's own read-only property: `status` and `intake` were read as code, not run against an episode.
