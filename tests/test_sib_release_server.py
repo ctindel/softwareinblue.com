@@ -162,9 +162,8 @@ class FakePopen:
             raise err
         if self.timeout and timeout is not None:
             raise subprocess.TimeoutExpired(self.argv, timeout)
-        self.alive = False
-        if timeout is None:
-            self.reaped = True
+        self.alive = False  # a wait that returns has reaped the child
+        self.reaped = True
         return self.returncode
 
     def kill(self):

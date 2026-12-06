@@ -38,12 +38,15 @@ to start without one). The auth middleware is plain ASGI, so it is testable with
 """
 from __future__ import annotations
 
+import asyncio
 import functools
 import hmac
+import inspect
 import ipaddress
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -70,6 +73,7 @@ DEFAULT_PORT = 8851
 MIN_TOKEN_CHARS = 24  # secret-guard: allow (a length, not a secret)
 ENV_ALLOW = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "USER", "LOGNAME")
 CLI_TIMEOUT_S = 60
+READER_JOIN_S = 5  # how long a reader may take to finish once the child is gone
 RETRY_AFTER_S = 60
 BUSY_EXIT = 3  # defensive: the release CLI's status and intake take no lock, so this is not expected
 GRANTS_PREFIX = "grants:"  # the release CLI's first word on stderr when the grants store is unusable
@@ -143,8 +147,15 @@ def scrub_tree(obj: Any) -> Any:
     return _scrub(str(obj))
 
 
-def egressed(tool: Callable[..., dict]) -> Callable[..., dict]:
-    """Wraps a tool so every value it returns goes through scrub_tree. A shaper that forgets a field cannot leak it."""
+def egressed(tool: Callable[..., Any]) -> Callable[..., Any]:
+    """Wraps a tool so every value it returns goes through scrub_tree. A shaper that forgets a field cannot leak it.
+    Works for a sync tool and for an async one (the MCP registration)."""
+    if inspect.iscoroutinefunction(tool):
+        @functools.wraps(tool)
+        async def awrapper(*args: Any, **kwargs: Any) -> Any:
+            return scrub_tree(await tool(*args, **kwargs))
+        return awrapper
+
     @functools.wraps(tool)
     def wrapper(*args: Any, **kwargs: Any) -> dict:
         return scrub_tree(tool(*args, **kwargs))
@@ -157,17 +168,43 @@ def _shape(exc: Unavailable) -> dict[str, Any]:
             "retry_after_s": exc.retry_after_s}
 
 
-def _guarded(tool: Callable[..., dict]) -> Callable[..., dict]:
-    @functools.wraps(tool)
+def _busy() -> dict:
+    """Answered at once when the concurrency limit is full. Nothing is started for this call."""
+    return _shape(Unavailable("busy", None, CONCURRENCY_RETRY_S))
+
+
+def _shaped(body: Callable[..., dict], args: tuple, kwargs: dict) -> dict:
+    """The body's result, or its failure shape. Holds no slot: the callers take and release one."""
+    try:
+        return body(*args, **kwargs)
+    except Unavailable as exc:
+        return _shape(exc)
+    except Exception:  # a bug must not reach the caller as data, and its text may hold a secret: no text is kept
+        return _shape(Unavailable("error", "mac_server"))
+
+
+def _guarded(body: Callable[..., dict]) -> Callable[..., dict]:
+    """A sync tool: takes a slot, runs the body on the calling thread, releases the slot on every path."""
+    @functools.wraps(body)
     def wrapper(*args: Any, **kwargs: Any) -> dict:
-        if not _slots.acquire(blocking=False):  # over the concurrency limit: answered now, nothing is started
-            return _shape(Unavailable("busy", None, CONCURRENCY_RETRY_S))
+        if not _slots.acquire(blocking=False):
+            return _busy()
         try:
-            return tool(*args, **kwargs)
-        except Unavailable as exc:
-            return _shape(exc)
-        except Exception:  # a bug must not reach the caller as data, and its text may hold a secret: no text is kept
-            return _shape(Unavailable("error", "mac_server"))
+            return _shaped(body, args, kwargs)
+        finally:
+            _slots.release()
+    return wrapper
+
+
+def _async_tool(body: Callable[..., dict]) -> Callable[..., Any]:
+    """An MCP tool: the slot is taken on the event loop BEFORE dispatch, and the blocking body runs in a worker
+    thread, so a slow engine call never stalls the loop (FastMCP runs a sync tool on the loop itself)."""
+    @functools.wraps(body)
+    async def wrapper(*args: Any, **kwargs: Any) -> dict:
+        if not _slots.acquire(blocking=False):
+            return _busy()
+        try:
+            return await asyncio.to_thread(_shaped, body, args, kwargs)
         finally:
             _slots.release()
     return wrapper
@@ -181,6 +218,15 @@ def _child_env() -> dict[str, str]:
     env = {k: os.environ[k] for k in ENV_ALLOW if k in os.environ}
     env["SIB_UNATTENDED"] = "1"  # the child is never a person at a terminal
     return env
+
+
+def _kill_child(proc: subprocess.Popen) -> None:
+    """Kill the child's whole process group: it leads one (start_new_session), so a grandchild holding the pipes goes
+    too. If the group is already gone, the child alone is killed."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        proc.kill()
 
 
 def _drain(pipe: Any, cap: int, sink: dict, key: str, kill: Callable[[], None]) -> None:
@@ -199,33 +245,47 @@ def _drain(pipe: Any, cap: int, sink: dict, key: str, kill: Callable[[], None]) 
 
 
 def _spawn(argv: list[str]) -> CliResult:
-    """The one place a process starts. Replaced in tests through `spawn_cli`."""
+    """The one place a process starts. Replaced in tests through `spawn_cli`.
+
+    Whatever happens after Popen (a reader that cannot start, a wait that raises, a timeout, an overflow), the
+    `finally` kills the group if the child still runs, reaps it, and closes the pipes once the readers are done.
+    """
     try:
         proc = subprocess.Popen(argv, cwd=str(REPO_ROOT), env=_child_env(), stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False)
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False, start_new_session=True)
     except OSError:
         raise Unavailable("unreachable", "mac_server", RETRY_AFTER_S) from None
     sink: dict = {}
-    readers = [threading.Thread(target=_drain, args=(proc.stdout, MAX_CLI_STDOUT_BYTES, sink, "out", proc.kill),
-                                daemon=True),
-               threading.Thread(target=_drain, args=(proc.stderr, MAX_CLI_STDERR_BYTES, sink, "err", proc.kill),
-                                daemon=True)]
-    for t in readers:
-        t.start()
+    readers: list[threading.Thread] = []
     try:
-        proc.wait(timeout=CLI_TIMEOUT_S)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
-        for t in readers:
-            t.join(10)
-        raise Unavailable("unreachable", "engine", RETRY_AFTER_S) from None
-    for t in readers:
-        t.join(10)
-    if set(sink) != {"out", "err"} or sink["out"][1] or sink["err"][1]:  # a missing or oversized stream is never data
-        raise _engine()
-    return CliResult(proc.returncode, sink["out"][0].decode("utf-8", "replace"),
-                     sink["err"][0].decode("utf-8", "replace"))
+        for pipe, key, cap in ((proc.stdout, "out", MAX_CLI_STDOUT_BYTES), (proc.stderr, "err", MAX_CLI_STDERR_BYTES)):
+            reader = threading.Thread(target=_drain, args=(pipe, cap, sink, key, lambda: _kill_child(proc)),
+                                      daemon=True)
+            reader.start()
+            readers.append(reader)
+        try:
+            proc.wait(timeout=CLI_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            raise Unavailable("unreachable", "engine", RETRY_AFTER_S) from None
+        for reader in readers:
+            reader.join(READER_JOIN_S)
+        if any(r.is_alive() for r in readers):  # a grandchild still holds a pipe: the group goes
+            _kill_child(proc)
+            for reader in readers:
+                reader.join(READER_JOIN_S)
+        if set(sink) != {"out", "err"} or sink["out"][1] or sink["err"][1]:  # a missing or oversized stream is never data
+            raise _engine()
+        return CliResult(proc.returncode, sink["out"][0].decode("utf-8", "replace"),
+                         sink["err"][0].decode("utf-8", "replace"))
+    finally:
+        if proc.poll() is None:  # still running: killed, then reaped
+            _kill_child(proc)
+            proc.wait()
+        for reader in readers:
+            reader.join(READER_JOIN_S)
+        if not any(r.is_alive() for r in readers):
+            for pipe in (proc.stdout, proc.stderr):
+                pipe.close()
 
 
 spawn_cli: Callable[[list[str]], CliResult] = _spawn  # replaced in tests
@@ -369,9 +429,7 @@ def _intake(data: Any, rc: int) -> tuple[list[dict[str, str]], list[str]]:
 # The two tools. Their signatures are the whole input surface: nothing else reaches argv.
 # ---------------------------------------------------------------------------------------------------------------
 
-@egressed
-@_guarded
-def release_status(episode: int) -> dict:
+def _status_body(episode: int) -> dict:
     """The steps of one episode as `status --json` carries them: name, group, status, message (clipped), link
     (scheme, host and path of the first https URL in the message) and next_check_at.
 
@@ -383,9 +441,7 @@ def release_status(episode: int) -> dict:
     return {"episode": ep, "steps": _steps(data)}
 
 
-@egressed
-@_guarded
-def release_intake(episode: int, scope: str = "all") -> dict:
+def _intake_body(episode: int, scope: str = "all") -> dict:
     """The intake checklist for one episode as {key, state} rows (state: ok, missing, invalid or task).
 
     A separate read from release_status. Values are never returned: a go_* row carries only its key and state, so a
@@ -400,7 +456,12 @@ def release_intake(episode: int, scope: str = "all") -> dict:
     return {"rows": rows}
 
 
+release_status = egressed(_guarded(_status_body))  # sync: the plain Python surface the tests call
+release_intake = egressed(_guarded(_intake_body))
 TOOLS: dict[str, Callable[..., dict]] = {"release_status": release_status, "release_intake": release_intake}
+# The MCP registration: the same two names, async, with the slot taken on the loop before the work is dispatched.
+MCP_TOOLS: dict[str, Callable[..., Any]] = {"release_status": egressed(_async_tool(_status_body)),
+                                            "release_intake": egressed(_async_tool(_intake_body))}
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -418,6 +479,16 @@ class Config:
     port: int
 
 
+_IPV4_MAPPED_ZERO = 0xFFFF_0000_0000  # ::ffff:0.0.0.0, the IPv4-mapped form of the wildcard
+
+
+def _is_wildcard(address: Any) -> bool:
+    """True for every spelling of the wildcard: 0.0.0.0, ::, ::0, and the IPv4-mapped ::ffff:0.0.0.0 (a v6 socket on
+    it reaches every IPv4 interface). Compared by value, so the answer does not depend on the Python version (the
+    ipaddress module's is_unspecified is False for the mapped form on 3.9)."""
+    return int(address) in (0, _IPV4_MAPPED_ZERO)
+
+
 def load_config(env: Mapping[str, str]) -> Config:
     token = env.get(TOKEN_ENV, "")
     if not token:
@@ -431,7 +502,7 @@ def load_config(env: Mapping[str, str]) -> Config:
         address = ipaddress.ip_address(bind)
     except ValueError:
         raise ConfigError(f"{BIND_ENV} must be an IP address literal, not a hostname or host:port") from None
-    if address.is_unspecified:
+    if _is_wildcard(address):
         raise ConfigError(f"{BIND_ENV} must name one address; 0.0.0.0 and :: would expose every interface")
     raw_port = env.get(PORT_ENV, str(DEFAULT_PORT))
     if not raw_port.isdigit() or not 1 <= int(raw_port) <= 65535:
@@ -482,7 +553,7 @@ def build_fastmcp() -> Any:
     from mcp.server.fastmcp import FastMCP
 
     mcp = FastMCP(name="sib-release")
-    for name, tool in TOOLS.items():
+    for name, tool in MCP_TOOLS.items():
         mcp.add_tool(tool, name=name)
     return mcp
 
