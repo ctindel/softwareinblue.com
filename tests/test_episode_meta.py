@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
+import stat
 import sys
 import time
 from pathlib import Path
@@ -366,6 +367,22 @@ def test_unreadable_file_raises_an_episode_meta_error_naming_the_file(
     assert isinstance(exc.value.__cause__, exc_type)
 
 
+def test_fifo_or_device_is_refused_without_being_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Why: reading a FIFO blocks until a writer appears, so a non-regular file must be refused before any open.
+    # The stat result is faked so no real FIFO is created.
+    import types
+
+    path = _meta_file(tmp_path, "Content is king")
+    fake = types.SimpleNamespace(st_mode=stat.S_IFIFO | 0o600, st_size=0)
+    opened: list[object] = []
+    # Swap the loader's module-level reference only; the global os module stays intact for pytest.
+    monkeypatch.setattr(episode_meta, "os", types.SimpleNamespace(stat=lambda *a, **k: fake))
+    monkeypatch.setattr(episode_meta, "load_mapping", lambda p: opened.append(p))
+    with pytest.raises(EpisodeMetaError, match="regular file"):
+        load_episode_meta(path)
+    assert opened == []
+
+
 def test_directory_in_place_of_the_file_fails_naming_it(tmp_path: Path) -> None:
     path = tmp_path / "SIB_E46_metadata.yaml"
     path.mkdir()
@@ -378,13 +395,18 @@ def test_directory_in_place_of_the_file_fails_naming_it(tmp_path: Path) -> None:
 def test_guarantee_comments_name_tests_that_exist() -> None:
     # Why: a comment that names a test which is gone asserts a guarantee nobody checks.
     this_file = Path(__file__).read_text(encoding="utf-8")
-    sources = (REPO / "design" / "gen_sib_exports.py").read_text(encoding="utf-8") \
-        + (REPO / "scripts" / "podcast_lib" / "episode_meta.py").read_text(encoding="utf-8")
-    named: set[str] = set()
-    for block in sources.split("Enforced by")[1:]:
-        # A block runs to the end of its docstring or comment paragraph; it may list several tests.
-        named.update(re.findall(r"\btest_\w+\b(?!\.)", block.split('"""')[0].split("\n\n")[0]))
-    assert "test_missing_or_empty_tagline_fails_loudly" in named
+    script_src = (REPO / "design" / "gen_sib_exports.py").read_text(encoding="utf-8")
+    loader_src = (REPO / "scripts" / "podcast_lib" / "episode_meta.py").read_text(encoding="utf-8")
+    def names_in(source: str) -> set[str]:
+        found: set[str] = set()
+        for block in source.split("Enforced by")[1:]:
+            # A block runs to the end of its docstring or comment paragraph; it may list several tests.
+            found.update(re.findall(r"\btest_\w+\b(?!\.)", block.split('"""')[0].split("\n\n")[0]))
+        return found
+
+    # The script must name its own guarantee's test, not rely on the loader's docstring.
+    assert "test_missing_or_empty_tagline_fails_loudly" in names_in(script_src)
+    named = names_in(script_src) | names_in(loader_src)
     for name in named:
         assert re.search(rf"^def {name}\(", this_file, re.MULTILINE), name
 
