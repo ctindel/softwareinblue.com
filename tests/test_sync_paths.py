@@ -92,35 +92,60 @@ def _ledger_write_fails(io, tmp_path, monkeypatch):
     monkeypatch.setattr(asset_sync, "write_ledger", full_disk)
 
 
-# (case id, setup, link the step must name or None, the episode for the CLI call or None for --all discovery)
+# (case id, setup, fragment the message must carry, the episode for the CLI call or None for --all discovery).
+# The fragment is the relative form of the message, with its link: a leak would replace it with a placeholder.
 CASES = [
-    ("archive_file_is_a_link", _archive_symlink, "local_copy", "46"),
-    ("archive_file_is_a_folder", _archive_directory, "local_copy", "46"),
-    ("archive_folder_is_a_file", _archive_subfolder_is_file, "local_copy", "46"),
-    ("state_folder_is_a_file", _state_folder_is_a_file, "unexpected", "46"),
-    ("generated_root_is_a_link", _generated_root_is_a_link, None, None),
-    ("episode_folder_is_a_link", _episode_folder_is_a_link, None, None),
-    ("generated_folder_empty", _generated_folder_empty, "plan", "46"),
-    ("ledger_write_fails", _ledger_write_fails, "ledger", "46"),
+    ("archive_file_is_a_link", _archive_symlink,
+     "local_copy: d1/thumbnail-youtube-1920x1080.png is a symlink; refused", "46"),
+    ("archive_file_is_a_folder", _archive_directory,
+     "local_copy: d1/thumbnail-youtube-1920x1080.png is not a plain file; refused", "46"),
+    ("archive_folder_is_a_file", _archive_subfolder_is_file,
+     "local_copy: cannot prepare d1/thumbnail-youtube-1920x1080.png", "46"),
+    ("state_folder_is_a_file", _state_folder_is_a_file, "FileExistsError: File exists", "46"),
+    ("generated_root_is_a_link", _generated_root_is_a_link, "the generated folder is not a directory", None),
+    ("episode_folder_is_a_link", _episode_folder_is_a_link, "local_copy: Episode46 is a symlink; refused", None),
+    ("generated_folder_empty", _generated_folder_empty, "Episode46 holds no files", "46"),
+    ("ledger_write_fails", _ledger_write_fails, "ledger: could not write the ledger after d1/thumbnail-youtube-1920x1080.png",
+     "46"),
 ]
+# the sites that raise a SyncFailed/SyncRefused from sync_episode itself (the layer below the step wrapper)
+INNER = {"archive_file_is_a_link", "archive_file_is_a_folder", "archive_folder_is_a_file", "generated_folder_empty",
+         "ledger_write_fails"}
 
 
-@pytest.mark.parametrize("name, setup, link, cli_episode", CASES, ids=[c[0] for c in CASES])
+@pytest.mark.parametrize("name, setup, fragment, cli_episode", CASES, ids=[c[0] for c in CASES])
 def test_no_local_path_reaches_the_step_message_or_the_cli_output(io, drive, tmp_path, monkeypatch, capsys,
-                                                                  name, setup, link, cli_episode):
-    """Why: each case is a real refusal or failure at one leak site. The step message, and the CLI output for the same
-    condition, must name the broken link (where there is one) and show no absolute path."""
+                                                                  name, setup, fragment, cli_episode):
+    """Why: each case is a real refusal or failure at one leak site. The step message and the CLI output for the same
+    condition must carry the relative message (the link and the name, no path) and show no absolute path."""
     setup(io, tmp_path, monkeypatch)
     # the empty-folder case must not get render files from new_state, so it skips them (media=False)
     state = new_state(io, done=SYNC_INPUTS, media=name != "generated_folder_empty")
     out = steps.sync_assets(io.ctx, state, True)
     assert_no_local_path(out.message, tmp_path)
-    if link:
-        assert link in out.message, out.message
+    if cli_episode is not None:
+        assert fragment in out.message, out.message
     capsys.readouterr()
     cmd.run(cli_episode, local=True, drive=True, go=cli_episode is not None, runner=drive, sleep=lambda s: None)
     captured = capsys.readouterr()
     assert_no_local_path(captured.out + captured.err, tmp_path)
+    assert fragment in captured.out + captured.err, captured.err
+
+
+@pytest.mark.parametrize("name, setup, fragment, cli_episode",
+                         [c for c in CASES if c[0] in INNER], ids=sorted(INNER))
+def test_the_sync_itself_raises_no_local_path_at_this_site(io, drive, tmp_path, monkeypatch,
+                                                           name, setup, fragment, cli_episode):
+    """Why: the step wrapper scrubs as a second layer, so a site-level check through the step alone would pass even
+    with the site fixed or not. This calls the sync directly and checks the exception that leaves it: the relative
+    message and no path."""
+    setup(io, tmp_path, monkeypatch)
+    new_state(io, done=SYNC_INPUTS, media=name != "generated_folder_empty")
+    with pytest.raises((asset_sync.SyncFailed, asset_sync.SyncRefused)) as raised:
+        asset_sync.sync_episode("46", go=True, runner=drive, sleep=lambda s: None)
+    text = str(raised.value)
+    assert fragment in text, text
+    assert_no_local_path(text, tmp_path)
 
 
 def test_a_successful_sync_stores_no_local_path_in_its_done_message(io, drive, tmp_path):
