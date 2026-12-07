@@ -580,7 +580,7 @@ class Driver:
         for _ in range(6):
             self.sleep(5)
             m = EPISODE_ID_URL.search(str(self.page.url))
-            if m:
+            if m and "/wizard" not in str(self.page.url):  # the wizard URL has the id from the first upload byte on
                 return self._result(spec, m.group(1))
         self.page.goto(LIST_URL)
         self.sleep(6)
