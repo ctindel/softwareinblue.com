@@ -1027,3 +1027,136 @@ def test_a_metadata_that_cannot_be_read_after_the_record_is_said_not_checkable(r
     r = runner.invoke(app, _args(repo, "--upload"))
     assert r.exit_code == 0 and f"recorded {ID}" in r.stdout
     assert "the video id above is not checkable (the metadata did not load)" in r.stderr
+
+
+# ---- Studio "Title and description language" -------------------------------------------------------------
+
+def test_the_upload_spec_carries_the_metadata_language(repo, monkeypatch):
+    """Why: the Studio step must set what the metadata says, not a constant."""
+    meta = yaml.safe_load(_metadata_path(repo).read_text())
+    meta["youtube"] = {"language": "en-GB"}
+    _metadata_path(repo).write_text(yaml.safe_dump(meta, sort_keys=False))
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0, r.output
+    assert up.calls[0].language == "en-GB"
+
+
+def test_the_upload_spec_language_is_the_show_default_when_the_metadata_says_nothing(repo, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0, r.output
+    assert up.calls[0].language == "en-US"
+
+
+def test_an_unknown_language_tag_refuses_the_upload_before_the_browser_and_names_the_tag(repo, monkeypatch):
+    meta = yaml.safe_load(_metadata_path(repo).read_text())
+    meta["youtube"] = {"language": "tlh"}
+    _metadata_path(repo).write_text(yaml.safe_dump(meta, sort_keys=False))
+    up = _stub_upload(monkeypatch, Upload(raises=AssertionError("uploaded with an unmapped language")))
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code != 0 and up.calls == []
+    assert "tlh" in r.output
+
+
+# ---- PR 21 round 1: the language ladder is total (F-1, F-3, F-4/F-7) --------------------------------------------
+
+def _settings_broken(meta):
+    raise RuntimeError("settings broken")
+
+
+def _meta_language(root, tag):
+    meta = yaml.safe_load(_metadata_path(root).read_text())
+    meta["youtube"] = {"language": tag}
+    _metadata_path(root).write_text(yaml.safe_dump(meta, sort_keys=False))
+
+
+def test_the_ladder_uses_the_resolved_settings_first():
+    assert pub._studio_language({"youtube": {"language": "en-GB"}}) == "en-GB"
+
+
+def test_when_settings_fail_the_episodes_own_language_is_used_and_said(monkeypatch, capsys):
+    """Why (F-3): an en-GB episode must not silently become en-US because an unrelated setting is broken."""
+    monkeypatch.setattr(pub, "youtube_settings", _settings_broken)
+    assert pub._studio_language({"youtube": {"language": "en-GB"}}) == "en-GB"
+    assert "en-GB" in capsys.readouterr().err
+
+
+def test_when_settings_fail_and_the_episode_has_none_the_show_default_is_used(monkeypatch, capsys):
+    monkeypatch.setattr(pub, "youtube_settings", _settings_broken)
+    monkeypatch.setattr(pub, "load_defaults", lambda: {"youtube": {"language": "en-US"}})
+    assert pub._studio_language({"youtube": "private"}) == "en-US"
+    assert "en-US" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("defaults", ["raises", "missing-file", "no-language", "not-a-mapping"])
+def test_when_nothing_yields_a_language_there_is_none_and_it_is_loud(monkeypatch, capsys, defaults):
+    """Why (F-4/F-7): never crash and never guess: None, and a stderr line telling the owner to set it by hand."""
+    monkeypatch.setattr(pub, "youtube_settings", _settings_broken)
+
+    def load():
+        if defaults == "raises":
+            raise ValueError("defaults invalid")
+        if defaults == "missing-file":
+            raise FileNotFoundError("no such file _defaults.yaml")
+        return {"youtube": {}} if defaults == "no-language" else {"youtube": "x"}
+    monkeypatch.setattr(pub, "load_defaults", load)
+    assert pub._studio_language({}) is None
+    err = capsys.readouterr().err
+    assert "language NOT set:" in err and "set Title and description language by hand" in err
+
+
+def test_the_upload_still_goes_ahead_without_a_language(repo, monkeypatch):
+    monkeypatch.setattr(pub, "youtube_settings", _settings_broken)
+    monkeypatch.setattr(pub, "load_defaults", lambda: (_ for _ in ()).throw(ValueError("defaults invalid")))
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0, r.output
+    assert up.calls[0].language is None
+    assert "language NOT set:" in r.stderr
+
+
+def test_the_handoff_says_set_it_by_hand_when_the_run_set_no_language(repo, monkeypatch):
+    real = pub.youtube_settings
+    calls = {"n": 0}
+
+    def settings(meta):  # the build of the spec fails; the handoff, later, resolves
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("settings broken")
+        return real(meta)
+    monkeypatch.setattr(pub, "youtube_settings", settings)
+    monkeypatch.setattr(pub, "load_defaults", lambda: (_ for _ in ()).throw(ValueError("defaults invalid")))
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0, r.output
+    assert "Language: NOT set by this run: set it by hand" in r.stdout
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_resume_passes_the_metadata_language_into_the_spec(repo, monkeypatch):
+    """Why (F-1): resume must set what the episode says, not a constant."""
+    _meta_language(repo, "en-GB")
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo))
+    assert r.exit_code == 0, r.output
+    assert res.calls[0][0].language == "en-GB"
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_a_resume_that_set_no_language_says_so_in_the_handoff(repo, monkeypatch):
+    real = pub.youtube_settings
+    calls = {"n": 0}
+
+    def settings(meta):  # building the spec fails; the handoff, later, resolves
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("settings broken")
+        return real(meta)
+    monkeypatch.setattr(pub, "youtube_settings", settings)
+    monkeypatch.setattr(pub, "load_defaults", lambda: (_ for _ in ()).throw(ValueError("defaults invalid")))
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo))
+    assert r.exit_code == 0, r.output
+    assert res.calls[0][0].language is None
+    assert "Language: NOT set by this run: set it by hand" in r.stdout

@@ -79,7 +79,7 @@ def test_the_checklist_shows_the_non_default_settings_it_was_given():
     assert "Age restriction: on" in text
     assert "Paid promotion: on" in text and "AI disclosure (altered content): on" in text
     assert "License: creative_commons; embedding: off; notify subscribers: off" in text
-    assert "Language: fr; Category: Education" in text
+    assert "Language: fr (set by this run; check it); Category: Education" in text
 
 
 def test_the_default_audience_is_not_made_for_kids():
@@ -339,3 +339,10 @@ def test_the_block_has_no_double_blank_lines():
     """Why: a private draft has no warning, and the spacing must not leave two blank lines in a row."""
     text = _block({"visibility": "private"}, visibility="private")
     assert "\n\n\n" not in text
+
+
+def test_the_language_line_says_to_set_it_by_hand_when_the_run_did_not_set_it():
+    """Why (F-4/F-7): no language was resolved, so the run skipped the step; the owner must be told to do it."""
+    text = _block({"visibility": "public"}, extra={"language_set": False})
+    assert "Language: NOT set by this run: set it by hand" in text
+    assert "set by this run; check it" not in text

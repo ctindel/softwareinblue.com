@@ -175,6 +175,8 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "thumbnail_button": ("button", r"upload thumbnail"),  # opens a file chooser
     "thumbnail_image": ("img", r"thumbnail"),  # the saved video's thumbnail on its edit page
     "not_made_for_kids": ("radio", r"no, it.?s not made for kids"),
+    "show_more": ("button", r"^show more$"),  # Details step: reveals the advanced fields (language, category, ...)
+    "language_box": ("combobox", r"title and description language"),  # under Show more; options are by exact label
     "next_button": ("button", r"^next$"),
     "visibility_private": ("radio", r"^private$"),
     "visibility_unlisted": ("radio", r"^unlisted$"),
@@ -186,6 +188,15 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "edit_save": ("button", r"^save$"),  # the edit page's Save (resume mode); not a publish
     "video_link": ("link", r"youtu\.be/|youtube\.com/(watch|video|shorts)"),  # "Video link", inside upload_dialog
     "channel_chooser": ("heading", r"choose a channel|select a channel|channel chooser"),
+}
+
+
+# Studio's option label for each language tag the metadata may carry. Explicit and small on purpose: a tag that is
+# not here stops the run (studio_language_label), it is never guessed. The labels are UNVERIFIED against a live page.
+STUDIO_LANGUAGE_LABELS: dict[str, str] = {
+    "en-US": "English (United States)",
+    "en-GB": "English (United Kingdom)",
+    "en": "English",
 }
 
 
@@ -223,6 +234,7 @@ class UploadSpec:
     publish_at: Optional[datetime]  # aware, in SHOW_ZONE; None to publish now
     channel: Optional[str]  # channel id (UC...), or None for the account's default channel
     video_root: Optional[Path] = None  # --video-root: the one extra folder the video may come from
+    language: Optional[str] = "en-US"  # the metadata's youtube language tag; None: none resolved, the step is skipped
 
 
 @dataclass(frozen=True)
@@ -233,6 +245,15 @@ class UploadResult:
 # ---------------------------------------------------------------------------
 # Pure helpers (no browser)
 # ---------------------------------------------------------------------------
+
+def studio_language_label(tag: str) -> str:
+    """Studio's option label for a language tag, or SpecError naming the tag. Never a guess."""
+    label = STUDIO_LANGUAGE_LABELS.get(tag) if isinstance(tag, str) else None
+    if label is None:
+        raise SpecError(f"language tag {tag!r} has no known Studio option label; add it to STUDIO_LANGUAGE_LABELS "
+                        f"(known: {', '.join(sorted(STUDIO_LANGUAGE_LABELS))})")
+    return label
+
 
 def parse_publish_at(value: str) -> datetime:
     """An ISO time as an aware datetime in SHOW_ZONE. Naive means SHOW_ZONE; an offset is converted to it."""
@@ -444,6 +465,8 @@ def _check_plan(title: str, description: str, thumbnail: Path, visibility: str,
 
 def validate(spec: UploadSpec) -> CheckedVideo:
     """Raise SpecError for anything that would fail later, before a browser is opened. Returns what was checked."""
+    if spec.language is not None:
+        studio_language_label(spec.language)
     root = base = None
     if spec.video_root is not None:
         root = check_video_root(str(spec.video_root))
@@ -461,7 +484,8 @@ def validate(spec: UploadSpec) -> CheckedVideo:
 # ---------------------------------------------------------------------------
 
 RESUME_FIXED_CLICKS = frozenset({"edit_save", "thumbnail_button", "not_made_for_kids", "visibility_private",
-                                 "visibility_unlisted", "visibility_public", "visibility_schedule", "visibility_done"})
+                                 "visibility_unlisted", "visibility_public", "visibility_schedule", "visibility_done",
+                                 "show_more", "language_box", "language_option"})
 
 
 @dataclass(frozen=True)
@@ -474,6 +498,7 @@ class ResumeSpec:
     visibility: str  # public | unlisted | private (the value to set)
     publish_at: Optional[datetime]  # as for UploadSpec
     channel: Optional[str]  # the channel the page must be on: required in resume mode
+    language: Optional[str] = "en-US"  # as for UploadSpec
 
 
 def check_resume_id(raw: str) -> str:
@@ -486,6 +511,8 @@ def check_resume_id(raw: str) -> str:
 def validate_resume(spec: ResumeSpec) -> None:
     """Raise SpecError for anything that would fail later, before a browser is opened."""
     check_resume_id(spec.video_id)
+    if spec.language is not None:
+        studio_language_label(spec.language)
     _check_plan(spec.title, spec.description, spec.thumbnail, spec.visibility, spec.publish_at)
     if spec.channel is None:
         raise SpecError("resume needs SIB_YOUTUBE_CHANNEL set to the channel id (UC...), so the page can be checked "
@@ -848,6 +875,32 @@ class StudioPage:
         if not loc.is_checked():
             raise RuntimeError(f"{what} did not become selected")
 
+    def _set_language(self, language: Optional[str]) -> None:
+        """Title and description language: open Show more if the box is hidden, then (unless the box already shows
+        the label) choose the option whose label is exactly the map's, then read the box back: its whole displayed
+        text, whitespace collapsed, must EQUAL the label. Each lookup must match exactly one element; nothing is
+        guessed. No visibility, publish or Save control is touched here. No language (None) skips the step, loudly."""
+        if language is None:
+            _say("[youtube] language NOT set: no language was resolved for this run; set Title and description "
+                 "language by hand", err=True)
+            return
+        p = self.page
+        label = studio_language_label(language)
+        if not _visible(p, "language_box"):
+            self._unique("show_more", "Show more").click()
+        box = self._unique("language_box", "the language box")
+        if _squash(box.inner_text()) != label:
+            box.click()
+            options = p.get_by_role("option", name=re.compile(rf"^{re.escape(label)}$", re.IGNORECASE))
+            n = options.count()
+            if n != 1:
+                raise RuntimeError(f"the language option {label!r} matches {n} elements, not exactly one; "
+                                   f"nothing was chosen")
+            options.first.click()
+        shown = _squash(box.inner_text())
+        if shown != label:
+            raise RuntimeError(f"the language box does not read back {label!r}; it shows {shown[:80]!r}")
+
     def _wait_enabled(self, key: str, timeout_s: int) -> None:
         deadline = _now() + timeout_s
         next_progress = _now() + PROGRESS_EVERY_S
@@ -952,6 +1005,9 @@ class StudioPage:
 
         self.phase_to("audience")
         self._click_checked("not_made_for_kids", "'not made for kids'")
+
+        self.phase_to("language")
+        self._set_language(spec.language)
 
         self.phase_to("details-next")
         for _ in range(3):  # details -> video elements -> checks -> visibility
@@ -1130,6 +1186,8 @@ class StudioPage:
         chooser.value.set_files(str(spec.thumbnail))
         self.phase_to("resume-audience")
         self._unique_checked("not_made_for_kids", "'not made for kids'")
+        self.phase_to("resume-language")
+        self._set_language(spec.language)
         self.phase_to(f"resume-visibility-{spec.visibility}")
         if spec.publish_at is not None:
             self._unique_checked("visibility_schedule", "'Schedule'")
