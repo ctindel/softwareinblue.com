@@ -56,3 +56,21 @@ def test_every_exit_1_stop_row_of_an_affected_skill_has_the_sync_assets_exceptio
     assert rows
     for row in rows:
         assert EXCEPTION in row, f"{path.parent.name}: exit 1 row has no sync_assets exception: {row[:90]}"
+
+
+HANDOFF_RULE = ("MANDATORY: whenever a draft is ready for the owner's click, the assistant MUST print the DRAFT READY "
+                "block (the review URL, the checklist, what to click, and what happens next)")
+HANDOFF_SKILLS = ["sib-youtube-publish", "sib-publish-episode", "sib-release-episode"]
+
+
+@pytest.mark.parametrize("skill", HANDOFF_SKILLS)
+def test_the_handoff_rule_is_mandatory_in_each_skill_that_can_hand_over_a_draft(skill):
+    """Why: the owner must not hunt for the Studio link. A skill without the rule lets the assistant ask instead."""
+    text = (REPO / ".claude" / "skills" / skill / "SKILL.md").read_text()
+    assert HANDOFF_RULE in text, f"{skill}: the mandatory DRAFT READY rule is missing"
+    assert "must not ask the owner to find the link" in text, skill
+
+
+def test_the_postprocessing_skill_carries_the_handoff_rule_too():
+    text = (REPO / ".claude" / "skills" / "podcast-postprocessing" / "SKILL.md").read_text()
+    assert HANDOFF_RULE in text

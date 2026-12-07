@@ -9,6 +9,10 @@ All logic lives in `scripts/podcast_lib/release/`. This skill never reimplements
 
 Groups the atomic skills `sib-youtube-publish`, `sib-youtube-wait-public`, `sib-spotify-publish`, `sib-wait-anchor-feed`. Each can also be run alone.
 
+## Mandatory: the DRAFT READY block
+
+MANDATORY: whenever a draft is ready for the owner's click, the assistant MUST print the DRAFT READY block (the review URL, the checklist, what to click, and what happens next) and must not ask the owner to find the link. Copy the block from the command's output as it is. `publish-episode-youtube` prints it after a private upload or a private resume; the same text comes from `scripts/podcast_lib/publish_handoff.py`.
+
 ## Steps
 
 1. Run `sib-intake` for the episode (it asks only for what is still missing).

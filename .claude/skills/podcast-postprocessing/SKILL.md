@@ -7,6 +7,10 @@ description: Post-production tasks for the "Can I Get That Software in Blue?" po
 
 Post-production for the SIB podcast — both the audio pipeline (transcribe → align → diarize → render) and the design pipeline (BG removal → AI balloon scene → wordmark overlay → thumbnail compositor). All real work lives in scripts at the repo root and under `design/`. This skill never reimplements logic — it runs preflight, dispatches to the right script, and surfaces errors verbatim.
 
+## Mandatory: the DRAFT READY block
+
+MANDATORY: whenever a draft is ready for the owner's click, the assistant MUST print the DRAFT READY block (the review URL, the checklist, what to click, and what happens next) and must not ask the owner to find the link. Copy the block from the command's output as it is. `publish-episode-youtube` prints it after a private upload or a private resume; the same text comes from `scripts/podcast_lib/publish_handoff.py`.
+
 ## STEP 0 — Preflight (mandatory, every invocation)
 
 Before running any pipeline command, run the preflight check. It verifies: brand assets, fonts (`design/fonts/Futurama-Bold.ttf`), reference cover, host photos, system tools (ffmpeg, headless Chrome), Python packages (Pillow, rembg, etc.), and per-episode inputs (Hugo metadata, guest source photo, BG-removed headshot, AI balloon PNG).

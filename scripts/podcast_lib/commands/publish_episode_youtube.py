@@ -29,6 +29,7 @@ SIB_YOUTUBE_CHANNEL).
 from __future__ import annotations
 
 import os
+import traceback
 import re
 import time
 import urllib.error
@@ -42,6 +43,8 @@ import typer
 import yaml
 
 from scripts.podcast_lib import config, human_gate, outbound, youtube_studio
+from scripts.podcast_lib.episode_schema import youtube_settings
+from scripts.podcast_lib.publish_handoff import publish_handoff, show_time
 from scripts.podcast_lib.release import pages
 from scripts.podcast_lib.release.redact import redact
 from scripts.podcast_lib.yaml_io import atomic_write_text, update_yaml
@@ -251,6 +254,44 @@ def record_video(repo: Path, episode: int, video_id: str) -> list[Path]:
     return changed
 
 
+def _recorded_in(meta: dict, video_id: str) -> bool:
+    """True when the metadata's episode.links.youtube_full names this video (what record_video writes)."""
+    links = (meta.get("episode") or {}).get("links") or {}
+    return str(links.get("youtube_full") or "") in (f"https://youtu.be/{video_id}", video_id)
+
+
+def _advisory(e: BaseException, state: str) -> str:
+    """One stderr line: the reason (redacted, single line, at most 200 characters) and where it was raised."""
+    frames = traceback.extract_tb(e.__traceback__)
+    where = f"{Path(frames[-1].filename).name}:{frames[-1].name}" if frames else "unknown location"
+    reason = " ".join(redact(f"{type(e).__name__}: {e}").split())[:200]
+    return (f"handoff block not printed ({reason} at {where}); the video id above is {state}. "
+            "Check the metadata before you click anything in Studio.")
+
+
+def _print_handoff(episode: int, video_id: str, visibility: str, *, title: str, thumbnail: Path,
+                   description: str) -> None:
+    """The DRAFT READY block. It is advisory: it runs after the id is settled, and any failure is one stderr line.
+    It never changes the exit code and never hides the id. Whether the id is recorded is read from the metadata."""
+    recorded: Optional[bool] = None  # None: the metadata could not be read, so it is not known
+    try:
+        meta = _load_metadata(episode)
+        recorded = _recorded_in(meta, video_id)
+        settings = youtube_settings(meta)
+        try:
+            channel = youtube_studio.configured_channel()
+        except youtube_studio.SpecError:
+            channel = None
+        text = publish_handoff(meta, video_id, visibility, settings=settings, channel=channel, title=title,
+                               thumbnail=thumbnail, description=description, recorded=recorded,
+                               now=datetime.now(timezone.utc))
+    except Exception as e:  # advisory: every failure is said, none is raised
+        state = {True: "recorded", False: "not recorded", None: "not checkable (the metadata did not load)"}[recorded]
+        typer.echo(_advisory(e, state), err=True)
+        return
+    typer.echo(text)
+
+
 def print_resume_plan(spec: youtube_studio.ResumeSpec) -> None:
     typer.echo("YouTube RESUME plan: RESUME existing draft (no upload). No file is chosen and nothing is uploaded.")
     typer.echo(f"  video:       {spec.video_id}  ({youtube_studio.STUDIO_URL}/video/{spec.video_id}/edit)")
@@ -324,6 +365,9 @@ def _resume(episode: int, video_id: str, video: Optional[Path], video_root: Opti
     if spec.visibility != "public" and spec.publish_at is None:  # private or unlisted: saved, nothing recorded
         typer.echo(f"saved and read back as {spec.visibility}; nothing recorded (the id is recorded only when the "
                    "result is public or scheduled)")
+        if spec.visibility == "private":
+            _print_handoff(episode, video_id, "private", title=spec.title, thumbnail=spec.thumbnail,
+                           description=spec.description)
         return
     try:
         changed = record_video(REPO_ROOT, episode, video_id)
@@ -433,3 +477,12 @@ def run(
     typer.echo(f"recorded {video_id}")
     for path in changed:
         typer.echo(f"  wrote {path.relative_to(REPO_ROOT)}")
+    if spec.visibility == "private":
+        _print_handoff(episode, video_id, "private", title=spec.title, thumbnail=spec.thumbnail,
+                       description=spec.description)
+    elif spec.publish_at is not None:
+        typer.echo(f"scheduled for {show_time(spec.publish_at.isoformat())}: the video goes live then, not now. "
+                   "Verify it in Studio, and tell the assistant.")
+    else:
+        typer.echo(f"{spec.visibility}: the video is live as {spec.visibility}; no click is needed. Tell the "
+                   "assistant and it verifies the video read-only.")
