@@ -735,3 +735,58 @@ def test_a_different_id_already_recorded_refuses_the_resume(repo, monkeypatch):
     res = _stub_resume(monkeypatch, Resume())
     r = runner.invoke(app, _resume_args(repo))
     assert r.exit_code == 2 and res.calls == [] and "finishing a second video" in r.output
+
+
+# ---- the DRAFT READY block after a finished private draft (publish_handoff) --------------------------------------
+
+HANDOFF = "DRAFT READY FOR YOUR CLICK"
+
+
+def test_a_private_upload_prints_the_draft_ready_block_after_it_is_recorded(repo, monkeypatch):
+    """Why: the owner's next step is a click in Studio. The block gives the link and the checklist, not a search."""
+    monkeypatch.delenv("SIB_YOUTUBE_CHANNEL", raising=False)
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0, r.output
+    assert HANDOFF in r.output and f"https://studio.youtube.com/video/{ID}/edit" in r.output
+    assert r.output.index(f"recorded {ID}") < r.output.index(HANDOFF)
+
+
+def test_a_dry_run_prints_no_block(repo, monkeypatch):
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--dry-run"))
+    assert HANDOFF not in r.output
+
+
+def test_a_failed_upload_prints_no_block(repo, monkeypatch):
+    _stub_upload(monkeypatch, Upload(raises=ys.StudioError("details-form", "the form did not appear")))
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 1 and HANDOFF not in r.output
+
+
+def test_a_public_upload_prints_a_one_line_note_and_no_block(repo, monkeypatch):
+    """Why: a public or unlisted upload is already live; there is no click for the owner to make."""
+    _human(monkeypatch)
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: True)
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--visibility", "public"))
+    assert r.exit_code == 0, r.output
+    assert HANDOFF not in r.output and "no click is needed" in r.output
+
+
+def test_a_private_resume_prints_the_block_and_a_public_resume_does_not(repo, monkeypatch):
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", "UC" + "d" * 22)
+    _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo))
+    assert r.exit_code == 0 and HANDOFF in r.output and f"/video/{ID}/edit" in r.output
+    _human(monkeypatch)
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: True)
+    r = runner.invoke(app, _resume_args(repo, "--visibility", "public"))
+    assert r.exit_code == 0 and HANDOFF not in r.output
+
+
+def test_a_resume_dry_run_prints_no_block(repo, monkeypatch):
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", "UC" + "d" * 22)
+    _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo, "--dry-run"))
+    assert HANDOFF not in r.output
