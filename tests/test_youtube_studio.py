@@ -2227,7 +2227,7 @@ def test_a_published_word_in_another_cell_of_the_draft_row_refuses(paths, other_
 def test_a_title_cell_with_a_public_word_does_not_refuse_a_real_draft(paths):
     """Why: the title is the first cell; a title may say Public. Only the other cells are checked for published words."""
     page = _draft_page(rows=[FakeRow(hrefs=[f"/video/{RESUME_ID}/edit"],
-                                     cells=["Public speaking tips", "Draft", "Episode 46"])],
+                                     cells=["Public speaking tips", "Draft", "", "0:09"])],
                        after_save_body=EDIT_BODY.format(vis="Private"))
     assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
 
@@ -2259,7 +2259,7 @@ def test_a_missing_list_structure_refuses_the_resume(paths):
     page = _draft_page(rows=[])
     with pytest.raises(StudioError) as exc:
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
-    assert exc.value.step == "prove-draft" and "structure" in exc.value.detail and page.fills == []
+    assert exc.value.step == "prove-draft" and "did not load" in exc.value.detail and page.fills == []
 
 
 @pytest.mark.parametrize("list_channel", ["UC" + "e" * 22, "UC" + "d" * 22 + "X", "x" + "UC" + "d" * 22, None],
@@ -2314,13 +2314,6 @@ def test_a_non_strict_dialog_before_the_proof_stops_the_run_without_a_click(path
     assert page.dialog_clicks == [] and page.clicks == []
 
 
-def test_the_visibility_line_on_the_edit_page_only_warns_it_never_blocks(paths, capsys):
-    """Why (F-22): the edit page's wording is unverified. A published-looking line is a loud warning, not a verdict."""
-    page = _draft_page(first_body="Visibility\nPublic", after_save_body=EDIT_BODY.format(vis="Private"))
-    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
-    assert "WARNING" in capsys.readouterr().err
-
-
 @pytest.mark.parametrize("which", ["audience", "visibility", "schedule"])
 def test_each_radio_must_match_exactly_one_element(paths, which):
     """Why (F-21): audience, visibility and schedule radios are clicked only when exactly one matches."""
@@ -2332,3 +2325,134 @@ def test_each_radio_must_match_exactly_one_element(paths, which):
     with pytest.raises(StudioError) as exc:
         ys.resume_draft(spec, launch=_launch_with(page))
     assert exc.value.step.startswith("resume-") and key not in page.clicks
+
+
+# ---- PR 15 round 3 (F-25, F-29, F-26, F-30, F-27, F-28, F-23, F-24, F-31, F-32) ------------------------------------
+
+def _row(cells, hrefs=None):
+    return FakeRow(hrefs=[f"/video/{RESUME_ID}/edit"] if hrefs is None else hrefs, cells=cells)
+
+
+@pytest.mark.parametrize("cells", [
+    ["Draft", "Private", "Dec 6, 2026"],  # a title that is exactly Draft, a real status of Private
+    ["Draft", "Public", "Dec 6, 2026"],
+    ["Draft", "Unlisted", ""],
+    ["Draft", "Restricted", ""],  # a status word the list does not name is unknown: refused
+    ["Episode 46", "Draft", "Episode 46 notes"],  # unknown extra text in another cell
+    ["Episode 46", "Draft saved", ""],  # extra text in the status cell (F-32): not exactly Draft
+    ["Episode 46", "Draft \u2022 Scheduled", ""],
+    ["Episode 46", "Draft", "1,234 subscribers"],
+], ids=["title-draft-private", "title-draft-public", "title-draft-unlisted", "title-draft-unknown-status",
+        "unknown-extra-text", "status-draft-saved", "status-draft-bullet", "subscribers"])
+def test_a_row_is_a_draft_only_when_exactly_one_non_title_cell_reads_draft_and_the_rest_are_neutral(paths, cells):
+    """Why (F-25, F-29, F-32): the title cell never supplies the status, and a real status is never 'Draft plus more'."""
+    page = _draft_page(rows=[_row(cells)])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == [] and page.clicks == []
+
+
+@pytest.mark.parametrize("cells", [
+    ["Episode 46 | Jenny White", "Draft", "", "0:09"],  # a genuine draft: title, Draft, empty, duration
+    ["Draft", "Draft", "", "1:00:09"],  # a title that is exactly Draft, with the real status Draft
+    ["Episode 46", "Draft", "Dec 6, 2026", "0:00"],  # a date and a duration are neutral
+    ["Episode 46", "Draft", "-", ""],
+], ids=["genuine", "draft-title-draft-status", "date-and-duration", "dash-and-empty"])
+def test_a_genuine_draft_row_is_accepted(paths, cells):
+    page = _draft_page(rows=[_row(cells)], after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+def test_a_row_with_a_second_video_anchor_is_refused_even_if_the_target_is_also_linked(paths):
+    """Why (F-26): every /video/ anchor in the row must be the requested video."""
+    page = _draft_page(rows=[_row(["Episode 46", "Draft", ""],
+                                  hrefs=[f"/video/{RESUME_ID}/edit", "/video/BBBBBBBBBBB/edit"])])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and "other videos" in exc.value.detail and page.fills == []
+
+
+def test_a_nested_or_sibling_other_video_anchor_is_refused_too(paths):
+    page = _draft_page(rows=[_row(["Episode 46", "Draft", ""],
+                                  hrefs=["/video/BBBBBBBBBBB/analytics", f"/video/{RESUME_ID}/edit"])])
+    with pytest.raises(StudioError):
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.fills == []
+
+
+@pytest.mark.parametrize("href", ["https://evil.example/video/" + RESUME_ID + "/edit",
+                                  "https://studio.youtube.com.evil.example/video/" + RESUME_ID + "/edit",
+                                  "http://studio.youtube.com/video/" + RESUME_ID + "/edit",
+                                  "https://user@studio.youtube.com/video/" + RESUME_ID + "/edit"],
+                         ids=["other-host", "lookalike-host", "http", "userinfo"])
+def test_an_anchor_on_another_host_does_not_prove_the_video(paths, href):
+    """Why (F-30): the host is compared too. Relative links and studio.youtube.com only."""
+    page = _draft_page(rows=[_row(["Episode 46", "Draft", ""], hrefs=[href])])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == []
+
+
+@pytest.mark.parametrize("href", [f"/video/{RESUME_ID}/edit", f"https://studio.youtube.com/video/{RESUME_ID}/edit"],
+                         ids=["relative", "studio-https"])
+def test_relative_and_studio_hosts_are_accepted(paths, href):
+    page = _draft_page(rows=[_row(["Episode 46", "Draft", ""], hrefs=[href])],
+                       after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+@pytest.mark.parametrize("vis", ["Public", "Unlisted", "Scheduled", "Premiere", "Published on Dec 6"],
+                         ids=["public", "unlisted", "scheduled", "premiere", "published"])
+def test_a_readable_non_draft_edit_page_refuses_before_any_change(paths, vis):
+    """Why (F-27): a video that became public after the list proof must not be saved as a draft."""
+    page = _draft_page(first_body=EDIT_BODY.format(vis=vis))
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "open-draft" and page.fills == [] and page.clicks == [] and page.thumb_uploads == []
+
+
+def test_an_unreadable_visibility_control_warns_loudly_and_is_not_a_verdict(paths, capsys):
+    """Why (F-27, F-22): the list is the proof. An unreadable control is a loud warning, and the run goes on."""
+    page = _draft_page(first_body="Something the page shows without a visibility control",
+                       after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+    assert "WARNING" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("key, what", [("thumbnail_button", "thumbnail"), ("title_box", "title"),
+                                       ("description_box", "description")],
+                         ids=["thumbnail", "title", "description"])
+def test_a_field_or_control_with_two_matches_is_refused_before_any_click(paths, key, what):
+    """Why (F-28, F-23): each target resolves to exactly one element, or the run stops naming the field."""
+    page = _draft_page(after_save_body=EDIT_BODY.format(vis="Private"))
+    page.counts[key] = 2
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert what in exc.value.detail and page.thumb_uploads == []
+    assert key not in page.clicks
+
+
+def test_a_duplicate_schedule_field_is_refused_before_saving(paths):
+    page = _draft_page(after_save_body="Scheduled for Jan 2, 2031 at 3:30 PM")
+    page.counts["schedule_date"] = 2
+    spec = _resume_spec(paths, visibility="public",
+                        publish_at=datetime(2031, 1, 2, 15, 30, tzinfo=ZoneInfo("America/New_York")))
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(spec, launch=_launch_with(page))
+    assert "schedule date" in exc.value.detail and "edit_save" not in page.clicks
+
+
+def test_rows_that_arrive_late_are_waited_for_and_then_proved(paths, monkeypatch):
+    """Why (F-24, F-31): a slow list must not be judged before its rows are there."""
+    page = _draft_page(rows=[])
+    _record_sleeps(monkeypatch, ys._sleep,
+                   on_sleep=lambda n: setattr(page, "rows", [_draft_row()]) if n == 3 else None)
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+def test_a_list_that_never_loads_refuses_with_a_clear_message(paths, monkeypatch):
+    page = _draft_page(rows=[])
+    _record_sleeps(monkeypatch, ys._sleep)
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and "did not load" in exc.value.detail and page.fills == []
