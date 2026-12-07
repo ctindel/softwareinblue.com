@@ -843,3 +843,18 @@ def test_non_text_title_and_tags_are_clean_failures():
     _, by, _ = check(fake=Fake(video=video))
     assert by["title"].status == "FAIL" and "not text" in by["title"].detail
     assert by["tags"].status in ("FAIL", "UNCHECKED")
+
+
+def test_a_43_image_without_bars_is_still_unchecked_for_its_shape(tmp_path):
+    """The aspect rule stands on its own: a 4:3 picture is refused even when no black bars are detectable."""
+    video = good_video()
+    video["snippet"]["thumbnails"] = {"high": {"url": "https://i.ytimg.com/vi/x/hqdefault.jpg", "width": 480, "height": 360}}
+    stretched = png(Image.open(io.BytesIO(gradient())).resize((480, 360)))
+    r = thumb_check(tmp_path, gradient(), stretched, video)
+    assert r.status == "UNCHECKED" and "not 16:9" in r.detail
+
+
+def test_a_non_16_9_local_thumbnail_is_unchecked_too(tmp_path):
+    odd = png(Image.open(io.BytesIO(gradient())).resize((100, 100)))
+    r = thumb_check(tmp_path, odd, gradient())
+    assert r.status == "UNCHECKED" and "local" in r.detail and "not 16:9" in r.detail
