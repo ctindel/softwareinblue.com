@@ -1,0 +1,263 @@
+"""A fake Spotify for Creators wizard page for the cloak uploader tests (no browser, no network).
+
+Selectors are looked up by exact string, so the driver's selector constants are the contract: the ones the
+live exploration saw (#uploadAreaInput, #title-input, #season-number, #episode-number, #show-art-upload,
+#publish-date-schedule, the podcastEpisodeIsExplicit checkbox, textarea[name=description]) come from the real
+DOM; the Next / Save as draft / Schedule buttons and the date and time inputs are modeled guesses.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from scripts.podcast_lib import spotify_cloak_upload as up
+
+SHOW = up.SHOW_ID
+EP_ID = "1a2b3c4d5e6f7g8h9i0j1k"
+
+
+class FakeClock:
+    def __init__(self, start: datetime):
+        self.t = start
+        self.sleeps = 0
+
+    def now(self) -> datetime:
+        return self.t
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps += 1
+        self.t += timedelta(seconds=seconds)
+
+
+class El:
+    def __init__(self, text="", *, kind="button", enabled=True, visible=True, checked=False, value="", on_click=None,
+                 attrs=None):
+        self.text, self.kind, self.enabled, self.visible = text, kind, enabled, visible
+        self.checked, self.value, self.on_click, self.attrs = checked, value, on_click, attrs or {}
+        self.files = None
+        self.selected = False
+
+
+class Keyboard:
+    def __init__(self, page):
+        self.page = page
+
+    def press(self, key):
+        el = self.page.focus
+        if el is not None and key == "Backspace":
+            el.value = "" if el.selected else el.value[:-1]
+            el.selected = False
+
+    def type(self, text, delay=0):
+        el = self.page.focus
+        if el is not None:
+            el.value += text[:-1] if (self.page.mangle_title and el is self.page.title) else text
+
+
+class Loc:
+    def __init__(self, page, sel):
+        self.page, self.sel = page, sel
+
+    def _els(self):
+        return self.page.elements().get(self.sel, [])
+
+    def _one(self):
+        els = self._els()
+        assert len(els) == 1, f"fake: {self.sel!r} matched {len(els)}"
+        return els[0]
+
+    def count(self):
+        return len(self._els())
+
+    def is_visible(self):
+        return bool(self._els()) and self._els()[0].visible
+
+    def is_enabled(self):
+        return self._one().enabled
+
+    def is_checked(self):
+        return self._one().checked
+
+    def inner_text(self, timeout=None):
+        return self._one().text
+
+    def get_attribute(self, name):
+        return self._one().attrs.get(name)
+
+    def input_value(self):
+        return self._one().value
+
+    def click(self):
+        el = self._one()
+        self.page.clicks.append((self.sel, el.text))
+        self.page.focus = el
+        if el.on_click:
+            el.on_click()
+
+    def fill(self, value):
+        el = self._one()
+        self.page.fills.append((self.sel, value))
+        el.value = value
+
+    def set_input_files(self, path):
+        el = self._one()
+        self.page.uploads.append((self.sel, str(path)))
+        el.files = str(path)
+        if self.sel == up.FILE_INPUT:
+            self.page.screen = "uploading"
+        if self.sel == up.COVER_INPUT:
+            self.page.crop_open = self.page.crop_dialog
+
+    def evaluate(self, js, *a):
+        self._one().selected = "select()" in js
+
+
+class FakeSpotify:
+    """Screens: episodes -> wizard (upload) -> uploading -> details [-> review] -> done."""
+
+    def __init__(self, *, logged_in=True, schedule_on="details", date_inputs="split", upload_polls=2,
+                 upload_error=None, browser_tz="America/Los_Angeles", explicit=False, cover_input=True,
+                 crop_dialog=True, two_new_links=False, final_label="Schedule", draft_button=True,
+                 mangle_title=False, auto_advance=True, post_click="done", unseen_next=False, desc_ok=True,
+                 delete_button=True, clock=None):
+        self.logged_in, self.schedule_on, self.date_inputs = logged_in, schedule_on, date_inputs
+        self.upload_error, self.browser_tz, self.cover_input = upload_error, browser_tz, cover_input
+        self.crop_dialog, self.two_new_links, self.final_label = crop_dialog, two_new_links, final_label
+        self.draft_button, self.mangle_title, self.auto_advance = draft_button, mangle_title, auto_advance
+        self.post_click, self.unseen_next, self.desc_ok = post_click, unseen_next, desc_ok
+        self.delete_button, self.clock = delete_button, clock
+        self.url = "about:blank"
+        self.screen = "blank"
+        self.focus = None
+        self.clicks, self.fills, self.uploads, self.gotos = [], [], [], []
+        self.polls_left = upload_polls
+        self.crop_open = False
+        self.schedule_mode = False
+        self.submitted = None
+        self.keyboard = Keyboard(self)
+        self.title = El(kind="text")
+        self.epnum, self.season = El(kind="number"), El(kind="number", value="1")
+        self.desc = El(kind="textarea")
+        self.explicit_cb = El(kind="checkbox", checked=explicit)
+        self.date, self.time, self.dtl = El(kind="date"), El(kind="time"), El(kind="datetime-local")
+        self.cover = El(kind="file")
+        self.upload_in = El(kind="file")
+
+    # -- page API used by the driver ------------------------------------------------
+    def goto(self, url):
+        self.gotos.append(url)
+        self.url = url
+        self.screen = "episodes" if self.logged_in else "login"
+        if not self.logged_in:
+            self.url = "https://accounts.spotify.com/login"
+
+    def evaluate(self, js, *a):
+        return self.browser_tz
+
+    def locator(self, sel):
+        return Loc(self, sel)
+
+    def inner_text(self, sel):
+        assert sel == "body"
+        if self.screen == "uploading":
+            if self.upload_error:
+                return self.upload_error
+            self.polls_left -= 1
+            if self.polls_left <= 0 and self.auto_advance:
+                self.screen = "details"
+                self.url = f"https://creators.spotify.com/pod/show/{SHOW}/episode/wizard"
+            return f"Uploading your episode {max(0, 100 - self.polls_left)}%"
+        return f"screen {self.screen} {self.post_text if self.screen == 'done' else ''}"
+
+    @property
+    def post_text(self):
+        return f"Your episode is {self.submitted}" if self.submitted else ""
+
+    def set_description(self, page, html):
+        assert page is self
+        self.desc.value = html if self.desc_ok else html + "?"
+
+    def content(self):
+        return f"<html>{self.screen}</html>"
+
+    def screenshot(self, path=None, **kw):
+        if path:
+            open(path, "wb").write(b"png")
+
+    # -- screens ----------------------------------------------------------------------
+    def _go(self, screen):
+        def f():
+            self.screen = screen
+        return f
+
+    def _toggle_schedule(self):
+        self.schedule_mode = True
+
+    def _toggle_explicit(self):
+        self.explicit_cb.checked = not self.explicit_cb.checked
+
+    def _final(self, what):
+        def f():
+            self.submitted = what
+            if self.post_click == "done":
+                self.screen = "done"
+                self.url = f"https://creators.spotify.com/pod/show/{SHOW}/episode/{EP_ID}/details"
+            elif self.post_click == "episodes":
+                self.screen = "done"
+                self.url = f"https://creators.spotify.com/pod/show/{SHOW}/episodes"
+            else:  # nothing visible happened
+                self.submitted = None
+        return f
+
+    def _schedule_block(self):
+        els = {up.SCHED_RADIO: [El(kind="radio", checked=self.schedule_mode)],
+               up.SCHED_LABEL: [El("Schedule", kind="label", on_click=self._toggle_schedule)]}
+        if self.schedule_mode:
+            if self.date_inputs == "split":
+                els[up.DATE_INPUT], els[up.TIME_INPUT] = [self.date], [self.time]
+            elif self.date_inputs == "datetime":
+                els[up.DATETIME_INPUT] = [self.dtl]
+            else:  # a custom picker the driver does not know
+                els['input[type="text"][name="publishDate"]'] = [El(kind="text")]
+        return els
+
+    def elements(self):
+        s = self.screen
+        if s == "episodes":
+            link = lambda: El("New episode", kind="a", on_click=self._go("wizard"))
+            els = {up.NEW_EPISODE: [link(), link()] if self.two_new_links else [link()]}
+        elif s == "wizard":
+            els = {up.FILE_INPUT: [self.upload_in]}
+        elif s == "uploading":
+            els = {up.NEXT: [El("Next", on_click=self._go("details"))]} if self.unseen_next else {}
+        elif s == "details":
+            self.title.value = self.title.value or "episode46_final"
+            els = {up.TITLE: [self.title], up.SEASON: [self.season], up.EPNUM: [self.epnum],
+                   up.DESC_TEXTAREA: [self.desc], up.EXPLICIT: [self.explicit_cb],
+                   up.EXPLICIT_LABEL: [El("No", kind="label", on_click=self._toggle_explicit)]}
+            if self.cover_input:
+                els[up.COVER_INPUT] = [self.cover]
+            if self.crop_open:
+                els[up.CROP_FINISH] = [El("Finish", on_click=lambda: setattr(self, "crop_open", False))]
+            if self.schedule_on == "details":
+                els.update(self._schedule_block())
+                if self.schedule_mode:
+                    els[up.FINAL_SCHEDULE] = [El(self.final_label, on_click=self._final("scheduled"))]
+                else:
+                    els[up.NEXT] = [El("Next", on_click=self._go("review"))]
+            else:
+                els[up.NEXT] = [El("Next", on_click=self._go("review"))]
+            if self.draft_button:
+                els[up.SAVE_DRAFT] = [El("Save as draft", on_click=self._final("saved as a draft"))]
+            if self.delete_button:
+                els['button[aria-label="Delete"]'] = [El("Delete")]
+        elif s == "review":
+            els = {}
+            if self.schedule_on == "review":
+                els.update(self._schedule_block())
+            els[up.FINAL_SCHEDULE] = [El(self.final_label, on_click=self._final("scheduled"))]
+            if self.draft_button:
+                els[up.SAVE_DRAFT] = [El("Save as draft", on_click=self._final("saved as a draft"))]
+        else:
+            els = {}
+        return els
