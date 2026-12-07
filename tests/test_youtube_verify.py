@@ -939,8 +939,7 @@ def test_a_non_text_publish_at_is_unchecked(junk):
 def test_category_id_must_be_a_string_of_digits(cat):
     video = good_video()
     video["snippet"]["categoryId"] = cat
-    assert check(fake=Fake(video=video))[1]["category"].status in ("UNCHECKED", "FAIL")
-    assert check(fake=Fake(video=video))[1]["category"].status != "PASS"
+    assert check(fake=Fake(video=video))[1]["category"].status == "UNCHECKED"
 
 
 FIELDS = [
@@ -1079,3 +1078,18 @@ def test_processing_errors_need_the_status_part():
     video = good_video()
     del video["status"]
     assert check(fake=Fake(video=video))[1]["processing_errors"].status == "UNCHECKED"
+
+
+def test_eq_itself_refuses_a_number_for_a_boolean():
+    assert yv._eq("x", True, 1, "l").status == "FAIL"
+    assert yv._eq("x", False, 0, "l").status == "FAIL"
+    assert yv._eq("x", True, True, "l").status == "PASS"
+
+
+def test_an_unforeseen_exception_in_one_check_becomes_unchecked_and_the_rest_still_run(monkeypatch):
+    def boom(*a, **k):
+        raise TypeError("surprise")
+    monkeypatch.setattr(yv, "_check_tags", boom)
+    report, by, _ = check()
+    assert by["tags"].status == "UNCHECKED" and "unexpected response shape" in by["tags"].detail
+    assert by["title"].status == "PASS" and not report.ready
