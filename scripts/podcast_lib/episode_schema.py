@@ -24,6 +24,7 @@ DEFAULTS_PATH = REPO_ROOT / "episodes" / "_defaults.yaml"
 
 PLATFORMS = ("linkedin_company", "linkedin_personal", "youtube_community")
 IMAGE_TEXT_KEYS = ("balloon_no_overlay", "balloon_with_overlay", "podcast_cover_canonical", "thumbnail_youtube")
+LINK_URL = re.compile(r"https?://\S+")  # a links_mentioned entry must carry a URL
 _LANG = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 
 # name -> (kind, allowed values). kinds: bool | choice | text | text_list | iso_offset | lang
@@ -81,9 +82,9 @@ def _check_field(key: str, kind: str, allowed: tuple[str, ...], v: Any) -> Optio
         return None if ok else f"{key}: must be a list of text, got {v!r}"
     if kind == "links":
         ok = isinstance(v, list) and all(
-            _is_text(x) or (isinstance(x, dict) and set(x) == {"label", "url"} and _is_text(x["label"])
-                            and _is_text(x["url"]) and x["url"].strip() and x["label"].strip()) for x in v)
-        return None if ok else (f"{key}: must be a list of 'Label: URL' text or {{label, url}} entries, got {v!r}")
+            (_is_text(x) and LINK_URL.search(x)) or (isinstance(x, dict) and set(x) == {"label", "url"} and _is_text(x["label"])
+                            and _is_text(x["url"]) and LINK_URL.match(x["url"].strip()) and x["label"].strip()) for x in v)
+        return None if ok else (f"{key}: must be a list of 'Label: URL' text (with an http(s) URL) or {{label, url}} entries, got {v!r}")
     if kind == "lang":
         return None if _is_text(v) and _LANG.fullmatch(v) else f"{key}: must be a language tag like en-US, got {v!r}"
     if kind == "iso_offset":

@@ -107,5 +107,5 @@ def render_episode_page(meta: dict[str, Any], youtube_id: str) -> str:
         f"tags = {_arr(tags)}",
         "+++",
     ]
-    body = youtube_description.render(meta).text  # the same text as the YouTube description
+    body = youtube_description.render(meta, target="hugo").text  # the YouTube description; only the Youtube URL line differs
     return "\n".join(front) + "\n" + body + "\n"

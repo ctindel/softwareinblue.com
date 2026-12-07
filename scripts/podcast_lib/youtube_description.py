@@ -18,6 +18,8 @@ from typing import Any, Optional
 from . import episode_schema
 
 TEMPLATE_KEYS = ("template", "boilerplate_intro", "social_block", "links_mentioned_header")
+TARGETS = ("youtube", "hugo")  # the one line that differs: the Youtube URL (youtube_url.<target> in the defaults)
+YOUTUBE_DESCRIPTION_MAX = 5000  # YouTube's limit (youtube_studio.DESCRIPTION_MAX); a Hugo page has none
 TEMPLATE_PLACEHOLDERS = ("intro_hook", "guest_bio", "boilerplate_intro", "social_block", "chapters_block",
                          "links_mentioned_block")
 BOILERPLATE_PLACEHOLDERS = ("episode_number",)
@@ -45,8 +47,15 @@ def check_templates(block: Any) -> list[str]:
         return ["youtube_description: must be a mapping"]
     errors = [f"youtube_description.{k}: missing or not text" for k in TEMPLATE_KEYS
               if not isinstance(block.get(k), str) or not block[k].strip()]
+    urls = block.get("youtube_url")
+    if not isinstance(urls, dict):
+        errors.append("youtube_description.youtube_url: must be a mapping with one URL per target "
+                      f"({', '.join(TARGETS)})")
+    else:
+        errors += [f"youtube_description.youtube_url.{t}: missing or not text" for t in TARGETS
+                   if not isinstance(urls.get(t), str) or not urls[t].strip()]
     for k, allowed in (("template", TEMPLATE_PLACEHOLDERS), ("boilerplate_intro", BOILERPLATE_PLACEHOLDERS),
-                       ("social_block", ()), ("links_mentioned_header", ())):
+                       ("social_block", ("youtube_url",)), ("links_mentioned_header", ())):
         if isinstance(block.get(k), str):
             try:
                 bad = [f for f in _fields(block[k]) if f not in allowed]
@@ -63,8 +72,9 @@ def _paragraphs(text: str) -> list[str]:
 
 
 def _hook_and_bio(meta: dict[str, Any]) -> tuple[str, str, str, str]:
-    """(hook, bio, hook source, bio source). Explicit youtube.* keys win; else split episode.long_description:
-    its first paragraph is the hook only when it is a question and more text follows."""
+    """(hook, bio, hook source, bio source). Explicit youtube.* keys win, each on its own; whatever is missing
+    comes from episode.long_description, whose first paragraph is the hook only when it is a question and more
+    text follows."""
     yt = meta.get("youtube") or {}
     ep = meta.get("episode") or {}
     hook = str(yt.get("intro_hook") or "").strip()
@@ -76,8 +86,9 @@ def _hook_and_bio(meta: dict[str, Any]) -> tuple[str, str, str, str]:
             derived_hook, derived_bio = paras[0], "\n\n".join(paras[1:])
         else:
             derived_bio = "\n\n".join(paras)
-    hook_src = "youtube.intro_hook" if hook else ""
-    if not hook and not bio:  # nothing explicit: take both from long_description
+    if hook:
+        hook_src = "youtube.intro_hook"
+    else:
         hook = derived_hook
         hook_src = "derived: first paragraph of episode.long_description" if hook else ""
     if bio:
@@ -88,29 +99,57 @@ def _hook_and_bio(meta: dict[str, Any]) -> tuple[str, str, str, str]:
     return hook, bio, hook_src, bio_src
 
 
-def _link_lines(meta: dict[str, Any]) -> tuple[list[str], str]:
+def link_lines(meta: dict[str, Any]) -> tuple[list[str], str]:
+    """The 'Label: URL' (or bare URL) lines and the key they came from: youtube.links_mentioned, else
+    episode.links_mentioned. Raises DescriptionError naming the key for a malformed entry. Shared with Spotify."""
     yt = meta.get("youtube") or {}
-    own, src = yt.get("links_mentioned"), "youtube.links_mentioned"
-    if not own:
-        own, src = (meta.get("episode") or {}).get("links_mentioned"), "episode.links_mentioned"
-    lines = []
-    for item in own or []:
-        lines.append(f"{item['label'].strip()}: {item['url'].strip()}" if isinstance(item, dict) else str(item).strip())
-    return [x for x in lines if x], src
+    for key, raw in (("youtube.links_mentioned", yt.get("links_mentioned")),
+                     ("episode.links_mentioned", (meta.get("episode") or {}).get("links_mentioned"))):
+        if not raw:
+            continue
+        if not isinstance(raw, list):
+            raise DescriptionError(f"{key}: must be a list of 'Label: URL' text or {{label, url}} entries, got {raw!r}")
+        lines = []
+        for item in raw:
+            if isinstance(item, dict):
+                label, url = str(item.get("label") or "").strip(), str(item.get("url") or "").strip()
+                if not label or not episode_schema.LINK_URL.match(url):
+                    raise DescriptionError(f"{key}: entry {item!r} needs a label and an http(s) url")
+                lines.append(f"{label}: {url}")
+            elif isinstance(item, str) and episode_schema.LINK_URL.search(item):
+                lines.append(item.strip())
+            else:
+                raise DescriptionError(f"{key}: entry {item!r} has no http(s) URL (use 'Label: https://...')")
+        return lines, key
+    return [], "episode.links_mentioned"
 
 
 def _chapters(meta: dict[str, Any]) -> str:
     chapters = meta.get("chapters") or []
     if not (meta.get("youtube") or {}).get("include_chapters") or not chapters:
         return ""
-    return "\n".join([CHAPTERS_HEADER] + [f"{c['timestamp']} - {c['title']}" for c in chapters])
+    lines = []
+    for c in chapters:
+        if not (isinstance(c, dict) and str(c.get("timestamp") or "").strip() and str(c.get("title") or "").strip()):
+            raise DescriptionError(f"chapters: entry {c!r} needs a timestamp and a title (youtube.include_chapters is on)")
+        lines.append(f"{c['timestamp']} - {c['title']}")
+    return "\n".join([CHAPTERS_HEADER] + lines)
 
 
-def render(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = None) -> Rendered:
+def _limit(text: str, target: str) -> str:
+    if target == "youtube" and len(text) > YOUTUBE_DESCRIPTION_MAX:
+        raise DescriptionError(f"the YouTube description is {len(text)} characters; YouTube allows "
+                               f"{YOUTUBE_DESCRIPTION_MAX}. Shorten youtube.guest_bio or the links")
+    return text
+
+
+def render(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = None, *, target: str = "youtube") -> Rendered:
+    if target not in TARGETS:
+        raise DescriptionError(f"unknown target {target!r} (known: {', '.join(TARGETS)})")
     yt = meta.get("youtube") or {}
     override = str(yt.get("description_override") or "").strip()
     if override:
-        return Rendered(override, (("description", "youtube.description_override"),))
+        return Rendered(_limit(override, target), (("description", "youtube.description_override"),))
     number = (meta.get("episode") or {}).get("number")
     if number in (None, ""):
         raise DescriptionError("episode.number is missing: the boilerplate needs the episode number")
@@ -122,14 +161,14 @@ def render(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = None) -> R
     if not bio:
         raise DescriptionError("youtube.guest_bio is missing (and episode.long_description has no text to derive "
                                "it from): the guest bio is required; ask the owner, do not invent it")
-    links, links_src = _link_lines(meta)
+    links, links_src = link_lines(meta)
     links_block = "\n\n".join([tpl["links_mentioned_header"].strip(), *links]) if links else ""
     chapters = _chapters(meta)
     values = {
         "intro_hook": hook,
         "guest_bio": bio,
         "boilerplate_intro": tpl["boilerplate_intro"].format(episode_number=number).strip(),
-        "social_block": tpl["social_block"].strip(),
+        "social_block": tpl["social_block"].format(youtube_url=tpl["youtube_url"][target]).strip(),
         "chapters_block": chapters,
         "links_mentioned_block": links_block,
     }
@@ -143,4 +182,4 @@ def render(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = None) -> R
         "links_mentioned_block": links_src if links else "empty, omitted",
     }
     order = [f for f in _fields(tpl["template"]) if f in where]
-    return Rendered(text, tuple((f, where[f]) for f in order))
+    return Rendered(_limit(text, target), tuple((f, where[f]) for f in order))

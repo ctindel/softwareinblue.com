@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts.podcast_lib import episode_schema
+from scripts.podcast_lib import episode_schema, youtube_description
 from scripts.podcast_lib.youtube_description import DescriptionError, render
 
 REPO = Path(__file__).resolve().parent.parent
@@ -86,17 +86,6 @@ def test_ep46_description_ends_with_the_one_televerde_link_and_has_no_linkedin_p
     text = render(load_meta(46)).text
     assert text.endswith("Links mentioned in the episode:\n\nTeleverde: https://televerde.com")
     assert "jenny-whitetv" not in text
-
-
-def test_hugo_page_body_and_youtube_description_are_the_same_text():
-    """Why: the published Ep43-45 pages carry the YouTube description as their body (hook, bio, boilerplate, social
-    block, links). One renderer feeds both so they cannot drift. (The front-matter Description is a separate,
-    shorter summary and is NOT part of this.)"""
-    from scripts.podcast_lib.release import pages
-    for n in (45, 46):
-        meta = load_meta(n)
-        page = pages.render_episode_page(meta, "AAAAAAAAAAA")
-        assert page.split("\n+++\n", 1)[1].rstrip("\n") == render(meta).text
 
 
 # ---- blocks: skipped, derived, required --------------------------------------------------------
@@ -355,7 +344,8 @@ def test_a_description_over_the_youtube_limit_fails_loudly():
     assert len(render(base_meta(guest_bio=pad)).text) == episode_schema_limit()
     with pytest.raises(DescriptionError, match=r"5001 characters.*5000"):
         render(base_meta(guest_bio=pad + "y"))
-    assert len(render(base_meta(guest_bio=pad + "y"), target="hugo").text) == 5001  # a page has no such limit
+    long_page = render(base_meta(guest_bio=pad * 2), target="hugo").text  # a page has no such limit
+    assert len(long_page) > 9000
 
 
 def episode_schema_limit() -> int:

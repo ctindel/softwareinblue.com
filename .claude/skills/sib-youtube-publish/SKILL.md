@@ -118,13 +118,13 @@ The description is the template the channel already shows on Ep41-45, rendered b
 
 No chapters, TikTok line or sponsor text in a published description (`youtube.include_chapters` is false unless set).
 
-Show-wide text (template, boilerplate, social block, links header) is edited ONCE, in the `youtube_description:` block of `episodes/_defaults.yaml`; never in an episode file or a skill. Episode-specific parts come from the episode's metadata: `youtube.intro_hook` / `youtube.guest_bio` (else the paragraphs of `episode.long_description`; its first paragraph is the hook when it is a question) and `youtube.links_mentioned` (else `episode.links_mentioned`). `youtube.description_override` is the full-text escape hatch. Fields: `docs/podcast-episode-metadata.md`.
+Show-wide text (template, boilerplate, social block, links header, and the two `youtube_url` values) is edited ONCE, in the `youtube_description:` block of `episodes/_defaults.yaml`; never in an episode file or a skill. The one line that differs per target is `Youtube:`: the YouTube description uses the channel URL, the Hugo page body the `@softwareinblue` URL (both stored under `youtube_url`). Episode-specific parts come from the episode's metadata: `youtube.intro_hook` / `youtube.guest_bio` (else the paragraphs of `episode.long_description`; its first paragraph is the hook when it is a question) and `youtube.links_mentioned` (else `episode.links_mentioned`). `youtube.description_override` is the full-text escape hatch. Fields: `docs/podcast-episode-metadata.md`.
 
 Copy the previous published episode's description as the structural reference and change only the episode-specific parts.
 
 Ask the owner for missing episode-specific inputs (links mentioned, guest plug, confirmation of bio facts); never invent them. A missing `youtube.guest_bio` makes the build fail naming the key; intake asks `youtube_links_confirmed` (`yes`, or `none` for an episode with no links).
 
-The dry-run plan prints the full rendered description and, above it, `description blocks (block: where it came from)` (show-wide vs which episode key). Review that text before any go.
+The dry-run plan prints the full rendered description and, above it, `description blocks (block: where it came from)` (show-wide vs which episode key). Review that text before any go. A description over 5000 characters is refused at render with the count.
 
 ## Next step
 
