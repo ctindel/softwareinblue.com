@@ -129,7 +129,7 @@ class FakeSpotify:
                  mangle_title=False, auto_advance=True, post_click="done", unseen_next=False, desc_ok=True,
                  delete_button=True, clock=None, drift=None, list_href=True, alert_text=None,
                  raise_after_click=False, transient_links=0, draft_on="details", art_changes=True, untitled_draft=False,
-                 resume_row_text="Untitled", resume_has_title=False, review_summary=False, upload_continues=0, row_status=None, dup_rows=False, body_extra=""):
+                 resume_row_text="Untitled\nDraft", resume_has_title=False, review_summary=False, upload_continues=0, row_status=None, dup_rows=False, body_extra=""):
         self.logged_in, self.schedule_on, self.date_inputs = logged_in, schedule_on, date_inputs
         self.upload_error, self.browser_tz, self.cover_input = upload_error, browser_tz, cover_input
         self.crop_dialog, self.two_new_links, self.final_label = crop_dialog, two_new_links, final_label
@@ -221,7 +221,7 @@ class FakeSpotify:
             if getattr(self, "existing_title_row", False):
                 extra.append((self.title_text, "Published"))
             rows = "".join(f"{t}\n\t\n{st}\n\t\n12/8/26\n" for t, st in extra + self._rows())
-            return f"Episodes\n{rows}{self.body_extra}"
+            return f"Episodes\nTitle\nStatus\nDate\n{rows}{self.body_extra}"
         if self.screen == "uploading":
             if self.upload_error:
                 return self.upload_error

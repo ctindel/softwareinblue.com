@@ -23,6 +23,7 @@ Exit codes: 0 done, 1 stopped, 2 bad arguments, 75 profile not logged in (the re
 from __future__ import annotations
 
 import argparse
+import html as html_lib
 import json
 import os
 import re
@@ -61,7 +62,7 @@ TITLE = "input#title-input"
 DESC_TEXTAREA = 'textarea[name="description"]'
 SEASON = "input#season-number"
 EPNUM = "input#episode-number"
-COVER_INPUT = "input#show-art-upload"
+COVER_CHANGE = 'button:text-is("Change"):visible'  # the wizard has no input#show-art-upload (seen live 2026-12-07)
 CROP_FINISH = '[class*="dialog-confirmation__footer"] button:text-is("Finish")'
 EXPLICIT = 'input[name="podcastEpisodeIsExplicit"]'
 EXPLICIT_LABEL = 'label:has(input[name="podcastEpisodeIsExplicit"])'
@@ -85,6 +86,15 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 EPISODE_ID_URL = re.compile(r"/episode/([A-Za-z0-9]{22})(?:/|$)")
 HREF_JS = ("(title) => { const a = [...document.querySelectorAll('a[href$=\"/details\"]')]"
            ".find(e => e.innerText.trim() === title); return a ? a.getAttribute('href') : null; }")
+UPLOADING = re.compile(r"Uploading\s*\(\d+%\)|(?:seconds?|minutes?|hours?) remaining", re.I)
+ART_JS = ("() => { const h = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && "
+          "e.textContent.trim() === 'Episode art'); let p = h; "
+          "for (let i = 0; p && i < 5; i++) { const img = p.querySelector('img'); "
+          "if (img) return img.currentSrc || img.src; p = p.parentElement; } return null; }  /* Episode art */")
+DRAFT_ROW_JS = ("(id) => { /*DRAFT_ROW*/ const a = [...document.querySelectorAll('a')].find(e => "
+                "(e.getAttribute('href') || '').includes('/episode/' + id + '/')); if (!a) return null; "
+                "const row = a.closest('tr,[role=row],li') || a.parentElement.parentElement; return row.innerText; }")
+RESUME_ID = re.compile(r"^[A-Za-z0-9]{22}$")
 UNPROVEN = "final click done, result UNPROVEN: check Spotify before retrying"
 TZ_JS = "Intl.DateTimeFormat().resolvedOptions().timeZone"
 
@@ -94,6 +104,10 @@ class Stop(Exception):
 
 
 class NotLoggedIn(Stop):
+    pass
+
+
+class CoverFailed(Exception):
     pass
 
 
@@ -173,6 +187,7 @@ class Driver:
         self.advanced = False  # a Next was clicked after the details were filled
         self.sched_advanced = False
         self.plan: Optional[tuple] = None
+        self.cover_state = "set"
 
     # ---- primitives -------------------------------------------------------------------------
     def count(self, sel: str) -> int:
@@ -278,9 +293,48 @@ class Driver:
             self.sleep(2)
         self.one(NEW_EPISODE, "New episode link")  # stops loudly with the count and the page text
 
-    def start_upload(self, video: Path) -> None:
-        self.settled_new_episode_link()
-        self.click(NEW_EPISODE, "New episode link")
+    def list_lines(self) -> list[str]:
+        for _ in range(15):
+            lines = [ln.strip() for ln in self.page.inner_text("body").splitlines() if ln.strip()]
+            if "Status" in lines and "Title" in lines:
+                return lines
+            self.sleep(2)
+        self.stop("the Episodes list did not render", "list")
+
+    def refuse_existing(self, title: str) -> None:
+        """Never create a second episode: an Untitled draft or an episode with this title may already be there."""
+        lines = self.list_lines()
+        for i, ln in enumerate(lines):
+            nxt = lines[i + 1] if i + 1 < len(lines) else ""
+            if ln == "Untitled" and nxt == "Draft":
+                self.stop("an Untitled draft already exists on Spotify; continue it with --resume-draft <episode id> "
+                          "(from its wizard URL) instead of creating a second episode", "existing-draft")
+            if ln == title:
+                self.stop(f"an episode titled {title!r} already exists on Spotify ({nxt}); not creating another",
+                          "existing-title")
+
+    def resume(self, episode_id: str) -> None:
+        """Open the wizard of an existing empty Untitled draft, after verifying it is that and nothing else."""
+        self.list_lines()
+        row = self.page.evaluate(DRAFT_ROW_JS, episode_id)
+        lines = [ln.strip() for ln in (row or "").splitlines() if ln.strip()]
+        if not lines or lines[0] != "Untitled" or "Draft" not in lines:
+            self.stop(f"episode {episode_id} is not an Untitled Draft in the list (row: {lines[:3]}); "
+                      "refusing to resume it", "resume-refused")
+        self.page.goto(f"{SHOW_PREFIX}/episode/{episode_id}/wizard")
+        for _ in range(10):
+            self.sleep(3)
+            if self.count(FILE_INPUT) == 1:
+                break
+        if self.count(FILE_INPUT) != 1 or self.count(TITLE) != 0:
+            self.stop(f"the wizard of draft {episode_id} is not empty (it has a title or no upload step); "
+                      "refusing to resume it", "resume-refused")
+        self.log(f"[resume] continuing the empty Untitled draft {episode_id}")
+
+    def start_upload(self, video: Path, resume: bool = False) -> None:
+        if not resume:
+            self.settled_new_episode_link()
+            self.click(NEW_EPISODE, "New episode link")
         for _ in range(20):
             self.sleep(3)
             if self.count(FILE_INPUT) == 1:
@@ -302,17 +356,41 @@ class Driver:
                 self.progress(text)
             self.sleep(POLL_SECONDS)
 
-    def fill_cover(self, cover: Path) -> None:
-        self.one(COVER_INPUT, "cover input on the new-episode form")
-        self.page.locator(COVER_INPUT).set_input_files(str(cover))
-        for _ in range(30):
+    def _set_cover(self, cover: Path) -> None:
+        if self.count(COVER_CHANGE) != 1:
+            raise CoverFailed(f"expected exactly one visible Change button for the episode art "
+                              f"({self.count(COVER_CHANGE)} found)")
+        before = self.page.evaluate(ART_JS)
+        try:
+            with self.page.expect_file_chooser() as chooser:
+                self.click(COVER_CHANGE, "episode art Change button")
+            chooser.value.set_files(str(cover))
+        except Stop:
+            raise
+        except Exception as e:
+            raise CoverFailed(f"the Change button did not open a file chooser ({type(e).__name__})") from e
+        for _ in range(15):
             self.sleep(2)
             if self.count(CROP_FINISH) == 1:
                 self.click(CROP_FINISH, "cover crop Finish")
                 self.sleep(2)
-                self.log("[cover] uploaded and confirmed")
+                break
+        for _ in range(10):
+            if self.page.evaluate(ART_JS) != before:
+                self.log("[cover] new episode art is shown")
                 return
-        self.stop("the cover crop dialog never appeared after the cover upload", "cover")
+            self.sleep(2)
+        raise CoverFailed("the episode art did not change after the upload")
+
+    def fill_cover(self, spec: "Spec") -> None:
+        try:
+            self._set_cover(spec.cover)
+            self.cover_state = "set"
+        except CoverFailed as e:
+            if not spec.allow_no_cover:
+                self.stop(f"cover: {e} (run with --allow-no-cover to save the draft without it)", "cover")
+            self.cover_state = "NOT SET"
+            self.log(f"COVER NOT SET: set it by hand in Spotify for Creators ({e})")
 
     def fill_details(self, spec: "Spec") -> None:
         self.type_into(TITLE, spec.title, "title")
@@ -330,7 +408,7 @@ class Driver:
             self.sleep(0.5)
             if self.page.locator(EXPLICIT).is_checked():
                 self.stop("could not turn the explicit toggle off", "explicit")
-        self.fill_cover(spec.cover)
+        self.fill_cover(spec)
 
     def plan_schedule(self, when: datetime) -> None:
         """Before any click: the form's zone, and a local wall time that is unambiguous in it."""
@@ -376,9 +454,9 @@ class Driver:
             if self.count(sel) == 1:
                 if self.page.locator(sel).input_value() != expected:
                     self.stop(f"{what} changed before the final click", "readback")
-            elif self.advanced:
-                self.stop(f"readback refused: the {what} input is not on the final screen, so what Spotify holds "
-                          "cannot be checked", "readback")
+            elif self.advanced and not self._summary_shows(what, expected):
+                self.stop(f"readback refused: the {what} input is not on the final screen and its summary text does "
+                          "not show it, so what Spotify holds cannot be checked", "readback")
         if spec.publish_at is not None:
             if self.sched is None:
                 self.stop("the schedule was never set", "schedule")
@@ -389,8 +467,19 @@ class Driver:
             elif self.sched_advanced:
                 self.stop("readback refused: the schedule inputs are not on the final screen", "readback")
 
+    def _summary_shows(self, what: str, expected: str) -> bool:
+        """The Review step is a summary (live), not inputs: the title / the start of the description must be shown."""
+        if what == "title":
+            needle = expected
+        else:
+            first = expected.split("</p>")[0]
+            needle = html_lib.unescape(re.sub(r"<[^>]+>", "", first))[:60]
+        body = " ".join(self.page.inner_text("body").split())
+        return bool(needle) and " ".join(needle.split()) in body
+
     def reach_final(self, spec: "Spec") -> str:
         final = FINAL_SCHEDULE if spec.publish_at is not None else SAVE_DRAFT
+        self.wait_upload_done()
         for _ in range(4):
             if spec.publish_at is not None and self.sched is None and self.count(SCHED_RADIO) == 1:
                 self.set_schedule(spec.publish_at)
@@ -410,12 +499,22 @@ class Driver:
         self.stop("could not find the final "
                   f"{'Schedule' if spec.publish_at is not None else 'Save as draft'} button", "no-final-button")
 
+    def wait_upload_done(self) -> None:
+        """The wizard shows 'Uploading (NN%)' while media is still going up: nothing is saved before it is gone."""
+        while True:
+            text = self.check_wait()
+            if not UPLOADING.search(text):
+                return
+            self.progress(text)
+            self.sleep(POLL_SECONDS)
+
     def wait_enabled(self, sel: str) -> None:
         while not self.page.locator(sel).is_enabled():
             self.progress(self.check_wait())
             self.sleep(POLL_SECONDS)
 
     def submit(self, spec: "Spec", final: str) -> dict:
+        self.wait_upload_done()
         self.wait_enabled(final)
         label = (self.one(final, "final button").inner_text(timeout=2000) or "").strip()
         allowed = ("Schedule",) if spec.publish_at is not None else DRAFT_LABELS
@@ -435,7 +534,7 @@ class Driver:
 
     def _result(self, spec: "Spec", episode_id: Optional[str]) -> dict:
         result = {"status": "success", "mode": "scheduled" if spec.publish_at is not None else "draft",
-                  "title": spec.title,
+                  "title": spec.title, "cover": self.cover_state,
                   "episode_url": f"https://open.spotify.com/episode/{episode_id}" if episode_id else None}
         if spec.publish_at is not None:
             result["scheduled_eastern"] = spec.publish_at.astimezone(EASTERN).strftime("%Y-%m-%d %H:%M %Z")
@@ -468,9 +567,13 @@ class Driver:
         if (problem := description_problem(spec.description_html)):
             raise Stop(problem)
         self.open_dashboard()
+        if spec.resume_id:
+            self.resume(spec.resume_id)
+        else:
+            self.refuse_existing(spec.title)
         if spec.publish_at is not None:
             self.plan_schedule(spec.publish_at)
-        self.start_upload(spec.video)
+        self.start_upload(spec.video, resume=bool(spec.resume_id))
         self.wait_for_details()
         self.fill_details(spec)
         final = self.reach_final(spec)
@@ -486,11 +589,14 @@ class Spec:
     video: Path
     cover: Path
     publish_at: Optional[datetime]
+    allow_no_cover: bool = False
+    resume_id: Optional[str] = None
 
 
 def upload_episode(page, *, title, description_html, number, season, video, cover, publish_at, now, sleep, log,
-                   stop_dir, set_description=None) -> dict:
-    spec = Spec(title, description_html, number, season, Path(video), Path(cover), publish_at)
+                   stop_dir, set_description=None, allow_no_cover=False, resume_id=None) -> dict:
+    spec = Spec(title, description_html, number, season, Path(video), Path(cover), publish_at, allow_no_cover,
+                resume_id)
     driver = Driver(page, now=now, sleep=sleep, log=log, stop_dir=stop_dir, set_description=set_description)
     try:
         return driver.run(spec)
@@ -530,6 +636,9 @@ def _upload_cmd(args, open_page, now, sleep) -> int:
     except ValueError as e:
         err(f"--publish-at {args.publish_at!r}: {e}")
         return 2
+    if args.resume_draft and not RESUME_ID.match(args.resume_draft):
+        err("--resume-draft must be the 22-character episode id from the draft's wizard URL")
+        return 2
     video = args.video
     cover = args.cover or _cover_default(args.episode)
     if video is None or not Path(video).is_file() or not Path(cover).is_file():
@@ -558,7 +667,8 @@ def _upload_cmd(args, open_page, now, sleep) -> int:
             result = upload_episode(
                 page, title=title, description_html=description, number=args.episode, season=season,
                 video=video, cover=cover, publish_at=publish_at, now=now, sleep=sleep,
-                log=lambda m: print(m, flush=True), stop_dir=stop_dir, set_description=default_set_description)
+                log=lambda m: print(m, flush=True), stop_dir=stop_dir, set_description=default_set_description,
+                allow_no_cover=args.allow_no_cover, resume_id=args.resume_draft)
     except NotLoggedIn as e:
         err(str(e))
         return EXIT_NOT_LOGGED_IN
@@ -607,6 +717,9 @@ def main(argv, *, open_page=None, now=None, sleep=None) -> int:
             sp.add_argument("--video", type=Path)
             sp.add_argument("--cover", type=Path)
             sp.add_argument("--publish-at", dest="publish_at")
+            sp.add_argument("--resume-draft", dest="resume_draft", help="episode id of an empty Untitled draft")
+            sp.add_argument("--allow-no-cover", action="store_true",
+                            help="save the draft even if the cover cannot be set (prints COVER NOT SET)")
     args = p.parse_args(argv)
     stop_dir = args.stop_dir or default_stop_dir()
     try:

@@ -29,6 +29,14 @@ def run(
         help="Schedule publish (ISO datetime, e.g. 2026-05-15T10:00). "
              "Omit to save as draft.",
     ),
+    resume_draft: str = typer.Option(
+        None, "--resume-draft",
+        help="Episode id of an empty Untitled draft to continue instead of creating a new episode.",
+    ),
+    allow_no_cover: bool = typer.Option(
+        False, "--allow-no-cover",
+        help="Save the draft even if the cover cannot be set (prints COVER NOT SET).",
+    ),
     test_login: bool = typer.Option(
         False, "--test-login",
         help="Skip upload — just verify (headless) that the saved profile is logged in.",
@@ -52,6 +60,10 @@ def run(
             cmd.append(f"--cover={cover}")
         if publish_at:
             cmd.append(f"--publish-at={publish_at}")
+        if resume_draft:
+            cmd.append(f"--resume-draft={resume_draft}")
+        if allow_no_cover:
+            cmd.append("--allow-no-cover")
     console.print(f"[dim]$ {' '.join(cmd)}[/dim]")
     # The Spotify child gets its own credentials: the 2FA code the release engine passed in, nothing else.
     child_env = subprocess_env({k: os.environ[k] for k in ("SPOTIFY_2FA_CODE",) if k in os.environ})
