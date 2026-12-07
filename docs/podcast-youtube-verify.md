@@ -31,7 +31,7 @@ anything else: the release engine does not call it yet (see "Follow-up").
    never prints a code or a token.
 
 The token lives in `~/.config/sib-youtube-api/token.json` (mode 0600, written atomically). The verifier refuses a
-token file that is a symlink, owned by someone else, or readable by group/others (`chmod 600` it). It refreshes the
+token file that is a symlink, owned by someone else, or readable by group/others (`chmod 600` it), and a token directory that is a symlink or accessible to group/others (`chmod 700` it; saving tightens a directory you own to 0700). It refreshes the
 access token automatically. While the consent screen is in Testing mode Google expires the refresh token after
 7 days: run `login` again when the verifier says so. No dependency was added for auth: stdlib `urllib` does the three
 calls. Pillow (already used by `design/`) is needed for the thumbnail comparison and is now listed in
@@ -56,7 +56,7 @@ the read-only scope, so the upload risk that motivated the browser route (write 
 | `made_for_kids` | `status.selfDeclaredMadeForKids` and `status.madeForKids` | `youtube.made_for_kids` | both must equal; either missing is UNCHECKED |
 | `age_restriction` | `contentDetails.contentRating.ytRating` | `youtube.age_restricted` | restricted iff `ytAgeRestricted` |
 | `ai_disclosure` | `status.containsSyntheticMedia` | `youtube.altered_content` | missing is UNCHECKED |
-| `paid_promotion` | `status.paidProductPlacementDetails.hasPaidProductPlacement` | `youtube.paid_promotion` | absent means false |
+| `paid_promotion` | top-level part `paidProductPlacementDetails.hasPaidProductPlacement` (requested as its own `part=`) | `youtube.paid_promotion` | a missing key means false only when `snippet`, `status` and `contentDetails` came back; otherwise UNCHECKED. The flag found under `status` is UNCHECKED (unexpected place) |
 | `license` | `status.license` | `youtube.license` | `youtube` / `creativeCommon` |
 | `embeddable` | `status.embeddable` | `youtube.allow_embedding` | exact |
 | `public_stats` | `status.publicStatsViewable` | true | exact |
@@ -67,7 +67,7 @@ the read-only scope, so the upload risk that motivated the browser route (write 
 | `definition` (info) | `contentDetails.definition` | `hd` | informational, never blocks |
 | `duration` | `contentDetails.duration` | `episode.duration` | within +/- 3 s |
 | `live_broadcast` | `snippet.liveBroadcastContent` | `none` | exact |
-| `thumbnail` | largest URL in `snippet.thumbnails`, fetched from `i.ytimg.com` | the d1 thumbnail file | 64-bit dHash (9x8 grayscale, Pillow); PASS at Hamming distance <= 10 of 64. Not fetchable (private video, network) is **UNCHECKED**, never PASS: open Studio > Details > Thumbnail and compare by eye |
+| `thumbnail` | largest URL in `snippet.thumbnails`, fetched from `i.ytimg.com` | the d1 thumbnail file | all must hold: mean-color difference per channel <= 20, 16x16 grayscale mean absolute difference <= 20, and (for pictures with real structure) horizontal and vertical 64-bit dHash distance <= 10. Flat pictures are judged by color/difference only. Only 16:9 images are compared: a letterboxed 4:3 (`hqdefault`) thumbnail, an undecodable image or an unfetchable URL is **UNCHECKED**, never PASS: open Studio > Details > Thumbnail and compare by eye |
 | `comments` | `commentThreads.list?part=id&videoId=ID&maxResults=1` | `youtube.comments` | `off`: HTTP 403 `commentsDisabled` is PASS, HTTP 200 (items or not) is FAIL; `on`: the reverse; `hold` and any other error are UNCHECKED |
 
 UNCHECKED on a required field means "could not read it" and blocks READY unless you pass `--allow-unchecked FIELD`
@@ -75,6 +75,15 @@ UNCHECKED on a required field means "could not read it" and blocks READY unless 
 
 Known data note: the Studio upload does not set tags yet (the upload plan says so), so `tags` will FAIL on a video
 uploaded that way until the follow-up applies them, or until you add the tags in Studio.
+
+## Assumed field locations
+
+Written from the YouTube Data API v3 reference as remembered; there was no network access to re-read it and no
+real response has been seen. Treat these as assumed until the first live run: `snippet.{channelId,title,description,tags,categoryId,defaultLanguage,defaultAudioLanguage,liveBroadcastContent,thumbnails}`,
+`status.{privacyStatus,publishAt,uploadStatus,failureReason,rejectionReason,license,embeddable,publicStatsViewable,madeForKids,selfDeclaredMadeForKids,containsSyntheticMedia}`,
+`recordingDetails.recordingDate`, `contentDetails.{duration,definition,contentRating.ytRating}`, and the top-level `paidProductPlacementDetails.hasPaidProductPlacement`.
+The least certain are `status.containsSyntheticMedia` and `paidProductPlacementDetails`. A field missing from the response is
+UNCHECKED (never PASS) for the boolean flags, license and made-for-kids; for the string fields it is a FAIL.
 
 ## What the API cannot show (verify by eye in Studio)
 
