@@ -23,6 +23,8 @@ from scripts.podcast_lib.release.private import open_private
 SECRET_NAME = re.compile(r"(?:_API_KEY|_PAT|_TOKEN)$|^SPOTIFY_")
 # Keys this process reads itself through read_env_file; never copied into os.environ by load_nonsecret_env.
 READ_ONLY_KEYS = frozenset({"BUFFER_API_KEY", "ASANA_PAT"})
+# Never given to a child, whatever the parent has set: the visible-window switch is for a person watching a run.
+NOT_INHERITED = frozenset({"SIB_YOUTUBE_HEADED"})
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -52,6 +54,7 @@ def subprocess_env(extra: Optional[Mapping[str, str]] = None,
                    environ: Optional[Mapping[str, str]] = None) -> dict[str, str]:
     """The environment a child process gets: no credentials, plus whatever `extra` names explicitly."""
     source = os.environ if environ is None else environ
-    env = {k: v for k, v in source.items() if not is_secret_name(k) and k not in READ_ONLY_KEYS}
+    env = {k: v for k, v in source.items()
+           if not is_secret_name(k) and k not in READ_ONLY_KEYS and k not in NOT_INHERITED}
     env.update(extra or {})
     return env

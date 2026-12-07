@@ -95,11 +95,13 @@ class Upload:
 
     def __init__(self, result=None, raises=None) -> None:
         self.calls: list[ys.UploadSpec] = []
+        self.kwargs: list[dict] = []
         self.result = result if result is not None else ys.UploadResult(video_id=ID)
         self.raises = raises
 
     def __call__(self, spec, **kw):
         self.calls.append(spec)
+        self.kwargs.append(kw)
         if self.raises:
             raise self.raises
         return self.result
@@ -475,3 +477,261 @@ def test_a_recorded_release_child_token_passes_the_gate_once_through_the_root(re
     r = runner.invoke(app, _outside(repo, masters, "--video-root", str(masters), "--upload", "--visibility", "public"))
     assert r.exit_code == 0, r.output
     assert len(up.calls) == 1 and GrantStore(None, 46).load()["children"] == {}
+
+
+# ---- --headed: a visible window for the owner; SIB_YOUTUBE_HEADED=1 is the same switch ----------------
+
+RELEASE_TOKEN = "0" * 32
+
+
+def test_the_upload_is_headless_by_default(repo, monkeypatch):
+    monkeypatch.delenv(ys.HEADED_ENV, raising=False)
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0 and up.kwargs[-1]["headed"] is False
+
+
+def test_headed_option_asks_for_the_visible_window(repo, monkeypatch):
+    monkeypatch.delenv(ys.HEADED_ENV, raising=False)
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--headed"))
+    assert r.exit_code == 0 and up.kwargs[-1]["headed"] is True
+
+
+def test_the_environment_switch_alone_asks_for_the_visible_window(repo, monkeypatch):
+    monkeypatch.setenv(ys.HEADED_ENV, "1")
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0 and up.kwargs[-1]["headed"] is True
+
+
+def test_the_option_wins_over_the_environment_switch(repo, monkeypatch):
+    monkeypatch.setenv(ys.HEADED_ENV, "0")
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--headed"))
+    assert r.exit_code == 0 and up.kwargs[-1]["headed"] is True
+
+
+def test_headed_with_dry_run_is_accepted_and_does_nothing_extra(repo, monkeypatch):
+    monkeypatch.setenv(ys.HEADED_ENV, "1")
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--headed", "--dry-run"))
+    assert r.exit_code == 0 and up.calls == []
+    assert "dry run" in r.output and "headed mode" not in r.output
+
+
+def test_the_release_engine_child_ignores_headed_even_if_asked(repo, monkeypatch):
+    """Why: the engine runs unattended. A window must never be asked for by its run, flag or environment."""
+    monkeypatch.setenv("SIB_RELEASE_CHILD", RELEASE_TOKEN)
+    monkeypatch.setenv(ys.HEADED_ENV, "1")
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--headed"))
+    assert r.exit_code == 0 and up.kwargs[-1]["headed"] is False
+    assert "ignored for a release-engine run" in r.output
+
+
+# ---- --resume-video-id: finish an existing draft; no upload, no file, gate for public/scheduled ------------
+
+class Resume:
+    """Replaces youtube_studio.resume_draft; records each call and returns or raises what the test asks for."""
+
+    def __init__(self, raises=None) -> None:
+        self.calls: list = []
+        self.raises = raises
+
+    def __call__(self, spec, **kw):
+        self.calls.append((spec, kw))
+        if self.raises:
+            raise self.raises
+        return spec.video_id
+
+
+def _stub_resume(monkeypatch, resume: Resume) -> Resume:
+    monkeypatch.setattr(ys, "resume_draft", resume)
+    return resume
+
+
+def _human(monkeypatch) -> None:
+    monkeypatch.setattr(human_gate, "_stdin_tty", lambda: True)
+    monkeypatch.setattr(human_gate, "_stdout_tty", lambda: True)
+
+
+@pytest.fixture
+def resume_channel(repo, monkeypatch):  # after `repo`, which clears the variable
+    """Resume needs the channel the page must be on. The repo fixture clears it, so each resume test sets it."""
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", "UC" + "d" * 22)
+
+
+def _resume_args(root: Path, *extra: str) -> list[str]:
+    return ["46", "--resume-video-id", ID, "--thumbnail", str(root / "thumb.png"), *extra]
+
+
+
+
+@pytest.mark.parametrize("extra", [
+    ["--video", "/x/Episode46_Final.mp4"], ["--upload"], ["--video-root", "/x/y/z"],
+], ids=["video", "upload", "video-root"])
+@pytest.mark.usefixtures("resume_channel")
+def test_resume_refuses_any_option_that_would_upload_a_file(repo, monkeypatch, extra):
+    """Why: resume never uploads. Asking for a file or an upload with it is a mistake and is refused."""
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo) + extra)
+    assert r.exit_code == 2 and res.calls == []
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_resume_refuses_a_malformed_id_before_anything_else(repo, monkeypatch):
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, ["46", "--resume-video-id", "../../x"])
+    assert r.exit_code == 2 and res.calls == [] and "refused" in r.output
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_resume_dry_run_prints_the_plan_and_changes_nothing(repo, monkeypatch):
+    res = _stub_resume(monkeypatch, Resume())
+    before = _yaml(repo)
+    r = runner.invoke(app, _resume_args(repo) + ["--dry-run"])
+    assert r.exit_code == 0 and res.calls == [] and _yaml(repo) == before
+    assert "RESUME existing draft (no upload)" in r.output
+    assert ID in r.output and "Episode 46 | Jenny White" in r.output and "thumb.png" in r.output
+    assert "visibility:  private" in r.output
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_resume_dry_run_shows_the_first_300_characters_of_the_description(repo, monkeypatch):
+    _stub_resume(monkeypatch, Resume())
+    long_text = "x" * 500
+    meta = yaml.safe_load(_yaml(repo))
+    meta["episode"]["long_description"] = long_text
+    (repo / "episodes/Episode46/SIB_E46_metadata.yaml").write_text(yaml.safe_dump(meta, sort_keys=False))
+    r = runner.invoke(app, _resume_args(repo) + ["--dry-run"])
+    assert "x" * 300 in r.output and "x" * 301 not in r.output
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_resume_private_runs_without_a_gate_and_records_nothing(repo, monkeypatch):
+    """Why: the fill-only run is the owner's first step. It publishes nothing and writes no id."""
+    monkeypatch.setattr(human_gate, "_stdin_tty", lambda: False)  # no terminal: a private run still goes
+    res = _stub_resume(monkeypatch, Resume())
+    before = _yaml(repo)
+    r = runner.invoke(app, _resume_args(repo))
+    assert r.exit_code == 0 and len(res.calls) == 1
+    assert res.calls[0][0].visibility == "private"
+    assert _yaml(repo) == before  # nothing recorded for a private run
+    assert "nothing recorded" in r.output or "private" in r.output
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_resume_public_without_the_gate_is_refused_before_any_browser_launch(repo, monkeypatch):
+    """Why: the public path is the human gate's. Without a terminal it stops before the browser is opened."""
+    monkeypatch.setattr(human_gate, "_stdin_tty", lambda: False)
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo) + ["--visibility", "public"])
+    assert r.exit_code == 2 and res.calls == []
+    assert "needs an interactive terminal" in r.output or "refused" in r.output
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_resume_public_at_a_terminal_records_the_id_once_it_is_verified(repo, monkeypatch):
+    _human(monkeypatch)
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: True)
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo) + ["--visibility", "public"])
+    assert r.exit_code == 0 and len(res.calls) == 1
+    assert f"https://youtu.be/{ID}" in _yaml(repo)
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_resume_public_that_is_not_verified_records_nothing(repo, monkeypatch):
+    _human(monkeypatch)
+    monkeypatch.setattr(pub, "wait_public", lambda vid, **kw: False)
+    _stub_resume(monkeypatch, Resume())
+    before = _yaml(repo)
+    r = runner.invoke(app, _resume_args(repo) + ["--visibility", "public"])
+    assert r.exit_code == 1 and _yaml(repo) == before
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_a_failed_resume_says_nothing_was_recorded(repo, monkeypatch):
+    _stub_resume(monkeypatch, Resume(raises=ys.StudioError("resume-readback", "title differs")))
+    before = _yaml(repo)
+    r = runner.invoke(app, _resume_args(repo))
+    assert r.exit_code == 1 and "nothing recorded" in r.output and _yaml(repo) == before
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_resume_is_refused_for_the_release_engine_child(repo, monkeypatch):
+    monkeypatch.setenv("SIB_RELEASE_CHILD", "0" * 32)
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo))
+    assert r.exit_code == 2 and res.calls == []
+
+
+# ---- PR 15 round 1: headed resolution (F-3/F-11/F-14), the gate for every non-private run (F-2), the record rule
+# (F-12), and the already-recorded refusal (F-5) ----------------------------------------------------------------
+
+@pytest.mark.usefixtures("resume_channel")
+@pytest.mark.parametrize("env, flag, expected", [
+    (None, False, False), ("1", False, True), ("0", True, True), ("0", False, False), ("true", False, False),
+], ids=["default", "env-1", "option-wins", "env-0", "env-other"])
+def test_resume_resolves_headed_exactly_like_upload(repo, monkeypatch, env, flag, expected):
+    """Why (F-3, F-11, F-14): the owner's documented switch must work for resume, and the option wins over it."""
+    if env is None:
+        monkeypatch.delenv(ys.HEADED_ENV, raising=False)
+    else:
+        monkeypatch.setenv(ys.HEADED_ENV, env)
+    res = _stub_resume(monkeypatch, Resume())
+    args = _resume_args(repo, "--headed") if flag else _resume_args(repo)
+    r = runner.invoke(app, args)
+    assert r.exit_code == 0, r.output
+    assert res.calls[-1][1]["headed"] is expected
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_the_engine_child_ignores_headed_for_resume_and_is_refused_anyway(repo, monkeypatch):
+    monkeypatch.setenv("SIB_RELEASE_CHILD", "0" * 32)
+    monkeypatch.setenv(ys.HEADED_ENV, "1")
+    res = _stub_resume(monkeypatch, Resume())
+    assert runner.invoke(app, _resume_args(repo, "--headed")).exit_code == 2 and res.calls == []
+
+
+@pytest.mark.usefixtures("resume_channel")
+@pytest.mark.parametrize("extra", [["--visibility", "unlisted"], ["--visibility", "public", "--publish-at", "2031-01-02T07:00"]],
+                         ids=["unlisted", "scheduled"])
+def test_an_unlisted_or_scheduled_resume_without_a_terminal_is_refused_before_any_browser(repo, monkeypatch, extra):
+    """Why (F-2): every non-private resume is the gate's. Without a person at a terminal nothing is opened."""
+    monkeypatch.setattr(human_gate, "_stdin_tty", lambda: False)
+    res = _stub_resume(monkeypatch, Resume())
+    before = _yaml(repo)
+    r = runner.invoke(app, _resume_args(repo, *extra))
+    assert r.exit_code == 2 and res.calls == [] and _yaml(repo) == before
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_an_unlisted_resume_at_a_terminal_records_nothing(repo, monkeypatch):
+    """Why (F-12): the id is recorded only when the final visibility is public or scheduled."""
+    _human(monkeypatch)
+    res = _stub_resume(monkeypatch, Resume())
+    before = _yaml(repo)
+    r = runner.invoke(app, _resume_args(repo, "--visibility", "unlisted"))
+    assert r.exit_code == 0 and len(res.calls) == 1 and _yaml(repo) == before
+    assert res.calls[0][0].visibility == "unlisted"
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_a_scheduled_resume_at_a_terminal_records_the_id(repo, monkeypatch):
+    _human(monkeypatch)
+    _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo, "--visibility", "public", "--publish-at", "2031-01-02T07:00"))
+    assert r.exit_code == 0 and f"https://youtu.be/{ID}" in _yaml(repo)
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_a_different_id_already_recorded_refuses_the_resume(repo, monkeypatch):
+    """Why (F-5): a second video must never be finished for an episode that already has one."""
+    meta = yaml.safe_load(_yaml(repo))
+    meta["episode"]["links"] = {"youtube_full": "https://youtu.be/BBBBBBBBBBB"}
+    (repo / "episodes/Episode46/SIB_E46_metadata.yaml").write_text(yaml.safe_dump(meta, sort_keys=False))
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo))
+    assert r.exit_code == 2 and res.calls == [] and "finishing a second video" in r.output
