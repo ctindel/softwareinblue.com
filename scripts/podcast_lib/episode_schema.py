@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import copy
 import re
-import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -79,8 +78,9 @@ def _check_field(key: str, kind: str, allowed: tuple[str, ...], v: Any) -> Optio
             return f"{key}: must not be blank or start or end with whitespace, got {v!r}"
         if len(v) > BADGE_MAX_CHARS:
             return f"{key}: at most {BADGE_MAX_CHARS} characters (the pill sits in a corner), got {len(v)}"
-        if any(unicodedata.category(c).startswith("C") for c in v):
-            return f"{key}: no newlines or control characters, got {v!r}"
+        if any(not 0x20 <= ord(c) <= 0x7E for c in v):
+            return (f"{key}: badge text must be printable ASCII: the thumbnail font cannot render other "
+                    f"characters, got {v!r}")
         return None
     if kind == "lang":
         return None if _is_text(v) and _LANG.fullmatch(v) else f"{key}: must be a language tag like en-US, got {v!r}"

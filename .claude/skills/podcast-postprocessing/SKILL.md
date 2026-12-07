@@ -183,8 +183,9 @@ call the model, through headless `claude -p` with tools disabled.
    separate change. `publish-clip-youtube` still titles from `clips[].overlay_text`.
 4. `podcast thumbnail EPISODE` renders D1 and D2 for the episode through
    `design/gen_sib_exports.py` (loaded via `design/gen_clip_thumbnails.py::load_exports`),
-   (no red "NEW" pill by default; set `youtube.thumbnail_badge` in the metadata YAML, 1-12 characters, to draw one),
-   then the clip quote cards for every clip whose quotes were reviewed (see step 5). A clip that fails
+   then the clip quote cards for every clip whose quotes were reviewed (see step 5). Neither the D1/D2
+   thumbnails nor the clip cards carry a red pill by default; to draw one on both, set
+   `youtube.thumbnail_badge` in the metadata YAML (printable ASCII, 1-12 characters). A clip that fails
    (missing or bad `quotes.json`, or a render error) is reported, the other clips still render,
    and the command exits 2 for an unsafe base or corrupt file (see step 5).
 5. `podcast clip-thumbnail EPISODE [CLIP]` renders only the clip quote cards. Quotes are pending

@@ -44,7 +44,7 @@ def test_sizes_are_exact(exp) -> None:
 def test_highlight_is_painted_in_style_color(exp) -> None:
     red = _count(gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1080, 1920, "d1"), (220, 38, 38))
     no_hl = _count(gct.render_clip_quote(exp, QUOTE, None, 1080, 1920, "d1"), (220, 38, 38))
-    # The "NEW" badge is red in both; the extra red pixels come from the rectangle.
+    # Cards carry no badge by default, so the extra red pixels come from the rectangle.
     assert red > no_hl + 2000, (red, no_hl)
 
 
@@ -253,7 +253,7 @@ def test_wide_clip_card_without_pill_centres_the_block_in_the_freed_space(exp, m
     badged_img = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1920, 1080, "d1")
     # the pill is the first ink when drawn; compare against the first row below it
     px = badged_img.convert("RGB").load()
-    pill_bottom = max(y for y in range(200) if px[40, y] == RED)
+    pill_bottom = max(y for y in range(300) if px[84, y] == RED)
     badged_top = next(y for y in range(pill_bottom + 2, 1080)
                       if any(px[x, y] != px[2, 540] for x in range(0, 1100, 3)))
     assert none < badged_top - 10, (none, badged_top)
