@@ -6,6 +6,7 @@ reimplemented. Steps whose command is not final yet report `blocked` with
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import re
@@ -13,13 +14,14 @@ import secrets
 import sys
 import urllib.parse
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
 from typing import Callable, Optional
 
-from .. import config, outbound, youtube_studio
+from .. import asset_sync, config, outbound, spotify_profile_lock, youtube_studio
 from . import amplify, feed, pages, site_assets
 from .advance import NotReadyToApprove, Outcome, Step
-from .context import Context, clear_secret, read_secret
+from .context import Context
 from .private import open_private, private_dir
 from .intake import YOUTUBE_LOGIN_CACHE, load_meta, update_meta, yget, yset
 from .redact import redact
@@ -35,7 +37,6 @@ MAX_CONSECUTIVE_ERRORS = 5  # transient AWS / HTTP errors tolerated in a row bef
 UNCONFIRMED = -1  # pid marker: a start was recorded but the spawn result was never saved
 # Steps that act outside; `retry` of these refuses without --force once an attempt was recorded.
 ATTEMPT_GUARDED = ("youtube_publish", "spotify_publish")
-SPOTIFY_2FA_MARKER = "Enter the Spotify verification code"  # printed by spotify_browser.py before input()
 FORBIDDEN_PATH = re.compile(r"(^|/)\.env(\.|$)|credential|\.pem$|_release_state\.json|\.events\.jsonl|\.lock$|\.rc$",
                             re.I)
 
@@ -234,6 +235,42 @@ def publish_site_assets(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     return Outcome("done", "site images: " + ", ".join(f"{name} {status}" for name, status in results))
 
 
+def _sync_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
+    """Done when a fresh plan has nothing to copy locally and nothing to upload (the ledger is the Drive record)."""
+    try:
+        plan = asset_sync.plan_episode(str(ctx.episode), local=True, drive=True)
+    except Exception:  # not done: sync_assets reports why, labelled and scrubbed (the engine's generic handler would not)
+        return None
+    if plan.copies or any(not asset_sync.up_to_date(plan.ledger.get(s.rel), s) for s in plan.sources):
+        return None
+    return Outcome("done", f"{len(plan.sources)} generated files match the local archive and the Drive ledger")
+
+
+def sync_assets(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
+    """Copy the episode's generated folder to the local archive and to the private Drive folder (one way, never deletes).
+
+    Nothing depends on this step. A failure is reported with the link it broke and holds nothing else.
+    """
+    if not go:
+        return Outcome("blocked", f"sync-assets {ctx.episode}: copy the generated folder to the local archive and "
+                                  "upload it to Drive (private, one way)")
+    out = StringIO()
+    try:
+        with contextlib.redirect_stdout(out):  # the sync's progress lines go into the message, not into --json output
+            asset_sync.sync_episode(str(ctx.episode), go=True)
+    except asset_sync.SyncBusy as e:
+        return Outcome("waiting", asset_sync.scrub(f"sync-assets: {e}"), next_check_in=300)
+    except asset_sync.SyncFailed as e:  # the link is named; its message has no local path (see asset_sync.scrub)
+        return Outcome("failed", asset_sync.scrub(f"sync-assets: {e}"))
+    except asset_sync.SyncRefused as e:
+        return Outcome("failed", asset_sync.scrub(f"sync-assets: refused: {e}"))
+    except Exception as e:  # any other error: labelled "unexpected", and an OSError gives only its strerror, never its path
+        detail = e.strerror if isinstance(e, OSError) and e.strerror else str(e)
+        return Outcome("failed", asset_sync.scrub(f"sync-assets: unexpected: {type(e).__name__}: {detail}"))
+    lines = [ln.strip() for ln in out.getvalue().splitlines() if ln.strip()]
+    return Outcome("done", asset_sync.scrub("sync-assets: " + (" | ".join(lines) or "nothing to do")))
+
+
 def _guest_page_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
     slug = yget(load_meta(ctx), "episode.guest.slug")
     if slug and (ctx.repo / pages.guest_page_path(slug)).exists():
@@ -294,6 +331,31 @@ def _master_video(ctx: Context, state: ReleaseState) -> str:
     return _need_file(Path(_arg(video, "master_video")), "the master video")
 
 
+def _video_root_for(ctx: Context, state: ReleaseState) -> Optional[str]:
+    """--video-root for a master video outside the repo's episodes/: the intake's episode_folder, validated.
+
+    None for a video inside episodes/. Only the intake fact is used (never free text), and the video must sit
+    inside that folder, so the root the child is given is the one the operator's answer named.
+    """
+    if not state.facts.get("master_video"):
+        return None  # youtube_publish itself refuses a missing video; the approval digest only needs to not crash
+    video = Path(_arg(state.facts["master_video"], "master_video")).resolve()
+    if (ctx.repo / "episodes").resolve() in video.parents:
+        return None
+    folder = state.facts.get("episode_folder")
+    if not folder:
+        raise NotReadyToApprove("the master video is outside episodes/: answer episode_folder (its folder is the "
+                                "video root for the upload)")
+    try:
+        root = youtube_studio.check_video_root(_arg(folder, "episode_folder"), repo=ctx.repo)
+    except youtube_studio.SpecError as e:
+        raise NotReadyToApprove(f"the master video is outside episodes/ and its folder cannot be the video "
+                                f"root: {e}") from None
+    if os.path.commonpath([str(root), str(video)]) != str(root):
+        raise NotReadyToApprove(f"the master video {video} is not inside the episode folder {root}")
+    return str(root)
+
+
 def _forget_youtube_login(ctx: Context) -> None:
     """A 75/76 means the cached sign-in is no longer true: the next intake must check again."""
     (ctx.log_dir / YOUTUBE_LOGIN_CACHE).unlink(missing_ok=True)
@@ -325,10 +387,14 @@ def youtube_publish(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
                                 "public, or publish now")
     polling = go and bool(state.step("youtube_publish").get("pid"))  # argv is only used to start
     # --upload is part of what a go approves: the preview shows it, and only a go ever starts the child.
-    argv = [] if polling else _podcast("publish-episode-youtube", ctx.episode, f"--visibility={visibility}",
-                                       f"--video={_master_video(ctx, state)}",
-                                       f"--thumbnail={_need_file(_thumb(ctx), 'the YouTube thumbnail')}",
-                                       "--upload")
+    argv: list[str] = []
+    if not polling:
+        root = _video_root_for(ctx, state)
+        argv = _podcast("publish-episode-youtube", ctx.episode, f"--visibility={visibility}",
+                        f"--video={_master_video(ctx, state)}",
+                        *([f"--video-root={root}"] if root else []),
+                        f"--thumbnail={_need_file(_thumb(ctx), 'the YouTube thumbnail')}",
+                        "--upload")
     if scheduled:
         parse_publish_time(when)  # ValueError (-> failed) if it is not a time
         argv += [] if polling else [f"--publish-at={_arg(when, 'youtube_publish_at')}"]
@@ -414,7 +480,6 @@ def _in_anchor(ctx: Context, state: ReleaseState) -> Optional[feed.FeedItem]:
 def _spotify_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
     item = _in_anchor(ctx, state)
     if item:
-        clear_secret(ctx, "spotify_2fa_code")
         return Outcome("done", f"already in the Anchor feed as '{item.title}'")
     return None
 
@@ -439,6 +504,15 @@ def _record_spotify_link(ctx: Context, log: Path) -> Optional[str]:
     return url
 
 
+def _spotify_blocked_rc(ctx: Context) -> dict[int, tuple[str, str]]:
+    """The uploader exits 75 before touching Spotify when the saved profile is logged out (like youtube's 75)."""
+    return {spotify_profile_lock.EXIT_NOT_LOGGED_IN: (
+        "spotify_login_confirmed",
+        "the saved Spotify profile is not logged in: run: "
+        f"python3 podcast.py publish-episode-spotify {ctx.episode} --login in a terminal, log in, then answer "
+        "yes and give a new go")}
+
+
 def spotify_publish(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     polling = go and bool(state.step("spotify_publish").get("pid"))  # argv is only used to start
     argv = [] if polling else _podcast(
@@ -448,31 +522,24 @@ def spotify_publish(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     if not go:
         return Outcome("blocked_on_user", _shown(argv))
     st = state.step("spotify_publish")
-    started = bool(st.get("pid"))
-    if not started:  # about to start, not polling
+    if not st.get("pid"):  # about to start, not polling
         late = _when_problem(ctx, state, "publish_at", "Spotify publish")
         if late:
             return late
-    code = read_secret(ctx, "spotify_2fa_code")
-    # The one-time code reaches the child through its environment only: never argv, state or events.
     out = _detached(ctx, state, "spotify_publish", argv, "Spotify publish",
-                    env={"SPOTIFY_2FA_CODE": code} if code and not started else None)
-    if code and not started and out.status == "running":
-        clear_secret(ctx, "spotify_2fa_code")  # spent: handed to the child
-    log = ctx.log_dir / "spotify_publish.log"
-    if out.status == "failed" and "rc=" in out.message and not code and log.exists() \
-            and SPOTIFY_2FA_MARKER in log.read_text(errors="replace"):
-        return Outcome("blocked_on_user", "Spotify asked for a 2FA code", facts={"spotify_2fa_requested": True},
-                       fields={"needs": ["spotify_2fa_code"], "pid": None})
+                    blocked_rc=_spotify_blocked_rc(ctx))
+    if out.status == "blocked_on_user":  # logged out: ask the owner, and forget any earlier confirmation
+        return Outcome(out.status, out.message, fields=out.fields,
+                       facts={"spotify_login_required": True, "spotify_login_confirmed": ""})
     if out.status in ("done", "failed"):
-        clear_secret(ctx, "spotify_2fa_code")
-        facts: dict = {"spotify_2fa_requested": False}
+        facts: dict = {"spotify_login_required": False}
         if out.status == "done":
-            url = _record_spotify_link(ctx, log)
+            url = _record_spotify_link(ctx, ctx.log_dir / "spotify_publish.log")
             if url:
                 facts["spotify_url"] = url
         return Outcome(out.status, out.message, facts=facts)
-    return out
+    return Outcome(out.status, out.message, facts={"spotify_login_required": False}, fields=out.fields,
+                   next_check_in=out.next_check_in)
 
 
 def wait_anchor_feed(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
@@ -491,12 +558,39 @@ def wait_anchor_feed(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
 
 # ---- publish-site ------------------------------------------------------------------
 
+def _body(page_text: str) -> list[str]:
+    """The page body (after the front matter) as lines without trailing spaces and without blank edges."""
+    body = page_text.split("\n+++\n", 1)[-1]
+    return [ln.rstrip() for ln in body.strip().split("\n")]
+
+
+def _stale_body(ctx: Context, text: str, vid: str, rel: str) -> Optional[str]:
+    """Why an existing page body is not the template render (naming the first differing line), or None."""
+    try:
+        want = _body(pages.render_episode_page(load_meta(ctx), vid))
+    except (pages.PageError, ValueError) as e:
+        return (f"episode page: {rel} exists and its body cannot be checked against the template ({e}); fix the "
+                "metadata, or pass --keep-page-body to keep the existing body")
+    have = _body(text)
+    for i in range(max(len(want), len(have))):
+        a = have[i] if i < len(have) else "<end of page>"
+        b = want[i] if i < len(want) else "<end of render>"
+        if a != b:
+            return (f"episode page: the body of {rel} differs from the template render at line {i + 1} of the body: "
+                    f"page has {a!r}, render has {b!r}. Delete the file to regenerate it, fix it by hand, or pass "
+                    "--keep-page-body to keep the existing body")
+    return None
+
+
 def episode_page(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     vid = _checked_id(state.facts["youtube_id"], "fact youtube_id")
     rel = pages.episode_page_path(ctx.episode)
     path = ctx.repo / rel
     if path.exists():
         text = path.read_text()
+        stale = None if ctx.keep_page_body else _stale_body(ctx, text, vid, rel)
+        if stale:
+            return Outcome("failed", stale)
         if f'youtube = "{vid}"' in text:
             return Outcome("done", f"{rel} already has youtube id {vid}")
         if '\nyoutube = ""\n' in text:  # page prepared before the video existed
@@ -817,10 +911,12 @@ def _media_inputs(ctx: Context, state: ReleaseState) -> dict:
 def _youtube_inputs(ctx: Context, state: ReleaseState) -> dict:
     f = state.facts
     when = f.get("youtube_publish_at")
+    root = _video_root_for(ctx, state)  # bound into the approval only when it is passed: in-repo digests are unchanged
     return {**_media_inputs(ctx, state),
             **{k: f.get(k) for k in ("youtube_visibility", "youtube_publish_at", "master_video")},
             "youtube_channel": youtube_studio.configured_channel(),
-            "youtube_publish_instant": _instant(when) if when else None}
+            "youtube_publish_instant": _instant(when) if when else None,
+            **({"youtube_video_root": root} if root else {})}
 
 
 def _spotify_inputs(ctx: Context, state: ReleaseState) -> dict:
@@ -869,4 +965,7 @@ def build_steps() -> list[Step]:
              link="Amplify build"),
         Step("verify_podtrac_feed", S, verify_podtrac_feed, deps=("wait_amplify_build",), poll_s=120,
              link="Podtrac feed"),
+        # Last, and depended on by nothing: a Drive problem is reported, never a reason to hold a publish or deploy.
+        Step("sync_assets", S, sync_assets, deps=("thumbnails", "publish_site_assets"), probe=_sync_done,
+             timeout_s=3600, poll_s=300, link="sync-assets"),
     ]

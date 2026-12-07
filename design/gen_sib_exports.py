@@ -51,6 +51,8 @@ GUEST_SLUG = sys.argv[2] if len(sys.argv) > 2 else "robertakang"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))  # the folder rule lives in scripts/podcast_lib/config.py
 from scripts.podcast_lib.config import generated_dir  # noqa: E402
+# _hl_re is the one highlight matcher, shared with the loader's warning (see highlight_pattern).
+from scripts.podcast_lib.episode_meta import highlight_pattern as _hl_re, load_episode_meta  # noqa: E402
 
 # Tracked inputs (headshot, balloon illustrations) stay in the site tree.
 EPISODE_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EPISODE_ID}"
@@ -144,47 +146,23 @@ GUEST_NAME, GUEST_TITLE, GUEST_TITLE_SHORT = _read_guest_meta(GUEST_SLUG)
 print(f"Guest: {GUEST_NAME!r} / {GUEST_TITLE!r}")
 
 
-def _read_episode_tagline() -> tuple[str, list[str]]:
-    """Pull the provocative quote + highlight phrase(s) from the SIB episode
-    metadata YAML at episodes/Episode<NN>/SIB_E<NN>_metadata.yaml. This is
-    the canonical home of all SIB-internal episode metadata — never the
-    Hugo .md frontmatter. Falls back to placeholder if missing so the
-    `print` below makes it obvious.
-
-    The `tagline_highlight` field accepts a single phrase ("optionality")
-    OR a pipe-delimited list of phrases ("Cloudflare|threats") — every
-    case-insensitive whole-phrase match in the tagline is rendered with the
-    highlight treatment (red box for diary, color+underline for face-forward,
-    etc.). Empty string → no highlights."""
-    yaml_path = (
-        REPO_ROOT / "episodes"
-        / f"Episode{EPISODE_ID}"
-        / f"SIB_E{EPISODE_ID}_metadata.yaml"
-    )
-    tagline = "(missing tagline)"
-    highlights: list[str] = []
-    if yaml_path.exists():
-        text = yaml_path.read_text()
-        tm = re.search(r'^\s+tagline:\s*"([^"]+)"', text, re.MULTILINE)
-        hm = re.search(r'^\s+tagline_highlight:\s*"([^"]*)"', text, re.MULTILINE)
-        if tm:
-            tagline = tm.group(1)
-        if hm:
-            raw = hm.group(1)
-            highlights = [p.strip() for p in raw.split('|') if p.strip()]
-    return tagline, highlights
-
-QUOTE_TAGLINE, QUOTE_HIGHLIGHTS = _read_episode_tagline()
+# The provocative quote + highlight phrase(s) come from episodes/Episode<NN>/SIB_E<NN>_metadata.yaml,
+# the canonical home of SIB-internal episode metadata (never the Hugo .md frontmatter). A missing or
+# empty tagline raises here, so no variant renders a placeholder.
+# Enforced by test_missing_or_empty_tagline_fails_loudly (tests/test_episode_meta.py).
+# `tagline_highlight` takes one phrase or a pipe-delimited list; each whole-phrase match in the tagline
+# (_hl_re, case-insensitive) gets the highlight treatment (red box for diary, color+underline for face-forward).
+EPISODE_META = load_episode_meta(
+    REPO_ROOT / "episodes" / f"Episode{EPISODE_ID}" / f"SIB_E{EPISODE_ID}_metadata.yaml",
+    expected_number=EPISODE_DISPLAY,
+)
+QUOTE_TAGLINE = EPISODE_META.tagline
+# Optional red pill top-left on D1/D2 (youtube.thumbnail_badge, e.g. "NEW" or "EP 46"); "" = no pill.
+# Pinned by tests/test_thumbnail_badge.py.
+BADGE_TEXT = EPISODE_META.thumbnail_badge
+QUOTE_HIGHLIGHTS = list(EPISODE_META.highlights)
 QUOTE_FULL_TEXT = f'"{QUOTE_TAGLINE}"'
 print(f"Tagline: {QUOTE_FULL_TEXT}   highlights={QUOTE_HIGHLIGHTS!r}")
-
-
-def _hl_re(phrase: str) -> "re.Pattern[str]":
-    """Matcher for a highlight phrase. Uses (?<!\\w)/(?!\\w) rather than \\b:
-    \\b needs a word character on the phrase's edge, so a phrase such as '6%'
-    never matched. Identical to \\b for phrases that start and end with word
-    characters."""
-    return re.compile(r'(?<!\w)' + re.escape(phrase) + r'(?!\w)', re.IGNORECASE)
 
 
 def _highlight_match_spans() -> list[tuple[int, int]]:
@@ -1434,16 +1412,19 @@ def render_diary(variant, w, h):
         avail_w = text_w - 2 * pad_h
         draw = ImageDraw.Draw(canvas)
 
-        # NEW badge top-left
-        badge_size = max(round(11 * s), 9)
-        f_badge = font(HN_BLACK, badge_size)
-        b_w, b_h = text_size(draw, "NEW", f_badge)
-        bpx = max(round(7 * s), 4); bpy = max(round(4 * s), 3)
-        rounded_rect_fill(canvas,
-                          (pad_h, pad_v, pad_h + b_w + 2*bpx, pad_v + b_h + 2*bpy),
-                          radius=max(round(4*s), 3), fill=DIARY_RED)
-        draw.text((pad_h + bpx, pad_v + bpy), "NEW", font=f_badge, fill=WHITE, anchor="lt")
-        badge_bottom = pad_v + b_h + 2*bpy
+        # Optional badge top-left (only when youtube.thumbnail_badge is set)
+        badge_bottom = pad_v
+        if BADGE_TEXT:
+            badge_size = max(round(11 * s), 9)
+            f_badge = font(HN_BLACK, badge_size)
+            b_w, b_h = text_size(draw, BADGE_TEXT, f_badge)
+            bpx = max(round(7 * s), 4)
+            bpy = max(round(4 * s), 3)
+            rounded_rect_fill(canvas,
+                              (pad_h, pad_v, pad_h + b_w + 2*bpx, pad_v + b_h + 2*bpy),
+                              radius=max(round(4*s), 3), fill=DIARY_RED)
+            draw.text((pad_h + bpx, pad_v + bpy), BADGE_TEXT, font=f_badge, fill=WHITE, anchor="lt")
+            badge_bottom = pad_v + b_h + 2*bpy
 
         # Footer (small wordmark + ep#) at bottom
         title_size = max(round(11 * s), 9)
@@ -1511,11 +1492,15 @@ def render_diary(variant, w, h):
     pad_v = max(round(18 * s), 12)
     avail_w = w - 2 * pad_h
 
-    # NEW badge measurement (paint after scrim so it stays on top of the photo).
-    badge_size = max(round(13 * s), 10)
-    f_badge = font(HN_BLACK, badge_size)
-    b_w, b_h = text_size(draw, "NEW", f_badge)
-    bpx = max(round(8 * s), 5); bpy = max(round(5 * s), 3)
+    # Optional badge measurement (painted after the scrim so it stays on top of the photo).
+    badge_reserve = 0   # vertical space the pill takes at the top; 0 when there is no pill
+    if BADGE_TEXT:
+        badge_size = max(round(13 * s), 10)
+        f_badge = font(HN_BLACK, badge_size)
+        b_w, b_h = text_size(draw, BADGE_TEXT, f_badge)
+        bpx = max(round(8 * s), 5)
+        bpy = max(round(5 * s), 3)
+        badge_reserve = b_h + 2*bpy + max(round(16*s), 10)
 
     # Footer fonts (compute first so we know how much room is left for text)
     title_size = max(round(13 * s), 10)
@@ -1537,7 +1522,7 @@ def render_diary(variant, w, h):
 
     max_line_size = round((72 if kind == "vertical" else 58) * s)
     line_size = max(max_line_size, 24)
-    avail_v = foot_y - text_gap_to_footer - (pad_v + b_h + 2*bpy + max(round(16*s), 10))
+    avail_v = foot_y - text_gap_to_footer - (pad_v + badge_reserve)
     while line_size > 18:
         f_line = font(HN_BLACK, line_size)
         ascent, descent = f_line.getmetrics()
@@ -1570,11 +1555,12 @@ def render_diary(variant, w, h):
         _diary_scrim(w, h - scrim_top, fade_h=solid_top_y - scrim_top),
         (0, scrim_top))
 
-    # NEW badge — painted after scrim so it always sits on top.
-    rounded_rect_fill(canvas,
-                      (pad_h, pad_v, pad_h + b_w + 2*bpx, pad_v + b_h + 2*bpy),
-                      radius=max(round(4*s), 3), fill=DIARY_RED)
-    draw.text((pad_h + bpx, pad_v + bpy), "NEW", font=f_badge, fill=WHITE, anchor="lt")
+    # Optional badge — painted after scrim so it always sits on top.
+    if BADGE_TEXT:
+        rounded_rect_fill(canvas,
+                          (pad_h, pad_v, pad_h + b_w + 2*bpx, pad_v + b_h + 2*bpy),
+                          radius=max(round(4*s), 3), fill=DIARY_RED)
+        draw.text((pad_h + bpx, pad_v + bpy), BADGE_TEXT, font=f_badge, fill=WHITE, anchor="lt")
 
     hl_pad_x = max(round(line_size * 0.18), 4)
     line_advance = font_h + 2 * hl_pad_y + line_gap

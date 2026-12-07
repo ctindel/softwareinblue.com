@@ -96,17 +96,20 @@ def _config_dir(account: str) -> Path:
     return Path("~/.config").expanduser() / account
 
 
-def _gws(args: list[str], timeout: int = GWS_TIMEOUT_S, account: Optional[str] = None) -> Any:
+def _gws(args: list[str], timeout: int = GWS_TIMEOUT_S, account: Optional[str] = None,
+         cwd: Optional[Path] = None) -> Any:
     """Run `gws <args>` as `account` (default: the first in the chain) and parse its JSON.
 
     The env carries only PATH, HOME and the config dir. It runs in a fresh temp directory: gws writes a stray
-    download.html into its working directory on some calls, and that must never land in the repo."""
+    download.html into its working directory on some calls, and that must never land in the repo. `cwd` names the
+    working directory instead, for an --upload, which gws accepts only inside its working directory."""
     account = account or gws_accounts()[0]
     env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
            "GOOGLE_WORKSPACE_CLI_CONFIG_DIR": str(_config_dir(account))}
     try:
         with tempfile.TemporaryDirectory(prefix="gws-") as scratch:
-            proc = subprocess.run(["gws", *args], capture_output=True, text=True, env=env, cwd=scratch,
+            proc = subprocess.run(["gws", *args], capture_output=True, text=True, env=env,
+                                  cwd=scratch if cwd is None else cwd,
                                   stdin=subprocess.DEVNULL, timeout=timeout)
     except subprocess.TimeoutExpired as e:
         raise DriveError(f"gws {' '.join(args[:3])} timed out") from e
@@ -179,6 +182,13 @@ def ensure_episode_folder(episode: int, *, create: bool) -> Optional[str]:
     return _check_id(made.get("id", ""))
 
 
+def upload_location(path: Path) -> tuple[str, str]:
+    """(working directory, --upload value) for one local file. gws takes --upload only for a path inside its working
+    directory (an absolute path is refused), so the directory is the file's real parent and the value is ./<basename>.
+    The ./ also keeps a name that starts with '-' from being read as a flag."""
+    return os.path.realpath(path.parent), f"./{path.name}"
+
+
 def ensure_uploaded(local: Path, folder_id: str, *, expect_md5: Optional[str] = None) -> str:
     """The Drive id of `local` under `folder_id`. Reused only when size, md5 and owner all match this file.
 
@@ -199,10 +209,11 @@ def ensure_uploaded(local: Path, folder_id: str, *, expect_md5: Optional[str] = 
             raise DriveError(f"{local.name} already exists in the Episode folder but is not this file "
                              "(size, md5 or owner differ); resolve it in Drive by hand")
         return _check_id(found.get("id", ""))
+    cwd, upload = upload_location(local)
     made = _gws(["drive", "files", "create",
                  "--json", json.dumps({"name": local.name, "parents": [folder_id]}),
-                 "--upload", str(local), "--upload-content-type", clip_files.mime_for(local)],
-                timeout=upload_timeout(size))
+                 "--upload", upload, "--upload-content-type", clip_files.mime_for(local)],
+                timeout=upload_timeout(size), cwd=cwd)
     file_id = _check_id(made.get("id", ""))
     stored = _drive_meta(file_id).get("md5Checksum")
     if stored != md5:

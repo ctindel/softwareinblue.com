@@ -6,7 +6,7 @@ exit code it gives.
 
 Dry run is the default: it prints the counts and bytes that --go would copy and upload, reads the source and the
 ledger, and calls no gws command and writes nothing. --go runs, one episode at a time, and stops at the first broken
-link (the message names it: local_copy, drive_auth, drive_folder, drive_upload:<path>, verify:<path>, ledger).
+link (the message names it: plan, local_copy, drive_auth, drive_folder, drive_upload:<path>, verify:<path>, ledger).
 Exit codes: 0 done or dry run; 1 failed (the link is named; progress already recorded is kept); 2 refused (nothing
 changed: bad arguments, an unsafe state, or another sync running).
 """
@@ -30,7 +30,7 @@ def run(episode: Optional[str], *, local: bool, drive: bool, go: bool, allow_fal
             raise SyncRefused("nothing to do: --local-only and --drive-only exclude each other")
         ids = [episode] if episode is not None else asset_sync.discover_episodes()
         if not ids:
-            raise SyncRefused(f"no Episode folders under {asset_sync.generated_root()}")
+            raise SyncRefused("no Episode folders under the generated folder")
 
         def sync_all() -> None:
             # Every episode is planned (id, sources, local destination, Drive root, ledger) before the first write,
@@ -48,10 +48,14 @@ def run(episode: Optional[str], *, local: bool, drive: bool, go: bool, allow_fal
             print("dry run: nothing copied or uploaded. The Drive count is from the ledger only; add --go to do it.")
         return 0
     except SyncRefused as e:
-        print(f"refused: {e}", file=sys.stderr)
+        print(f"refused: {asset_sync.scrub(str(e))}", file=sys.stderr)
         return 2
     except SyncFailed as e:
-        print(f"failed at {e}", file=sys.stderr)
+        print(f"failed at {asset_sync.scrub(str(e))}", file=sys.stderr)
+        return 1
+    except Exception as e:  # never a traceback: a stray OSError would name a local path
+        detail = e.strerror if isinstance(e, OSError) and e.strerror else str(e)  # an OSError's text names its file
+        print(f"failed: unexpected {type(e).__name__}: {asset_sync.scrub(detail)}", file=sys.stderr)
         return 1
 
 

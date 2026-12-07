@@ -18,6 +18,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from scripts.podcast_lib import youtube_studio as ys
+from urllib.parse import urlsplit
+
 from scripts.podcast_lib.youtube_studio import SELECTORS, StudioError, UploadSpec
 
 # Captured at import, before any fixture patches the module: the real launcher, so its kwargs can be checked.
@@ -54,6 +56,8 @@ class FakeLocator:
         return FakeLocator(self.page, _key_for(role, name.pattern), scope=self.key)
 
     def count(self) -> int:
+        if self.key in self.page.counts:  # a test can say how many elements match (duplicate names)
+            return self.page.counts[self.key]
         return 1 if self.key in self.page.present else 0
 
     def is_visible(self) -> bool:
@@ -67,6 +71,9 @@ class FakeLocator:
 
     def click(self) -> None:
         self.page.clicks.append(self.key)
+        self.page.on_click(self.key)
+        if self.key == "show_more":  # Show more reveals the advanced fields, the language box among them
+            self.page.visible.add("language_box")
         if self.key.startswith("visibility_") or self.key == "not_made_for_kids":
             self.page.checked = {k for k in self.page.checked if not k.startswith("visibility_")}
             self.page.checked.add(self.key)
@@ -86,10 +93,55 @@ class FakeLocator:
 
     def set_input_files(self, path: str) -> None:
         self.page.uploads.append((self.key, path))
+        n = len(self.page.uploads)
+        if n in self.page.accept_on:  # this selection is accepted: the details form appears
+            self.page.visible.add("title_box")
+        self.page.on_file_set(self.page, n)
 
     def wait_for(self, state: str, timeout: int) -> None:
         if self.key not in self.page.visible:
             raise TimeoutError(f"{self.key} never became {state} within {timeout} ms")
+
+
+class FakeComboLocator(FakeLocator):
+    """A combobox lookup. count() is how many comboboxes on the page have an accessible name the pattern matches."""
+
+    def __init__(self, page: "FakePage", key: str, name) -> None:
+        super().__init__(page, key)
+        self.name = name
+
+    def count(self) -> int:
+        if self.key in self.page.counts:
+            return self.page.counts[self.key]
+        if self.key not in self.page.present:
+            return 0
+        return sum(1 for k, n in self.page.combobox_names.items()
+                   if self.name.search(n) and (k in self.page.present or k not in SELECTORS and k.endswith("_box")))
+
+
+class FakeOption:
+    """The language list's options, looked up by role and exact label. Clicking one shows its label in the box."""
+
+    def __init__(self, page: "FakePage", name) -> None:
+        self.page = page
+        self.name = name
+
+    @property
+    def first(self) -> "FakeOption":
+        return self
+
+    def _matches(self) -> list[str]:
+        return [o for o in self.page.language_options if self.name.search(o)]
+
+    def count(self) -> int:
+        return len(self._matches())
+
+    def click(self) -> None:
+        self.page.clicks.append("language_option")
+        label = self._matches()[0]
+        self.page.language_choices.append(label)
+        if self.page.language_sticks:
+            self.page.values["language_box"] = label
 
 
 class _FileChooser:
@@ -126,13 +178,40 @@ class FakePage:
         self.body = "YouTube Studio"
         self.gotos: list[str] = []
         self.on_goto = lambda url: None
+        self.dialogs: list["FakeDialog"] = []  # every role=dialog element, in DOM order
+        self.dialog_clicks: list[tuple[str, str]] = []  # (heading, button name) for each click on a dialog
+        self.accept_on: set[int] = set()  # file selections (1-based) after which the details form appears
+        self.form_on_dismiss = False  # closing any dialog makes the details form appear
+        self.on_file_set = lambda page, n: None  # hook: runs after each file selection
+        self.on_click = lambda key: None  # hook: runs after each click on a SELECTORS element
+        self.on_dialog_click = lambda dialog, name: None  # hook: runs after a click on a dialog's button
+        self.counts: dict[str, int] = {}  # how many elements a SELECTORS key matches (default: 1 if present)
+        self.hrefs: list[str] = []  # the page's links (a[href]), for the channel check
+        self.rows: list[FakeRow] = []  # the Content list's rows
+        self.language_options = ["English (United Kingdom)", "English (United States)", "English", "Spanish"]
+        # accessible names of the page's comboboxes: "Video language" is a different field from the one to set
+        self.combobox_names = {"language_box": "Title and description language",
+                               "video_language_box": "Video language", "schedule_time": "Time"}
+        self.values["video_language_box"] = "English (United States)"
+        self.language_choices: list[str] = []  # the labels of the options that were clicked
+        self.language_sticks = True  # False: a click on an option does not change what the box shows
 
-    def get_by_role(self, role: str, name) -> FakeLocator:
+    def get_by_role(self, role: str, name=None) -> FakeLocator:
+        if role in ("dialog", "alertdialog") and name is None:  # the driver lists every dialog and reads each one
+            return FakeDialogList(self, role)
+        if role == "row" and name is None:  # the Content list's rows
+            return FakeRowList(self)
         if role == "link":
             raise AssertionError("the video link must be looked up inside the upload dialog, never on the page")
+        if role == "combobox":  # matched by accessible name like Playwright, so a too-wide pattern finds several
+            return FakeComboLocator(self, _key_for(role, name.pattern), name)
+        if role == "option":  # the language list's entries: the label is chosen by the driver, not a SELECTORS key
+            return FakeOption(self, name)
         return FakeLocator(self, _key_for(role, name.pattern))
 
-    def locator(self, css: str) -> FakeLocator:
+    def locator(self, css: str):
+        if css == "a[href]":
+            return FakeHrefs(self)
         assert css == SELECTORS["file_input"][1], f"unexpected CSS selector {css!r}"
         return FakeLocator(self, "file_input")
 
@@ -171,6 +250,177 @@ class FakeContext:
         raise AssertionError("the driver read storage state")
 
 
+class FakeDialog:
+    """A role=dialog element. Its first line is the heading, as the driver reads it."""
+
+    def __init__(self, heading: str, body: str = "", buttons: tuple[str, ...] = ("Got it",),
+                 textboxes: tuple[str, ...] = (), role: str = "dialog") -> None:
+        self.role = role
+        self.heading = heading
+        self.body = body
+        self.buttons = list(buttons)
+        self.textboxes = list(textboxes)
+        self.visible = True
+
+    def text(self) -> str:
+        return f"{self.heading}\n\n{self.body}"
+
+
+def _modal(heading: str = "You're all set", buttons: tuple[str, ...] = ("Got it",)) -> FakeDialog:
+    """The announcement in the 2026-12-06 Episode 46 snapshot."""
+    return FakeDialog(heading, "You already have access to this feature.\n\nTry refreshing the page.", buttons)
+
+
+def _upload_dialog() -> FakeDialog:
+    """The Upload dialog before a file is chosen (snapshot text), with an allowlisted button to tempt a click."""
+    return FakeDialog("Upload videos",
+                      "Drag and drop video files to upload\n\nSelect files\n\n"
+                      "By submitting your videos to YouTube, you acknowledge that you agree to YouTube's "
+                      "Terms of Service and Community Guidelines.",
+                      buttons=("Select files", "Got it"))
+
+
+class FakeDialogList:
+    def __init__(self, page: FakePage, role: str = "dialog") -> None:
+        self.page = page
+        self.role = role
+
+    def _matching(self) -> list:
+        return [d for d in self.page.dialogs if d.role == self.role]
+
+    def count(self) -> int:
+        return len(self._matching())
+
+    def nth(self, i: int) -> "FakeDialogNode":
+        return FakeDialogNode(self.page, self._matching()[i])
+
+
+class FakeDialogNode:
+    def __init__(self, page: FakePage, dialog: FakeDialog) -> None:
+        self.page = page
+        self.dialog = dialog
+
+    def is_visible(self) -> bool:
+        return self.dialog.visible
+
+    def inner_text(self) -> str:
+        return self.dialog.text()
+
+    def get_by_role(self, role: str, name=None):
+        if role == "textbox":
+            assert name is not None, "a dialog's textboxes are looked up by name"
+            return FakeTextboxList([t for t in self.dialog.textboxes if re.search(name.pattern, t, re.IGNORECASE)])
+        assert role == "button" and name is None, "a dialog's buttons are read by role only"
+        return FakeButtonList(self.page, self.dialog)
+
+
+class FakeHrefs:
+    def __init__(self, page: FakePage) -> None:
+        self.page = page
+
+    def evaluate_all(self, _js: str) -> list[str]:
+        return list(self.page.hrefs)
+
+
+class FakeRow:
+    """A table row on the Content list: its anchors' href attributes and its cells' text."""
+
+    def __init__(self, hrefs=(), cells=()) -> None:
+        self.hrefs = list(hrefs)
+        self.cells = list(cells)
+
+
+class FakeRowList:
+    def __init__(self, page: FakePage) -> None:
+        self.page = page
+
+    def count(self) -> int:
+        return len(self.page.rows)
+
+    def nth(self, i: int) -> "FakeRowNode":
+        return FakeRowNode(self.page.rows[i])
+
+
+class _FakeAttrList:
+    def __init__(self, values: list[str]) -> None:
+        self.values = values
+
+    def evaluate_all(self, _js: str) -> list[str]:
+        return list(self.values)
+
+
+class FakeRowNode:
+    def __init__(self, row: FakeRow) -> None:
+        self.row = row
+
+    def locator(self, css: str) -> _FakeAttrList:
+        assert css == "a[href]", css  # the driver reads anchors' hrefs, never a row's text
+        return _FakeAttrList(self.row.hrefs)
+
+    def get_by_role(self, role: str, name=None) -> "FakeCellList":
+        assert role == "cell" and name is None, "a row's cells are read by role only"
+        return FakeCellList(self.row.cells)
+
+
+class FakeCellList:
+    def __init__(self, cells: list[str]) -> None:
+        self.cells = cells
+
+    def count(self) -> int:
+        return len(self.cells)
+
+    def nth(self, i: int) -> "FakeCellNode":
+        return FakeCellNode(self.cells[i])
+
+
+class FakeCellNode:
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def inner_text(self) -> str:
+        return self.text
+
+
+class FakeTextboxList:
+    def __init__(self, names: list[str]) -> None:
+        self.names = names
+
+    def count(self) -> int:
+        return len(self.names)
+
+
+class FakeButtonList:
+    def __init__(self, page: FakePage, dialog: FakeDialog) -> None:
+        self.page = page
+        self.dialog = dialog
+
+    def count(self) -> int:
+        return len(self.dialog.buttons)
+
+    def nth(self, i: int) -> "FakeButtonNode":
+        return FakeButtonNode(self.page, self.dialog, self.dialog.buttons[i])
+
+
+class FakeButtonNode:
+    def __init__(self, page: FakePage, dialog: FakeDialog, name: str) -> None:
+        self.page = page
+        self.dialog = dialog
+        self.name = name
+
+    def is_visible(self) -> bool:
+        return True
+
+    def inner_text(self) -> str:
+        return self.name
+
+    def click(self) -> None:
+        self.page.dialog_clicks.append((self.dialog.heading, self.name))
+        self.page.dialogs.remove(self.dialog)  # a click on a button closes its dialog
+        if self.page.form_on_dismiss:
+            self.page.visible.add("title_box")
+        self.page.on_dialog_click(self.dialog, self.name)
+
+
 UPLOAD_DIALOG_PRESENT = {"upload_dialog", "video_link"}
 
 
@@ -179,8 +429,9 @@ def _signed_in_studio(url: str = "https://studio.youtube.com/") -> FakePage:
     p.present |= {"create_button", "file_input", "title_box", "description_box", "thumbnail_button",
                   "not_made_for_kids", "next_button", "visibility_private", "visibility_unlisted",
                   "visibility_public", "visibility_schedule", "schedule_date", "schedule_time",
-                  "final_button", "upload_menu_item", "upload_dialog", "video_link", "thumbnail_image"}
-    p.visible |= {"create_button", "upload_menu_item", "title_box", "upload_dialog", "video_link"}
+                  "final_button", "upload_menu_item", "upload_dialog", "video_link", "thumbnail_image",
+                  "show_more", "language_box"}
+    p.visible |= {"create_button", "upload_menu_item", "title_box", "upload_dialog", "video_link", "show_more"}
     p.enabled |= {"next_button", "final_button", "create_button"}
     p.attrs[("video_link", "href")] = "https://youtu.be/AAAAAAAAAAA"
     return p
@@ -711,3 +962,1784 @@ def test_an_error_message_is_redacted_before_it_is_printed():
     """S-G: exception text that carries a secret is scrubbed where the error is built, not only in files."""
     err = StudioError("upload", "failed with POSTIZ_TOKEN=abc123secretvalue in the page")
     assert "abc123secretvalue" not in str(err) and "<redacted>" in str(err)
+
+
+# ---------------------------------------------------------------------------
+# --video-root: one extra root for the master video (the real one lives outside the repo)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def masters(tmp_path, monkeypatch):
+    """A folder outside the repo holding a Final video, the way ~/Documents/... holds the real master."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    d = tmp_path / "Business" / "Software_in_Blue" / "Episode46"
+    d.mkdir(parents=True)
+    video = d / "SIB_E46_Final.mp4"
+    video.write_bytes(b"v" * 10)
+    return d
+
+
+@pytest.mark.parametrize("name", ["relative/dir", "Documents", "./masters"])
+def test_a_video_root_must_be_an_absolute_path(name):
+    """Why: a relative root depends on the working directory, so what is allowed would change with the shell."""
+    with pytest.raises(ys.SpecError, match="absolute"):
+        ys.check_video_root(name)
+
+
+def test_a_video_root_must_be_an_existing_directory(tmp_path):
+    f = tmp_path / "afile.txt"
+    f.write_text("x")
+    with pytest.raises(ys.SpecError, match="existing directory"):
+        ys.check_video_root(str(tmp_path / "missing"))
+    with pytest.raises(ys.SpecError, match="existing directory"):
+        ys.check_video_root(str(f))
+
+
+def test_a_video_root_that_is_a_symlink_is_refused(masters, tmp_path):
+    """Why: a symlink root can be re-pointed after the operator approved it."""
+    link = tmp_path / "masters-link"
+    link.symlink_to(masters)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.check_video_root(str(link))
+
+
+def test_a_video_root_owned_by_another_user_is_refused(masters, monkeypatch):
+    monkeypatch.setattr(ys, "_current_uid", lambda: os.getuid() + 1)
+    with pytest.raises(ys.SpecError, match="owned by"):
+        ys.check_video_root(str(masters))
+
+
+@pytest.mark.parametrize("name", ["/", "/Users", "/tmp", "/private/tmp", "/usr", "/usr/bin"])
+def test_system_roots_and_shallow_paths_are_refused(name):
+    """Why: a root like / or /Users would let any file under it be uploaded. The list and the three-component
+    depth rule both stop these; /usr/bin is shallow but not on the list, so only the depth rule refuses it."""
+    with pytest.raises(ys.SpecError):
+        ys.check_video_root(name)
+
+
+def test_the_home_directory_itself_is_refused_but_a_folder_in_it_is_not(masters, tmp_path):
+    """Why: the home directory holds everything; a folder under it is an ordinary, narrower root."""
+    home = tmp_path / "home"
+    with pytest.raises(ys.SpecError, match="home directory"):
+        ys.check_video_root(str(home))
+    assert ys.check_video_root(str(masters)) == masters.resolve()
+
+
+def test_a_final_mp4_in_the_video_root_is_accepted(paths, masters):
+    ys.validate(_spec(paths, video=masters / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_a_final_mov_in_the_video_root_is_accepted(paths, masters):
+    mov = masters / "SIB_E46_final.MOV"
+    mov.write_bytes(b"x")
+    ys.validate(_spec(paths, video=mov, video_root=masters))
+
+
+def test_the_video_root_needs_final_in_the_name(paths, masters):
+    """Why: the root admits only the master video, the same rule discovery uses for the repo folder."""
+    cut = masters / "SIB_E46_cut.mp4"
+    cut.write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="Final"):
+        ys.validate(_spec(paths, video=cut, video_root=masters))
+
+
+@pytest.mark.parametrize("suffix", [".m4a", ".webm", ".avi"])
+def test_the_video_root_admits_only_mp4_and_mov(paths, masters, suffix):
+    f = masters / f"SIB_E46_Final{suffix}"
+    f.write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match=r"\.mp4 or \.mov"):
+        ys.validate(_spec(paths, video=f, video_root=masters))
+
+
+def test_a_symlinked_video_is_refused_even_inside_the_root(paths, masters):
+    """Why: a link can be swapped for other bytes between the approval and the upload."""
+    link = masters / "SIB_E46_link_Final.mp4"
+    link.symlink_to(masters / "SIB_E46_Final.mp4")
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, video=link, video_root=masters))
+
+
+def test_a_symlinked_folder_inside_the_root_cannot_lead_outside_it(paths, masters, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "SIB_E46_Final.mp4").write_bytes(b"x")
+    (masters / "sub").symlink_to(elsewhere)
+    with pytest.raises(ys.SpecError, match="symlink"):  # F-3: refused at the symlinked component, nothing followed
+        ys.validate(_spec(paths, video=masters / "sub" / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_dot_dot_cannot_lead_out_of_the_root(paths, masters):
+    other = masters.parent / "Other"
+    other.mkdir()
+    (other / "SIB_E46_Final.mp4").write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="must be under"):
+        ys.validate(_spec(paths, video=masters / ".." / "Other" / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_a_video_outside_the_root_is_refused(paths, masters, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "SIB_E46_Final.mp4").write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="must be under"):
+        ys.validate(_spec(paths, video=elsewhere / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_a_folder_named_like_a_video_is_not_a_video(paths, masters):
+    (masters / "SIB_E46_Final.mp4").unlink()
+    (masters / "SIB_E46_Final.mp4").mkdir()
+    with pytest.raises(ys.SpecError, match="not a file"):
+        ys.validate(_spec(paths, video=masters / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_the_repo_episodes_folder_stays_allowed_when_a_video_root_is_also_given(paths, masters):
+    """Why: --video-root adds a root; it must not take away the repo's episodes/ folder."""
+    ys.validate(_spec(paths, video_root=masters))  # the fixture's video is under repo/episodes/
+
+
+def test_validate_refuses_a_bad_video_root_before_anything_else(paths, masters, tmp_path):
+    link = tmp_path / "masters-link"
+    link.symlink_to(masters)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, video=masters / "SIB_E46_Final.mp4", video_root=link))
+
+
+def test_the_env_root_is_read_only_when_set(monkeypatch):
+    monkeypatch.delenv("SIB_VIDEO_ROOT", raising=False)
+    assert ys.video_root_from_env() is None
+    monkeypatch.setenv("SIB_VIDEO_ROOT", "  /Users/ctindel/Documents/x  ")
+    assert ys.video_root_from_env() == "/Users/ctindel/Documents/x"
+
+
+def test_a_shallow_folder_is_refused_even_when_the_user_owns_it(monkeypatch):
+    """Why: the depth rule must hold on its own. On a normal machine /usr/bin is also refused by the owner rule,
+    so this makes the user the owner and checks that depth still refuses it."""
+    shallow = Path("/usr/bin")
+    assert shallow.is_dir()  # fail loud rather than pass on a missing folder
+    monkeypatch.setattr(ys, "_current_uid", lambda: shallow.stat().st_uid)
+    with pytest.raises(ys.SpecError, match="too shallow"):
+        ys.check_video_root(str(shallow))
+
+
+# ---- --video-root: a root may not contain the repo, may not sit inside it (except episodes/), and may not be
+# writable by group or others. Each rule has its own test and its own mutation check.
+
+def test_a_video_root_that_is_the_repo_root_is_refused(paths):
+    """Why: the repo root would make every file in the repo, including unpublished drafts, an upload candidate."""
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(paths["repo"]))
+
+
+@pytest.mark.parametrize("which", ["parent", "grandparent"])
+def test_a_video_root_that_contains_the_repo_is_refused(paths, which):
+    """Why: an ancestor such as ~/src contains the repo, so it is refused like the repo root itself."""
+    ancestor = paths["repo"].parent if which == "parent" else paths["repo"].parent.parent
+    assert ancestor.is_dir()
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(ancestor))
+
+
+def test_a_subfolder_of_the_repo_other_than_episodes_is_refused(paths):
+    """Why: inside the repo the only folder that is allowed is episodes/, which needs no option at all."""
+    hugo = paths["repo"] / "hugosite"
+    hugo.mkdir()
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(hugo))
+    deep = paths["repo"] / "episodes" / "Episode46"
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(deep))
+
+
+def test_the_repo_episodes_folder_is_accepted_as_a_root_without_widening_anything(paths):
+    """Why: episodes/ is already allowed; naming it as the root must not be refused and must not admit more."""
+    ep = paths["repo"] / "episodes"
+    assert ys.check_video_root(str(ep)) == ep.resolve()
+    ys.validate(_spec(paths, video=paths["video"]))  # and a video there needs no option at all
+
+
+def test_the_explicit_repo_argument_is_the_one_checked(paths, tmp_path):
+    """Why: the engine checks against the repo it was started for, not whatever the module constant says."""
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(folder), repo=folder)
+    assert ys.check_video_root(str(folder), repo=paths["repo"]) == folder.resolve()
+
+
+@pytest.mark.parametrize("mode", [0o777, 0o775, 0o757, 0o770])
+def test_a_group_or_world_writable_video_root_is_refused(tmp_path, mode):
+    """Why: anyone else who can write the folder can swap the master video after it was approved."""
+    d = tmp_path / f"masters-{mode:o}"
+    d.mkdir()
+    d.chmod(mode)
+    with pytest.raises(ys.SpecError, match="writable"):
+        ys.check_video_root(str(d))
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o700])
+def test_a_video_root_writable_only_by_its_owner_is_accepted(tmp_path, mode):
+    d = tmp_path / f"masters-{mode:o}"
+    d.mkdir()
+    d.chmod(mode)
+    assert ys.check_video_root(str(d)) == d.resolve()
+
+
+# ---- F-1 / F-5: the repo, its folders and home are compared by identity (device and inode), not by strings.
+# APFS is case-insensitive and /System/Volumes/Data spells the same folders again (firmlinks). Where the alias
+# cannot be built, the test skips with a loud reason.
+
+DATA_VOLUME = Path("/System/Volumes/Data")
+
+
+def _case_alias(p: Path) -> Path:
+    alias = Path(str(p).swapcase())
+    if not alias.exists():
+        pytest.skip(f"LOUD: this filesystem is case-sensitive, so no case alias of {p} exists; the identity rule "
+                    "is then exercised by the firmlink and symlink tests only")
+    return alias
+
+
+def _firmlink(p: Path) -> Path:
+    if not DATA_VOLUME.is_dir():
+        pytest.skip("LOUD: /System/Volumes/Data does not exist on this machine (not macOS); no firmlink alias "
+                    "can be built")
+    alias = DATA_VOLUME / str(p).lstrip("/")
+    assert alias.is_dir(), f"firmlink spelling {alias} of {p} does not exist; the test cannot prove identity"
+    return alias
+
+
+def test_a_case_alias_of_the_repo_is_refused(paths):
+    """Why (F-1): the string 'SOFTWAREINBLUE' differs from 'softwareinblue' but both name the same folder on APFS."""
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(_case_alias(paths["repo"])))
+
+
+def test_a_case_alias_of_a_folder_inside_the_repo_is_refused(paths):
+    hugo = paths["repo"] / "hugosite"
+    hugo.mkdir()
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(_case_alias(hugo)))
+
+
+def test_a_case_alias_of_the_episodes_folder_is_accepted_by_identity(paths):
+    """Why: the episodes/ exception is the same folder, so it must be recognised by identity too."""
+    ep = paths["repo"] / "episodes"
+    assert os.path.samefile(ys.check_video_root(str(_case_alias(ep))), ep)
+
+
+def test_a_case_alias_of_the_home_directory_is_refused(masters):
+    home = Path(os.environ["HOME"])
+    with pytest.raises(ys.SpecError, match="home directory"):
+        ys.check_video_root(str(_case_alias(home)))
+
+
+def test_a_firmlink_spelling_of_the_repo_is_refused(paths):
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(_firmlink(paths["repo"])))
+
+
+def test_a_firmlink_spelling_of_a_folder_inside_the_repo_is_refused(paths):
+    hugo = paths["repo"] / "hugosite"
+    hugo.mkdir()
+    with pytest.raises(ys.SpecError, match="inside the repo"):
+        ys.check_video_root(str(_firmlink(hugo)))
+
+
+def test_a_firmlink_spelling_of_the_home_directory_is_refused(masters):
+    """Why: /System/Volumes/Data/Users/<me> is the home directory; the string check of resolved paths missed it."""
+    with pytest.raises(ys.SpecError, match="home directory"):
+        ys.check_video_root(str(_firmlink(Path(os.environ["HOME"]))))
+
+
+def test_a_symlink_to_the_repo_parent_cannot_reach_the_repo_as_a_root(paths, tmp_path):
+    link = tmp_path / "to-parent"
+    link.symlink_to(paths["repo"].parent)
+    with pytest.raises(ys.SpecError, match="contains the repo"):
+        ys.check_video_root(str(link / paths["repo"].name))
+
+
+def test_a_symlink_root_that_points_at_the_repo_parent_is_refused_as_a_symlink(paths, tmp_path):
+    link = tmp_path / "to-parent"
+    link.symlink_to(paths["repo"].parent)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.check_video_root(str(link))
+
+
+def test_a_video_root_with_dot_dot_is_refused(masters):
+    """Why: the root is compared as spelled; '..' in it would make the spelling and the identity disagree."""
+    with pytest.raises(ys.SpecError, match=r"'\.\.'"):
+        ys.check_video_root(str(masters / ".." / masters.name))
+
+
+# ---- F-2 / F-6: the checked, resolved path is what the upload uses, and a swap after the check is refused.
+
+def test_the_driver_is_given_the_resolved_path_not_the_original(paths, monkeypatch):
+    """Why (F-2): the original spelling re-resolves at use time; the driver must get the path that was checked."""
+    original = paths["repo"] / "episodes" / "Episode46" / ".." / "Episode46" / "Episode46_Final.mp4"
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, video=original), launch=_launch_with(page))
+    assert page.uploads == [("file_input", str(paths["video"].resolve()))]
+    assert ".." not in page.uploads[0][1]
+
+
+def test_a_swap_between_validate_and_the_upload_is_refused(paths, monkeypatch):
+    """Why (F-6): the file is replaced after validation and before the driver is given the path. Nothing uploads."""
+    real_validate = ys.validate
+
+    def validate_then_swap(spec):
+        checked = real_validate(spec)
+        paths["video"].write_bytes(b"a different file, not the one that was checked")
+        return checked
+    monkeypatch.setattr(ys, "validate", validate_then_swap)
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    with pytest.raises(StudioError, match="changed after it was checked"):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert page.uploads == []
+
+
+def test_a_video_replaced_by_a_symlink_after_validation_is_refused(paths, monkeypatch, tmp_path):
+    real_validate = ys.validate
+    outside = tmp_path / "outside.mp4"
+    outside.write_bytes(b"x" * 10)
+
+    def validate_then_link(spec):
+        checked = real_validate(spec)
+        paths["video"].unlink()
+        paths["video"].symlink_to(outside)
+        return checked
+    monkeypatch.setattr(ys, "validate", validate_then_link)
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    with pytest.raises(StudioError):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert page.uploads == []
+
+
+def test_validate_returns_the_resolved_path_and_the_identity_it_checked(paths):
+    checked = ys.validate(_spec(paths, video=paths["repo"] / "episodes" / "Episode46" / ".." / "Episode46"
+                                / "Episode46_Final.mp4"))
+    st = paths["video"].stat()
+    assert checked.path == paths["video"].resolve()
+    assert (checked.dev, checked.ino, checked.size) == (st.st_dev, st.st_ino, st.st_size)
+
+
+# ---- F-3: a symlink at ANY component between the root and the video is refused, not only the last one.
+
+def test_a_symlinked_folder_inside_the_root_is_refused_even_though_it_stays_inside(paths, masters):
+    real = masters / "in"
+    real.mkdir()
+    (real / "SIB_E46_Final.mp4").write_bytes(b"x")
+    (masters / "lnk2").symlink_to(real)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, video=masters / "lnk2" / "SIB_E46_Final.mp4", video_root=masters))
+
+
+def test_a_symlink_at_a_deeper_component_under_the_root_is_refused(paths, masters):
+    deep = masters / "real" / "deep"
+    deep.mkdir(parents=True)
+    (deep / "SIB_E46_Final.mp4").write_bytes(b"x")
+    (masters / "lnk").symlink_to(masters / "real")
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.validate(_spec(paths, video=masters / "lnk" / "deep" / "SIB_E46_Final.mp4", video_root=masters))
+
+
+# ---- F-4: an escape error names the argument the user gave, not the absolute resolved or episodes paths.
+
+def test_an_escape_error_names_only_the_argument(paths, masters, tmp_path):
+    other = masters.parent / "Other"
+    other.mkdir()
+    (other / "SIB_E46_Final.mp4").write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="must be under") as e:
+        ys.validate(_spec(paths, video=masters / ".." / "Other" / "SIB_E46_Final.mp4", video_root=masters))
+    assert str(other.resolve()) not in str(e.value)
+
+
+def test_an_episodes_escape_error_does_not_print_the_episodes_path(paths, tmp_path):
+    outside = tmp_path / "Episode46_Final.mp4"
+    outside.write_bytes(b"x")
+    with pytest.raises(ys.SpecError, match="must be under") as e:
+        ys.validate(_spec(paths, video=outside))
+    assert str((paths["repo"] / "episodes").resolve()) not in str(e.value)
+
+
+def test_an_escape_from_a_relative_argument_prints_no_absolute_path(paths, masters, monkeypatch):
+    """Why (F-4): with a relative argument, every absolute path in the message was added by the code, not typed by
+    the user. The message must name the argument only."""
+    other = masters.parent / "Other"
+    other.mkdir()
+    (other / "SIB_E46_Final.mp4").write_bytes(b"x")
+    monkeypatch.chdir(masters)
+    with pytest.raises(ys.SpecError, match="must be under") as e:
+        ys.validate(_spec(paths, video=Path("../Other/SIB_E46_Final.mp4"), video_root=masters))
+    assert str(masters.resolve()) not in str(e.value) and str(paths["repo"]) not in str(e.value)
+
+
+# ---------------------------------------------------------------------------
+# Announcement dialogs over the upload (the Episode 46 live failure, 2026-12-06).
+# "You're all set / Got it" sat over the Upload dialog; the file was never accepted and the
+# details form never appeared. The driver closes ONLY allowlisted announcements and never
+# clicks anything else.
+# ---------------------------------------------------------------------------
+
+def _studio_at_upload(*, dialogs=(), accept_on=(1,), form_on_dismiss: bool = False, on_file_set=None) -> FakePage:
+    """Signed-in Studio before any file is chosen: the details form is hidden until a selection is accepted."""
+    p = _signed_in_studio()
+    p.visible.discard("title_box")
+    p.dialogs = list(dialogs)
+    p.accept_on = set(accept_on)
+    p.form_on_dismiss = form_on_dismiss
+    if on_file_set is not None:
+        p.on_file_set = on_file_set
+    _edit_page_shows(p, visibility="Public")
+    return p
+
+
+def _record_sleeps(monkeypatch, paths_clock_tick, on_sleep=None) -> list[float]:
+    """Wrap the fake clock's sleep so each slice is recorded; `on_sleep(n)` runs after the n-th slice."""
+    sleeps: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        paths_clock_tick(seconds)
+        if on_sleep is not None:
+            on_sleep(len(sleeps))
+    monkeypatch.setattr(ys, "_sleep", sleep)
+    return sleeps
+
+
+def test_an_announcement_over_studio_is_closed_before_the_upload_starts(paths, capsys):
+    """Why: the live run stalled behind 'You're all set' before any file was chosen. Closing it is what lets the
+    upload begin, and the closing is logged so a run that needed it says so."""
+    page = _studio_at_upload(dialogs=[_modal()])
+    res = ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert res.video_id == "AAAAAAAAAAA"
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+    assert page.uploads == [("file_input", str(paths["video"]))]
+    assert "[youtube] dismissed-interstitial: You're all set" in capsys.readouterr().err
+
+
+def test_a_modal_that_appears_after_the_file_is_chosen_is_closed_and_the_form_then_appears_without_a_second_choice(paths):
+    """Why: when the modal is what hid the form, closing it is enough; choosing the file again would risk a second upload."""
+    page = _studio_at_upload(accept_on=(), form_on_dismiss=True,
+                             on_file_set=lambda p, n: p.dialogs.append(_modal()))
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+    assert len(page.uploads) == 1
+
+
+@pytest.mark.parametrize("buttons", [("Next",), ("Dismiss all",), ("Got it", "Learn more"), ()])
+def test_a_dialog_with_any_button_off_the_allowlist_is_never_clicked_and_stops_the_run(paths, buttons):
+    """Why: an unknown dialog may be asking something (a publish or a discard); a guess could commit the upload."""
+    page = _studio_at_upload(dialogs=[_modal(heading="Heads up", buttons=buttons)])
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    err = exc.value
+    assert err.step == "open-studio"
+    assert "Heads up" in str(err) and str(err.snapshot) in str(err)
+    assert page.dialog_clicks == [] and page.uploads == []
+
+
+@pytest.mark.parametrize("word", ["Publish", "Schedule", "Save", "Done", "Delete", "Confirm", "Visibility",
+                                  "Public", "Private", "Unlisted", "Copyright", "Terms"])
+def test_a_dialog_that_mentions_a_forbidden_word_is_never_clicked_even_with_a_close_button(paths, word):
+    """Why: a Close on a dialog about publishing or deleting is not an announcement; it must not be pressed."""
+    page = _studio_at_upload(dialogs=[FakeDialog("Notice", f"Choose {word} to continue.", buttons=("Close",))])
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "open-studio"
+    assert page.dialog_clicks == []
+
+
+def test_the_upload_dialog_is_never_closed_even_with_an_allowlisted_button(paths):
+    """Why: closing the Upload dialog would cancel the upload the driver is in the middle of."""
+    page = _studio_at_upload(dialogs=[_upload_dialog()], accept_on=())
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"  # the form never came; the dialog was left alone
+    assert page.dialog_clicks == []
+
+
+def test_the_upload_dialog_is_exempt_by_its_heading_alone(paths):
+    """Why: the heading exemption must hold even when the dialog text has no forbidden word."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("Upload videos", "Select files", buttons=("Got it",))]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 0
+    assert page.dialog_clicks == []
+
+
+def test_at_most_three_dialogs_are_closed_per_check():
+    """Why: a loop of announcements must not turn one check into an unbounded run of clicks."""
+    page = FakePage()
+    page.dialogs = [_modal(heading=f"News {i}") for i in range(5)]
+    log: list[str] = []
+    assert ys.dismiss_interstitials(page, log.append) == 3
+    assert len(page.dialog_clicks) == 3 and len(page.dialogs) == 2
+    assert sum(m.startswith("[youtube] dismissed-interstitial: ") for m in log) == 3
+
+
+def test_a_hidden_dialog_is_ignored_even_when_its_text_would_stop_the_run():
+    page = FakePage()
+    hidden = FakeDialog("Delete this video?", "This cannot be undone.", buttons=("Next",))
+    hidden.visible = False
+    page.dialogs = [hidden]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 0
+
+
+def test_an_unknown_dialog_that_appears_while_the_form_is_awaited_stops_the_run_without_a_click(paths, monkeypatch):
+    """Why: the unknown dialog can appear at any point in the wait; the wait must not carry on past it."""
+    page = _studio_at_upload(accept_on=())
+    _record_sleeps(monkeypatch, ys._sleep, on_sleep=lambda n: page.dialogs.append(
+        FakeDialog("Confirm your changes", "Save the edits now.", buttons=("Got it",))) if n == 2 else None)
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form" and "Confirm your changes" in str(exc.value)
+    assert page.dialog_clicks == []
+
+
+def test_the_file_is_chosen_again_once_after_a_dialog_is_closed_and_the_form_still_has_not_appeared(paths):
+    """Why: the modal may have swallowed the first selection; the second, 10 s later, is the one the form answers."""
+    times: list[float] = []
+
+    def on_file_set(p, n):
+        times.append(ys._now())
+        if n == 1:
+            p.dialogs.append(_modal())
+    page = _studio_at_upload(accept_on=(2,), on_file_set=on_file_set)
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert len(page.uploads) == 2 and page.uploads[1] == ("file_input", str(paths["video"]))
+    assert times == [0.0, 10.0]  # not before the 10 s bound
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+
+
+def test_the_file_is_chosen_at_most_once_more_even_when_more_dialogs_keep_coming(paths):
+    """Why: a second upload must never start because a dialog keeps reappearing."""
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: p.dialogs.append(_modal()))
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"
+    assert len(page.uploads) == 2
+    assert len(page.dialog_clicks) == 2
+
+
+def test_the_file_is_not_chosen_again_while_the_upload_is_running(paths):
+    """Why: a second selection during a running upload would start a second upload of the same video."""
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: p.dialogs.append(_modal()))
+    page.body = "Uploading Episode46_Final.mp4 12%"
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"
+    assert len(page.uploads) == 1
+
+
+def test_the_file_is_not_chosen_again_when_no_dialog_was_closed(paths):
+    """Why: without an interstitial there is no known cause, so the driver waits rather than guessing."""
+    page = _studio_at_upload(accept_on=())
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"
+    assert len(page.uploads) == 1
+
+
+def test_the_details_form_is_polled_in_five_second_slices_and_dialogs_are_checked_between_them(paths, monkeypatch):
+    """Why: a modal that appears mid-wait must be closed by the next slice, not after the whole 120 s."""
+    page = _studio_at_upload(accept_on=(), form_on_dismiss=True)
+    sleeps = _record_sleeps(monkeypatch, ys._sleep,
+                            on_sleep=lambda n: page.dialogs.append(_modal()) if n == 2 else None)
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert sleeps == [5, 5]
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+
+
+def test_the_details_form_wait_is_still_120_seconds_in_total(paths, monkeypatch):
+    """Why: polling in slices must not lengthen or shorten the wait a stuck upload gets."""
+    assert ys.UI_TIMEOUT_S == 120
+    page = _studio_at_upload(accept_on=())
+    sleeps = _record_sleeps(monkeypatch, ys._sleep)
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"
+    assert sleeps == [5] * 24 and sum(sleeps) == 120
+
+
+# ---------------------------------------------------------------------------
+# The upload wizard (live trial, 2026-12-06 14:39:33, Episode 46). After the first file selection was accepted,
+# the dialog was titled with the FILE NAME, not "Upload videos". The old classifier raised UnknownDialog on it,
+# which aborted the run mid-transfer. The wizard is recognised by its contents, is never clicked, never raises,
+# and a file is never chosen again while any wizard indicator is present.
+# ---------------------------------------------------------------------------
+
+# Dialog text copied from the snapshot 20261206T143933-details-form.txt (lines 109-146); the heading is line 108.
+LIVE_WIZARD_HEADING = "SIB E46 Final"
+LIVE_WIZARD_BODY = """Saving...
+Details
+Video elements
+Checks
+Visibility
+Details
+Reuse details
+Title (required)
+SIB E46 Final
+A/B Testing
+13/100
+Description
+Thumbnail
+Set a thumbnail that stands out and draws viewers' attention. Learn more
+Upload file
+Select from video
+A/B Testing
+Playlists
+Add your video to one or more playlists to organize your content for viewers. Learn more
+Select
+Audience
+This video is set to not made for kids
+Set by you
+Age restriction
+Show more
+Paid promotion, collaboration, and more
+Uploading video...
+Video link
+https://youtu.be/JlMeidrCi0s
+Filename
+SIB_E46_Final.mp4
+Uploading 3% ... 4 minutes left
+Next"""
+# The dialog's buttons and textboxes are read from the snapshot's roles as far as the text shows them; the
+# exact button list is an assumption (the snapshot is text, not a DOM dump).
+LIVE_WIZARD_BUTTONS = ("Reuse details", "Upload file", "Select from video", "A/B Testing", "Select", "Next")
+LIVE_WIZARD_LINK = "https://youtu.be/JlMeidrCi0s"
+# What the page shows earliest after the first selection: the badge and the stepper, before any progress text.
+EARLY_WIZARD_BODY = "SIB E46 Final\nSaving...\nDetails\nVideo elements\nChecks\nVisibility\nTitle (required)"
+WARNING = ("an upload may be in progress or half-created in Studio (video link {link}); "
+           "check Studio drafts before retrying")
+
+
+def _live_wizard() -> FakeDialog:
+    return FakeDialog(LIVE_WIZARD_HEADING, LIVE_WIZARD_BODY, buttons=LIVE_WIZARD_BUTTONS,
+                      textboxes=("Title (required)", "Description"))
+
+
+def test_the_live_wizard_is_never_dismissed_and_never_raises():
+    """Why: the live run aborted on this dialog, mid-transfer. Recognised by its contents, it is left alone."""
+    page = FakePage()
+    page.dialogs = [_live_wizard()]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 0
+    assert page.dialog_clicks == []
+
+
+@pytest.mark.parametrize("body, textboxes, buttons", [
+    ("Upload complete", (), ("Got it",)),
+    ("Checks complete", (), ("Got it",)),
+    ("Processing your video", (), ("Got it",)),
+    ("Uploading video...", (), ("Got it",)),
+    ("Video elements\nChecks", (), ("Got it",)),
+    ("Hello", ("Title (required)",), ("Got it",)),
+    ("Select from video", (), ("Next",)),
+    ("Upload file", (), ("Next",)),
+], ids=["upload-complete", "checks-complete", "processing", "uploading", "stepper", "title-textbox",
+        "next-with-select-from-video", "next-with-upload-file"])
+def test_each_wizard_indicator_marks_a_dialog_as_the_upload_and_it_is_left_alone(body, textboxes, buttons):
+    page = FakePage()
+    page.dialogs = [FakeDialog("Notice", body, buttons=buttons, textboxes=textboxes)]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 0
+    assert page.dialog_clicks == []
+
+
+def test_one_stepper_word_alone_is_not_the_wizard_so_an_unknown_dialog_still_stops_the_run():
+    """Why: a single word such as 'Checks' in an unrelated dialog must not hide it from the guard."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("Notice", "Visibility settings changed.", buttons=("Close",))]
+    with pytest.raises(ys.UnknownDialog):
+        ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == []
+
+
+def test_the_file_is_not_chosen_again_once_the_wizard_is_up(paths, monkeypatch):
+    """Why: the wizard arrives 10 s after the first selection. A second selection then starts a second upload."""
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: p.dialogs.append(_modal()) if n == 1 else None)
+
+    def on_sleep(n: int) -> None:
+        if n == 2:  # t = 10 s: the modal was closed at t = 0; the wizard has arrived with only its badge and stepper
+            page.dialogs.append(_live_wizard())
+            page.body = EARLY_WIZARD_BODY
+        if n == 3:  # the progress text and the form arrive later
+            page.body = LIVE_WIZARD_BODY
+            page.visible.add("title_box")
+    _record_sleeps(monkeypatch, ys._sleep, on_sleep=on_sleep)
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert len(page.uploads) == 1
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+
+
+@pytest.mark.parametrize("body, link_text", [(EARLY_WIZARD_BODY, "not visible"),
+                                             (LIVE_WIZARD_BODY, LIVE_WIZARD_LINK)],
+                         ids=["early-badge-and-stepper", "live-text"])
+def test_a_wizard_that_never_shows_its_form_fails_loud_with_the_video_link_and_no_second_selection(paths, body, link_text):
+    """Why: an upload may already be running. The failure must say so and name the link, so no one retries blind."""
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: (p.dialogs.append(_live_wizard()),
+                                                                    setattr(p, "body", body)) if n == 1 else None)
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form"
+    assert WARNING.format(link=link_text) in str(exc.value)
+    assert len(page.uploads) == 1
+
+
+def test_a_failure_before_any_upload_says_nothing_about_a_half_created_video(paths):
+    page = _studio_at_upload(dialogs=[FakeDialog("Are you sure?", "Your draft will be lost.", buttons=("Next",))])
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert "half-created" not in str(exc.value)
+
+
+def test_an_interrupt_during_the_upload_prints_the_warning_before_the_browser_closes(paths, monkeypatch, capsys):
+    """Why: Ctrl-C closes the browser and cuts the transfer. The operator must be told before that happens."""
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: (p.dialogs.append(_live_wizard()),
+                                                                    setattr(p, "body", LIVE_WIZARD_BODY)) if n == 1 else None)
+
+    def on_sleep(n: int) -> None:
+        if n == 3:
+            raise KeyboardInterrupt
+    _record_sleeps(monkeypatch, ys._sleep, on_sleep=on_sleep)
+    with pytest.raises(KeyboardInterrupt):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert WARNING.format(link=LIVE_WIZARD_LINK) in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# --headed: a visible browser window for the owner to watch. It changes the LAUNCH MODE only.
+# ---------------------------------------------------------------------------
+
+HEADED_LOG = "[youtube] headed mode: the browser window is visible; do not click in it while the upload runs"
+
+
+def _recording_launch(page: FakePage, calls: list):
+    """Like _launch_with, but also keeps the FakeContext so a test can see when it is closed."""
+    contexts: list[FakeContext] = []
+
+    def launch(profile, *, headless):
+        calls.append({"headless": headless})
+        ctx = FakeContext(page)
+        contexts.append(ctx)
+        return ctx
+    launch.contexts = contexts  # type: ignore[attr-defined]
+    return launch
+
+
+def test_the_upload_is_headless_by_default(paths):
+    """Why: the unattended engine and every existing run stay headless; --headed is opt-in only."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    calls: list = []
+    ys.upload_video(_spec(paths), launch=_recording_launch(page, calls))
+    assert calls == [{"headless": True}]
+
+
+def test_headed_opens_the_visible_window_and_clicks_exactly_what_headless_clicks(paths):
+    """Why: the owner watches the same upload. A different click sequence would mean a different upload."""
+    results = []
+    for headed in (False, True):
+        page = _signed_in_studio()
+        _edit_page_shows(page, visibility="Public")
+        calls: list = []
+        ys.upload_video(_spec(paths), launch=_recording_launch(page, calls), headed=headed)
+        results.append((calls, page.clicks, page.fills, page.uploads, page.gotos))
+    (hl_calls, *hl_actions), (hd_calls, *hd_actions) = results
+    assert hl_calls == [{"headless": True}] and hd_calls == [{"headless": False}]
+    assert hl_actions == hd_actions
+
+
+def test_headed_prints_the_loud_line_before_the_window_is_used(paths, capsys):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_recording_launch(page, []), headed=True)
+    assert HEADED_LOG in capsys.readouterr().err  # on stderr, where an operator looks; printed before the browser opens
+
+
+def test_headless_prints_no_headed_line(paths, capsys):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_recording_launch(page, []))
+    assert "headed mode" not in capsys.readouterr().err
+
+
+def test_a_headed_window_stays_open_until_the_upload_returns(paths, monkeypatch):
+    """Why: the owner is watching. Closing the window early would cut a transfer that is still running."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    launch = _recording_launch(page, [])
+    seen_open: list[bool] = []
+    real_upload = ys.StudioPage.upload
+
+    def watched(self, spec, checked):
+        seen_open.append(not launch.contexts[0].closed)  # the window is still open when the upload starts
+        result = real_upload(self, spec, checked)
+        seen_open.append(not launch.contexts[0].closed)  # and still open when the upload returns
+        return result
+    monkeypatch.setattr(ys.StudioPage, "upload", watched)
+    ys.upload_video(_spec(paths), launch=launch, headed=True)
+    assert seen_open == [True, True]
+    assert launch.contexts[0].closed  # closed once, after the upload returned
+
+
+@pytest.mark.parametrize("option, env, expected", [
+    (False, None, False),
+    (False, "", False),
+    (False, "0", False),
+    (False, "1", True),
+    (False, "true", False),  # only "1" turns the window on: nothing guessed
+    (True, None, True),
+    (True, "0", True),  # the option wins over the environment
+    (True, "1", True),
+])
+def test_resolve_headed_option_wins_and_only_1_in_the_environment_turns_the_window_on(option, env, expected):
+    environ = {} if env is None else {ys.HEADED_ENV: env}
+    assert ys.resolve_headed(option, environ) is expected
+
+
+def test_the_environment_switch_has_the_name_the_docs_and_the_engine_scrub_use():
+    assert ys.HEADED_ENV == "SIB_YOUTUBE_HEADED"
+    from scripts.podcast_lib import secrets_env
+    assert ys.HEADED_ENV in secrets_env.NOT_INHERITED
+# PR 14 round 1 (F-2, F-3, F-4, F-5, F-6, F-7, F-8, F-9) and the live description read-back failure.
+# A dialog is closed only if it is a STRICT announcement; the upload itself is never closed and never an error.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("heading, body, outcome", [
+    ("Uploading", "", "skip"),  # wizard cue: never closed
+    ("Upload complete", "Your video is ready.", "skip"),
+    ("Processing", "", "skip"),
+    ("Discard upload?", "Your video will not be saved.", "raise"),
+    ("Checks", "All checks passed.", "raise"),
+    ("Video published", "", "raise"),
+    ("Notice", "Your changes were saved.", "raise"),
+    ("Notice", "Cancel and discard the draft.", "raise"),
+    ("Notice", "Pub\u200blic video", "raise"),  # a zero-width space does not hide 'Public'
+    ("Notice", "PUBLISHED", "raise"),
+    ("Episode46_Final.mp4", "Please wait.", "raise"),  # a file-named heading is never an announcement
+], ids=["uploading", "upload-complete", "processing", "discard-upload", "checks", "video-published", "saved",
+        "cancel-discard", "zero-width-public", "published-caps", "file-named"])
+def test_a_dialog_that_is_not_a_strict_announcement_is_never_clicked(heading, body, outcome):
+    """Why (F-2, F-4): a Close on an upload, progress, discard or publish dialog cancels the upload."""
+    page = FakePage()
+    page.dialogs = [FakeDialog(heading, body, buttons=("Close",))]
+    if outcome == "skip":
+        assert ys.dismiss_interstitials(page, lambda m: None) == 0
+    else:
+        with pytest.raises(ys.UnknownDialog):
+            ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == []
+
+
+@pytest.mark.parametrize("buttons", [("Got it", "Dismiss", "Close", "Not now")], ids=["four-buttons"])
+def test_an_announcement_has_at_most_three_buttons(buttons):
+    page = FakePage()
+    page.dialogs = [FakeDialog("You're all set", "Thanks.", buttons=buttons)]
+    with pytest.raises(ys.UnknownDialog):
+        ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == []
+
+
+@pytest.mark.parametrize("buttons", [("  Got it ",), ("Got\u00a0it",), ("Got it!",), ("GOT IT",)],
+                         ids=["padded", "nbsp", "trailing-punctuation", "caps"])
+def test_button_names_are_normalised_before_the_allowlist_check(buttons):
+    """Why (F-4, F-5): padded, nbsp, punctuated and cased labels are the same announcement button."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("You're all set", "Try refreshing the page.", buttons=buttons)]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 1
+    assert len(page.dialog_clicks) == 1
+
+
+def test_the_first_allowlisted_button_is_the_one_clicked():
+    page = FakePage()
+    page.dialogs = [FakeDialog("You're all set", "Try refreshing the page.", buttons=("Dismiss", "Close"))]
+    ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == [("You're all set", "Dismiss")]
+
+
+def test_an_alertdialog_is_closed_only_under_the_same_strict_rule():
+    """Why (F-6, F-9): an alertdialog is no safer than a dialog; it is closed only when it is an announcement."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("You're all set", "Try refreshing the page.", buttons=("Got it",), role="alertdialog")]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 1
+
+
+def test_an_alertdialog_that_is_not_an_announcement_raises_and_is_not_clicked():
+    page = FakePage()
+    page.dialogs = [FakeDialog("Discard upload?", "Your video will not be saved.", buttons=("Close",), role="alertdialog")]
+    with pytest.raises(ys.UnknownDialog):
+        ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == []
+
+
+def test_a_dialog_that_appears_after_the_create_menu_is_closed_before_the_file_is_chosen(paths):
+    """Why (F-5): the Create menu can bring up an announcement. It must be gone before the file goes in."""
+    seen_at_selection: list[int] = []
+    page = _studio_at_upload(accept_on=(1,), on_file_set=lambda p, n: seen_at_selection.append(len(p.dialogs)))
+    page.on_click = lambda key: page.dialogs.append(_modal()) if key == "upload_menu_item" else None
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert seen_at_selection == [0]
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+
+
+def test_a_wizard_that_appears_once_the_form_is_up_does_not_abort_the_upload(paths):
+    """Why (F-7, F-8): the wizard is titled with the file name and shows Next, Close and Visibility text.
+    Once the details form is up, a dialog cannot be allowed to stop the run."""
+    wizard = FakeDialog("Episode46_Final.mp4", "Visibility\nPublic\nTerms of Service",
+                        buttons=("Next", "Close", "Save"))
+    page = _studio_at_upload(accept_on=(1,), on_file_set=lambda p, n: p.dialogs.append(wizard))
+    _edit_page_shows(page, visibility="Public")
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert page.dialog_clicks == []
+
+
+def test_a_wizard_with_no_progress_words_still_blocks_a_second_selection(paths, monkeypatch):
+    """Why (F-3): the second-upload guard is structural. This wizard has no 'Uploading' anywhere on the page."""
+    wizard = FakeDialog("Episode46_Final.mp4", "Checks\nVideo elements", buttons=("Next", "Close"))
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: (p.dialogs.append(_modal()),
+                                                                    p.dialogs.append(wizard)) if n == 1 else None)
+    page.body = "YouTube Studio"
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "details-form" and len(page.uploads) == 1
+
+
+@pytest.mark.parametrize("setup", ["title", "dialog-percent", "body-progress"])
+def test_each_structural_cue_counts_as_a_started_upload(paths, setup):
+    """Why (F-5): each half of the guard must matter; a guard that depends on one cue is one cue away from a duplicate."""
+    page = _studio_at_upload(accept_on=())
+    if setup == "title":
+        page.visible.add("title_box")
+    elif setup == "dialog-percent":
+        page.dialogs = [FakeDialog("Episode46_Final.mp4", "Working 3%", buttons=("Close",))]
+    else:
+        page.body = "Uploading 3% ... 4 minutes left"
+    studio = ys.StudioPage(page, "t")
+    assert studio._wizard_present() is True
+
+
+def test_no_cue_means_no_started_upload(paths):
+    page = _studio_at_upload(accept_on=())
+    assert ys.StudioPage(page, "t")._wizard_present() is False
+
+
+def test_the_title_lookup_is_case_insensitive():
+    """Why (F-5): the selectors are matched case-insensitively; a case-sensitive lookup misses 'Title (required)'."""
+    import re as _re
+
+    class Recorder:
+        flags = None
+
+        def get_by_role(self, role, name):
+            self.flags = name.flags
+            return self
+        first = property(lambda self: self)
+
+    rec = Recorder()
+    ys._loc(rec, "title_box")
+    assert rec.flags & _re.IGNORECASE
+
+
+def test_the_details_form_wait_ends_at_exactly_120_seconds_of_the_fake_clock(paths, monkeypatch):
+    """Why (F-5): the total stays 120 s, not merely 'the slices add up to 120'."""
+    page = _studio_at_upload(accept_on=())
+    _record_sleeps(monkeypatch, ys._sleep)
+    with pytest.raises(StudioError):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert ys._now() == 120
+
+
+# ---- the live read-back failure: whitespace and invisible characters are not a difference -----------------
+
+MULTI = "Line one.\n\nLine two with a trailing space.  \n\nLine three."
+
+
+@pytest.mark.parametrize("read_back", [
+    "Line one.\r\n\r\nLine two with a trailing space.\r\n\r\nLine three.",
+    "Line one.\n\u00a0\nLine two with a trailing space.\u00a0\n\nLine three.",
+    "Line one.\u200b\n\nLine two with a trailing space.\n\nLine three.",
+    "Line one.\n\nLine two with a trailing space.\n\nLine three.   ",
+], ids=["crlf", "nbsp-lines", "zero-width", "trailing-spaces"])
+def test_a_description_that_reads_back_with_only_whitespace_or_invisible_differences_is_accepted(paths, read_back):
+    """Why: the live run failed on a description Studio had filled correctly. Only real text differences count."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.readback["description_box"] = read_back
+    spec = _spec(paths, description=MULTI)
+    assert ys.upload_video(spec, launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+def test_a_genuinely_different_description_still_fails_and_names_the_first_difference(paths):
+    page = _signed_in_studio()
+    page.readback["description_box"] = MULTI.replace("Line two", "Line 2")
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths, description=MULTI), launch=_launch_with(page))
+    assert exc.value.step == "description"
+    assert "at character" in exc.value.detail and "expected" in exc.value.detail and "read" in exc.value.detail
+    assert len(exc.value.detail) < 300  # context from each side, not the whole text twice
+
+
+def test_a_title_that_differs_only_by_whitespace_is_accepted(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public", title="Episode 46 |\u00a0Jenny  White")
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+@pytest.mark.parametrize("word", ["Discard", "Cancel", "Remove", "Leave", "Delete", "Replace", "Abort", "Save",
+                                  "Publish", "Schedule", "Terms", "Copyright", "Confirm", "Done", "Visibility"])
+def test_each_blocking_word_alone_stops_an_otherwise_announcement_dialog(word):
+    """Why (F-4): each word is a reason to stop, not only the upload words. Tested alone, so no other word can mask it."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("Notice", f"Choose {word.lower()} to continue.", buttons=("Close",))]
+    with pytest.raises(ys.UnknownDialog):
+        ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == []
+
+
+# ---------------------------------------------------------------------------
+# --resume-video-id: finish an EXISTING Studio draft. No file is chosen, nothing is uploaded, and a published
+# (Public, Unlisted or Scheduled) video is never touched.
+# ---------------------------------------------------------------------------
+
+RESUME_ID = "AAAAAAAAAAA"
+RESUME_CHANNEL = "UC" + "d" * 22
+RESUME_CLICKS = {"edit_save", "thumbnail_button", "not_made_for_kids", "visibility_private", "visibility_unlisted",
+                 "visibility_public", "visibility_schedule", "visibility_done", "show_more", "language_box",
+                 "language_option"}
+RESUME_PRESENT = {"title_box", "description_box", "thumbnail_button", "thumbnail_image", "not_made_for_kids",
+                  "visibility_private", "visibility_unlisted", "visibility_public", "visibility_schedule",
+                  "schedule_date", "schedule_time", "edit_save", "show_more", "language_box"}
+
+
+def _resume_spec(paths, **kw) -> ys.ResumeSpec:
+    base = dict(video_id=RESUME_ID, episode=46, thumbnail=paths["thumb"], title="Episode 46 | Jenny White",
+                description="Line one.\n\nLine two.", visibility="private", publish_at=None, channel=RESUME_CHANNEL)
+    base.update(kw)
+    return ys.ResumeSpec(**base)
+
+
+def _draft_row(video_id: str = RESUME_ID, status: str = "Draft") -> FakeRow:
+    """A Content-list row for an existing draft: an anchor to its edit page and a status cell."""
+    return FakeRow(hrefs=[f"/video/{video_id}/edit"], cells=["Episode 46 | Jenny White", status])
+
+
+def _draft_page(*, list_channel=RESUME_CHANNEL, rows=None, edit_path=None, first_body=EDIT_BODY.format(vis="Private"),
+                after_save_body=None) -> FakePage:
+    """An existing draft's pages: the channel dashboard (open() reads it first), the Content list, and the edit page.
+    The list's rows are `rows` (default: one Draft row for RESUME_ID). The first edit load shows `first_body`;
+    loads after Save show `after_save_body`."""
+    p = FakePage()
+    p.present |= RESUME_PRESENT | {"create_button"}
+    p.visible |= {"title_box", "description_box", "create_button", "show_more"}
+    p.enabled |= {"edit_save"}
+    p.rows = list(rows) if rows is not None else [_draft_row()]
+    edit_loads = {"n": 0}
+
+    def on_goto(url: str) -> None:
+        path = urlsplit(url).path
+        if path.endswith("/videos/upload"):  # the Content list
+            p.url = (f"{ys.STUDIO_URL}/channel/{list_channel}/videos/upload" if list_channel
+                     else f"{ys.STUDIO_URL}/")
+            return
+        if path.endswith("/edit"):  # the edit page
+            edit_loads["n"] += 1
+            p.url = f"{ys.STUDIO_URL}{edit_path or f'/video/{RESUME_ID}/edit'}"
+            p.body = first_body if edit_loads["n"] == 1 or after_save_body is None else after_save_body
+            return
+        p.url = f"{ys.STUDIO_URL}/channel/{RESUME_CHANNEL}"  # the dashboard
+    p.on_goto = on_goto
+    return p
+
+
+def test_a_resume_id_is_checked_before_any_browser_or_url_is_built(paths):
+    """Why: the URL is built from the id, so only a real 11-character id may reach it."""
+    for bad in ["short", "x" * 12, "../../evil1", "abc def ghi", "", "AAAAAAAAAA/"]:
+        with pytest.raises(ys.SpecError):
+            ys.resume_draft(_resume_spec(paths, video_id=bad), launch=_no_launch)
+
+
+def _no_launch(profile, *, headless):
+    raise AssertionError("the browser must not be launched for this refusal")
+
+
+def test_resume_opens_only_the_edit_page_and_never_touches_the_file_input(paths):
+    """Why: the whole point is that the video is not uploaded again (6 GB on a slow link)."""
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert f"https://studio.youtube.com/video/{RESUME_ID}/edit" in page.gotos
+    assert page.uploads == [] and page.thumb_uploads == [str(paths["thumb"])]
+    assert "create_button" not in page.clicks and "upload_menu_item" not in page.clicks
+
+
+def test_resume_fills_the_fields_sets_the_thumbnail_answers_audience_and_saves_only(paths):
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert ("title_box", "Episode 46 | Jenny White") in page.fills
+    assert ("description_box", "Line one.\n\nLine two.") in page.fills
+    assert "not_made_for_kids" in page.checked and "visibility_private" in page.checked
+    assert "edit_save" in page.clicks
+    assert set(page.clicks) <= RESUME_CLICKS  # never Delete, Discard, Publish, Done of the wizard, or anything else
+
+
+def test_resume_refuses_a_page_on_another_channel(paths):
+    """Why: the URL must name the channel the operator configured, or the edit could be on the wrong channel."""
+    page = _draft_page(list_channel="UC" + "e" * 22)
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and "channel" in exc.value.detail and page.fills == []
+
+
+def test_resume_scheduled_sets_the_date_and_time_and_checks_the_schedule_after_save(paths):
+    page = _draft_page(after_save_body="Scheduled for Jan 2, 2031 at 3:30 PM")
+    spec = _resume_spec(paths, visibility="public",
+                        publish_at=datetime(2031, 1, 2, 15, 30, tzinfo=ZoneInfo("America/New_York")))
+    assert ys.resume_draft(spec, launch=_launch_with(page)) == RESUME_ID
+    assert ("schedule_date", "Jan 2, 2031") in page.fills and ("schedule_time", "3:30 PM") in page.fills
+    assert "visibility_schedule" in page.checked
+
+
+def test_resume_prints_one_ok_or_fail_line_per_field_after_the_fresh_load(paths, capsys):
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    out = capsys.readouterr().out
+    for field in ("title", "description", "thumbnail", "visibility"):
+        assert f"OK {field}" in out
+
+
+def test_a_readback_mismatch_is_a_fail_line_and_a_studio_error_at_resume_readback(paths, capsys):
+    page = _draft_page()
+    loaded = page.on_goto
+
+    def fresh_load_differs(url: str) -> None:  # only the reload after Save shows the wrong title
+        loaded(url)
+        if len(page.gotos) >= 4:  # dashboard, Content list, edit page, then the fresh load after Save
+            page.readback["title_box"] = "Something else"
+    page.on_goto = fresh_load_differs
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "resume-readback" and "title differs" in exc.value.detail
+    assert "FAIL title" in capsys.readouterr().out
+
+
+def test_resume_refuses_a_thumbnail_the_upload_path_would_refuse(paths, tmp_path):
+    big = tmp_path / "big.png"
+    big.write_bytes(b"x" * (ys.THUMBNAIL_MAX_BYTES + 1))
+    with pytest.raises(ys.SpecError):
+        ys.validate_resume(_resume_spec(paths, thumbnail=big))
+
+
+def test_validate_resume_needs_the_channel_to_be_configured(paths):
+    with pytest.raises(ys.SpecError, match="SIB_YOUTUBE_CHANNEL"):
+        ys.validate_resume(_resume_spec(paths, channel=None))
+
+
+def test_the_fixed_click_list_is_what_the_driver_uses(paths):
+    """Why: a stray click is the risk. The list is the contract the owner reads and the tests hold to."""
+    assert {"create_button", "upload_menu_item", "final_button", "video_link"}.isdisjoint(RESUME_CLICKS)
+    assert ys.RESUME_FIXED_CLICKS == frozenset(RESUME_CLICKS)
+
+
+# ---- PR 15 round 1: strict draft state, exact channel, verify-before-click, unique buttons (F-1..F-9, F-13) ----
+
+def test_no_dialog_is_clicked_before_the_channel_is_verified(paths):
+    """Why (F-7): a wrong-channel page is refused before any announcement is clicked."""
+    page = _draft_page(list_channel="UC" + "e" * 22)
+    page.dialogs = [_modal()]
+    with pytest.raises(StudioError):
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.dialog_clicks == [] and page.clicks == [] and page.fills == []
+
+
+def test_resume_goes_through_the_same_signed_out_handling_as_upload(paths):
+    """Why (F-13): a signed-out profile must give the standard NotSignedIn, not a generic timeout."""
+    page = _draft_page()
+    page.on_goto = lambda url: setattr(page, "url", "https://accounts.google.com/signin")
+    with pytest.raises(ys.NotSignedIn):
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+
+
+def test_resume_goes_through_the_same_channel_chooser_handling_as_upload(paths):
+    page = _draft_page()
+    page.present.add("channel_chooser")
+    page.visible.add("channel_chooser")
+    edit_load = page.on_goto
+
+    def on_goto(url: str) -> None:
+        if "/edit" not in url:  # a dashboard that asks which channel to use
+            page.url = f"{ys.STUDIO_URL}/"
+        else:
+            edit_load(url)
+    page.on_goto = on_goto
+    with pytest.raises(ys.ChannelChoice):
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+
+
+def test_a_second_save_button_stops_the_run_before_any_click(paths):
+    """Why (F-6, F-9): Save must be exactly one element. A duplicate name is never guessed at."""
+    page = _draft_page()
+    page.counts["edit_save"] = 2
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "resume-save" and "edit_save" not in page.clicks
+
+
+def test_the_visibility_editor_done_is_clicked_inside_the_editor_when_there_is_exactly_one(paths):
+    page = _draft_page(after_save_body=EDIT_BODY.format(vis="Private"))
+    page.on_click = lambda key: page.dialogs.append(
+        FakeDialog("Visibility", "Private\nPublic", buttons=("Done",))) if key == "visibility_private" else None
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert ("Visibility", "Done") in page.dialog_clicks
+
+
+def test_two_done_buttons_in_the_visibility_editor_stop_the_run(paths):
+    page = _draft_page()
+    page.on_click = lambda key: page.dialogs.append(
+        FakeDialog("Visibility", "Private", buttons=("Done", "Done"))) if key == "visibility_private" else None
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert "Done" in exc.value.detail and page.dialog_clicks == []
+
+
+@pytest.mark.parametrize("button", ["OK", "Save", "Okay", "Continue", "Yes"])
+def test_only_the_exact_allowlisted_names_close_an_announcement(button):
+    """Why (F-5): the allowlist is exact. Adding a word here would close dialogs nobody reviewed."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("You're all set", "Try refreshing the page.", buttons=(button,))]
+    with pytest.raises(ys.UnknownDialog):
+        ys.dismiss_interstitials(page, lambda m: None)
+    assert page.dialog_clicks == []
+
+
+@pytest.mark.parametrize("text, matches", [("Save", True), ("save", True), ("Publish", False),
+                                           ("Save and publish", False), ("Saved", False), ("Done", False)])
+def test_the_edit_save_selector_matches_only_the_word_save(text, matches):
+    """Why (F-5): loosening this to include Publish would make Save publish a video."""
+    assert bool(re.search(SELECTORS["edit_save"][1], text, re.IGNORECASE)) is matches
+
+
+def test_fullwidth_button_names_are_folded_before_the_allowlist_check():
+    """Why (F-5): NFKC folding is what lets an announcement's label match the allowlist."""
+    page = FakePage()
+    page.dialogs = [FakeDialog("You're all set", "Try refreshing the page.", buttons=("\uff27\uff4f\uff54 \uff49\uff54",))]
+    assert ys.dismiss_interstitials(page, lambda m: None) == 1
+
+
+# ---- PR 15 round 2 (F-1, F-10, F-15, F-19, F-16, F-20, F-17, F-7, F-18, F-21, F-22, F-4, F-8). The draft proof is
+# STRUCTURAL: the Content list's URL path, one row that links the id through an anchor, and a status cell reading
+# exactly 'Draft'. Text on the page (titles, descriptions, status wording) is never the proof. --------------------
+
+FORGED_BODY = "Visibility Private tips\nx\nVisibility\nEveryone"  # a title/description forging a status line
+
+
+def test_forged_status_text_on_the_edit_page_does_not_make_a_row_a_draft(paths):
+    """Why (F-1, F-10, F-15, F-19): titles and descriptions can say anything. A forged Visibility line is not a proof."""
+    page = _draft_page(rows=[_draft_row(status="Public")], first_body=FORGED_BODY)
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft"
+    assert page.fills == [] and page.clicks == [] and page.thumb_uploads == []
+
+
+def test_a_draft_row_is_the_proof_whatever_the_edit_page_text_says(paths):
+    """Why: the proof is the Content list. The edit page's text is not what decides the draft."""
+    page = _draft_page(first_body=FORGED_BODY, after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+def test_a_description_with_the_edit_path_as_plain_text_is_not_a_link(paths):
+    """Why (F-15): an href written as text in a description is not an anchor, so it proves nothing."""
+    # a row whose cells say the path in plain text, with no anchor: the text is not a link
+    page = _draft_page(rows=[FakeRow(hrefs=[], cells=[f"Description: see /video/{RESUME_ID}/edit", "Draft"])])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and "no Content-list row" in exc.value.detail
+    assert page.fills == [] and page.clicks == []
+
+
+@pytest.mark.parametrize("status", ["Public", "Unlisted", "Scheduled", "Premiere", "Published", "Private",
+                                    "Draft • Scheduled", "Draft • Public", "draft", "DRAFT", "Draft (unlisted)"],
+                         ids=["public", "unlisted", "scheduled", "premiere", "published", "private-not-draft",
+                              "draft-scheduled", "draft-public", "lowercase", "uppercase", "draft-unlisted"])
+def test_a_row_whose_status_cell_is_not_exactly_draft_is_refused(paths, status):
+    """Why (F-21, F-22): the status cell must read exactly 'Draft'. Anything else is refused, nothing is guessed."""
+    page = _draft_page(rows=[_draft_row(status=status)])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == [] and page.clicks == []
+
+
+@pytest.mark.parametrize("other_cell", ["Unlisted", "Premiere", "25 views", "Scheduled", "Published on Dec 6"],
+                         ids=["unlisted", "premiere", "views", "scheduled", "published-on"])
+def test_a_published_word_in_another_cell_of_the_draft_row_refuses(paths, other_cell):
+    page = _draft_page(rows=[FakeRow(hrefs=[f"/video/{RESUME_ID}/edit"],
+                                     cells=["Episode 46 | Jenny White", "Draft", other_cell])])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == []
+
+
+def test_a_title_cell_with_a_public_word_does_not_refuse_a_real_draft(paths):
+    """Why: the title is the first cell; a title may say Public. Only the other cells are checked for published words."""
+    page = _draft_page(rows=[FakeRow(hrefs=[f"/video/{RESUME_ID}/edit"],
+                                     cells=["Public speaking tips", "Draft", "", "0:09"])],
+                       after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+def test_a_published_row_with_the_same_id_refuses_the_resume(paths):
+    page = _draft_page(rows=[_draft_row(status="Public")])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == [] and page.clicks == []
+
+
+def test_two_rows_with_the_same_id_refuse_the_resume(paths):
+    page = _draft_page(rows=[_draft_row(), _draft_row()])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert "2 Content-list rows" in exc.value.detail and page.fills == [] and page.clicks == []
+
+
+def test_a_row_for_another_video_id_is_not_this_draft(paths):
+    """Why: the match is the exact id as the whole path; a longer or prefixed id is another video."""
+    page = _draft_page(rows=[FakeRow(hrefs=[f"/video/{RESUME_ID}X/edit"], cells=["t", "Draft"]),
+                             FakeRow(hrefs=[f"/video/x{RESUME_ID}/edit"], cells=["t", "Draft"])])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and "no Content-list row" in exc.value.detail
+
+
+def test_a_missing_list_structure_refuses_the_resume(paths):
+    page = _draft_page(rows=[])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and "did not load" in exc.value.detail and page.fills == []
+
+
+@pytest.mark.parametrize("list_channel", ["UC" + "e" * 22, "UC" + "d" * 22 + "X", "x" + "UC" + "d" * 22, None],
+                         ids=["other", "longer", "prefix", "no-channel-in-path"])
+def test_a_list_url_not_on_the_exact_channel_is_refused_before_any_click(paths, list_channel):
+    """Why (F-16, F-20, F-8, F-4): the channel is proven by the list's final URL path, exactly, or the run stops."""
+    page = _draft_page(list_channel=list_channel)
+    page.dialogs = [_modal()]
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == [] and page.clicks == []
+    assert page.dialog_clicks == []
+
+
+def test_a_page_link_to_the_right_channel_does_not_prove_the_channel(paths):
+    """Why (F-16, F-20): a link to the configured channel on a page of another channel proves nothing."""
+    page = _draft_page(list_channel="UC" + "e" * 22)
+    page.hrefs = [f"https://studio.youtube.com/channel/{RESUME_CHANNEL}"]
+    with pytest.raises(StudioError):
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.fills == []
+
+
+def test_the_edit_page_must_be_the_requested_video_not_a_redirect(paths):
+    """Why (F-18): Studio could redirect the requested id to another draft. The edit URL path must be exactly the id's."""
+    page = _draft_page(edit_path=f"/video/{'B' * 11}/edit")
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "open-draft" and page.fills == [] and page.clicks == []
+
+
+def test_the_edit_url_may_carry_a_query_string(paths):
+    page = _draft_page(edit_path=f"/video/{RESUME_ID}/edit?from=content", after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+def test_only_a_strict_announcement_is_closed_before_the_proof_and_nothing_else_is_clicked(paths):
+    """Why (F-17, F-7): before the proof, only a strict announcement may be closed. No edit control is touched."""
+    page = _draft_page(rows=[_draft_row(status="Public")])
+    page.dialogs = [_modal()]
+    with pytest.raises(StudioError):
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.dialog_clicks == [("You're all set", "Got it")]
+    assert page.clicks == [] and page.fills == [] and page.thumb_uploads == []
+
+
+def test_a_non_strict_dialog_before_the_proof_stops_the_run_without_a_click(paths):
+    page = _draft_page(rows=[])
+    page.dialogs = [FakeDialog("Discard upload?", "Your video will not be saved.", buttons=("Close",))]
+    with pytest.raises(StudioError):
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.dialog_clicks == [] and page.clicks == []
+
+
+@pytest.mark.parametrize("which", ["audience", "visibility", "schedule"])
+def test_each_radio_must_match_exactly_one_element(paths, which):
+    """Why (F-21): audience, visibility and schedule radios are clicked only when exactly one matches."""
+    key = {"audience": "not_made_for_kids", "visibility": "visibility_private", "schedule": "visibility_schedule"}[which]
+    spec = _resume_spec(paths, publish_at=datetime(2031, 1, 2, 15, 30, tzinfo=ZoneInfo("America/New_York")),
+                        visibility="public") if which == "schedule" else _resume_spec(paths)
+    page = _draft_page(after_save_body=EDIT_BODY.format(vis="Private"))
+    page.counts[key] = 2
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(spec, launch=_launch_with(page))
+    assert exc.value.step.startswith("resume-") and key not in page.clicks
+
+
+# ---- PR 15 round 3 (F-25, F-29, F-26, F-30, F-27, F-28, F-23, F-24, F-31, F-32) ------------------------------------
+
+def _row(cells, hrefs=None):
+    return FakeRow(hrefs=[f"/video/{RESUME_ID}/edit"] if hrefs is None else hrefs, cells=cells)
+
+
+@pytest.mark.parametrize("cells", [
+    ["Draft", "Private", "Dec 6, 2026"],  # a title that is exactly Draft, a real status of Private
+    ["Draft", "Public", "Dec 6, 2026"],
+    ["Draft", "Unlisted", ""],
+    ["Draft", "Restricted", ""],  # a status word the list does not name is unknown: refused
+    ["Episode 46", "Draft", "Episode 46 notes"],  # unknown extra text in another cell
+    ["Episode 46", "Draft saved", ""],  # extra text in the status cell (F-32): not exactly Draft
+    ["Episode 46", "Draft \u2022 Scheduled", ""],
+    ["Episode 46", "Draft", "1,234 subscribers"],
+], ids=["title-draft-private", "title-draft-public", "title-draft-unlisted", "title-draft-unknown-status",
+        "unknown-extra-text", "status-draft-saved", "status-draft-bullet", "subscribers"])
+def test_a_row_is_a_draft_only_when_exactly_one_non_title_cell_reads_draft_and_the_rest_are_neutral(paths, cells):
+    """Why (F-25, F-29, F-32): the title cell never supplies the status, and a real status is never 'Draft plus more'."""
+    page = _draft_page(rows=[_row(cells)])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == [] and page.clicks == []
+
+
+@pytest.mark.parametrize("cells", [
+    ["Episode 46 | Jenny White", "Draft", "", "0:09"],  # a genuine draft: title, Draft, empty, duration
+    ["Draft", "Draft", "", "1:00:09"],  # a title that is exactly Draft, with the real status Draft
+    ["Episode 46", "Draft", "Dec 6, 2026", "0:00"],  # a date and a duration are neutral
+    ["Episode 46", "Draft", "-", ""],
+], ids=["genuine", "draft-title-draft-status", "date-and-duration", "dash-and-empty"])
+def test_a_genuine_draft_row_is_accepted(paths, cells):
+    page = _draft_page(rows=[_row(cells)], after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+def test_a_row_with_a_second_video_anchor_is_refused_even_if_the_target_is_also_linked(paths):
+    """Why (F-26): every /video/ anchor in the row must be the requested video."""
+    page = _draft_page(rows=[_row(["Episode 46", "Draft", ""],
+                                  hrefs=[f"/video/{RESUME_ID}/edit", "/video/BBBBBBBBBBB/edit"])])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and "other videos" in exc.value.detail and page.fills == []
+
+
+def test_a_nested_or_sibling_other_video_anchor_is_refused_too(paths):
+    page = _draft_page(rows=[_row(["Episode 46", "Draft", ""],
+                                  hrefs=["/video/BBBBBBBBBBB/analytics", f"/video/{RESUME_ID}/edit"])])
+    with pytest.raises(StudioError):
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.fills == []
+
+
+@pytest.mark.parametrize("href", ["https://evil.example/video/" + RESUME_ID + "/edit",
+                                  "https://studio.youtube.com.evil.example/video/" + RESUME_ID + "/edit",
+                                  "http://studio.youtube.com/video/" + RESUME_ID + "/edit",
+                                  "https://user@studio.youtube.com/video/" + RESUME_ID + "/edit"],
+                         ids=["other-host", "lookalike-host", "http", "userinfo"])
+def test_an_anchor_on_another_host_does_not_prove_the_video(paths, href):
+    """Why (F-30): the host is compared too. Relative links and studio.youtube.com only."""
+    page = _draft_page(rows=[_row(["Episode 46", "Draft", ""], hrefs=[href])])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and page.fills == []
+
+
+@pytest.mark.parametrize("href", [f"/video/{RESUME_ID}/edit", f"https://studio.youtube.com/video/{RESUME_ID}/edit"],
+                         ids=["relative", "studio-https"])
+def test_relative_and_studio_hosts_are_accepted(paths, href):
+    page = _draft_page(rows=[_row(["Episode 46", "Draft", ""], hrefs=[href])],
+                       after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+@pytest.mark.parametrize("vis", ["Public", "Unlisted", "Scheduled", "Premiere", "Published on Dec 6"],
+                         ids=["public", "unlisted", "scheduled", "premiere", "published"])
+def test_a_readable_non_draft_edit_page_refuses_before_any_change(paths, vis):
+    """Why (F-27): a video that became public after the list proof must not be saved as a draft."""
+    page = _draft_page(first_body=EDIT_BODY.format(vis=vis))
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "open-draft" and page.fills == [] and page.clicks == [] and page.thumb_uploads == []
+
+
+def test_an_unreadable_visibility_control_warns_loudly_and_is_not_a_verdict(paths, capsys):
+    """Why (F-27, F-22): the list is the proof. An unreadable control is a loud warning, and the run goes on."""
+    page = _draft_page(first_body="Nothing here names the access setting",
+                       after_save_body=EDIT_BODY.format(vis="Private"))
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+    assert "WARNING" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("key, what", [("thumbnail_button", "thumbnail"), ("title_box", "title"),
+                                       ("description_box", "description")],
+                         ids=["thumbnail", "title", "description"])
+def test_a_field_or_control_with_two_matches_is_refused_before_any_click(paths, key, what):
+    """Why (F-28, F-23): each target resolves to exactly one element, or the run stops naming the field."""
+    page = _draft_page(after_save_body=EDIT_BODY.format(vis="Private"))
+    page.counts[key] = 2
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert what in exc.value.detail and page.thumb_uploads == []
+    assert key not in page.clicks
+
+
+def test_a_duplicate_schedule_field_is_refused_before_saving(paths):
+    page = _draft_page(after_save_body="Scheduled for Jan 2, 2031 at 3:30 PM")
+    page.counts["schedule_date"] = 2
+    spec = _resume_spec(paths, visibility="public",
+                        publish_at=datetime(2031, 1, 2, 15, 30, tzinfo=ZoneInfo("America/New_York")))
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(spec, launch=_launch_with(page))
+    assert "schedule date" in exc.value.detail and "edit_save" not in page.clicks
+
+
+def test_rows_that_arrive_late_are_waited_for_and_then_proved(paths, monkeypatch):
+    """Why (F-24, F-31): a slow list must not be judged before its rows are there."""
+    page = _draft_page(rows=[])
+    _record_sleeps(monkeypatch, ys._sleep,
+                   on_sleep=lambda n: setattr(page, "rows", [_draft_row()]) if n == 3 else None)
+    assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
+
+
+def test_a_list_that_never_loads_refuses_with_a_clear_message(paths, monkeypatch):
+    page = _draft_page(rows=[])
+    _record_sleeps(monkeypatch, ys._sleep)
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "prove-draft" and "did not load" in exc.value.detail and page.fills == []
+
+
+@pytest.mark.parametrize("cells, message", [
+    (["Episode 46", "Draft", "Private"], "published-like word"),
+    (["Episode 46", "Draft", "1,234 subscribers"], "published-like word"),
+    (["Episode 46", "Draft", "25 views"], "published-like word"),
+    (["Episode 46", "Draft saved", ""], "exactly 'Draft'"),
+], ids=["private-word", "subscribers-word", "views-word", "draft-saved"])
+def test_the_named_reason_for_each_refusal_is_pinned(paths, cells, message):
+    """Why (F-32): each refusal names its own rule, so a relaxed rule changes the message the owner reads."""
+    page = _draft_page(rows=[_row(cells)])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert message in exc.value.detail and page.fills == []
+
+
+# ---------------------------------------------------------------------------
+# Title and description language (Details step, under Show more). The tag comes from the metadata
+# (youtube_settings(...).language); Studio's option label comes from one explicit map. Real labels are unverified.
+# ---------------------------------------------------------------------------
+
+LANGUAGE_CLICKS = ["show_more", "language_box", "language_option"]
+PUBLISH_CONTROLS = {"final_button", "edit_save", "visibility_public", "visibility_unlisted", "visibility_private",
+                    "visibility_schedule", "visibility_done"}
+
+
+def _clicks_around_language(clicks: list[str]) -> list[str]:
+    """The clicks from Show more through the chosen option, which must be consecutive."""
+    start = clicks.index("show_more")
+    return clicks[start:start + len(LANGUAGE_CLICKS)]
+
+
+def test_the_language_tag_maps_to_studios_option_label_and_an_unknown_tag_is_refused_by_name():
+    """Why: a wrong guess would label the video in the wrong language for every viewer's caption and search."""
+    assert ys.studio_language_label("en-US") == "English (United States)"
+    assert ys.studio_language_label("en-GB") == "English (United Kingdom)"
+    with pytest.raises(ys.SpecError) as exc:
+        ys.studio_language_label("xx-YY")
+    assert "xx-YY" in str(exc.value)
+
+
+def test_an_upload_picks_the_language_option_for_the_metadata_tag_and_reads_it_back(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, language="en-US"), launch=_launch_with(page))
+    assert page.language_choices == ["English (United States)"]  # not "English", not the first en-* option
+    assert _clicks_around_language(page.clicks) == LANGUAGE_CLICKS
+    assert page.values["language_box"] == "English (United States)"
+
+
+def test_the_other_english_tag_picks_the_other_option(paths):
+    """Why: proves the choice follows the tag, not a hard-coded label."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, language="en-GB"), launch=_launch_with(page))
+    assert page.language_choices == ["English (United Kingdom)"]
+
+
+def test_the_language_is_set_on_the_details_step_before_next(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert page.clicks.index("language_option") < page.clicks.index("next_button")
+
+
+def test_show_more_is_not_clicked_when_the_language_box_is_already_showing(paths):
+    page = _signed_in_studio()
+    page.visible.add("language_box")
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert "show_more" not in page.clicks and page.language_choices == ["English (United States)"]
+
+
+def test_a_language_that_does_not_read_back_is_a_failure_naming_both_labels(paths):
+    """Why: a dropdown that silently kept 'Spanish' would publish with the wrong language and nobody would see it."""
+    page = _signed_in_studio()
+    page.language_sticks = False
+    page.values["language_box"] = "Spanish"
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language"
+    assert "English (United States)" in exc.value.detail and "Spanish" in exc.value.detail
+    assert "next_button" not in page.clicks  # stopped on the details step, nothing later was done
+
+
+def test_a_missing_option_is_a_failure_and_no_other_option_is_tried(paths):
+    page = _signed_in_studio()
+    page.language_options = ["English (United Kingdom)", "English"]
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language" and "English (United States)" in exc.value.detail
+    assert "language_option" not in page.clicks
+
+
+def test_two_matching_options_are_refused_not_guessed(paths):
+    page = _signed_in_studio()
+    page.language_options = ["English (United States)", "English (United States)"]
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language" and "language_option" not in page.clicks
+
+
+def test_two_language_boxes_are_refused_before_any_click_on_them(paths):
+    page = _signed_in_studio()
+    page.counts["language_box"] = 2
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language" and "language_box" not in page.clicks
+
+
+def test_an_unknown_language_tag_fails_before_a_browser_is_opened(paths):
+    """Why: the map is explicit; a tag it does not know must stop the run, with the tag named, before Studio is touched."""
+    with pytest.raises(ys.SpecError) as exc:
+        ys.upload_video(_spec(paths, language="xx-YY"), launch=_no_launch)
+    assert "xx-YY" in str(exc.value)
+    with pytest.raises(ys.SpecError) as exc:
+        ys.resume_draft(_resume_spec(paths, language="xx-YY"), launch=_no_launch)
+    assert "xx-YY" in str(exc.value)
+
+
+def test_the_language_step_clicks_no_visibility_or_publish_control(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    around = _clicks_around_language(page.clicks)
+    assert around == LANGUAGE_CLICKS and not (set(around) & PUBLISH_CONTROLS)
+
+
+def test_resume_sets_the_language_and_touches_no_other_new_control(paths):
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths, language="en-US"), launch=_launch_with(page))
+    assert page.language_choices == ["English (United States)"]
+    assert _clicks_around_language(page.clicks) == LANGUAGE_CLICKS
+    assert page.clicks.index("language_option") < page.clicks.index("edit_save")
+    assert set(page.clicks) <= RESUME_CLICKS
+
+
+def test_resume_fails_loud_when_the_language_does_not_read_back(paths):
+    page = _draft_page()
+    page.language_sticks = False
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "resume-language" and "edit_save" not in page.clicks
+
+
+def test_the_option_is_matched_by_its_whole_label_so_plain_english_is_not_every_english(paths):
+    """Why: an unanchored match on 'English' would hit three options and the driver could not tell which it clicked."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, language="en"), launch=_launch_with(page))
+    assert page.language_choices == ["English"]
+
+
+# ---- PR 21 round 1: F-2, F-6, F-8 and the no-language skip (F-4/F-7) ---------------------------------------------
+
+def test_the_driver_never_clicks_or_changes_the_video_language_box(paths):
+    """Why (F-2): Video language is a different field. Only Title and description language may be set."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert "video_language_box" not in page.clicks
+    assert not any(k == "video_language_box" for k, _ in page.fills)
+    assert page.values["video_language_box"] == "English (United States)"
+
+
+def test_a_language_box_selector_that_also_matches_video_language_is_refused(paths, monkeypatch):
+    """Why (F-2): selector drift to r'language' would match both boxes; the driver must stop, not take the first."""
+    monkeypatch.setitem(SELECTORS, "language_box", ("combobox", r"language"))
+    page = _signed_in_studio()
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language" and "language_box" not in page.clicks and page.language_choices == []
+
+
+@pytest.mark.parametrize("shown", ["English (United Kingdom)", "English (United States) beta", "Select",
+                                   "Select\nEnglish (United States)", "English (United States)\nEnglish"])
+def test_the_box_must_equal_the_label_not_merely_contain_it(paths, shown):
+    """Why (F-6): a box that still says Select but holds the label in other text would be saved without the language."""
+    page = _signed_in_studio()
+    page.language_sticks = False
+    page.values["language_box"] = shown
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language"
+
+
+def test_extra_whitespace_around_the_displayed_label_is_fine(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.language_sticks = False
+    page.values["language_box"] = "  English   (United States)\n"
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+
+
+def test_resume_does_not_click_when_the_draft_already_shows_the_label(paths):
+    """Why (F-8): an already-correct draft needs no edit; the value is still read back."""
+    page = _draft_page()
+    page.values["language_box"] = "English (United States)"
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert "language_option" not in page.clicks and "language_box" not in page.clicks
+    assert "edit_save" in page.clicks
+
+
+def test_resume_changes_the_language_when_the_draft_shows_another_one(paths):
+    page = _draft_page()
+    page.values["language_box"] = "English (United Kingdom)"
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.language_choices == ["English (United States)"]
+
+
+def test_a_spec_without_a_language_skips_the_step_loudly_and_the_upload_goes_on(paths, capsys):
+    """Why (F-4/F-7): when no language can be resolved the run must not guess one and must not stop."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    assert ys.upload_video(_spec(paths, language=None), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert page.language_choices == [] and not {"show_more", "language_box", "language_option"} & set(page.clicks)
+    assert "language NOT set" in capsys.readouterr().err
+
+
+def test_a_resume_without_a_language_skips_the_step_loudly(paths, capsys):
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths, language=None), launch=_launch_with(page))
+    assert page.language_choices == [] and "edit_save" in page.clicks
+    assert "language NOT set" in capsys.readouterr().err
+
+
+def test_validate_accepts_no_language_but_still_refuses_an_unknown_tag(paths):
+    ys.validate(_spec(paths, language=None))
+    ys.validate_resume(_resume_spec(paths, language=None))
+    with pytest.raises(ys.SpecError):
+        ys.validate(_spec(paths, language="xx-YY"))

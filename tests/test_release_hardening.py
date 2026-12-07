@@ -129,9 +129,12 @@ def test_the_digest_covers_the_whole_yaml_and_the_media_files(io, what, step):
 
 def test_the_master_video_is_fingerprinted_by_size_mtime_and_both_ends(io, tmp_path):
     state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="now")
-    big = tmp_path / "ep.mp4"
+    folder = tmp_path / "ep"
+    folder.mkdir()
+    big = folder / "ep.mp4"
     big.write_bytes(b"a" * (3 * 1024 * 1024))
     state.facts["master_video"] = str(big)
+    state.facts["episode_folder"] = str(folder)  # intake always sets the folder with the video
     d0 = digest(io, state, "youtube_publish")
     st = big.stat()
     data = bytearray(big.read_bytes())

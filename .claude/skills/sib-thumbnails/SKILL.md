@@ -17,6 +17,8 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --only thumbnails --jso
 
 Runs `design/gen_sib_exports.py <N> <slug>` detached. Renders go to the gitignored `design/generated/Episode<NN>/` (not the tracked site tree). Done when `d1/thumbnail-youtube-1920x1080.png`, `d2/podcast-cover-3000x3000.png` and `w1/podcast-cover-3000x3000.png` exist there. Run `python3 design/preflight.py <N>` first if it fails; clip thumbnails are produced by `design/gen_clip_thumbnails.py` (see `podcast-postprocessing`).
 
+D1/D2 and the clip quote cards carry **no red badge by default**. To add one to all of them (for example `NEW` or `EP 46`; printable ASCII, 1-12 characters) set `youtube.thumbnail_badge` in the episode metadata YAML before rendering (`docs/podcast-episode-metadata.md`); already published thumbnails are untouched until regenerated.
+
 ## Publish the site images
 
 The site uses only two of the renders: `w1/podcast-cover-3000x3000.png` and `w1/profilepic-instagram-320x320.png`. They are copied into the tracked `hugosite/static/img/episode/Episode<NN>/w1/` by:
@@ -25,7 +27,7 @@ The site uses only two of the renders: `w1/podcast-cover-3000x3000.png` and `w1/
 python3 podcast.py publish-site-assets <EPISODE> [--dry-run]
 ```
 
-It is also the `publish_site_assets` release step, which runs after thumbnails and before the deploy. Exit 0 when each file is `copied` or `unchanged`; `--dry-run` reports `would copy` and writes nothing. Exit 2 when a render is missing (the message names its path, for example the Episode46 profile picture until it is rendered) or a path is a link. A refusal writes nothing, so re-run after rendering.
+It is also the `publish_site_assets` release step, which runs after thumbnails and before the deploy. The `sync_assets` release step (the archive and Drive copy, see `podcast-postprocessing`) runs after both and nothing waits for it. Exit 0 when each file is `copied` or `unchanged`; `--dry-run` reports `would copy` and writes nothing. Exit 2 when a render is missing (the message names its path, for example the Episode46 profile picture until it is rendered) or a path is a link. A refusal writes nothing, so re-run after rendering.
 
 
 ## Exit codes

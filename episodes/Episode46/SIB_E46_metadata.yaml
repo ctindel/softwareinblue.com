@@ -2,6 +2,7 @@ schema_version: 1
 episode:
   number: 46
   posting_date: '2026-12-08'
+  recorded_on: ''  # needs owner confirmation (YYYY-MM-DD); asked by `release intake`, never guessed
   duration: '1:00:08'
   hugo_title: Episode 46 | Jenny White | Strategic Account Director at Televerde
   tagline: I went for the money, and found a career
@@ -41,9 +42,30 @@ episode:
     Televerde staffs its engagement centers with incarcerated women in the Arizona and Indiana Departments of Corrections. Jenny first came across the company while serving a sentence at Perryville Correctional Facility in Arizona, and she has since built her career in sales on the company''s team.
 
     '
-  links_mentioned: []
+  links_mentioned:
+  - 'Televerde: https://televerde.com'
   twitter_topic: how a human sales service competes with AI SDR tools and how AI is changing the SDR role  # INFERRED, needs review
-  show_notes: []
+  show_notes:
+  - heading: Televerde
+    urls:
+    - https://televerde.com
+youtube:
+  # Description parts (docs/podcast-episode-metadata.md): the hook and bio are the paragraphs of
+  # episode.long_description; the links are episode.links_mentioned.
+  intro_hook: 'How did a sales career start inside a prison call center, and what does it take to succeed selling a human service in a world full of AI?'
+  guest_bio: |-
+    Jenny White is a Strategic Account Director on the field sales team at Televerde, a B2B outsourced sales and marketing firm that provides strategic sales and marketing support, mostly for tech and SaaS companies. She has been with the company for seven years, including just over three on the sales team, after starting her career there as an SDR.
+
+    Televerde staffs its engagement centers with incarcerated women in the Arizona and Indiana Departments of Corrections. Jenny first came across the company while serving a sentence at Perryville Correctional Facility in Arizona, and she has since built her career in sales on the company's team.
+  visibility: public
+  comments: 'off'
+  made_for_kids: false
+  age_restricted: false
+  category: Science & Technology
+  language: en-US
+  altered_content: false
+  paid_promotion: false
+  notify_subscribers: true
 clips: []  # not yet populated; clip timestamps come from the clips pipeline, not invented here
 templates:
   footer: 'Subscribe to us on your favorite social media platforms to get notified about new episodes!

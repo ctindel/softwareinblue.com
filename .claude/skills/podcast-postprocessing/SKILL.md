@@ -7,6 +7,10 @@ description: Post-production tasks for the "Can I Get That Software in Blue?" po
 
 Post-production for the SIB podcast — both the audio pipeline (transcribe → align → diarize → render) and the design pipeline (BG removal → AI balloon scene → wordmark overlay → thumbnail compositor). All real work lives in scripts at the repo root and under `design/`. This skill never reimplements logic — it runs preflight, dispatches to the right script, and surfaces errors verbatim.
 
+## Mandatory: the DRAFT READY block
+
+MANDATORY: whenever a draft is ready for the owner's click, the assistant MUST print the DRAFT READY block (the review URL, the checklist, what to click, and what happens next) and must not ask the owner to find the link. Copy the block from the command's output as it is. `publish-episode-youtube` prints it after a private upload or a private resume; the same text comes from `scripts/podcast_lib/publish_handoff.py`.
+
 ## STEP 0 — Preflight (mandatory, every invocation)
 
 Before running any pipeline command, run the preflight check. It verifies: brand assets, fonts (`design/fonts/Futurama-Bold.ttf`), reference cover, host photos, system tools (ffmpeg, headless Chrome), Python packages (Pillow, rembg, etc.), and per-episode inputs (Hugo metadata, guest source photo, BG-removed headshot, AI balloon PNG).
@@ -64,7 +68,7 @@ podcast release EPISODE ...    # end-to-end release engine; see the sib-release-
 
 # Distribution (uses metadata YAML; Spotify and YouTube Studio are browser automation; socials use Buffer, clip files are hosted on Drive):
 podcast publish-episode-spotify EPISODE [--video PATH] [--cover PATH] [--publish-at ISO] [--test-login]
-podcast publish-episode-youtube EPISODE [--video PATH] [--thumbnail PATH] [--visibility public|unlisted|private] [--publish-at ISO] [--upload]   # dry run unless --upload
+podcast publish-episode-youtube EPISODE [--video PATH] [--video-root DIR] [--thumbnail PATH] [--visibility public|unlisted|private] [--publish-at ISO] [--upload]   # dry run unless --upload; --video-root (or SIB_VIDEO_ROOT) admits one folder outside episodes/ for a Final .mp4/.mov
 podcast publish-clip-youtube    EPISODE CLIP --publish-at ISO [--privacy P] [--post]   # dry run unless --post (Buffer, YouTube Short)
 podcast publish-clip-socials    EPISODE CLIP --publish-at ISO [--variants V,H] [--post] # dry run unless --post (Buffer, LinkedIn)
 python3 -m scripts.podcast_lib.drive_share plan|share|unshare|probe ...     # Drive hosting; share needs --share
@@ -183,7 +187,9 @@ call the model, through headless `claude -p` with tools disabled.
    separate change. `publish-clip-youtube` still titles from `clips[].overlay_text`.
 4. `podcast thumbnail EPISODE` renders D1 and D2 for the episode through
    `design/gen_sib_exports.py` (loaded via `design/gen_clip_thumbnails.py::load_exports`),
-   then the clip quote cards for every clip whose quotes were reviewed (see step 5). A clip that fails
+   then the clip quote cards for every clip whose quotes were reviewed (see step 5). Neither the D1/D2
+   thumbnails nor the clip cards carry a red pill by default; to draw one on both, set
+   `youtube.thumbnail_badge` in the metadata YAML (printable ASCII, 1-12 characters). A clip that fails
    (missing or bad `quotes.json`, or a render error) is reported, the other clips still render,
    and the command exits 2 for an unsafe base or corrupt file (see step 5).
 5. `podcast clip-thumbnail EPISODE [CLIP]` renders only the clip quote cards. Quotes are pending
@@ -325,11 +331,11 @@ Before any `publish-*` command will work:
    folder, owned by ctindel@elastic.co, under `Episode<NN>/`. Sharing makes a file public for good.
 3. **`.env` populated**: copy `scripts/podcast_lib/.env.example` →
    `scripts/podcast_lib/.env` and fill `BUFFER_API_KEY`, `SPOTIFY_EMAIL`, `SPOTIFY_PASSWORD`.
-4. **`agent-browser` installed** (Spotify only): `npm i -g agent-browser`
-   then `agent-browser install --with-deps`. First run, do
-   `python3 podcast.py publish-spotify <N> --test-login` to seed a
-   logged-in browser session and clear any 2FA prompts before the real
-   upload.
+4. **Spotify profile logged in** (Spotify only): the uploader uses cloakbrowser and the saved profile
+   `~/.cloak-profiles/spotify-creators`. Check with
+   `python3 podcast.py publish-episode-spotify <N> --test-login` (headless); if it says the profile is not
+   logged in, the owner runs `python3 podcast.py publish-episode-spotify <N> --login` in a terminal with a
+   display, logs in (2FA included) and presses Enter.
 5. **Per-episode metadata YAML** exists at
    `episodes/Episode<NN>/SIB_E<NN>_metadata.yaml` and is filled out (see
    ep45 for the canonical shape — `posting.py` reads from there).
@@ -376,13 +382,13 @@ with `probe` first.
 one way to the local archive (`~/Documents/Business/Software_in_Blue/Episode<NN>/generated/`) and to
 `Software_in_Blue/Episode<NN>/generated/` on the Elastic Drive. `sync-assets EPISODE | --all
 [--local-only|--drive-only] [--go]`. Dry run is the default and calls nothing and writes nothing.
-`--go` runs; a second run is refused while one holds the lock.
+`--go` runs; a second run is refused while one holds the lock. The same sync is the `sync_assets` release step: it runs with no go, after thumbnails and the site images, and nothing waits for it. A failure names its link and fails only that step.
 
 Drive copies are private: the sync never changes a permission. Each upload is checked against the
 size and md5 Drive stores, and a file is recorded in `~/.config/sib-buffer/asset-ledgers/` (0600)
 only after that check. A rerun uploads only files whose sha256 changed. Nothing is ever deleted on
 either side. A failure stops the run and names the link (`local_copy`, `drive_auth`,
-`drive_folder`, `drive_upload:<path>`, `verify:<path>`, `ledger`); rerun after fixing it.
+`drive_folder`, `drive_upload:<path>`, `verify:<path>`, `ledger`; `plan` for a refusal while planning, with no absolute path in the message); rerun after fixing it. The first real sync of an episode is run by hand, `python3 podcast.py sync-assets <N> --go`, before the release engine's `sync_assets` step is relied on: a long first upload holds the episode's release lock while it runs, so every other release command for that episode waits (exit 3) until it finishes.
 
 **Caveats:** the initial full sync is about 6,900 files and 2.8 GB. It is resumable (the ledger is
 written after each file), but the dry run counts Drive work from the ledger only, not from Drive.
@@ -390,32 +396,25 @@ Real gws upload, update and md5 behaviour is unverified until the first `--go` r
 
 ### Spotify for Creators upload (browser automation)
 
-`scripts/podcast_lib/spotify_browser.py` drives
-`https://creators.spotify.com` via `agent-browser`. There is no Spotify
-upload API — automation is the only programmatic path. **Spotify ToS
-prohibits automated access**; use at your own risk and don't fan out
-this script to multiple shows or you'll get account-flagged.
+`scripts/podcast_lib/spotify_cloak_upload.py` drives `https://creators.spotify.com` with cloakbrowser and the
+saved login profile (the old agent-browser uploader `spotify_browser.py` is stale; only its description renderer
+is still used). There is no Spotify upload API. **Spotify ToS prohibits automated access**; do not fan this out.
 
-The script:
-1. Navigates to the dashboard and detects login state from the snapshot.
-2. If logged out, fills email + password on accounts.spotify.com and
-   handles 2FA via `SPOTIFY_2FA_CODE` env-var or stdin prompt.
-3. Clicks "New episode" → uploads the master video file via
-   `agent-browser upload` to the (hidden) `<input type=file>`.
-4. Waits up to 10 minutes for Spotify's transcode to finish (form
-   fields appearing in the snapshot is the readiness signal).
-5. Fills title (from `episode.hugo_title` in the metadata YAML),
-   description (rich-text editor — uses `innerHTML` + dispatched
-   `input` event so React picks the value up), episode#, season
-   (if present), explicit toggle.
-6. Either schedules at `--publish-at` or saves as draft.
+`python3 podcast.py publish-episode-spotify <N> --video V --cover C [--publish-at ISO]` runs:
+1. Open the show's Episodes page with the profile; not logged in: exit 2 with the `--login` instruction.
+2. Click New episode, upload the master video through `#uploadAreaInput`, wait for upload and transcode (polls
+   every 15 s, progress at most once a minute, gives up after 90 minutes).
+3. Fill title (Hugo page title, else `episode.hugo_title`), description (HTML editor, same renderer as before),
+   episode number, season (if present), explicit off, cover (D2).
+4. With `--publish-at` (Eastern wall time; an offset in the value is honored) set Schedule, filled in the
+   zone the form reports (it says "All times are local") and print `SCHEDULED FOR: ...`; without it, Save as draft.
+5. Read back title, description and schedule, re-check that the time is at least 10 minutes ahead right now,
+   click the final button, print one JSON line with `episode_url`.
 
-The selectors are fragile. On first run, expect to refine the
-`js_click_button("…")` text matchers and field names — Spotify ships UI
-revisions silently. The script always calls `snapshot()` before each
-step so the operator (or a Hermes agent) can read the current page and
-adjust the next selector. **Do not silently retry with different
-selectors** — surface the snapshot to the user and ask.
+Never clicked: anything that deletes or publishes (the final button must read exactly `Schedule` or
+`Save as draft`). Any unexpected screen stops the run (exit 1) with the page text and a screenshot in
+`--stop-dir` (default `/tmp/spotify_upload_stops`). If the final click happened but was not confirmed, the
+message says so: check Spotify for Creators before re-running.
 
 ## How to invoke
 
@@ -594,7 +593,7 @@ python3 design/add_wordmark_overlay.py <EPISODE_NUM>
 #   A-series face-forward + balloon overlay: a1w, a2w, a3w
 #   C-series magazine split:      c1, c2, c3
 #   W-series whimsical balloon:   w1, w2  (skipped if balloon assets missing)
-#   D-series diary:               d1, d2
+#   D-series diary:               d1, d2  (red top-left pill only if youtube.thumbnail_badge is set; default none)
 # All eleven variants are produced unless their inputs are missing — never
 # pass a flag to "just generate c1/c3" and skip d1/d2; if the user reports a
 # missing variant, check the per-variant skip messages in the script log
@@ -603,3 +602,23 @@ python3 design/gen_sib_exports.py <EPISODE_NUM> <GUEST_SLUG>
 ```
 
 The balloon-cartoon recipe (ChatGPT prompt + image attachments) is in `design/balloon-prompt.md`. Surface it to the user when they need to produce the AI scene.
+
+## YouTube description (published show template)
+
+The description is the template the channel already shows on Ep41-45, rendered by `scripts/podcast_lib/youtube_description.py` (the Hugo episode page body is the same text from the same renderer, so the page and YouTube cannot drift). Block order, a blank line between blocks, empty blocks skipped:
+
+1. `intro_hook`: one teaser question (optional). Episode-specific.
+2. `guest_bio`: 1-3 paragraphs, plus an optional plug (book, donate link). Episode-specific; required.
+3. `boilerplate_intro`: `Episode #N of “Can I get that software in blue?”, ...`. Show-wide.
+4. `social_block`: website, Twitter, LinkedIn showcase, subscribe line, YouTube, Apple Podcasts, Spotify. Show-wide.
+5. `links_mentioned_block`: `Links mentioned in the episode:` then one `Label: URL` (or bare URL) per paragraph. Episode-specific; omitted when there are none. Always last.
+
+No chapters, TikTok line or sponsor text in a published description (`youtube.include_chapters` is false unless set).
+
+Show-wide text (template, boilerplate, social block, links header, and the two `youtube_url` values) is edited ONCE, in the `youtube_description:` block of `episodes/_defaults.yaml`; never in an episode file or a skill. The one line that differs per target is `Youtube:`: the YouTube description uses the channel URL, the Hugo page body the `@softwareinblue` URL (both stored under `youtube_url`). Episode-specific parts come from the episode's metadata: `youtube.intro_hook` / `youtube.guest_bio` (else the paragraphs of `episode.long_description`; its first paragraph is the hook when it is a question) and `youtube.links_mentioned` (else `episode.links_mentioned`). `youtube.description_override` is the full-text escape hatch. Fields: `docs/podcast-episode-metadata.md`.
+
+Copy the previous published episode's description as the structural reference and change only the episode-specific parts.
+
+Ask the owner for missing episode-specific inputs (links mentioned, guest plug, confirmation of bio facts); never invent them. A missing `youtube.guest_bio` makes the build fail naming the key; intake asks `youtube_links_confirmed` (`yes`, or `none` for an episode with no links).
+
+`podcast describe` drafts `episode.long_description_pending` (hook + bio); only the reviewed text is promoted. The drafted bio must be confirmed by the owner before it is published.

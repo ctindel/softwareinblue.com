@@ -43,6 +43,9 @@ def log(msg: str) -> None:
 
 def main(start: int, end: int, retry_failures: bool = False) -> int:
     progress = load_progress()
+    from scripts.podcast_lib.spotify_profile_lock import profile_lock
+    _lock = profile_lock()
+    _lock.__enter__()  # one Chrome at a time on the shared profile; raises ProfileBusy with a clear message
     ctx = launch_persistent_context(str(PROFILE), headless=True, humanize=True)
     page = ctx.pages[0] if ctx.pages else ctx.new_page()
     try:
@@ -68,6 +71,7 @@ def main(start: int, end: int, retry_failures: bool = False) -> int:
             time.sleep(8)
     finally:
         ctx.close()
+        _lock.__exit__(None, None, None)
     return 0
 
 

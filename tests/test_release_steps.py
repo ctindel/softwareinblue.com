@@ -1,19 +1,20 @@
 from __future__ import annotations
 
 import copy
+import fcntl
 import json
 import os
 from datetime import timedelta
 
 import pytest
 
-from scripts.podcast_lib import config
+from scripts.podcast_lib import asset_sync, config
 from scripts.podcast_lib.release import feed, steps
 from scripts.podcast_lib.release.advance import advance
 from scripts.podcast_lib.release.context import Context, RunResult
 from scripts.podcast_lib.release.grants import GrantStore
 from scripts.podcast_lib.release.state import ReleaseState
-from tests.release_fakes import T0, FakeIO, anchor_items, new_state, podtrac, rss, write_meta
+from tests.release_fakes import T0, FakeIO, anchor_items, isolate_asset_sync, new_state, podtrac, rss, write_meta
 
 STEPS = steps.build_steps()
 BASE = 47
@@ -159,39 +160,63 @@ def test_spotify_publish_runs_detached_and_reports_failure_with_link_and_log(io)
     assert r.steps[0]["message"].startswith("Spotify publish: rc=1") and "spotify_publish.log" in r.steps[0]["message"]
 
 
-def test_spotify_2fa_request_blocks_on_the_user_instead_of_failing(io):
+def _spotify_started(io):
     state = new_state(io, done=("thumbnails",), publish_at="2026-12-08T10:00")
     io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
     advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
-    io.finish("spotify_publish", 1)
-    (io.log_dir / "spotify_publish.log").write_text("Traceback...\nEnter the Spotify verification code: EOFError")
+    return state
+
+
+def test_f17_a_logged_out_profile_blocks_on_the_owner_with_the_login_command(io):
+    """The uploader exits 75 before touching Spotify when the saved profile is logged out: nothing was uploaded,
+    so the engine asks the owner to log in (like youtube's 75) instead of reporting a plain failure."""
+    from scripts.podcast_lib import spotify_cloak_upload as up
+    state = _spotify_started(io)
+    io.finish("spotify_publish", up.EXIT_NOT_LOGGED_IN)
     io.clock.tick(121)
     r = advance(state, STEPS, io.ctx, only=["spotify_publish"])
-    assert r.exit_code == 5 and r.needs_user == ["spotify_2fa_code"]
-    # the code is answered through intake: it lands in a private file, not in state or argv
+    assert r.exit_code == 5 and r.needs_user == ["spotify_login_confirmed"]
+    msg = r.steps[0]["message"]
+    assert f"run: python3 podcast.py publish-episode-spotify {io.ctx.episode} --login" in msg
+    assert state.step("spotify_publish")["status"] == "blocked_on_user"
+
+
+def test_f17_after_the_owner_confirms_the_login_a_new_go_starts_a_new_attempt_without_a_2fa_env(io):
+    from scripts.podcast_lib import spotify_cloak_upload as up
     from scripts.podcast_lib.release import intake
-    intake.answer(io.ctx, state, "spotify_2fa_code", "123456")
-    (io.log_dir / "spotify_publish.rc").unlink()
+    state = _spotify_started(io)
+    io.finish("spotify_publish", up.EXIT_NOT_LOGGED_IN)
+    io.clock.tick(121)
     advance(state, STEPS, io.ctx, only=["spotify_publish"])
-    assert len(io.spawned) == 1       # the first go was spent by the first start: a new attempt needs a new go
+    intake.answer(io.ctx, state, "spotify_login_confirmed", "yes")
+    (io.log_dir / "spotify_publish.rc").unlink()
     advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
     assert len(io.spawned) == 2
-    assert io.spawn_env[1] == {"SPOTIFY_2FA_CODE": "123456"}
-    assert not any("123456" in a for a in io.spawned[1])
-    assert "123456" not in state.path.read_text()
-    assert "123456" not in " ".join(str(v) for v in io.spawned)
-    assert not (io.log_dir / "secrets" / "spotify_2fa_code").exists()      # spent after the spawn
+    assert io.spawn_env[1] in (None, {}) and not state.facts.get("spotify_login_required")
 
 
-def test_a_stale_2fa_word_in_the_log_is_not_a_2fa_request(io):
-    """Only the exact prompt marker counts; a failure that merely mentions 2fa stays a failure."""
+def test_f17_the_login_question_exists_only_while_a_login_is_missing(io):
+    from scripts.podcast_lib.release import intake
     state = new_state(io, done=("thumbnails",), publish_at="2026-12-08T10:00")
-    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
-    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
-    io.finish("spotify_publish", 1)
-    (io.log_dir / "spotify_publish.log").write_text("selector for 2FA page changed; Zfa")
+    rows = {r["key"] for r in intake.checklist(io.ctx, state)}
+    assert "spotify_login_confirmed" not in rows
+    state.facts["spotify_login_required"] = True
+    rows = {r["key"]: r for r in intake.checklist(io.ctx, state)}
+    assert rows["spotify_login_confirmed"]["status"] == "missing"
+
+
+def test_f17_exit_2_and_a_stale_2fa_word_are_plain_failures(io):
+    """The old 2FA marker is gone: only the exit code decides, and exit 2 (bad arguments) is a failure."""
+    state = _spotify_started(io)
+    io.finish("spotify_publish", 2)
+    (io.log_dir / "spotify_publish.log").write_text("Enter the Spotify verification code: EOFError")
     io.clock.tick(121)
     assert advance(state, STEPS, io.ctx, only=["spotify_publish"]).exit_code == 1
+
+
+def test_f17_the_spotify_child_is_started_without_a_2fa_code_in_its_environment(io):
+    _spotify_started(io)
+    assert io.spawn_env[0] in (None, {})
 
 
 def test_dead_process_without_result_is_a_loud_failure(io):
@@ -264,13 +289,76 @@ def test_episode_page_is_written_once_and_never_overwritten_with_another_id(io):
     assert out.status == "failed" and "different youtube id" in out.message
 
 
+def _page_path(io):
+    return io.repo / "hugosite/content/episode/episode46.md"
+
+
+def _prepared_page(io, body_edit=None):
+    """A page written before the video existed: the rendered page with an empty youtube id."""
+    from scripts.podcast_lib.release import pages
+    meta = steps.load_meta(io.ctx)
+    text = pages.render_episode_page(meta, "AAAAAAAAAAA").replace('\nyoutube = "AAAAAAAAAAA"\n', '\nyoutube = ""\n')
+    if body_edit:
+        text = body_edit(text)
+    _page_path(io).parent.mkdir(parents=True, exist_ok=True)
+    _page_path(io).write_text(text)
+    return text
+
+
 def test_episode_page_prepared_without_video_gets_only_its_id_filled_in(io):
-    page = io.repo / "hugosite/content/episode/episode46.md"
-    page.parent.mkdir(parents=True)
-    page.write_text('+++\ntitle = "hand written"\nyoutube = ""\n+++\nbody\n')
+    text = _prepared_page(io)
     out = steps.episode_page(io.ctx, new_state(io, youtube_id="FULL46_abcd"), True)
     assert out.status == "done"
-    assert page.read_text() == '+++\ntitle = "hand written"\nyoutube = "FULL46_abcd"\n+++\nbody\n'
+    assert _page_path(io).read_text() == text.replace('\nyoutube = ""\n', '\nyoutube = "FULL46_abcd"\n', 1)
+
+
+def test_a_stale_page_body_is_refused_naming_the_file_and_the_first_differing_line(io):
+    """F-16: the site step only fills in the id, so an older hand-written body would go live unnoticed."""
+    text = _prepared_page(io, lambda t: t.replace("Second paragraph.", "An older body."))
+    out = steps.episode_page(io.ctx, new_state(io, youtube_id="FULL46_abcd"), True)
+    assert out.status == "failed"
+    assert "hugosite/content/episode/episode46.md" in out.message and "line 3 of the body" in out.message
+    assert "An older body." in out.message and "Second paragraph." in out.message and "--keep-page-body" in out.message
+    assert _page_path(io).read_text() == text  # nothing was written
+
+
+def test_a_stale_body_is_also_refused_when_the_page_already_has_the_id(io):
+    text = _prepared_page(io, lambda t: t.replace("Second paragraph.", "An older body.")
+                          .replace('\nyoutube = ""\n', '\nyoutube = "FULL46_abcd"\n'))
+    out = steps.episode_page(io.ctx, new_state(io, youtube_id="FULL46_abcd"), True)
+    assert out.status == "failed" and "An older body." in out.message
+    assert _page_path(io).read_text() == text
+
+
+def test_keep_page_body_keeps_the_existing_body_and_fills_the_id(io):
+    text = _prepared_page(io, lambda t: t.replace("Second paragraph.", "An older body."))
+    io.ctx.keep_page_body = True
+    out = steps.episode_page(io.ctx, new_state(io, youtube_id="FULL46_abcd"), True)
+    assert out.status == "done"
+    assert _page_path(io).read_text() == text.replace('\nyoutube = ""\n', '\nyoutube = "FULL46_abcd"\n', 1)
+
+
+def test_trailing_whitespace_and_blank_edges_do_not_count_as_a_stale_body(io):
+    _prepared_page(io, lambda t: t.replace("Second paragraph.", "Second paragraph.  ") + "\n\n")
+    assert steps.episode_page(io.ctx, new_state(io, youtube_id="FULL46_abcd"), True).status == "done"
+
+
+def test_the_advance_flag_keep_page_body_reaches_the_step_context(io, monkeypatch):
+    from typer.testing import CliRunner
+
+    from scripts.podcast_lib.release import cli
+    seen = []
+
+    def spy(state, steps_, ctx, **kw):
+        seen.append(ctx.keep_page_body)
+        raise ValueError("stop here")
+    monkeypatch.setattr(cli, "run_advance", spy)
+    monkeypatch.setattr(cli, "_locked", lambda *a, **k: __import__("contextlib").nullcontext((io.ctx, new_state(io), [])))
+    runner = CliRunner()
+    runner.invoke(cli.app, ["advance", "46", "--keep-page-body"])
+    runner.invoke(cli.app, ["advance", "46"])
+    assert seen == [True, False]
+    assert "--keep-page-body" in runner.invoke(cli.app, ["advance", "--help"]).output
 
 
 def _deploy_state(io, **facts):
@@ -1108,3 +1196,390 @@ def test_a_sign_in_refusal_forgets_the_cached_login(io, rc):
     advance(state, STEPS, io.ctx, only=["youtube_publish"])
     assert state.status("youtube_publish") == "blocked_on_user"
     assert not cache.exists(), f"exit {rc} left the cached sign-in in place"
+
+
+# ---- YouTube: a master video outside episodes/ is uploaded with the intake folder as its --video-root ----
+
+def _outside_video(io, tmp_path, name="Business/Episode46"):
+    folder = tmp_path / name
+    folder.mkdir(parents=True)
+    video = folder / "SIB_E46_Final.mp4"
+    video.write_bytes(b"video bytes")
+    return folder, video
+
+
+def test_an_outside_video_is_passed_with_the_intake_folder_as_its_video_root(io, tmp_path):
+    folder, video = _outside_video(io, tmp_path)
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(folder),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    msg = steps.youtube_publish(io.ctx, state, False).message
+    assert f"--video-root={folder}" in msg and f"--video={video}" in msg
+    assert msg.split(" | ")[0].endswith("--upload")
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    argv = io.spawned[-1]
+    assert f"--video-root={folder}" in argv and f"--video={video}" in argv
+    assert argv.index(f"--video-root={folder}") == argv.index(f"--video={video}") + 1
+
+
+def test_a_video_inside_episodes_gets_no_video_root_and_its_digest_is_unchanged(io):
+    folder = io.repo / "episodes" / "Episode46"
+    folder.mkdir(parents=True, exist_ok=True)  # write_meta made it
+    video = folder / "SIB_E46_Final.mp4"
+    video.write_bytes(b"video bytes")
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(folder),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    msg = steps.youtube_publish(io.ctx, state, False).message
+    assert "--video-root" not in msg
+    assert "youtube_video_root" not in steps._youtube_inputs(io.ctx, state)
+
+
+def test_the_video_root_is_part_of_the_approval_digest_for_an_outside_video(io, tmp_path):
+    from scripts.podcast_lib.release.advance import approval_digest
+    folder, video = _outside_video(io, tmp_path)
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(folder),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    step = next(s for s in STEPS if s.name == "youtube_publish")
+    assert steps._youtube_inputs(io.ctx, state)["youtube_video_root"] == str(folder)
+    before = approval_digest(step, io.ctx, state)
+    state.facts["episode_folder"] = str(folder.parent)  # a wider root that still holds the video: a different approval
+    assert steps._youtube_inputs(io.ctx, state)["youtube_video_root"] == str(folder.parent)
+    assert approval_digest(step, io.ctx, state) != before
+
+
+def test_an_outside_video_without_an_episode_folder_is_not_ready_to_approve(io, tmp_path):
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    _folder, video = _outside_video(io, tmp_path)
+    state = new_state(io, done=("thumbnails",), master_video=str(video),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    state.facts.pop("episode_folder", None)
+    with pytest.raises(NotReadyToApprove, match="episode_folder"):
+        steps.youtube_publish(io.ctx, state, False)
+
+
+def test_an_episode_folder_that_is_the_home_directory_is_not_ready_to_approve(io, tmp_path, monkeypatch):
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    video = home / "SIB_E46_Final.mp4"
+    video.write_bytes(b"video bytes")
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(home),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    with pytest.raises(NotReadyToApprove, match="home directory"):
+        steps.youtube_publish(io.ctx, state, False)
+
+
+def test_a_video_that_is_not_inside_its_episode_folder_is_not_ready_to_approve(io, tmp_path):
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    _folder, video = _outside_video(io, tmp_path)
+    elsewhere = tmp_path / "Elsewhere"
+    elsewhere.mkdir()
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(elsewhere),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    with pytest.raises(NotReadyToApprove, match="not inside"):
+        steps.youtube_publish(io.ctx, state, False)
+
+
+def test_an_episode_folder_that_is_the_repo_is_refused_loudly_and_no_argv_is_built(io):
+    """Why: a root equal to the repo would admit every file in it; the engine must refuse before any argv exists."""
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    video = io.repo / "masters" / "SIB_E46_Final.mp4"
+    video.parent.mkdir(parents=True, exist_ok=True)
+    video.write_bytes(b"video bytes")
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(io.repo),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    with pytest.raises(NotReadyToApprove, match="contains the repo"):
+        steps._video_root_for(io.ctx, state)
+    with pytest.raises(NotReadyToApprove, match="contains the repo"):
+        steps.youtube_publish(io.ctx, state, False)
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    assert io.spawned == []
+
+
+def test_an_episode_folder_inside_the_repo_is_refused_loudly_and_no_argv_is_built(io):
+    from scripts.podcast_lib.release.advance import NotReadyToApprove
+    folder = io.repo / "masters"
+    folder.mkdir(parents=True, exist_ok=True)
+    video = folder / "SIB_E46_Final.mp4"
+    video.write_bytes(b"video bytes")
+    state = new_state(io, done=("thumbnails",), master_video=str(video), episode_folder=str(folder),
+                      youtube_visibility="unlisted", youtube_publish_at="now")
+    with pytest.raises(NotReadyToApprove, match="inside the repo"):
+        steps.youtube_publish(io.ctx, state, False)
+    advance(state, STEPS, io.ctx, only=["youtube_publish"], go=["youtube_publish"])
+    assert io.spawned == []
+
+
+# ---- generated assets sync (sync_assets) ----------------------------------------------------------------------
+
+@pytest.fixture
+def sync(io, monkeypatch, tmp_path):
+    return isolate_asset_sync(io, monkeypatch, tmp_path)
+
+
+def record_sync(monkeypatch, *, raises: Exception | None = None) -> list[tuple[str, bool]]:
+    """Replace the sync entry point with a fake that records (episode, go) and optionally fails."""
+    calls: list[tuple[str, bool]] = []
+
+    def fake(episode: str, *, go: bool, **_: object) -> None:
+        calls.append((episode, go))
+        if raises:
+            raise raises
+    monkeypatch.setattr(asset_sync, "sync_episode", fake)
+    return calls
+
+
+def only_sync(io, state):
+    return advance(state, STEPS, io.ctx, only=["sync_assets"])
+
+
+SYNC_INPUTS = ("thumbnails", "publish_site_assets")
+
+
+def test_sync_assets_waits_for_its_inputs_and_nothing_waits_for_it():
+    """Why: a Drive hiccup must never hold the release. The sync needs the renders (thumbnails) and the site images
+    (publish_site_assets), so it runs after both. No step depends on it, so the page, the deploy and the publishes go
+    ahead whatever it did. It is last in the table, so a long first sync never delays a publish in the same tick."""
+    by = {s.name: s for s in STEPS}
+    assert by["sync_assets"].deps == ("thumbnails", "publish_site_assets")
+    assert not by["sync_assets"].external and by["sync_assets"].group == "publish-site"
+    assert [s.name for s in STEPS][-1] == "sync_assets"
+    assert all("sync_assets" not in s.deps for s in STEPS)
+
+
+def test_the_sync_stays_pending_until_the_site_images_it_runs_after_are_done(io, monkeypatch, sync):
+    """Why: ordering after publish_site_assets is a real dependency, so a pending site copy keeps the sync from
+    starting (and the sync function is not called)."""
+    calls = record_sync(monkeypatch)
+    r = only_sync(io, new_state(io, done=("thumbnails",)))
+    assert calls == [] and r.steps[0]["status"] == "pending"
+    assert "publish_site_assets" in r.steps[0]["message"]
+
+
+def test_the_sync_is_called_once_per_episode_with_go_and_never_again_once_done(io, monkeypatch, sync):
+    """Why: the copy and the upload are one action per episode. The step calls the sync once, for this episode, with
+    the go, and a later tick must not call it again once it is done."""
+    calls = record_sync(monkeypatch)
+    state = new_state(io, done=SYNC_INPUTS)
+    assert only_sync(io, state).steps[0]["status"] == "done"
+    assert only_sync(io, state).steps[0]["status"] == "done"
+    assert calls == [("46", True)]
+
+
+def test_a_finished_sync_is_recognised_by_the_done_check_and_not_run_again(io, monkeypatch, sync):
+    """Why: with the archive and the ledger already matching the generated folder, a fresh state must be marked done
+    without the sync being called. Without this check every new tick would re-run the copy and the upload."""
+    assert steps.sync_assets(io.ctx, new_state(io, done=SYNC_INPUTS), True).status == "done"
+    assert len([w for w in sync.writes() if "--upload" in w]) == 4   # the four generated files, uploaded once
+    calls = record_sync(monkeypatch)
+    sync.calls.clear()
+    assert only_sync(io, new_state(io, done=SYNC_INPUTS)).steps[0]["status"] == "done"
+    assert calls == [] and sync.calls == []
+
+
+def test_a_second_real_run_uploads_nothing_and_asks_drive_nothing(io, sync):
+    """Why: the ledger holds every file, so a rerun is free: no copy, no upload, no Drive call."""
+    state = new_state(io, done=SYNC_INPUTS)
+    assert steps.sync_assets(io.ctx, state, True).status == "done"
+    sync.calls.clear()
+    assert steps.sync_assets(io.ctx, state, True).status == "done"
+    assert sync.calls == []
+
+
+def test_the_done_check_reopens_when_a_render_changes_or_an_archive_copy_goes(io, tmp_path, sync):
+    """Why: done means nothing is left to copy or upload. A re-rendered cover, or a deleted archive copy, must reopen
+    the step, and the next run must bring both back in line."""
+    state = new_state(io, done=SYNC_INPUTS)
+    steps.sync_assets(io.ctx, state, True)
+    assert steps._sync_done(io.ctx, state).status == "done"
+    (io.repo / "design/generated/Episode46/w1/podcast-cover-3000x3000.png").write_bytes(b"re-rendered")
+    assert steps._sync_done(io.ctx, state) is None
+    assert steps.sync_assets(io.ctx, state, True).status == "done"   # updates that Drive file in place
+    assert steps._sync_done(io.ctx, state).status == "done"
+    (tmp_path / "archive/Episode46/generated/d1/thumbnail-youtube-1920x1080.png").unlink()
+    assert steps._sync_done(io.ctx, state) is None
+
+
+@pytest.mark.parametrize("link", ["local_copy", "drive_auth", "drive_folder", "drive_upload:d1/", "verify:w1/",
+                                  "ledger"])
+def test_a_broken_link_fails_the_step_and_names_that_link(io, monkeypatch, tmp_path, sync, link):
+    """Why: a Drive problem must be loud and say which link broke, so the person knows what to fix. Each link is broken
+    for real here (a symlink in the source, a refused login, a folder that cannot be read, a failed upload, a wrong
+    md5 back from Drive, a ledger that cannot be written)."""
+    state = new_state(io, done=SYNC_INPUTS)  # writes the generated files the links below point into
+    gen = io.repo / "design/generated/Episode46"
+    if link == "local_copy":
+        (gen / "d1/link.png").symlink_to(gen / "d2/podcast-cover-3000x3000.png")
+    elif link == "drive_auth":
+        sync.fail_next.append(("drive files get", "401 invalid credentials"))
+    elif link == "drive_folder":
+        sync.fail_next.append(("drive files list", "400 bad request"))
+    elif link == "drive_upload:d1/":
+        sync.fail_names.add("thumbnail-youtube-1920x1080.png")
+    elif link == "verify:w1/":
+        sync.corrupt_names.add("profilepic-instagram-320x320.png")
+    else:
+        def broken(folder, data):
+            raise OSError("disk full")
+        monkeypatch.setattr(asset_sync, "write_ledger", broken)
+    r = only_sync(io, state)
+    assert r.steps[0]["status"] == "failed" and r.exit_code == 1
+    assert link in r.steps[0]["message"], r.steps[0]["message"]
+
+
+def test_a_failed_sync_holds_neither_the_deploy_nor_the_other_steps_and_stays_in_the_report(io, monkeypatch, sync):
+    """Why: the Drive copy is a backup. A broken link must be reported loudly, and the deploy must still go out.
+    The final report keeps the failure (exit 1), so nobody reads the release as clean."""
+    record_sync(monkeypatch, raises=asset_sync.SyncFailed("drive_upload:d1/thumbnail-youtube-1920x1080.png",
+                                                          "400 bad request"))
+    state = _deploy_state(io)
+    for name in ("thumbnails", "episode_page", "wait_anchor_feed", "publish_site_assets"):
+        state.transition(name, "done", T0)
+    state.save()
+    _git_script(io)
+    r = advance(state, STEPS, io.ctx, only=["sync_assets", "site_deploy"], go=["site_deploy"])
+    rows = {row["step"]: row for row in r.steps}
+    assert rows["sync_assets"]["status"] == "failed"
+    assert "drive_upload:d1/thumbnail-youtube-1920x1080.png" in rows["sync_assets"]["message"]
+    assert rows["site_deploy"]["status"] != "pending" and "sync_assets" not in rows["site_deploy"]["message"]
+    assert any("git push" in c for c in _cmds(io))
+    assert r.exit_code == 1
+
+
+def test_a_busy_sync_lock_is_a_wait_not_a_broken_link(io, monkeypatch, sync):
+    """Why: another asset sync holding the run lock is not a fault. The step waits and tries again."""
+    record_sync(monkeypatch, raises=asset_sync.SyncBusy("another asset sync is running"))
+    r = only_sync(io, new_state(io, done=SYNC_INPUTS))
+    assert r.steps[0]["status"] == "waiting" and r.exit_code == 3
+
+
+def test_the_sync_describes_and_never_acts_without_a_go(io, monkeypatch, sync):
+    """Why: the engine calls a step with go=False only to describe it. That must never copy or upload."""
+    calls = record_sync(monkeypatch)
+    out = steps.sync_assets(io.ctx, new_state(io, done=SYNC_INPUTS), False)
+    assert calls == [] and out.message
+
+
+PLAN_REFUSALS = [("missing", "plan"), ("no_files", "plan"), ("archive_symlink", "local_copy"),
+                 ("bad_ledger", "plan"), ("bad_drive_root", "plan")]
+
+
+@pytest.mark.parametrize("case, link", PLAN_REFUSALS)
+def test_a_planning_refusal_names_its_link_and_shows_no_absolute_path(io, monkeypatch, tmp_path, sync, case, link):
+    """Why: a refusal from the planning checks stops the step before any write. It must name its link (`plan`, or
+    `local_copy` for a link in the archive) so the person knows what to fix. It must not print an absolute path from
+    this machine into `status`: paths appear only relative to the generated folder or the archive."""
+    archive_episode = tmp_path / "archive" / "Episode46"
+    if case == "missing":
+        state = new_state(io, done=SYNC_INPUTS, media=False)         # no generated folder at all
+    elif case == "no_files":
+        state = new_state(io, done=SYNC_INPUTS, media=False)
+        (io.repo / "design/generated/Episode46").mkdir(parents=True)  # present but empty
+    elif case == "archive_symlink":
+        state = new_state(io, done=SYNC_INPUTS)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        archive_episode.parent.mkdir(parents=True)
+        archive_episode.symlink_to(elsewhere, target_is_directory=True)
+    elif case == "bad_ledger":
+        state = new_state(io, done=SYNC_INPUTS)
+        path = asset_sync.ledger_path("Episode46")
+        asset_sync.private_dir(path.parent)
+        path.write_text("{not json")
+        path.chmod(0o600)
+    else:
+        state = new_state(io, done=SYNC_INPUTS)
+        monkeypatch.setenv(asset_sync.DRIVE_ROOT_ENV, "not a folder id!")
+    r = only_sync(io, state)
+    msg = r.steps[0]["message"]
+    assert r.steps[0]["status"] == "failed" and r.exit_code == 1, msg
+    assert msg.startswith(f"sync-assets: {link}: "), msg
+    assert str(tmp_path) not in msg, msg
+
+
+# ---- characterization: the lock, the state migration and the planning-only call ------------------------------
+# These pass on the code as it is. Each one is mutation-checked: a change that breaks what it names must fail it.
+
+def test_real_lock_contention_is_a_wait_and_the_step_is_never_recorded_as_done(io, monkeypatch, sync):
+    """Why: the run lock is the one thing that stops two uploads at once. When another sync really holds it, the engine
+    must wait (exit 3), never report a failure, and never record the step done. This holds the real flock from a second
+    open file, not a fake."""
+    holder_dir = asset_sync.private_dir(asset_sync._state_dir())
+    holder = os.open(holder_dir / "asset-sync.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        with pytest.raises(asset_sync.SyncBusy):
+            with asset_sync.run_lock():
+                pass
+        state = new_state(io, done=SYNC_INPUTS)
+        r = only_sync(io, state)
+        assert r.steps[0]["status"] == "waiting" and r.exit_code == 3, r.steps[0]["message"]
+        assert "another asset sync" in r.steps[0]["message"]
+        assert state.status("sync_assets") == "waiting"
+        assert sync.calls == [] and not asset_sync.ledger_path("Episode46").exists()
+    finally:
+        os.close(holder)
+
+
+def test_a_state_file_from_before_the_step_gets_it_pending_and_it_runs_once_its_inputs_are_done(io, monkeypatch, sync):
+    """Why: Episode 46 is mid-release and its state file predates sync_assets. Loading it must add the step as pending
+    (not missing, not done), and the step must then run once its inputs are done. Otherwise that episode is silently
+    never synced."""
+    state = new_state(io, done=("thumbnails",))
+    raw = json.loads(state.path.read_text())
+    del raw["steps"]["sync_assets"]
+    state.path.write_text(json.dumps(raw))
+    loaded = ReleaseState.load(state.path, [s.name for s in STEPS], grants_dir=io.ctx.grants_dir)
+    assert loaded.status("sync_assets") == "pending"
+    loaded.transition("publish_site_assets", "done", T0)
+    loaded.save()
+    calls = record_sync(monkeypatch)
+    r = advance(loaded, STEPS, io.ctx, only=["sync_assets"])
+    assert calls == [("46", True)] and r.steps[0]["status"] == "done"
+
+
+def test_a_planning_only_call_copies_uploads_and_writes_nothing(io, tmp_path, sync):
+    """Why: `go=False` is the describe path. It plans and returns. A version that acted without the go would turn every
+    dry run into a real copy and upload, with no person having asked for one."""
+    new_state(io, done=SYNC_INPUTS)
+    plan = asset_sync.sync_episode("46", go=False)
+    assert len(plan.sources) == 4 and len(plan.copies) == 4
+    assert sync.calls == [] and not (tmp_path / "archive").exists()
+    assert not asset_sync.ledger_path("Episode46").exists()
+
+
+# ---- --headed never reaches the unattended engine ---------------------------------------------
+
+def test_the_engine_never_passes_headed_to_the_publish_command(io):
+    """Why: the engine runs unattended; a visible window is for a person watching, never for an engine run."""
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="now")
+    steps.youtube_publish(io.ctx, state, True)
+    assert io.spawned, "the step did not spawn anything"
+    assert not any("headed" in a for a in io.spawned[-1])
+
+
+def test_the_real_spawn_drops_the_headed_switch_from_the_child_environment(tmp_path, monkeypatch):
+    """Why: the owner's shell may export SIB_YOUTUBE_HEADED=1. The engine's child must not inherit it."""
+    from scripts.podcast_lib import youtube_studio
+    from scripts.podcast_lib.release import context as release_context
+    seen: dict = {}
+
+    class FakePopen:
+        pid = 4242
+
+        def __init__(self, argv, **kw) -> None:
+            seen.update(kw)
+    monkeypatch.setattr(release_context.subprocess, "Popen", FakePopen)
+    monkeypatch.setenv(youtube_studio.HEADED_ENV, "1")
+    ctx = release_context.real_context(46, repo=tmp_path)
+    ctx.spawn(["python3", "podcast.py", "publish-episode-youtube", "46", "--upload"],
+              tmp_path / "logs" / "youtube_publish.log", {youtube_studio.RELEASE_CHILD_ENV: "0" * 32})
+    assert youtube_studio.HEADED_ENV not in seen["env"]
+    assert seen["env"][youtube_studio.RELEASE_CHILD_ENV] == "0" * 32  # the one token still gets through
+
+
+def test_the_engine_never_uses_resume_mode(io):
+    """Why: resume edits an existing draft by hand-picked id. The unattended engine never starts it."""
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="now")
+    steps.youtube_publish(io.ctx, state, True)
+    assert io.spawned and not any("resume" in a for a in io.spawned[-1])
