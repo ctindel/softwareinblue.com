@@ -113,7 +113,7 @@ commands so the producer can stagger them as needed.
 |------|---------|--------------|
 | A0 | (manual) | **Reverse-engineer the show notes** — see below |
 | A1 | `publish-episode-spotify <N>` | Browser-uploads master video → Spotify for Creators (host). Spotify auto-distributes to Apple/Amazon/iHeart via RSS. |
-| A2 | `publish-episode-youtube <N>` | Postiz uploads master video → YouTube long-form with the D1 thumbnail and tags. |
+| A2 | `publish-episode-youtube <N>` | Postiz uploads master video → YouTube long-form with the D2 (blue) thumbnail and tags. |
 | A3 | `publish-episode-socials <N>` | Postiz fans the announcement (text + cover image) out to LinkedIn / X / IG / FB. TikTok skipped automatically (image-only). Refuses to run if `episode.links.youtube_full` or `.spotify` are unset (unless `--allow-tbd`). |
 
 A typical day-0 flow: A1 first (waits up to 10 min for transcode →
@@ -167,12 +167,12 @@ links under one heading, drop secondary references, shorten paragraph
 prose) until the render fits.
 
 **Episode art (the per-episode square Spotify cover) uses the D2
-variant — `hugosite/static/img/episode/Episode<NN>/d2/podcast-cover-3000x3000.png`.**
+variant — `hugosite/static/img/episode/Episode<NN>/d2/podcast-cover-3000x3000-blue.png`.**
 The script uploads that file as Spotify's "show art" on each episode
 to match the D-series (DOAC-style) branding used on YouTube thumbnails.
 Hugo's `episode_image` front-matter still points at the W1 variant for
 the website — only Spotify gets D2. The video thumbnail (1920×1080) is
-the D1 variant: `hugosite/static/img/episode/Episode<NN>/d1/thumbnail-youtube-1920x1080.png`.
+the D2 variant too: `hugosite/static/img/episode/Episode<NN>/d2/thumbnail-youtube-1920x1080-blue.png`.
 
 ### Phase B — Clip drip (6–12 months later, per-clip)
 
@@ -422,7 +422,7 @@ front matter points at `img/episode/Episode<N>/w1/podcast-cover-3000x3000.png`):
 - `headshots/<slug>-nobg.png` — BG-removed guest headshots
 - `illustrations/SIB_E<N>_Balloon_no_overlay.png` — AI-generated balloon scene (from ChatGPT)
 - `illustrations/SIB_E<N>_Balloon_with_overlay.png` — same with the wordmark added by `design/add_wordmark_overlay.py`
-- `<variant>/<size>.png` — final thumbnail exports (variants directly under EpisodeN/, no thumbnails/ subdir)
+- `<variant>/<size>.png` — final thumbnail exports (variants directly under EpisodeN/, no thumbnails/ subdir; D1 and D2 names end in `-red.png` / `-blue.png`)
 
 ## Design pipeline scripts
 

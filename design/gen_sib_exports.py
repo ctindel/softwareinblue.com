@@ -12,7 +12,7 @@ Per-episode artifacts (under hugosite/ so Hugo can serve them directly):
       headshots/<slug>-nobg.png
       illustrations/SIB_E<N>_Balloon_no_overlay.png
       illustrations/SIB_E<N>_Balloon_with_overlay.png
-      <variant>/<size>.png
+      <variant>/<size>.png   (d1 and d2: <size>-red.png / <size>-blue.png)
 
 Usage:
   python3 design/gen_sib_exports.py [EPISODE_NUM] [GUEST_SLUG]
@@ -62,6 +62,8 @@ except ValueError:
 GUEST_SLUG = _args.guest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+from scripts.podcast_lib.render_names import render_filename  # noqa: E402
 EPISODE_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EPISODE_ID}"
 # Variant subdirectories live directly under EPISODE_DIR (no thumbnails/
 # wrapper) so Hugo can reference e.g. img/episode/Episode44/w1/podcast-cover.png
@@ -1656,22 +1658,22 @@ def render_one(variant, name, w, h):
     img = render(variant, w, h).convert("RGB")
     if img.size != (w, h):
         raise RuntimeError(f"{variant}/{name}: got {img.size}, expected {(w,h)}")
-    out = OUT_DIR / variant / f"{name}.png"
+    out = OUT_DIR / variant / render_filename(variant, name)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, format="PNG", optimize=True)
-    print(f"  {variant}/{name}.png  ({out.stat().st_size:,} bytes)")
+    print(f"  {variant}/{out.name}  ({out.stat().st_size:,} bytes)")
 
 
 def make_profile_pics(variant):
-    cover = OUT_DIR / variant / f"{COVER_KEY}.png"
+    cover = OUT_DIR / variant / render_filename(variant, COVER_KEY)
     if not cover.exists():
         print(f"  SKIP profile pics for {variant}: cover missing")
         return
     with Image.open(cover) as src:
         for name, sz in PROFILE_PIC_SIZES:
-            out = OUT_DIR / variant / f"{name}.png"
+            out = OUT_DIR / variant / render_filename(variant, name)
             src.resize((sz, sz), Image.LANCZOS).save(out, format="PNG")
-            print(f"  {variant}/{name}.png  ({out.stat().st_size:,} bytes, downscaled)")
+            print(f"  {variant}/{out.name}  ({out.stat().st_size:,} bytes, downscaled)")
 
 
 if __name__ == "__main__":

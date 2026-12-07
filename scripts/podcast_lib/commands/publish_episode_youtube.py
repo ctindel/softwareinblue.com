@@ -5,7 +5,7 @@ Reads metadata YAML for title/description, finds the master video file
 by glob (`EpisodeN/*Final*.mp4`, excluding audio-only variants), uploads
 the video + thumbnail to Postiz, and schedules a YouTube post.
 
-Default thumbnail: `hugosite/static/img/episode/Episode<N>/d2/thumbnail-youtube-1920x1080.png`.
+Default thumbnail: `hugosite/static/img/episode/Episode<N>/d2/thumbnail-youtube-1920x1080-blue.png`.
 Override with --thumbnail.
 
 Tailnet prereq: must be connected to the EvoGyms Tailscale tailnet
@@ -61,7 +61,7 @@ def _load_metadata(episode_num: int) -> dict:
 def _default_thumbnail(episode_num: int) -> Path:
     return (
         REPO_ROOT / "hugosite" / "static" / "img" / "episode"
-        / f"Episode{episode_num:02d}" / "d1" / "thumbnail-youtube-1920x1080.png"
+        / f"Episode{episode_num:02d}" / "d2" / "thumbnail-youtube-1920x1080-blue.png"
     )
 
 

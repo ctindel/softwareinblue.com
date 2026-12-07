@@ -41,11 +41,11 @@ def cover_path(num: int) -> Path:
     # Spotify episode art uses the D2 variant (square 3000×3000 cornflower
     # version of the DOAC-style cover). Matches the D-series branding on
     # YouTube thumbnails. Hugo's episode_image still points at w1.
-    return REPO / "hugosite" / "static" / "img" / "episode" / f"Episode{num:02d}" / "d2" / "podcast-cover-3000x3000.png"
+    return REPO / "hugosite" / "static" / "img" / "episode" / f"Episode{num:02d}" / "d2" / "podcast-cover-3000x3000-blue.png"
 
 
 def thumbnail_path(num: int) -> Path:
-    return REPO / "hugosite" / "static" / "img" / "episode" / f"Episode{num:02d}" / "d2" / "thumbnail-youtube-1920x1080.png"
+    return REPO / "hugosite" / "static" / "img" / "episode" / f"Episode{num:02d}" / "d2" / "thumbnail-youtube-1920x1080-blue.png"
 
 
 def metadata_yaml(num: int) -> dict:

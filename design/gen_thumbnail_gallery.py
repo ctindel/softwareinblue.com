@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+from scripts.podcast_lib.render_names import render_filename  # noqa: E402
 EP = int(sys.argv[1]) if len(sys.argv) > 1 else 45
 
 THUMB_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EP:02d}"
@@ -75,13 +77,14 @@ def main() -> int:
     for slug, label, desc in VARIANTS:
         figs = []
         for n, lbl in SIZES + PROFILE_PICS:
-            p = THUMB_DIR / slug / f"{n}.png"
+            file = render_filename(slug, n)
+            p = THUMB_DIR / slug / file
             if not p.exists():
                 continue
             cls = " pp" if (n, lbl) in [(x, y) for x, y in PROFILE_PICS] else ""
             figs.append(
-                f'<figure class="cell{cls}"><a href="{slug}/{n}.png" target="_blank">'
-                f'<img src="{slug}/{n}.png" loading="lazy" alt="{slug} {n}"></a>'
+                f'<figure class="cell{cls}"><a href="{slug}/{file}" target="_blank">'
+                f'<img src="{slug}/{file}" loading="lazy" alt="{slug} {n}"></a>'
                 f'<figcaption><span class="n">{slug}</span><span>{lbl}</span></figcaption>'
                 f'</figure>'
             )

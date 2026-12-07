@@ -165,9 +165,9 @@ def _update_youtube_thumbnails(eps: list, dry_run: bool) -> tuple[int, int]:
             folder = f"Episode{num}"
         else:
             folder = f"Episode{num:02d}"
-        thumb = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / folder / "d1" / "thumbnail-youtube-1920x1080.png"
+        thumb = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / folder / "d2" / "thumbnail-youtube-1920x1080-blue.png"
         if not thumb.exists():
-            console.print(f"  ep{num}: [yellow]no D1 thumbnail[/yellow]")
+            console.print(f"  ep{num}: [yellow]no D2 thumbnail[/yellow]")
             continue
         if dry_run:
             console.print(f"  ep{num}: would update thumbnail for {vid}")

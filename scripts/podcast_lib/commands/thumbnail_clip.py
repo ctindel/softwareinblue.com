@@ -3,6 +3,7 @@
 Uses the same design pipeline as episodes (gen_sib_exports.py) but with
 the clip's overlay_text as the tagline. Output goes to
 hugosite/static/img/episode/EpisodeNN/ClipM/<variant>/<size>.png
+(d1 and d2: <size>-red.png / <size>-blue.png).
 
 Usage:
     podcast thumbnail-clip Episode40 --clip 1

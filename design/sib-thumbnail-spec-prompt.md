@@ -157,6 +157,7 @@ Eight base variants plus three emblem variants (suffix `w` = whimsical balloon e
 - Use when the producer wants the recognizable brand cartoon to read alongside the photo, without committing to the full whimsical layout.
 
 ### D1 — Hot Take (red highlight, DOAC-style)
+- File names end in `-red.png`.
 - **Square + vertical (1:1, 9:16):** face-as-backdrop. The rembg'd guest photo is `cover`-fit on a navy canvas; a bottom-up navy gradient scrim covers ~65% of the canvas for text legibility.
 - **Wide + banner (16:9, banners):** split layout. Left ~58% navy text panel; right ~42% photo panel `cover`-fit on navy.
 - "NEW" red pill badge top-left.
@@ -166,6 +167,7 @@ Eight base variants plus three emblem variants (suffix `w` = whimsical balloon e
 - Vibe: punchy, signature DOAC look. Best for shorts and per-episode promo art that has to read at thumbnail scale.
 
 ### D2 — Hot Take (cornflower highlight, on-brand)
+- File names end in `-blue.png`. This is the variant that gets published.
 - Identical layout to D1, with the highlight rectangle in **cornflower (`#6495ED`)** instead of red. The "NEW" badge stays red.
 - Use when the producer wants the bold-text style without departing from the brand palette.
 

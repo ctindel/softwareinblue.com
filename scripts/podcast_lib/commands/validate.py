@@ -87,7 +87,7 @@ def _image_errors(meta: dict, ep_num: int) -> list[str]:
     ep_dir = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{ep_id}"
 
     # Episode-level: check d2 thumbnail exists
-    ep_thumb = ep_dir / "d2" / "thumbnail-youtube-1920x1080.png"
+    ep_thumb = ep_dir / "d2" / "thumbnail-youtube-1920x1080-blue.png"
     if not ep_thumb.exists():
         errors.append(f"episode thumbnail missing: {ep_thumb.relative_to(REPO_ROOT)}")
     else:
@@ -111,9 +111,9 @@ def _image_errors(meta: dict, ep_num: int) -> list[str]:
             continue
 
         # Check d2 variant exists
-        d2_thumb = clip_dir / "d2" / "thumbnail-youtube-1920x1080.png"
+        d2_thumb = clip_dir / "d2" / "thumbnail-youtube-1920x1080-blue.png"
         if not d2_thumb.exists():
-            errors.append(f"clips[{num}]: d2/thumbnail-youtube-1920x1080.png missing")
+            errors.append(f"clips[{num}]: d2/thumbnail-youtube-1920x1080-blue.png missing")
 
         # Check d2 dimensions
         if d2_thumb.exists():
@@ -126,7 +126,7 @@ def _image_errors(meta: dict, ep_num: int) -> list[str]:
                 pass
 
         # Check short-tiktok dimensions (9:16)
-        tiktok_path = clip_dir / "d2" / "short-tiktok-1080x1920.png"
+        tiktok_path = clip_dir / "d2" / "short-tiktok-1080x1920-blue.png"
         if tiktok_path.exists():
             try:
                 from PIL import Image
