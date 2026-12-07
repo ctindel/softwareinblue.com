@@ -182,24 +182,27 @@ def publish_handoff(meta: Mapping[str, Any], video_id: Optional[str], visibility
     ]
     for item in checks:
         out += _lines(f"[ ] {item}", indent="  ", hang="      ")
-    out.append("")
+    warning: list[str] = []
     if conflict:
-        out += _lines(f"CONFLICT: the metadata says visibility {target} and publish_at {when}. Studio can only schedule "
-                      "a public video, so these disagree. Decide before you click anything in Studio.")
+        warning = _lines(f"CONFLICT: the metadata says visibility {target} and publish_at {when}. Studio can only "
+                         "schedule a public video, so these disagree. Decide before you click anything in Studio.")
     elif past:
-        out += _lines(f"WARNING: publish_at is in the past: Studio will publish immediately "
-                      f"(planned {when}). Decide before you press {final}.")
+        warning = _lines(f"WARNING: publish_at is in the past: Studio will publish immediately "
+                         f"(planned {when}). Decide before you press {final}.")
     elif scheduled:
-        out += _lines(f"WARNING: scheduled, not now. Studio makes the video public at {when} "
-                      "(America/New_York). Check the time.")
+        warning = _lines(f"WARNING: scheduled, not now. Studio makes the video public at {when} "
+                         "(America/New_York). Check the time.")
     elif target == "public":
-        out += _lines("WARNING: public goes live as soon as you press Publish. The planned time is now.")
+        warning = _lines("WARNING: public goes live as soon as you press Publish. The planned time is now.")
+    if warning:
+        out.append("")
+        out += warning
     out.append("")
     if recorded:
         out += _lines("Recorded: yes. episode.links.youtube_full in the metadata and the episode page's youtube "
                       "field hold this id (the record ran before this block).")
-        out += _lines(("After the conflict is resolved and you press " + final if final else
-                       "After the conflict is resolved") + ": tell the assistant. It verifies the video read-only.")
+        out += _lines((f"After you press {final}" if final else "After the conflict is resolved")
+                      + ": tell the assistant. It verifies the video read-only.")
     else:
         out += _lines("Recorded: no. A private fill-only run records nothing; the id is recorded once the video is "
                       "public or scheduled.")
