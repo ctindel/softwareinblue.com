@@ -3,6 +3,7 @@ API fake, the exit code is 0 only when every required check passed. No network, 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -61,8 +62,9 @@ def test_help_lists_the_command_and_the_one_time_setup():
     top = runner.invoke(app, ["--help"])
     assert "verify-youtube" in top.stdout
     sub = runner.invoke(app, ["verify-youtube", "--help"])
+    flat = " ".join(re.sub(r"[│╭╮╰╯─]", " ", sub.stdout).split())
     for needle in ("SIB_YOUTUBE_OAUTH_CLIENT", "Desktop app", "login", "--expect-visibility", "--json"):
-        assert needle in sub.stdout.replace("\n", " ") or needle in sub.stdout
+        assert needle in flat, needle
 
 
 def test_everything_matches_the_metadata_exits_zero_with_a_ready_banner(env):

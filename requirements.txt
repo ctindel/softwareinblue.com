@@ -16,5 +16,8 @@ httpx>=0.27
 PyYAML>=6.0
 cloakbrowser>=0.3.27
 
+# Pre-publish YouTube verification: thumbnail perceptual hash (also used by design/)
+Pillow>=10
+
 # Tests
 pytest>=8.0

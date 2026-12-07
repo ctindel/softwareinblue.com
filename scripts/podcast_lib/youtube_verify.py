@@ -98,6 +98,22 @@ def scrub(text: str, secrets: Iterable[str] = ()) -> str:
     return redact(out)
 
 
+def scrub_lines(text: str, secrets: Iterable[str] = ()) -> str:
+    """scrub() per line: the shape scrubber cuts its input at 4096 characters, a whole report may be longer."""
+    return "\n".join(scrub(line, secrets) for line in str(text).split("\n"))
+
+
+def scrub_obj(obj: Any, secrets: Iterable[str] = ()) -> Any:
+    """scrub() applied to every string inside a JSON-like structure."""
+    if isinstance(obj, str):
+        return scrub(obj, secrets)
+    if isinstance(obj, dict):
+        return {k: scrub_obj(v, secrets) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [scrub_obj(v, secrets) for v in obj]
+    return obj
+
+
 # ---- read-only guard --------------------------------------------------------------------------------
 
 def assert_read_only(method: str, url: str) -> None:
