@@ -323,4 +323,4 @@ def test_the_description_count_is_pluralised_correctly(length, word):
     if word is None:
         assert "MISSING: the description is empty" in text
     else:
-        assert f"Description: present, {length} {word}" in text
+        assert f"Description: present, {length} {word} (the description" in text  # the word, exactly

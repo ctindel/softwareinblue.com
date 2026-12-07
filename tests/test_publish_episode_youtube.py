@@ -980,3 +980,20 @@ def test_a_failed_block_after_a_resume_says_the_id_is_not_recorded(repo, monkeyp
     r = runner.invoke(app, _resume_args(repo))
     assert r.exit_code == 0
     assert "the video id above is not recorded" in r.stderr
+
+
+def test_a_metadata_that_cannot_be_read_after_the_record_is_said_not_checkable(repo, monkeypatch):
+    """Why (mutant: 'not checkable' mislabelled): when the metadata cannot be read at print time, whether the id is
+    recorded is not known, and the advisory must say so instead of guessing."""
+    real_load = pub._load_metadata
+
+    def load_unless_printing(episode):
+        import sys as _sys
+        if _sys._getframe(1).f_code.co_name == "_print_handoff":
+            raise FileNotFoundError("metadata vanished after the record")
+        return real_load(episode)
+    monkeypatch.setattr(pub, "_load_metadata", load_unless_printing)
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0 and f"recorded {ID}" in r.stdout
+    assert "the video id above is not checkable (the metadata did not load)" in r.stderr
