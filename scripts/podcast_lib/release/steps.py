@@ -18,10 +18,10 @@ from io import StringIO
 from pathlib import Path
 from typing import Callable, Optional
 
-from .. import asset_sync, config, outbound, youtube_studio
+from .. import asset_sync, config, outbound, spotify_profile_lock, youtube_studio
 from . import amplify, feed, pages, site_assets
 from .advance import NotReadyToApprove, Outcome, Step
-from .context import Context, clear_secret, read_secret
+from .context import Context
 from .private import open_private, private_dir
 from .intake import YOUTUBE_LOGIN_CACHE, load_meta, update_meta, yget, yset
 from .redact import redact
@@ -37,7 +37,6 @@ MAX_CONSECUTIVE_ERRORS = 5  # transient AWS / HTTP errors tolerated in a row bef
 UNCONFIRMED = -1  # pid marker: a start was recorded but the spawn result was never saved
 # Steps that act outside; `retry` of these refuses without --force once an attempt was recorded.
 ATTEMPT_GUARDED = ("youtube_publish", "spotify_publish")
-SPOTIFY_2FA_MARKER = "Enter the Spotify verification code"  # printed by spotify_browser.py before input()
 FORBIDDEN_PATH = re.compile(r"(^|/)\.env(\.|$)|credential|\.pem$|_release_state\.json|\.events\.jsonl|\.lock$|\.rc$",
                             re.I)
 
@@ -481,7 +480,6 @@ def _in_anchor(ctx: Context, state: ReleaseState) -> Optional[feed.FeedItem]:
 def _spotify_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
     item = _in_anchor(ctx, state)
     if item:
-        clear_secret(ctx, "spotify_2fa_code")
         return Outcome("done", f"already in the Anchor feed as '{item.title}'")
     return None
 
@@ -506,6 +504,15 @@ def _record_spotify_link(ctx: Context, log: Path) -> Optional[str]:
     return url
 
 
+def _spotify_blocked_rc(ctx: Context) -> dict[int, tuple[str, str]]:
+    """The uploader exits 75 before touching Spotify when the saved profile is logged out (like youtube's 75)."""
+    return {spotify_profile_lock.EXIT_NOT_LOGGED_IN: (
+        "spotify_login_confirmed",
+        "the saved Spotify profile is not logged in: run: "
+        f"python3 podcast.py publish-episode-spotify {ctx.episode} --login in a terminal, log in, then answer "
+        "yes and give a new go")}
+
+
 def spotify_publish(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     polling = go and bool(state.step("spotify_publish").get("pid"))  # argv is only used to start
     argv = [] if polling else _podcast(
@@ -515,31 +522,24 @@ def spotify_publish(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     if not go:
         return Outcome("blocked_on_user", _shown(argv))
     st = state.step("spotify_publish")
-    started = bool(st.get("pid"))
-    if not started:  # about to start, not polling
+    if not st.get("pid"):  # about to start, not polling
         late = _when_problem(ctx, state, "publish_at", "Spotify publish")
         if late:
             return late
-    code = read_secret(ctx, "spotify_2fa_code")
-    # The one-time code reaches the child through its environment only: never argv, state or events.
     out = _detached(ctx, state, "spotify_publish", argv, "Spotify publish",
-                    env={"SPOTIFY_2FA_CODE": code} if code and not started else None)
-    if code and not started and out.status == "running":
-        clear_secret(ctx, "spotify_2fa_code")  # spent: handed to the child
-    log = ctx.log_dir / "spotify_publish.log"
-    if out.status == "failed" and "rc=" in out.message and not code and log.exists() \
-            and SPOTIFY_2FA_MARKER in log.read_text(errors="replace"):
-        return Outcome("blocked_on_user", "Spotify asked for a 2FA code", facts={"spotify_2fa_requested": True},
-                       fields={"needs": ["spotify_2fa_code"], "pid": None})
+                    blocked_rc=_spotify_blocked_rc(ctx))
+    if out.status == "blocked_on_user":  # logged out: ask the owner, and forget any earlier confirmation
+        return Outcome(out.status, out.message, fields=out.fields,
+                       facts={"spotify_login_required": True, "spotify_login_confirmed": ""})
     if out.status in ("done", "failed"):
-        clear_secret(ctx, "spotify_2fa_code")
-        facts: dict = {"spotify_2fa_requested": False}
+        facts: dict = {"spotify_login_required": False}
         if out.status == "done":
-            url = _record_spotify_link(ctx, log)
+            url = _record_spotify_link(ctx, ctx.log_dir / "spotify_publish.log")
             if url:
                 facts["spotify_url"] = url
         return Outcome(out.status, out.message, facts=facts)
-    return out
+    return Outcome(out.status, out.message, facts={"spotify_login_required": False}, fields=out.fields,
+                   next_check_in=out.next_check_in)
 
 
 def wait_anchor_feed(ctx: Context, state: ReleaseState, go: bool) -> Outcome:

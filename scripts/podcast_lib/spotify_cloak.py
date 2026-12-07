@@ -461,6 +461,12 @@ if __name__ == "__main__":
                         "to have show notes.")
     args = p.parse_args()
 
+    from scripts.podcast_lib.spotify_profile_lock import ProfileBusy, profile_lock
+    _lock = profile_lock()
+    try:
+        _lock.__enter__()  # one Chrome at a time on the shared profile
+    except ProfileBusy as e:
+        sys.exit(str(e))
     ctx = launch_persistent_context(str(PROFILE), headless=True, humanize=True)
     page = ctx.pages[0] if ctx.pages else ctx.new_page()
     # Surface anything Spotify's API rejects so silent save failures
@@ -489,3 +495,4 @@ if __name__ == "__main__":
     finally:
         if not args.keep_open:
             ctx.close()
+        _lock.__exit__(None, None, None)

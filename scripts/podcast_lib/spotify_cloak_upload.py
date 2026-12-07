@@ -11,13 +11,20 @@ upload and transcode, fills title / description / numbers / explicit / cover, th
 Hard rules, enforced in Driver: nothing that deletes or publishes is ever clicked (the final button must read
 exactly "Schedule", or "Save as draft"); every selector must match exactly one element; title, description and
 schedule are read back before the final click; a --publish-at in the past or under 10 minutes ahead at the moment
-of the final click is refused; any unexpected screen stops the run (exit 1, nothing clicked) with the page text
-and a screenshot saved under --stop-dir. Exit codes: 0 done, 1 stopped, 2 not logged in / bad arguments.
+of the final click is refused (a value without an offset must also be unambiguous in Eastern time: a DST gap or
+fold is refused, which is stricter than the engine's parser); any unexpected screen stops the run (exit 1, nothing clicked) with the page text
+and a screenshot saved under --stop-dir (default ~/.config/sib-spotify/stops, 0700; text scrubbed of emails and
+credentials). After the final click the result must be PROVEN (episode URL, or the episode list showing the title as
+Scheduled/Draft); otherwise the run exits 1 with 'final click done, result UNPROVEN' and must not be retried blindly.
+Title, description and schedule are read back on the screen where they were filled; a flow that moves to another
+screen before the final click (Next) is refused, because that screen would not be read back.
+Exit codes: 0 done, 1 stopped, 2 bad arguments, 75 profile not logged in (the release engine maps it to a login ask).
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from contextlib import contextmanager
@@ -29,11 +36,17 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
+from scripts.podcast_lib.release.private import open_private, private_dir
+from scripts.podcast_lib.release.redact import redact
+from scripts.podcast_lib.release.timeutil import parse_publish_time
+from scripts.podcast_lib.spotify_profile_lock import EXIT_NOT_LOGGED_IN, DEFAULT_LOCK, ProfileBusy, profile_lock
+
 REPO = Path(__file__).resolve().parent.parent.parent
 PROFILE = Path.home() / ".cloak-profiles" / "spotify-creators"
 SHOW_ID = "25r9ckggqIv6rGU8ca0WP2"  # same show as spotify_cloak.SHOW_ID (that module needs cloakbrowser at import)
 SHOW_PREFIX = f"https://creators.spotify.com/pod/show/{SHOW_ID}"
 LIST_URL = f"{SHOW_PREFIX}/episodes"
+LOCK_PATH = DEFAULT_LOCK
 EASTERN = ZoneInfo("America/New_York")
 MIN_LEAD = timedelta(minutes=10)
 UPLOAD_TIMEOUT = timedelta(minutes=90)
@@ -63,8 +76,15 @@ FINAL_SCHEDULE = 'button:text-is("Schedule")'
 DRAFT_LABELS = ("Save as draft", "Save draft")
 
 FORBIDDEN = re.compile(r"delet|remov|discard|publish", re.IGNORECASE)
-UPLOAD_ERROR = re.compile(r"upload failed|something went wrong|couldn.t upload|unsupported|try again|error", re.I)
-SUBMITTED_TEXT = re.compile(r"episode (is |has been )?scheduled|has been scheduled|draft saved|saved as (a )?draft", re.I)
+ALERT = '[role="alert"]'
+UPLOAD_ERROR = re.compile(r"upload failed|couldn.t upload|upload error|something went wrong|processing failed|"
+                          r"transcod\w* failed|file type (isn.t|is not) supported|unsupported file", re.I)
+ALERT_BAD = re.compile(r"error|fail|wrong|not supported|try again", re.I)
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+EPISODE_ID_URL = re.compile(r"/episode/([A-Za-z0-9]{22})(?:/|$)")
+HREF_JS = ("(title) => { const a = [...document.querySelectorAll('a[href$=\"/details\"]')]"
+           ".find(e => e.innerText.trim() === title); return a ? a.getAttribute('href') : null; }")
+UNPROVEN = "final click done, result UNPROVEN: check Spotify before retrying"
 TZ_JS = "Intl.DateTimeFormat().resolvedOptions().timeZone"
 
 
@@ -77,9 +97,19 @@ class NotLoggedIn(Stop):
 
 
 def parse_publish_at(value: str) -> datetime:
-    dt = datetime.fromisoformat(value.strip())
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=EASTERN)
+    """The engine's own parser (so a value it validated means the same here), plus: a value without an offset must
+    be unambiguous in Eastern time. A DST gap (2026-03-08T02:30) or fold (2026-11-01T01:30) is refused."""
+    dt = parse_publish_time(value)
+    s = str(value).strip()
+    if not isinstance(value, (int, float)) and not s.replace(".", "", 1).isdigit() and not s.endswith(("Z", "z")):
+        wall = datetime.fromisoformat(s)
+        if wall.tzinfo is None:
+            first, second = wall.replace(tzinfo=EASTERN, fold=0), wall.replace(tzinfo=EASTERN, fold=1)
+            if first.astimezone(timezone.utc).astimezone(EASTERN).replace(tzinfo=None) != wall:
+                raise ValueError(f"{s} does not exist in America/New_York (the clock skips it); pick another time")
+            if first.utcoffset() != second.utcoffset():
+                raise ValueError(f"{s} is ambiguous in America/New_York (the clock repeats then); pick another "
+                                 "time or give an explicit offset")
     return dt.astimezone(timezone.utc)
 
 
@@ -92,7 +122,12 @@ def check_schedule_gate(publish_at: datetime, now: datetime) -> None:
 
 
 def episode_title(num: int, meta: dict, repo: Optional[Path] = None) -> str:
-    """The Hugo page title when the page exists (what spotify_cloak does), else the metadata hugo_title."""
+    """The Hugo page title when the page exists (what spotify_cloak does), else the metadata hugo_title.
+
+    Deliberate difference from spotify_cloak.episode_title, which raises without a page and falls back to
+    "Episode N": a new episode has no Hugo page yet (it is built after the Anchor RSS), and a generic title
+    would be published.
+    """
     md = (repo or REPO) / "hugosite" / "content" / "episode" / f"episode{num}.md"
     if md.exists():
         m = re.search(r'^title\s*=\s*"([^"]+)"', md.read_text(), re.MULTILINE)
@@ -104,6 +139,20 @@ def episode_title(num: int, meta: dict, repo: Optional[Path] = None) -> str:
 def build_description(meta: dict) -> str:
     from scripts.podcast_lib import spotify_browser  # lazy: it loads the .env at import
     return spotify_browser._episode_description_html(meta)
+
+
+def description_problem(description_html: str) -> Optional[str]:
+    from scripts.podcast_lib import spotify_browser  # lazy: it loads the .env at import
+    return spotify_browser._description_warning(description_html)
+
+
+def default_stop_dir() -> Path:
+    return Path.home() / ".config" / "sib-spotify" / "stops"
+
+
+def scrub(text: str) -> str:
+    """Page text is saved for the owner; keep it free of the account email and anything credential-shaped."""
+    return "\n".join(EMAIL.sub("<email>", redact(line)) for line in text.splitlines())
 
 
 def default_set_description(page, html: str) -> None:
@@ -120,6 +169,9 @@ class Driver:
         self.deadline: Optional[datetime] = None
         self.last_progress: Optional[datetime] = None
         self.sched: Optional[dict] = None
+        self.advanced = False  # a Next was clicked after the details were filled
+        self.sched_advanced = False
+        self.plan: Optional[tuple] = None
 
     # ---- primitives -------------------------------------------------------------------------
     def count(self, sel: str) -> int:
@@ -130,18 +182,28 @@ class Driver:
         raise Stop(msg + (f" (page text saved to {where})" if where else ""))
 
     def _save_page(self, slug: str) -> Optional[Path]:
+        """Page text (scrubbed) and a screenshot in a private dir: 0700, never through a symlink, files 0600."""
         try:
-            self.stop_dir.mkdir(parents=True, exist_ok=True)
+            if self.stop_dir.is_symlink():
+                return None
+            d = private_dir(self.stop_dir)
             stamp = self.now().strftime("%Y%m%dT%H%M%S")
-            txt = self.stop_dir / f"{stamp}-{slug}.txt"
-            txt.write_text(f"url: {self.page.url}\n\n{self.page.inner_text('body')}\n")
+            try:
+                body = self.page.inner_text("body")
+            except Exception as e:
+                body = f"(page text unavailable: {type(e).__name__})"
+            fd = open_private(d / f"{stamp}-{slug}.txt", os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+            with os.fdopen(fd, "w") as f:
+                f.write(scrub(f"url: {self.page.url}\n\n{body}\n"))
         except Exception:
             return None
         try:
-            self.page.screenshot(path=str(self.stop_dir / f"{stamp}-{slug}.png"))
+            png = d / f"{stamp}-{slug}.png"
+            self.page.screenshot(path=str(png))
+            os.chmod(png, 0o600)
         except Exception:
             pass
-        return self.stop_dir
+        return d
 
     def one(self, sel: str, what: str):
         n = self.count(sel)
@@ -185,7 +247,8 @@ class Driver:
 
     def check_wait(self) -> str:
         text = self.page.inner_text("body")
-        if UPLOAD_ERROR.search(text):
+        alerts = self.page.locator(ALERT).all_inner_texts()
+        if UPLOAD_ERROR.search(text) or any(ALERT_BAD.search(a or "") for a in alerts):
             self.stop("Spotify shows an upload or processing error", "upload-error")
         if self.now() >= self.deadline:
             self.stop("upload and transcode did not finish within 90 minutes", "upload-timeout")
@@ -200,8 +263,9 @@ class Driver:
                 return
         raise NotLoggedIn(
             "the saved Spotify profile is not logged in (the dashboard did not load). Run, in a terminal with a "
-            "display: python3 -m scripts.podcast_lib.spotify_cloak_upload login   "
-            f"(profile {PROFILE}), log in, then run the upload again")
+            "display: python3 podcast.py publish-episode-spotify <N> --login   "
+            f"(or python3 -m scripts.podcast_lib.spotify_cloak_upload login; profile {PROFILE}), log in, then run "
+            "the upload again")
 
     def start_upload(self, video: Path) -> None:
         self.click(NEW_EPISODE, "New episode link")
@@ -256,13 +320,21 @@ class Driver:
                 self.stop("could not turn the explicit toggle off", "explicit")
         self.fill_cover(spec.cover)
 
+    def plan_schedule(self, when: datetime) -> None:
+        """Before any click: the form's zone, and a local wall time that is unambiguous in it."""
+        tz_name = self.page.evaluate(TZ_JS)
+        local = when.astimezone(ZoneInfo(tz_name))
+        if local.replace(fold=0).utcoffset() != local.replace(fold=1).utcoffset():
+            raise Stop(f"{local:%Y-%m-%d %H:%M} is ambiguous in the form's zone {tz_name} (the clock repeats "
+                       "then); pick another time")
+        self.plan = (tz_name, local)
+
     def set_schedule(self, when: datetime) -> None:
         self.click(SCHED_LABEL, "Schedule radio")
         self.sleep(1)
         if not self.page.locator(SCHED_RADIO).is_checked():
             self.stop("the Schedule radio did not select", "schedule")
-        tz_name = self.page.evaluate(TZ_JS)
-        local = when.astimezone(ZoneInfo(tz_name))
+        tz_name, local = self.plan
         n_dt, n_d, n_t = self.count(DATETIME_INPUT), self.count(DATE_INPUT), self.count(TIME_INPUT)
         if (n_dt, n_d, n_t) == (1, 0, 0):
             want = {DATETIME_INPUT: local.strftime("%Y-%m-%dT%H:%M")}
@@ -286,17 +358,24 @@ class Driver:
                 self.stop(f"schedule did not stick: {sel} holds {got!r}, expected {value!r}", "readback")
 
     def final_readback(self, spec: "Spec") -> None:
-        if self.count(TITLE) == 1 and self.page.locator(TITLE).input_value() != spec.title:
-            self.stop("title changed before the final click", "readback")
-        if self.count(DESC_TEXTAREA) == 1 and self.page.locator(DESC_TEXTAREA).input_value() != spec.description_html:
-            self.stop("description changed before the final click", "readback")
+        """Re-read title, description and schedule just before the final click. An input that is no longer on the
+        screen is only acceptable when no Next was clicked since it was verified (single-screen flow)."""
+        for sel, what, expected in ((TITLE, "title", spec.title), (DESC_TEXTAREA, "description", spec.description_html)):
+            if self.count(sel) == 1:
+                if self.page.locator(sel).input_value() != expected:
+                    self.stop(f"{what} changed before the final click", "readback")
+            elif self.advanced:
+                self.stop(f"readback refused: the {what} input is not on the final screen, so what Spotify holds "
+                          "cannot be checked", "readback")
         if spec.publish_at is not None:
             if self.sched is None:
                 self.stop("the schedule was never set", "schedule")
             if self.count(SCHED_RADIO) == 1 and not self.page.locator(SCHED_RADIO).is_checked():
                 self.stop("the Schedule radio is no longer selected", "readback")
-            if all(self.count(s) == 1 for s in self.sched["want"]):
+            if all(self.count(x) == 1 for x in self.sched["want"]):
                 self._check_schedule()
+            elif self.sched_advanced:
+                self.stop("readback refused: the schedule inputs are not on the final screen", "readback")
 
     def reach_final(self, spec: "Spec") -> str:
         final = FINAL_SCHEDULE if spec.publish_at is not None else SAVE_DRAFT
@@ -311,6 +390,8 @@ class Driver:
             if self.count(NEXT) == 1:
                 self.wait_enabled(NEXT)
                 self.click(NEXT, "Next")
+                self.advanced = True
+                self.sched_advanced = self.sched is not None
                 self.sleep(2)
                 continue
             break
@@ -333,35 +414,50 @@ class Driver:
             check_schedule_gate(spec.publish_at, self.now())  # computed now, after the long upload
         self.click(final, "final button")
         self.log(f"[submit] clicked {label!r}")
-        return self.confirm(spec)
+        try:
+            return self.confirm(spec)
+        except Stop:
+            raise
+        except Exception as e:
+            self.stop(f"{UNPROVEN}; {type(e).__name__}: {redact(str(e))[:200]}", "unproven")
 
-    def confirm(self, spec: "Spec") -> dict:
-        for _ in range(12):
-            self.sleep(5)
-            url = str(self.page.url)
-            if "/episode/wizard" not in url or SUBMITTED_TEXT.search(self.page.inner_text("body")):
-                break
-        else:
-            self.stop("the final button was clicked but Spotify did not leave the wizard or confirm; do NOT re-run "
-                      "blindly: check Spotify for Creators for a draft or scheduled episode first", "unconfirmed")
-        m = re.search(r"/episode/([A-Za-z0-9]{22})(?:/|$)", url)
-        if m is None:
-            try:
-                m = re.search(r"open\.spotify\.com/episode/([A-Za-z0-9]{22})", self.page.content())
-            except Exception:
-                m = None
+    def _result(self, spec: "Spec", episode_id: Optional[str]) -> dict:
         result = {"status": "success", "mode": "scheduled" if spec.publish_at is not None else "draft",
                   "title": spec.title,
-                  "episode_url": f"https://open.spotify.com/episode/{m.group(1)}" if m else None}
+                  "episode_url": f"https://open.spotify.com/episode/{episode_id}" if episode_id else None}
         if spec.publish_at is not None:
             result["scheduled_eastern"] = spec.publish_at.astimezone(EASTERN).strftime("%Y-%m-%d %H:%M %Z")
             result["form_timezone"] = self.sched["tz"]
         return result
 
+    def confirm(self, spec: "Spec") -> dict:
+        """Success needs positive evidence: an episode id in the URL, or the episode list showing exactly one row
+        with the title in the expected state. Leaving the wizard alone proves nothing."""
+        for _ in range(6):
+            self.sleep(5)
+            m = EPISODE_ID_URL.search(str(self.page.url))
+            if m:
+                return self._result(spec, m.group(1))
+        self.page.goto(LIST_URL)
+        self.sleep(6)
+        want = "Scheduled" if spec.publish_at is not None else "Draft"
+        lines = [ln.strip() for ln in self.page.inner_text("body").splitlines() if ln.strip()]
+        states = [lines[i + 1] if i + 1 < len(lines) else "" for i, ln in enumerate(lines) if ln == spec.title]
+        if states != [want]:
+            self.stop(f"{UNPROVEN}; the episode list shows the title {len(states)} time(s) with state(s) "
+                      f"{states}, expected exactly one {want!r}", "unproven")
+        href = self.page.evaluate(HREF_JS, spec.title)
+        m = EPISODE_ID_URL.search(str(href or ""))
+        return self._result(spec, m.group(1) if m else None)
+
     def run(self, spec: "Spec") -> dict:
         if spec.publish_at is not None:
             check_schedule_gate(spec.publish_at, self.now())
+        if (problem := description_problem(spec.description_html)):
+            raise Stop(problem)
         self.open_dashboard()
+        if spec.publish_at is not None:
+            self.plan_schedule(spec.publish_at)
         self.start_upload(spec.video)
         self.wait_for_details()
         self.fill_details(spec)
@@ -383,7 +479,13 @@ class Spec:
 def upload_episode(page, *, title, description_html, number, season, video, cover, publish_at, now, sleep, log,
                    stop_dir, set_description=None) -> dict:
     spec = Spec(title, description_html, number, season, Path(video), Path(cover), publish_at)
-    return Driver(page, now=now, sleep=sleep, log=log, stop_dir=stop_dir, set_description=set_description).run(spec)
+    driver = Driver(page, now=now, sleep=sleep, log=log, stop_dir=stop_dir, set_description=set_description)
+    try:
+        return driver.run(spec)
+    except Stop:
+        raise
+    except Exception as e:  # a Playwright timeout or a bug: still leave the page text for the owner
+        driver.stop(f"unexpected {type(e).__name__}: {redact(str(e))[:300]}", "exception")
 
 
 # ---- CLI ---------------------------------------------------------------------------------------
@@ -408,11 +510,13 @@ def _cover_default(num: int) -> Path:
 
 
 def _upload_cmd(args, open_page, now, sleep) -> int:
-    err = lambda m: print(m, file=sys.stderr)  # noqa: E731
+    def err(m):
+        print(m, file=sys.stderr)
+
     try:
         publish_at = parse_publish_at(args.publish_at) if args.publish_at else None
-    except ValueError:
-        err(f"--publish-at {args.publish_at!r} is not an ISO datetime, e.g. 2026-12-08T10:00")
+    except ValueError as e:
+        err(f"--publish-at {args.publish_at!r}: {e}")
         return 2
     video = args.video
     cover = args.cover or _cover_default(args.episode)
@@ -420,29 +524,44 @@ def _upload_cmd(args, open_page, now, sleep) -> int:
         err(f"video ({video}) and cover ({cover}) must both be existing files; pass --video / --cover")
         return 2
     meta_path = REPO / "episodes" / f"Episode{args.episode:02d}" / f"SIB_E{args.episode:02d}_metadata.yaml"
-    if not meta_path.is_file():
-        err(f"metadata not found: {meta_path}")
+    try:  # everything that can fail on the metadata fails here, before a browser exists
+        meta = yaml.safe_load(meta_path.read_text())
+        title = episode_title(args.episode, meta)
+        description = build_description(meta)
+        season = meta["episode"].get("season")
+    except Exception as e:
+        err(f"cannot build the upload from {meta_path}: {type(e).__name__}: {redact(str(e))[:200]}")
         return 2
-    meta = yaml.safe_load(meta_path.read_text())
-    try:
-        with open_page(True) as page:
-            result = upload_episode(
-                page, title=episode_title(args.episode, meta), description_html=build_description(meta),
-                number=args.episode, season=meta["episode"].get("season"), video=video, cover=cover,
-                publish_at=publish_at, now=now, sleep=sleep, log=lambda m: print(m, flush=True),
-                stop_dir=args.stop_dir, set_description=default_set_description)
-    except NotLoggedIn as e:
-        err(str(e))
-        return 2
+    try:  # refuse before the shared profile is touched
+        if publish_at is not None:
+            check_schedule_gate(publish_at, now())
+        if (problem := description_problem(description)):
+            raise Stop(problem)
     except Stop as e:
         err(f"STOPPED: {e}")
+        return 1
+    stop_dir = args.stop_dir or default_stop_dir()
+    try:
+        with profile_lock(LOCK_PATH), open_page(True) as page:
+            result = upload_episode(
+                page, title=title, description_html=description, number=args.episode, season=season,
+                video=video, cover=cover, publish_at=publish_at, now=now, sleep=sleep,
+                log=lambda m: print(m, flush=True), stop_dir=stop_dir, set_description=default_set_description)
+    except NotLoggedIn as e:
+        err(str(e))
+        return EXIT_NOT_LOGGED_IN
+    except (Stop, ProfileBusy) as e:
+        err(f"STOPPED: {e}")
+        return 1
+    except Exception as e:  # browser launch failure and the like: no traceback, nothing was clicked
+        err(f"STOPPED: unexpected {type(e).__name__}: {redact(str(e))[:300]}")
         return 1
     print(json.dumps(result), flush=True)
     return 0
 
 
 def _check_login(open_page, now, sleep, stop_dir) -> bool:
-    with open_page(True) as page:
+    with profile_lock(LOCK_PATH), open_page(True) as page:
         try:
             Driver(page, now=now, sleep=sleep, log=print, stop_dir=stop_dir).open_dashboard()
         except NotLoggedIn as e:
@@ -453,11 +572,12 @@ def _check_login(open_page, now, sleep, stop_dir) -> bool:
 
 
 def _login_cmd(open_page, now, sleep, stop_dir) -> int:
-    with open_page(False) as page:
-        page.goto(LIST_URL)
-        input("Log in to Spotify for Creators in the browser window (complete any 2FA), wait until your episodes "
-              "are listed, then press Enter here: ")
-    return 0 if _check_login(open_page, now, sleep, stop_dir) else 2
+    with profile_lock(LOCK_PATH):
+        with open_page(False) as page:
+            page.goto(LIST_URL)
+            input("Log in to Spotify for Creators in the browser window (complete any 2FA), wait until your "
+                  "episodes are listed, then press Enter here: ")
+    return 0 if _check_login(open_page, now, sleep, stop_dir) else EXIT_NOT_LOGGED_IN
 
 
 def main(argv, *, open_page=None, now=None, sleep=None) -> int:
@@ -469,18 +589,23 @@ def main(argv, *, open_page=None, now=None, sleep=None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("login", "check", "upload"):
         sp = sub.add_parser(name)
-        sp.add_argument("--stop-dir", type=Path, default=Path("/tmp/spotify_upload_stops"))
+        sp.add_argument("--stop-dir", type=Path, default=None)
         if name == "upload":
             sp.add_argument("episode", type=int)
             sp.add_argument("--video", type=Path)
             sp.add_argument("--cover", type=Path)
             sp.add_argument("--publish-at", dest="publish_at")
     args = p.parse_args(argv)
-    if args.cmd == "login":
-        return _login_cmd(open_page, now, sleep, args.stop_dir)
-    if args.cmd == "check":
-        return 0 if _check_login(open_page, now, sleep, args.stop_dir) else 2
-    return _upload_cmd(args, open_page, now, sleep)
+    stop_dir = args.stop_dir or default_stop_dir()
+    try:
+        if args.cmd == "login":
+            return _login_cmd(open_page, now, sleep, stop_dir)
+        if args.cmd == "check":
+            return 0 if _check_login(open_page, now, sleep, stop_dir) else EXIT_NOT_LOGGED_IN
+        return _upload_cmd(args, open_page, now, sleep)
+    except ProfileBusy as e:
+        print(f"STOPPED: {e}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

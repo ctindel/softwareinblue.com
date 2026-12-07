@@ -349,7 +349,7 @@ UNPROVEN = "final click done, result UNPROVEN: check Spotify before retrying"
     {"post_click": "redirect"},                     # F-1: auth/error redirect, navigation away is not success
     {"post_click": "episodes", "row_status": "Published"},   # title present but not in the expected state
     {"post_click": "episodes", "dup_rows": True},   # two rows with the title: cannot tell which is ours
-    {"raise_after_click": True},                    # F-1/F-14: any exception after the click is UNPROVEN too
+    {"post_click": "episodes", "raise_after_click": True},                    # F-1/F-14: any exception after the click is UNPROVEN too
 ])
 def test_f1_a_click_without_positive_evidence_is_unproven_and_never_success(tmp_path, kw):
     page, err, _ = drive(tmp_path, **kw)
@@ -612,7 +612,7 @@ def test_f6_a_second_holder_of_the_profile_lock_fails_loudly(tmp_path):
 def test_f6_main_does_not_launch_a_browser_while_the_profile_is_busy(tmp_path, monkeypatch):
     from scripts.podcast_lib import spotify_profile_lock as pl
     opened = []
-    make_repo(tmp_path, monkeypatch)
+    monkeypatch.setattr(up, "LOCK_PATH", tmp_path / "profile.lock")
     with pl.profile_lock(tmp_path / "profile.lock"):
         rc, _, err = run_main(tmp_path, monkeypatch, FakeSpotify(), opened=opened)
     assert rc == 1 and "another Spotify browser" in err and opened == []
