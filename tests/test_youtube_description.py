@@ -37,7 +37,7 @@ def base_meta(**youtube) -> dict:
 # ---- golden: the published descriptions --------------------------------------------------------
 
 def test_ep45_description_is_rebuilt_from_its_real_metadata():
-    """Why: Ep45 is the structural reference. Whitespace is normalised (the published hook/bio paragraphs use a
+    """Why: Ep45 is the structural reference. Whitespace is normalized (the published hook/bio paragraphs use a
     single newline where the metadata has a blank line). One intentional difference: the published text has the
     typo 'aroun the world'; the metadata, the source of truth, has 'around'."""
     published = (DATA / "ep45_published.txt").read_text().replace("takes her aroun the world", "takes her around the world")
@@ -52,8 +52,8 @@ def test_ep45_block_order_and_blank_lines_match_the_published_shape():
     assert "\n\n\n" not in text and text == text.strip()
 
 
-def test_ep44_labelled_links_and_plug_match_the_published_description():
-    """Why: Ep44 is the labelled-links + plug variant. Differences, all in the published TEXT not the template
+def test_ep44_labeled_links_and_plug_match_the_published_description():
+    """Why: Ep44 is the labeled-links + plug variant. Differences, all in the published TEXT not the template
     (hand edits on YouTube): 'report' for 'rapport —', doubled quotes, 'learning the process', 'Book' capital."""
     published = (DATA / "ep44_published.txt").read_text()
     for old, new in (("natural report, he goes", "natural rapport — he goes"), ('""', '"'),
@@ -77,7 +77,7 @@ def test_ep46_metadata_carries_the_youtube_parts_and_flags_what_the_owner_must_c
     yt = yaml.safe_load(raw)["youtube"]
     assert yt["intro_hook"].endswith("full of AI?") and "Jenny White" in yt["guest_bio"]
     ep = yaml.safe_load(raw)["episode"]
-    assert ep["links_mentioned"] == ["Televerde: https://televerde.com"]  # labelled: Ep30/38/41/44 style
+    assert ep["links_mentioned"] == ["Televerde: https://televerde.com"]  # labeled: Ep30/38/41/44 style
     assert "needs owner" not in raw.split("youtube:", 1)[1].split("clips:")[0]  # the owner answered these
     assert "seven years, including just over three on the sales team" in yt["guest_bio"]  # owner confirmed
 
@@ -137,7 +137,7 @@ def test_missing_episode_number_fails_loudly():
 
 # ---- links ----------------------------------------------------------------------------------
 
-def test_links_are_labelled_entries_separated_by_blank_lines_and_come_last():
+def test_links_are_labeled_entries_separated_by_blank_lines_and_come_last():
     m = base_meta(links_mentioned=["Book: https://a.example/b", {"label": "Site", "url": "https://c.example"},
                                    "https://d.example"])
     text = render(m).text
@@ -270,3 +270,158 @@ def test_schema_accepts_good_description_fields():
 def test_youtube_settings_still_resolves_with_description_fields_present():
     s = episode_schema.youtube_settings({"episode": {"number": 46}, "youtube": {"guest_bio": "b", "intro_hook": "h"}})
     assert s.visibility == "public"
+
+
+# ---- review round 1 (F-1/F-7/F-10, F-2, F-3, F-5, F-6, F-8, F-9, F-11, F-12) ---------------------------------
+
+CHANNEL_LINE = "Youtube: https://www.youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg"
+HUGO_LINE = "Youtube: https://www.youtube.com/@softwareinblue"
+
+
+def test_ep46_description_is_byte_exact():
+    """F-5: no whitespace collapsing; a changed newline or blank line in the template must fail here."""
+    assert render(load_meta(46)).text == (DATA / "ep46_expected.txt").read_text(encoding="utf-8")
+
+
+def test_the_youtube_line_differs_per_target_and_nothing_else_does():
+    """F-1/F-7/F-10: published YouTube descriptions use the channel URL; the tracked Hugo pages (Ep40-45) use the
+    @softwareinblue URL. The owner keeps both, so the target decides that one line."""
+    meta = load_meta(46)
+    yt, hugo = render(meta, target="youtube").text, render(meta, target="hugo").text
+    assert CHANNEL_LINE in yt and HUGO_LINE not in yt
+    assert HUGO_LINE in hugo and CHANNEL_LINE not in hugo
+    diff = [(a, b) for a, b in zip(yt.split("\n"), hugo.split("\n")) if a != b]
+    assert diff == [(CHANNEL_LINE, HUGO_LINE)] and len(yt.split("\n")) == len(hugo.split("\n"))
+
+
+def test_the_default_target_is_youtube_and_an_unknown_target_fails_loudly():
+    assert render(load_meta(46)).text == render(load_meta(46), target="youtube").text
+    with pytest.raises(DescriptionError, match="target"):
+        render(load_meta(46), target="tiktok")
+
+
+def test_both_youtube_urls_live_in_the_defaults_and_the_social_block_uses_a_placeholder():
+    block = episode_schema.load_defaults()["youtube_description"]
+    assert set(block["youtube_url"]) == {"youtube", "hugo"}
+    assert "{youtube_url}" in block["social_block"] and "youtube.com" not in block["social_block"]
+
+
+def test_a_missing_per_target_url_fails_loudly():
+    d = defaults()
+    del d["youtube_description"]["youtube_url"]["hugo"]
+    with pytest.raises(DescriptionError, match=r"youtube_url\.hugo"):
+        render(base_meta(), d, target="hugo")
+
+
+@pytest.mark.parametrize("n", [44, 45])
+def test_generated_hugo_body_matches_the_tracked_page(n):
+    """F-8: the page writer must reproduce the tracked Ep44/Ep45 pages. Only hand edits that exist in the tracked
+    page text (not the template) are replaced, listed here; the @softwareinblue line now matches as it is."""
+    from scripts.podcast_lib.release import pages
+    tracked = (REPO / "hugosite" / "content" / "episode" / f"episode{n}.md").read_text(encoding="utf-8")
+    tracked_body = tracked.split("\n+++\n", 1)[1]
+    hand_edits = {45: [("takes her aroun the world", "takes her around the world")],
+                  44: [("natural report, he goes", "natural rapport — he goes"), ('""', '"'),
+                       ("the learning the process", "the learning process"), ("Ian's Book", "Ian's book")]}[n]
+    for old, new in hand_edits:
+        tracked_body = tracked_body.replace(old, new)
+    generated = pages.render_episode_page(load_meta(n), "AAAAAAAAAAA").split("\n+++\n", 1)[1]
+    assert HUGO_LINE in generated
+    assert [ln.rstrip() for ln in generated.strip().split("\n")] == [ln.rstrip() for ln in tracked_body.strip().split("\n")]
+
+
+def test_page_body_equals_the_youtube_description_except_the_youtube_line():
+    from scripts.podcast_lib.release import pages
+    for n in (45, 46):
+        meta = load_meta(n)
+        body = pages.render_episode_page(meta, "AAAAAAAAAAA").split("\n+++\n", 1)[1].rstrip("\n")
+        assert body.replace(HUGO_LINE, CHANNEL_LINE) == render(meta).text and body != render(meta).text
+
+
+def test_braces_in_hook_bio_links_and_chapters_render_literally():
+    """F-6 (a reviewer claimed a crash; refuted): substituted values are not re-parsed."""
+    m = base_meta(intro_hook="Why {x}?", guest_bio="Bio {x} and {0} and {{y}} and }{.",
+                  links_mentioned=["Label {z}: https://a.example/{id}"], include_chapters=True)
+    m["chapters"] = [{"timestamp": "0:00", "title": "{title}"}]
+    text = render(m).text
+    for s in ("Why {x}?", "Bio {x} and {0} and {{y}} and }{.", "Label {z}: https://a.example/{id}", "0:00 - {title}"):
+        assert s in text
+
+
+def test_a_description_over_the_youtube_limit_fails_loudly():
+    """F-9: YouTube allows 5000 characters; fail at render with the count, not later at upload."""
+    short = render(base_meta()).text
+    pad = "x" * (episode_schema_limit() - len(short) + len("Bio text."))
+    assert len(render(base_meta(guest_bio=pad)).text) == episode_schema_limit()
+    with pytest.raises(DescriptionError, match=r"5001 characters.*5000"):
+        render(base_meta(guest_bio=pad + "y"))
+    assert len(render(base_meta(guest_bio=pad + "y"), target="hugo").text) == 5001  # a page has no such limit
+
+
+def episode_schema_limit() -> int:
+    return youtube_description.YOUTUBE_DESCRIPTION_MAX
+
+
+def test_the_limit_applies_to_an_override_too():
+    with pytest.raises(DescriptionError, match="5000"):
+        render(base_meta(description_override="z" * 5001))
+
+
+def test_a_question_hook_is_derived_only_when_more_text_follows():
+    """F-2: the hook rule, pinned through the source labels (the joined text cannot tell them apart)."""
+    q = render({"episode": {"number": 7, "long_description": "Why?\n\nBio."}})
+    assert dict(q.sources)["intro_hook"].startswith("derived") and dict(q.sources)["guest_bio"].startswith("derived")
+    alone = render({"episode": {"number": 7, "long_description": "Only a question?"}})
+    assert dict(alone.sources)["intro_hook"] == "empty, omitted" and alone.text.startswith("Only a question?\n\nEpisode")
+    stmt = render({"episode": {"number": 7, "long_description": "A statement.\n\nBio."}})
+    assert dict(stmt.sources)["intro_hook"] == "empty, omitted"
+    assert dict(stmt.sources)["guest_bio"].startswith("derived")
+
+
+def test_an_explicit_bio_keeps_the_question_hook_of_long_description():
+    """F-11: docs/podcast-episode-metadata.md says the hook falls back to long_description on its own."""
+    m = {"episode": {"number": 7, "long_description": "Why?\n\nOld bio."}, "youtube": {"guest_bio": "New bio."}}
+    r = render(m)
+    assert r.text.startswith("Why?\n\nNew bio.\n\nEpisode #7") and "Old bio" not in r.text
+    assert dict(r.sources)["intro_hook"].startswith("derived") and dict(r.sources)["guest_bio"] == "youtube.guest_bio"
+    m["youtube"]["intro_hook"] = "Mine?"
+    assert render(m).text.startswith("Mine?\n\nNew bio.")
+
+
+@pytest.mark.parametrize("links,key", [
+    ([{"label": "A"}], "youtube.links_mentioned"),
+    ([{"label": "A", "url": None}], "youtube.links_mentioned"),
+    ([{"url": "https://a.example"}], "youtube.links_mentioned"),
+    (["Televerde"], "youtube.links_mentioned"),
+    (["Televerde:"], "youtube.links_mentioned"),
+    ("https://a.example", "youtube.links_mentioned"),
+    ([3], "youtube.links_mentioned"),
+])
+def test_malformed_links_fail_loudly_naming_the_key(links, key):
+    """F-3/F-12: a link without a URL must not publish as unusable text, crash, or be split per character."""
+    with pytest.raises(DescriptionError, match=key.replace(".", r"\.")):
+        render(base_meta(links_mentioned=links))
+
+
+def test_malformed_episode_links_name_their_own_key():
+    m = base_meta()
+    m["episode"]["links_mentioned"] = ["Televerde"]
+    with pytest.raises(DescriptionError, match=r"episode\.links_mentioned"):
+        render(m)
+
+
+@pytest.mark.parametrize("chapters", [[{"title": "Intro"}], [{"timestamp": "0:00"}], ["0:00 Intro"]])
+def test_a_malformed_chapter_fails_loudly_when_chapters_are_on(chapters):
+    m = base_meta(include_chapters=True)
+    m["chapters"] = chapters
+    with pytest.raises(DescriptionError, match="chapters"):
+        render(m)
+    m2 = base_meta()
+    m2["chapters"] = chapters
+    assert "Chapters" not in render(m2).text  # off by default: never looked at
+
+
+def test_schema_requires_a_url_in_string_links():
+    errors = episode_schema.validate_metadata({"youtube": {"links_mentioned": ["Televerde"]}})
+    assert any(e.startswith("youtube.links_mentioned") for e in errors), errors
+    assert episode_schema.validate_metadata({"youtube": {"links_mentioned": ["T: https://t.example", "https://u.example"]}}) == []
