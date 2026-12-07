@@ -329,6 +329,8 @@ class FakeSpotify:
             els = {up.TITLE: [self.title], up.SEASON: [self.season], up.EPNUM: [self.epnum],
                    up.DESC_TEXTAREA: [self.desc], up.EXPLICIT: [self.explicit_cb],
                    up.EXPLICIT_LABEL: [El("No", kind="label", on_click=self._toggle_explicit)]}
+            if self.resume_state == "attached":  # live: "Upload new file" reuses the upload input id on Details
+                els[up.FILE_INPUT] = [self.upload_in]
             if self.cover_input:
                 els[up.COVER_CHANGE] = [El("Change")]
             if self.crop_open:
