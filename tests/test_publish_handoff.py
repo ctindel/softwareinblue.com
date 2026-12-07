@@ -324,3 +324,18 @@ def test_the_description_count_is_pluralised_correctly(length, word):
         assert "MISSING: the description is empty" in text
     else:
         assert f"Description: present, {length} {word} (the description" in text  # the word, exactly
+
+
+def test_the_after_click_line_names_the_button_pressed():
+    """Why: the owner reads 'After you press X' just before clicking X. A conflict is the only case without a button."""
+    assert "After you press Schedule: tell the assistant" in " ".join(
+        _block({"visibility": "public", "publish_at": "2031-01-02T07:00:00-05:00"}).split())
+    assert "After you press Save: tell the assistant" in " ".join(_block({"visibility": "private"}, visibility="private").split())
+    assert "After the conflict is resolved" in " ".join(
+        _block({"visibility": "private", "publish_at": "2031-01-02T07:00:00-05:00"}, visibility="private").split())
+
+
+def test_the_block_has_no_double_blank_lines():
+    """Why: a private draft has no warning, and the spacing must not leave two blank lines in a row."""
+    text = _block({"visibility": "private"}, visibility="private")
+    assert "\n\n\n" not in text
