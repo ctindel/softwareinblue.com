@@ -1,6 +1,6 @@
 ---
 name: podcast-postprocessing
-description: Post-production tasks for the "Can I Get That Software in Blue?" podcast — transcription, subtitle generation, speaker labeling, plus design-pipeline outputs (BG-removed headshots, AI-balloon scenes with wordmark, full thumbnail variant set A/C/W/D — a1/a2/a3, a1w/a2w/a3w, c1/c2/c3, w1/w2, d1/d2 — across all standard sizes). Use when the user asks to transcribe an episode, regenerate subtitles, label speakers, generate per-episode design assets, or run any other podcast post-production step.
+description: Post-production tasks for the "Can I Get That Software in Blue?" podcast — transcription, subtitle generation, speaker labeling, plus design-pipeline outputs (BG-removed headshots, AI-balloon scenes with wordmark, full thumbnail variant set A/C/W/D — a1/a2/a3, a1w/a2w/a3w, c1/c2/c3, w1/w2, d2 — across all standard sizes). Use when the user asks to transcribe an episode, regenerate subtitles, label speakers, generate per-episode design assets, or run any other podcast post-production step.
 ---
 
 # Podcast post-processing
@@ -80,7 +80,7 @@ podcast linkedin EPISODE [CLIP] [--prompt-only]   # all platform drafts; drafts 
 podcast posts EPISODE [--drafts]            # shows pending drafts, descriptions, chapters, quotes; records your review (needs a terminal)
 podcast posts EPISODE --drafts --show       # read-only: displays pending text (quote source spans too); records nothing; exit 0
 podcast posts EPISODE --promote [--clip N] [--replace] [--yes-new]  # promotes reviewed pending text (needs a terminal); prints what it applies
-podcast thumbnail EPISODE [--yes-new] [--main-only]  # D1/D2 episode thumbnails + clip quote cards; --main-only skips the cards; --yes-new needs a terminal
+podcast thumbnail EPISODE [--yes-new] [--main-only]  # D2 episode thumbnails + clip quote cards; --main-only skips the cards; --yes-new needs a terminal
 podcast clip-thumbnail EPISODE [CLIP] [--yes-new]  # quote cards only; refuses quotes not reviewed with `posts --drafts`; --yes-new needs a terminal
 podcast describe EPISODE [--prompt-only] [--force]  # writes episode.long_description_pending; already pending -> exit 3 unless --force (archives the old artifact)
 podcast chapters EPISODE [--prompt-only] [--force]   # writes chapters_pending; already pending -> exit 3 unless --force (archives the previous chapters.json)
@@ -185,9 +185,9 @@ call the model, through headless `claude -p` with tools disabled.
    **The current publishers do not read `drafts`.** They build copy from the
    shared `templates.*` strings, so wiring them to per-clip drafts is a
    separate change. `publish-clip-youtube` still titles from `clips[].overlay_text`.
-4. `podcast thumbnail EPISODE` renders D1 and D2 for the episode through
+4. `podcast thumbnail EPISODE` renders D2 (blue highlight; there is no red variant) for the episode through
    `design/gen_sib_exports.py` (loaded via `design/gen_clip_thumbnails.py::load_exports`),
-   then the clip quote cards for every clip whose quotes were reviewed (see step 5). Neither the D1/D2
+   then the clip quote cards for every clip whose quotes were reviewed (see step 5). Neither the D2
    thumbnails nor the clip cards carry a red pill by default; to draw one on both, set
    `youtube.thumbnail_badge` in the metadata YAML (printable ASCII, 1-12 characters). A clip that fails
    (missing or bad `quotes.json`, or a render error) is reported, the other clips still render,
@@ -240,7 +240,7 @@ commands so the producer can stagger them as needed.
 |------|---------|--------------|
 | A0 | (manual) | **Reverse-engineer the show notes** — see below |
 | A1 | `publish-episode-spotify <N>` | Browser-uploads master video → Spotify for Creators (host). Spotify auto-distributes to Apple/Amazon/iHeart via RSS. |
-| A2 | `publish-episode-youtube <N>` | YouTube Studio (browser, not Buffer) uploads the master video with the D1 thumbnail. Dry run unless `--upload`. Its id is recorded only after verification. See `sib-youtube-publish`. |
+| A2 | `publish-episode-youtube <N>` | YouTube Studio (browser, not Buffer) uploads the master video with the D2 thumbnail. Dry run unless `--upload`. Its id is recorded only after verification. See `sib-youtube-publish`. |
 
 A typical day-0 flow: A1 first (waits up to 10 min for transcode →
 saves Spotify URL into metadata YAML), A2 next (saves YT URL into
@@ -298,7 +298,8 @@ The script uploads that file as Spotify's "show art" on each episode
 to match the D-series (DOAC-style) branding used on YouTube thumbnails.
 Hugo's `episode_image` front-matter still points at the W1 variant for
 the website — only Spotify gets D2. The video thumbnail (1920×1080) is
-the D1 variant: `design/generated/Episode<NN>/d1/thumbnail-youtube-1920x1080.png`.
+the D2 variant too: `design/generated/Episode<NN>/d2/thumbnail-youtube-1920x1080.png`, on YouTube and on
+Spotify. Every thumbnail and cover uses the blue highlight, never red.
 
 ### Phase B — Clip drip (6–12 months later, per-clip)
 
@@ -397,21 +398,23 @@ Real gws upload, update and md5 behaviour is unverified until the first `--go` r
 ### Spotify for Creators upload (browser automation)
 
 `scripts/podcast_lib/spotify_cloak_upload.py` drives `https://creators.spotify.com` with cloakbrowser and the
-saved login profile (the old agent-browser uploader `spotify_browser.py` is stale; only its description renderer
-is still used). There is no Spotify upload API. **Spotify ToS prohibits automated access**; do not fan this out.
+saved login profile (the old agent-browser uploader `spotify_browser.py` is stale and unused). There is no Spotify upload API. **Spotify ToS prohibits automated access**; do not fan this out.
 
 `python3 podcast.py publish-episode-spotify <N> --video V --cover C [--publish-at ISO]` runs:
 1. Open the show's Episodes page with the profile; not logged in: exit 2 with the `--login` instruction.
 2. Click New episode, upload the master video through `#uploadAreaInput`, wait for upload and transcode (polls
    every 15 s, progress at most once a minute, gives up after 90 minutes).
-3. Fill title (Hugo page title, else `episode.hugo_title`), description (HTML editor, same renderer as before),
-   episode number, season (if present), explicit off, cover (D2).
+3. Fill title (Hugo page title, else `episode.hugo_title`), description (the YouTube description as HTML
+   paragraphs with links, refused above 4000 visible characters), episode number, season (if present), explicit
+   off, cover (D2), and the 16:9 video thumbnail (D2, the same file as YouTube; `--thumbnail`). A stored image in
+   the thumbnail list is deleted and replaced. If the thumbnail cannot be set the run stops before Next
+   (`--allow-no-thumbnail` saves without it and prints `THUMBNAIL NOT SET`).
 4. With `--publish-at` (Eastern wall time; an offset in the value is honored) set Schedule, filled in the
    zone the form reports (it says "All times are local") and print `SCHEDULED FOR: ...`; without it, Save as draft.
 5. Read back title, description and schedule, re-check that the time is at least 10 minutes ahead right now,
    click the final button, print one JSON line with `episode_url`.
 
-Never clicked: anything that deletes or publishes (the final button must read exactly `Schedule` or
+Never clicked: anything that deletes or publishes (except the stored image in the wizard's thumbnail list;the final button must read exactly `Schedule` or
 `Save as draft`). Any unexpected screen stops the run (exit 1) with the page text and a screenshot in
 `--stop-dir` (default `/tmp/spotify_upload_stops`). If the final click happened but was not confirmed, the
 message says so: check Spotify for Creators before re-running.
@@ -593,9 +596,9 @@ python3 design/add_wordmark_overlay.py <EPISODE_NUM>
 #   A-series face-forward + balloon overlay: a1w, a2w, a3w
 #   C-series magazine split:      c1, c2, c3
 #   W-series whimsical balloon:   w1, w2  (skipped if balloon assets missing)
-#   D-series diary:               d1, d2  (red top-left pill only if youtube.thumbnail_badge is set; default none)
-# All eleven variants are produced unless their inputs are missing — never
-# pass a flag to "just generate c1/c3" and skip d1/d2; if the user reports a
+#   D-series diary:               d2      (blue highlight; red top-left pill only if youtube.thumbnail_badge is set; default none)
+# All twelve variants are produced unless their inputs are missing — never
+# pass a flag to "just generate c1/c3" and skip d2; if the user reports a
 # missing variant, check the per-variant skip messages in the script log
 # rather than re-running with restricted args.
 python3 design/gen_sib_exports.py <EPISODE_NUM> <GUEST_SLUG>

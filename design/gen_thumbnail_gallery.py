@@ -33,7 +33,6 @@ VARIANTS = [
     ("c3",  "C3",  "Magazine split — navy left"),
     ("w1",  "W1",  "Whimsical balloon, cornflower panel"),
     ("w2",  "W2",  "Whimsical balloon, navy panel"),
-    ("d1",  "D1",  "Hot Take — DOAC-style big text, red highlight"),
     ("d2",  "D2",  "Hot Take — DOAC-style big text, cornflower highlight"),
 ]
 SIZES = [

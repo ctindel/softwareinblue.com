@@ -1093,7 +1093,7 @@ def test_the_youtube_preview_is_the_upload_a_go_approves(io):
     assert msg.split(" | ")[0].endswith("--upload")  # the approval names a real upload, not a dry run
     assert "visibility unlisted" in msg and "publish now" in msg
     assert f"video {state.facts['master_video']}" in msg
-    assert "d1/thumbnail-youtube-1920x1080.png" in msg and "0 chapter(s)" in msg
+    assert "d2/thumbnail-youtube-1920x1080.png" in msg and "0 chapter(s)" in msg
 
 
 def test_a_scheduled_youtube_video_cannot_be_approved_unless_it_is_public(io):
@@ -1396,11 +1396,11 @@ def test_the_done_check_reopens_when_a_render_changes_or_an_archive_copy_goes(io
     assert steps._sync_done(io.ctx, state) is None
     assert steps.sync_assets(io.ctx, state, True).status == "done"   # updates that Drive file in place
     assert steps._sync_done(io.ctx, state).status == "done"
-    (tmp_path / "archive/Episode46/generated/d1/thumbnail-youtube-1920x1080.png").unlink()
+    (tmp_path / "archive/Episode46/generated/d2/thumbnail-youtube-1920x1080.png").unlink()
     assert steps._sync_done(io.ctx, state) is None
 
 
-@pytest.mark.parametrize("link", ["local_copy", "drive_auth", "drive_folder", "drive_upload:d1/", "verify:w1/",
+@pytest.mark.parametrize("link", ["local_copy", "drive_auth", "drive_folder", "drive_upload:d2/", "verify:w1/",
                                   "ledger"])
 def test_a_broken_link_fails_the_step_and_names_that_link(io, monkeypatch, tmp_path, sync, link):
     """Why: a Drive problem must be loud and say which link broke, so the person knows what to fix. Each link is broken
@@ -1409,12 +1409,12 @@ def test_a_broken_link_fails_the_step_and_names_that_link(io, monkeypatch, tmp_p
     state = new_state(io, done=SYNC_INPUTS)  # writes the generated files the links below point into
     gen = io.repo / "design/generated/Episode46"
     if link == "local_copy":
-        (gen / "d1/link.png").symlink_to(gen / "d2/podcast-cover-3000x3000.png")
+        (gen / "d2/link.png").symlink_to(gen / "d2/podcast-cover-3000x3000.png")
     elif link == "drive_auth":
         sync.fail_next.append(("drive files get", "401 invalid credentials"))
     elif link == "drive_folder":
         sync.fail_next.append(("drive files list", "400 bad request"))
-    elif link == "drive_upload:d1/":
+    elif link == "drive_upload:d2/":
         sync.fail_names.add("thumbnail-youtube-1920x1080.png")
     elif link == "verify:w1/":
         sync.corrupt_names.add("profilepic-instagram-320x320.png")
@@ -1430,7 +1430,7 @@ def test_a_broken_link_fails_the_step_and_names_that_link(io, monkeypatch, tmp_p
 def test_a_failed_sync_holds_neither_the_deploy_nor_the_other_steps_and_stays_in_the_report(io, monkeypatch, sync):
     """Why: the Drive copy is a backup. A broken link must be reported loudly, and the deploy must still go out.
     The final report keeps the failure (exit 1), so nobody reads the release as clean."""
-    record_sync(monkeypatch, raises=asset_sync.SyncFailed("drive_upload:d1/thumbnail-youtube-1920x1080.png",
+    record_sync(monkeypatch, raises=asset_sync.SyncFailed("drive_upload:d2/thumbnail-youtube-1920x1080.png",
                                                           "400 bad request"))
     state = _deploy_state(io)
     for name in ("thumbnails", "episode_page", "wait_anchor_feed", "publish_site_assets"):
@@ -1440,7 +1440,7 @@ def test_a_failed_sync_holds_neither_the_deploy_nor_the_other_steps_and_stays_in
     r = advance(state, STEPS, io.ctx, only=["sync_assets", "site_deploy"], go=["site_deploy"])
     rows = {row["step"]: row for row in r.steps}
     assert rows["sync_assets"]["status"] == "failed"
-    assert "drive_upload:d1/thumbnail-youtube-1920x1080.png" in rows["sync_assets"]["message"]
+    assert "drive_upload:d2/thumbnail-youtube-1920x1080.png" in rows["sync_assets"]["message"]
     assert rows["site_deploy"]["status"] != "pending" and "sync_assets" not in rows["site_deploy"]["message"]
     assert any("git push" in c for c in _cmds(io))
     assert r.exit_code == 1

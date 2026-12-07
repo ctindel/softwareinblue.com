@@ -10,6 +10,7 @@ an error (posting.py renders it as `<TBD: key>`, which must never reach a publis
 """
 from __future__ import annotations
 
+import html
 import re
 import string
 from dataclasses import dataclass
@@ -20,6 +21,8 @@ from . import episode_schema, text_limits
 TEMPLATE_KEYS = ("template", "boilerplate_intro", "social_block", "links_mentioned_header")
 TARGETS = ("youtube", "hugo")  # the one line that differs: the Youtube URL (youtube_url.<target> in the defaults)
 YOUTUBE_DESCRIPTION_MAX = text_limits.YOUTUBE_DESCRIPTION_MAX  # a Hugo page has no such limit
+SPOTIFY_DESCRIPTION_MAX = 4000  # visible characters; Spotify refuses or silently drops a longer description
+_HTTPS_URL = re.compile(r"https://[^\s<>\"]+")
 TEMPLATE_PLACEHOLDERS = ("intro_hook", "guest_bio", "boilerplate_intro", "social_block", "chapters_block",
                          "links_mentioned_block")
 BOILERPLATE_PLACEHOLDERS = ("episode_number",)
@@ -201,3 +204,41 @@ def render(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = None, *, t
     }
     order = [f for f in _fields(tpl["template"]) if f in where]
     return Rendered(_limit(text, target), tuple((f, where[f]) for f in order))
+
+
+def _link(match: "re.Match[str]") -> tuple[str, str]:
+    """(url, trailing text): sentence punctuation and an unmatched closing bracket are not part of the URL."""
+    url = match.group(0)
+    end = len(url)
+    while end and (url[end - 1] in ".,;:!?'\u201d\u2019" or
+                   (url[end - 1] in ")]" and url[:end].count(url[end - 1]) > url[:end].count("([" [")]".index(url[end - 1])]))):
+        end -= 1
+    return url[:end], url[end:]
+
+
+def _inline_html(text: str) -> str:
+    out, pos = [], 0
+    for m in _HTTPS_URL.finditer(text):
+        url, tail = _link(m)
+        href = html.escape(url, quote=False)  # no quote or angle bracket can be in a match
+        out += [html.escape(text[pos:m.start()], quote=False), f'<a href="{href}">{href}</a>',
+                html.escape(tail, quote=False)]
+        pos = m.end()
+    out.append(html.escape(text[pos:], quote=False))
+    return "".join(out).replace("\n", "<br>")
+
+
+def to_spotify_html(text: str) -> str:
+    """A rendered description as Spotify's HTML editor takes it: one <p> per blank-line paragraph, https URLs linked.
+
+    quote=False: Spotify's editor shows an encoded quote verbatim."""
+    return "".join(f"<p>{_inline_html(p)}</p>" for p in _paragraphs(_lf(text)))
+
+
+def spotify_problem(description_html: str) -> Optional[str]:
+    """Why the HTML is too long for Spotify, or None. Counts visible characters (tags dropped, entities decoded)."""
+    n = len(html.unescape(re.sub(r"<[^>]+>", "", description_html.replace("<br>", "\n"))))
+    if n > SPOTIFY_DESCRIPTION_MAX:
+        return (f"the Spotify description is {n} characters, above Spotify's limit of {SPOTIFY_DESCRIPTION_MAX}. "
+                "Shorten youtube.guest_bio, the long_description or the links")
+    return None

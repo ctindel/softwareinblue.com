@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Per-clip quote thumbnails in the D-series (DOAC-style) look.
 
-For each clip and each of its three quotes this renders, for both D styles:
-  d1 = red highlight rectangle (#dc2626), d2 = cornflower (#6495ED)
+For each clip and each of its three quotes this renders the D2 style (cornflower
+#6495ED highlight rectangle; there is no red style)
 at 9:16 (1080x1920), 16:9 (1920x1080) and 1:1 (1080x1080).
 
 Output:
@@ -34,7 +34,7 @@ CLIP_SIZES = [
     ("wide", 1920, 1080),
     ("square", 1080, 1080),
 ]
-STYLES = ("d1", "d2")
+STYLES = ("d2",)
 
 
 def load_exports(episode_id: str, guest_slug: str) -> ModuleType:
@@ -111,7 +111,7 @@ def render_clip_quote(exp: ModuleType, quote: str, highlight: Optional[str],
         raise ValueError(f"unknown style {style!r}")
     if highlight is not None and highlight not in quote:
         raise ValueError(f"highlight {highlight!r} is not a verbatim substring of the quote (verbatim)")
-    hl_color = exp.DIARY_RED if style == "d1" else exp.CORN
+    hl_color = exp.CORN
     kind = exp.aspect_kind(w, h)
     s = min(w, h) / 270.0
     lines = exp._diary_split_lines(quote, max_lines=4)

@@ -1,5 +1,5 @@
 """`podcast clip-thumbnail EPISODE [CLIP]` — 9:16, 16:9 and 1:1 quote cards for
-each clip quote, in both D styles (d1 red / d2 cornflower). Needs
+each clip quote, in the D2 style (cornflower highlight). Needs
 `podcast quotes` to have run. Rendering lives in design/gen_clip_thumbnails.py."""
 from __future__ import annotations
 

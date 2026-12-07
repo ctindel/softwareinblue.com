@@ -46,7 +46,7 @@ def cover_path(num: int) -> Path:
 
 
 def thumbnail_path(num: int) -> Path:
-    return generated_dir(num, REPO) / "d1" / "thumbnail-youtube-1920x1080.png"
+    return generated_dir(num, REPO) / "d2" / "thumbnail-youtube-1920x1080.png"
 
 
 def metadata_yaml(num: int) -> dict:

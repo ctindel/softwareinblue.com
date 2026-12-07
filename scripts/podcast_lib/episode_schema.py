@@ -263,7 +263,7 @@ def youtube_settings(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = 
     number = episode.get("number")
     from . import config  # late: config pulls in the artifact paths
     convention = (Path("design") / "generated" / config.episode_folder_name(number)
-                  / "d1" / "thumbnail-youtube-1920x1080.png").as_posix()
+                  / "d2" / "thumbnail-youtube-1920x1080.png").as_posix()
     missing = [k for k in YOUTUBE_FIELDS if k not in merged and k not in ("publish_at", "thumbnail", "title", "thumbnail_badge")]
     if missing:
         raise ValueError(f"youtube defaults lack: {', '.join(missing)}")

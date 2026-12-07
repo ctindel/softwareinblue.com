@@ -1,75 +1,77 @@
-"""Spotify's description uses the same episode.links_mentioned as the YouTube description.
+"""A Spotify upload carries the same description as YouTube, as HTML paragraphs with links, at most 4000 characters.
 
-Why: labeled entries ('Televerde: https://televerde.com', the Ep30/38/41/44 style) must not become a link whose
-href is the whole 'Label: URL' text.
+Why: Spotify used to get its own shorter text (no boilerplate, no social block), so the two platforms differed.
 """
 from __future__ import annotations
 
-from scripts.podcast_lib import spotify_browser
+import html as html_lib
+import pathlib
+import re
+
+import pytest
+
+from scripts.podcast_lib import spotify_browser, spotify_cloak_upload as up, youtube_description
+
+META = {"episode": {"number": 46, "long_description": "Hook?\n\nBio & <more> \"quoted\".",
+                    "links_mentioned": ["Televerde: https://televerde.com"]}}
 
 
-def html(links):
-    return spotify_browser._episode_description_html({"episode": {"long_description": "Hook?\n\nBio.", "links_mentioned": links}})
+def visible(html: str) -> str:
+    paragraphs = re.findall(r"<p>(.*?)</p>", html, re.S)
+    assert "".join(f"<p>{p}</p>" for p in paragraphs) == html  # paragraphs and nothing else
+    return "\n\n".join(html_lib.unescape(re.sub(r"<[^>]+>", "", p.replace("<br>", "\n"))) for p in paragraphs)
 
 
-def test_labeled_link_keeps_its_label_and_links_only_the_url():
-    out = html(["Televerde: https://televerde.com"])
-    assert '<li>Televerde: <a href="https://televerde.com">https://televerde.com</a></li>' in out
+def test_spotify_text_is_the_youtube_description():
+    out = up.build_description(META)
+    assert visible(out) == youtube_description.render(META, target="youtube").text
+    assert "Episode #46 of" in out and "Our website:" in out
 
 
-def test_bare_link_is_unchanged():
-    assert '<li><a href="https://a.example/x">https://a.example/x</a></li>' in html(["https://a.example/x"])
+def test_urls_are_links_and_text_is_escaped():
+    out = up.build_description(META)
+    assert '<p>Televerde: <a href="https://televerde.com">https://televerde.com</a></p>' in out
+    assert 'Bio &amp; &lt;more&gt; "quoted".' in out
 
 
-def test_no_links_adds_no_links_section():
-    assert "Links mentioned" not in html([])
+def test_youtube_links_mentioned_win_as_they_do_on_youtube():
+    meta = {"episode": META["episode"], "youtube": {"links_mentioned": ["New: https://new.example"]}}
+    out = up.build_description(meta)
+    assert "https://new.example" in out and "televerde.com" not in out
 
 
-def test_youtube_links_mentioned_feed_the_spotify_description_too():
-    """F-4: one links list for both platforms; the youtube block wins as it does for the YouTube description."""
-    out = spotify_browser._episode_description_html({
-        "episode": {"long_description": "Hook?\n\nBio.", "links_mentioned": ["Old: https://old.example"]},
-        "youtube": {"links_mentioned": ["Televerde: https://televerde.com"]}})
-    assert "https://televerde.com" in out and "old.example" not in out
+@pytest.mark.parametrize("text,want", [
+    ("See https://a.example/x.", 'See <a href="https://a.example/x">https://a.example/x</a>.'),
+    ("(https://a.example/?a=1&b=2)",
+     '(<a href="https://a.example/?a=1&amp;b=2">https://a.example/?a=1&amp;b=2</a>)'),
+    ("https://en.wikipedia.org/wiki/A_(b)",
+     '<a href="https://en.wikipedia.org/wiki/A_(b)">https://en.wikipedia.org/wiki/A_(b)</a>'),
+    ("one\ntwo", "one<br>two"),
+])
+def test_conversion_details(text, want):
+    assert youtube_description.to_spotify_html(text) == f"<p>{want}</p>"
 
 
-def test_a_long_spotify_description_is_warned_about_before_the_limit():
-    short = spotify_browser._description_warning("<p>" + "a" * 3000 + "</p>")
-    assert short is None
-    msg = spotify_browser._description_warning("<p>" + "a" * 4001 + "</p>")
-    assert msg and "4001" in msg and "4000" in msg
+def test_the_limit_is_exactly_4000_visible_characters_entities_counting_once():
+    for ch in ("a", "&", "<"):
+        assert youtube_description.spotify_problem(youtube_description.to_spotify_html(ch * 4000)) is None
+        msg = youtube_description.spotify_problem(youtube_description.to_spotify_html(ch * 4001))
+        assert msg and "4001" in msg and "4000" in msg
 
 
-def test_the_spotify_threshold_is_exactly_4000_visible_characters():
-    """F-20."""
-    assert spotify_browser._description_warning("<p>" + "a" * 4000 + "</p>") is None
-    assert spotify_browser._description_warning("<p>" + "a" * 4001 + "</p>")
+def test_a_missing_guest_bio_is_an_error_not_an_empty_description():
+    with pytest.raises(youtube_description.DescriptionError, match="guest_bio"):
+        up.build_description({"episode": {"number": 46}})
 
 
-def test_the_spotify_warning_counts_visible_characters_not_html_entities():
-    """F-25: '&' is stored as '&amp;' in the HTML but is one visible character."""
-    escaped = spotify_browser._html_escape("&" * 3000)  # 15000 characters of markup, 3000 visible
-    assert escaped.count("&amp;") == 3000
-    assert spotify_browser._description_warning("<p>" + escaped + "</p>") is None
-    assert spotify_browser._description_warning("<p>" + spotify_browser._html_escape("<" * 4001) + "</p>")
+def test_the_old_agent_browser_uploader_uses_the_same_text_and_refuses_when_too_long(monkeypatch):
+    meta = {"episode": {"number": 46, "hugo_title": "T", "long_description": "Hook?\n\n" + "a" * 4100}}
 
-
-def test_upload_episode_prints_the_warning_before_it_touches_the_browser(monkeypatch, capsys):
-    """F-18: the wiring in upload_episode, not only the helper."""
-    meta = {"episode": {"hugo_title": "T", "long_description": "Hook?\n\n" + "a" * 4100}}
-
-    class Stop(Exception):
-        pass
-
-    def stop(*a, **k):
-        raise Stop
+    def boom(*a, **k):
+        raise AssertionError("the browser must not be touched")
     monkeypatch.setattr(spotify_browser, "ensure_session", lambda: None)
     monkeypatch.setattr(spotify_browser, "_load_metadata", lambda n: meta)
-    monkeypatch.setattr(spotify_browser, "open_url", stop)
-    import pathlib
-    try:
+    monkeypatch.setattr(spotify_browser, "open_url", boom)
+    with pytest.raises(RuntimeError, match="4000"):
         spotify_browser.upload_episode(46, pathlib.Path("/nonexistent.mp4"))
-    except Stop:
-        pass
-    err = capsys.readouterr().err
-    assert "[spotify] WARNING" in err and "4000" in err
+    assert not hasattr(spotify_browser, "_episode_description_html")

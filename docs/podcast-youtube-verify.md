@@ -67,7 +67,7 @@ the read-only scope, so the upload risk that motivated the browser route (write 
 | `definition` (info) | `contentDetails.definition` | `hd` | informational, never blocks |
 | `duration` | `contentDetails.duration` | `episode.duration` | within +/- 3 s |
 | `live_broadcast` | `snippet.liveBroadcastContent` | `none` | exact |
-| `thumbnail` | largest URL in `snippet.thumbnails`, fetched from `i.ytimg.com` | the d1 thumbnail file | **approximate same-image check**, see below. UNCHECKED when the image is not 16:9 (a 4:3 `hqdefault` has letterbox bars), when the YouTube image has black bars (more than 5% of height or width) the local one lacks, when it cannot be fetched or decoded |
+| `thumbnail` | largest URL in `snippet.thumbnails`, fetched from `i.ytimg.com` | the d2 thumbnail file | **approximate same-image check**, see below. UNCHECKED when the image is not 16:9 (a 4:3 `hqdefault` has letterbox bars), when the YouTube image has black bars (more than 5% of height or width) the local one lacks, when it cannot be fetched or decoded |
 | `comments` | `commentThreads.list?part=id&videoId=ID&maxResults=1` | `youtube.comments` | `off`: HTTP 403 `commentsDisabled` is PASS, HTTP 200 (items or not) is FAIL; `on`: the reverse; `hold` and any other error are UNCHECKED |
 
 UNCHECKED on a required field means "could not read it" and blocks READY unless you pass `--allow-unchecked FIELD`
@@ -102,7 +102,7 @@ are reduced to 64x36 with the same filter and ALL of these must hold (nothing is
 
 A thumbnail of another episode built from the same template (text blocks moved 100 px, another face tone, an extra text
 line, the head moved 80 px) fails; a flat picture against a structured one fails. Measured with a synthetic stand-in for
-the d1 thumbnail (the real PNGs are gitignored): the same image re-encoded as JPEG at quality 70, 80, 95 and sized 1280x720
+the thumbnail (the real PNGs are gitignored): the same image re-encoded as JPEG at quality 70, 80, 95 and sized 1280x720
 or 640x360 differs by at most gray 0.1, channel 2.1, block 1, dHash 0; the sibling pairs differ by block 38 to 86. The real
 Episode 46 d1 PNG re-encoded the same way measured gray at most 0.5, channel at most 1.2, block at most 2, dHash at most 3.
 

@@ -39,7 +39,7 @@ def env(tmp_path: Path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / "episodes" / "Episode99").mkdir(parents=True)
     (repo / "episodes" / "Episode99" / "SIB_E99_metadata.yaml").write_text(META)
-    thumb = repo / "design" / "generated" / "Episode99" / "d1" / "thumbnail-youtube-1920x1080.png"
+    thumb = repo / "design" / "generated" / "Episode99" / "d2" / "thumbnail-youtube-1920x1080.png"
     thumb.parent.mkdir(parents=True)
     thumb.write_bytes(gradient())
     monkeypatch.setattr(pey, "REPO_ROOT", repo)

@@ -67,7 +67,7 @@ def test_youtube_publish_matches_the_real_command(io):
     assert p["episode"] == 46 and p["visibility"] == "public" and p["publish_at"] == "2031-01-01T10:00"
     assert p["upload"] is True  # the engine only ever starts the real upload, and only under a go
     assert str(p["video"]) == state.facts["master_video"]
-    assert str(p["thumbnail"]).endswith("d1/thumbnail-youtube-1920x1080.png")
+    assert str(p["thumbnail"]).endswith("d2/thumbnail-youtube-1920x1080.png")
 
 
 def test_publish_episode_youtube_without_upload_is_a_dry_run_by_default():
@@ -82,6 +82,7 @@ def test_spotify_publish_matches_the_real_command(io, monkeypatch):
     assert p["episode"] == 46 and p["publish_at"] == "2031-01-01T10:00"
     assert str(p["video"]) == state.facts["master_video"]
     assert str(p["cover"]).endswith("d2/podcast-cover-3000x3000.png")
+    assert str(p["thumbnail"]).endswith("d2/thumbnail-youtube-1920x1080.png")
 
 
 def test_transcribe_matches_the_real_command(io, tmp_path):

@@ -18,7 +18,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Callable, Optional
 
-from .. import asset_sync, config, outbound, spotify_profile_lock, youtube_studio
+from .. import asset_sync, config, episode_schema, outbound, spotify_profile_lock, youtube_studio
 from . import amplify, feed, pages, site_assets
 from .advance import NotReadyToApprove, Outcome, Step
 from .context import Context
@@ -203,7 +203,7 @@ def _pending(skill: str, how: str):
 
 def _thumbs_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
     d = _gen_dir(ctx)
-    wanted = [d / "d1" / "thumbnail-youtube-1920x1080.png", d / "d2" / "podcast-cover-3000x3000.png",
+    wanted = [d / "d2" / "thumbnail-youtube-1920x1080.png", d / "d2" / "podcast-cover-3000x3000.png",
               d / "w1" / "podcast-cover-3000x3000.png"]
     return Outcome("done", "thumbnail set exists") if all(p.exists() for p in wanted) else None
 
@@ -215,7 +215,7 @@ def thumbnails(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     out = _detached(ctx, state, "thumbnails",
                     [PY, "design/gen_sib_exports.py", str(ctx.episode), _arg(slug, "guest slug")], "thumbnails")
     if out.status == "done":  # rc 0 but the files the publish steps need are not there
-        return Outcome("failed", "thumbnails: gen_sib_exports finished but the d1/d2/w1 files are missing "
+        return Outcome("failed", "thumbnails: gen_sib_exports finished but the d2/w1 files are missing "
                                  f"(skipped variant? see log {ctx.log_dir / 'thumbnails.log'})")
     return out
 
@@ -310,7 +310,7 @@ def _youtube_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
 
 
 def _thumb(ctx: Context) -> Path:
-    return _gen_dir(ctx) / "d1" / "thumbnail-youtube-1920x1080.png"
+    return _gen_dir(ctx) / "d2" / "thumbnail-youtube-1920x1080.png"
 
 
 def _spotify_cover(ctx: Context) -> Path:
@@ -518,6 +518,7 @@ def spotify_publish(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     argv = [] if polling else _podcast(
         "publish-episode-spotify", ctx.episode, f"--video={_master_video(ctx, state)}",
         f"--cover={_need_file(_spotify_cover(ctx), 'the Spotify cover')}",
+        f"--thumbnail={_need_file(_thumb(ctx), 'the Spotify video thumbnail')}",
         f"--publish-at={_arg(state.facts.get('publish_at', '?'), 'publish_at')}")
     if not go:
         return Outcome("blocked_on_user", _shown(argv))
@@ -901,7 +902,7 @@ def _media_inputs(ctx: Context, state: ReleaseState) -> dict:
     return {
         "yaml.episode": meta.get("episode"), "yaml.chapters": meta.get("chapters"),
         "yaml.templates": meta.get("templates"), "yaml.links": (meta.get("episode") or {}).get("links"),
-        "file.thumbnail": _fingerprint(d / "d1" / "thumbnail-youtube-1920x1080.png"),
+        "file.thumbnail": _fingerprint(d / "d2" / "thumbnail-youtube-1920x1080.png"),
         "file.cover_d2": _fingerprint(d / "d2" / "podcast-cover-3000x3000.png"),
         "file.cover_w1": _fingerprint(d / "w1" / "podcast-cover-3000x3000.png"),
         "file.video": _fingerprint(Path(video)) if video else "none",
@@ -922,6 +923,9 @@ def _youtube_inputs(ctx: Context, state: ReleaseState) -> dict:
 def _spotify_inputs(ctx: Context, state: ReleaseState) -> dict:
     f = state.facts
     return {**_media_inputs(ctx, state),
+            # the description is the YouTube one: bind what it is rendered from beyond yaml.episode / chapters
+            "yaml.youtube": load_meta(ctx).get("youtube"),
+            "defaults.youtube_description": episode_schema.load_defaults().get("youtube_description"),
             **{k: f.get(k) for k in ("publish_at", "show_notes_confirmed", "master_video")}}
 
 

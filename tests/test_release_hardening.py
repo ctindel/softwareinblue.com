@@ -93,7 +93,7 @@ def _mutate_yaml(io, fn):
 
 def _write_thumbs(io, text="a"):
     d = io.repo / "design/generated/Episode46"
-    for rel in ("d1/thumbnail-youtube-1920x1080.png", "d2/podcast-cover-3000x3000.png",
+    for rel in ("d2/thumbnail-youtube-1920x1080.png", "d2/podcast-cover-3000x3000.png",
                 "w1/podcast-cover-3000x3000.png"):
         (d / rel).parent.mkdir(parents=True, exist_ok=True)
         (d / rel).write_text(text)
@@ -512,8 +512,9 @@ def test_the_children_are_given_the_video_and_images_that_the_digest_covers(io):
     img = "design/generated/Episode46"
     yt = steps.youtube_publish(io.ctx, state, False).message
     sp = steps.spotify_publish(io.ctx, state, False).message
-    assert f"--video={video}" in yt and f"{img}/d1/thumbnail-youtube-1920x1080.png" in yt
+    assert f"--video={video}" in yt and f"{img}/d2/thumbnail-youtube-1920x1080.png" in yt
     assert f"--video={video}" in sp and f"{img}/d2/podcast-cover-3000x3000.png" in sp
+    assert f"--thumbnail={io.repo}/{img}/d2/thumbnail-youtube-1920x1080.png" in sp
 
 
 @pytest.mark.parametrize("gone,step,words", [
@@ -521,6 +522,7 @@ def test_the_children_are_given_the_video_and_images_that_the_digest_covers(io):
     ("master_video", "spotify_publish", "master video is not recorded"),
     ("thumb", "youtube_publish", "thumbnail is missing"),
     ("cover", "spotify_publish", "cover is missing"),
+    ("thumb", "spotify_publish", "thumbnail is missing"),
 ])
 def test_a_go_cannot_be_approved_while_the_video_or_an_image_is_missing(io, gone, step, words):
     from scripts.podcast_lib.release.advance import NotReadyToApprove
@@ -529,7 +531,7 @@ def test_a_go_cannot_be_approved_while_the_video_or_an_image_is_missing(io, gone
     if gone == "master_video":
         del state.facts["master_video"]
     elif gone == "thumb":
-        (io.repo / "design/generated/Episode46/d1/thumbnail-youtube-1920x1080.png").unlink()
+        (io.repo / "design/generated/Episode46/d2/thumbnail-youtube-1920x1080.png").unlink()
     else:
         (io.repo / "design/generated/Episode46/d2/podcast-cover-3000x3000.png").unlink()
     with pytest.raises(NotReadyToApprove, match=words):
@@ -653,3 +655,19 @@ def test_go_all_says_nothing_about_steps_that_are_already_done(io):
     advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
     res = grant_steps(state, STEPS, io.ctx, ["all"])
     assert "spotify_publish" not in res.problems
+
+
+@pytest.mark.parametrize("change", ["youtube_block", "show_text"])
+def test_a_spotify_go_is_bound_to_everything_its_description_is_rendered_from(io, monkeypatch, change):
+    """Why: Spotify now sends the YouTube description, so editing the youtube: block or the show-wide template after
+    the yes must void that yes."""
+    from scripts.podcast_lib import episode_schema
+    state = new_state(io, done=("thumbnails",), publish_at="2031-01-01T10:00")
+    before = digest(io, state, "spotify_publish")
+    if change == "youtube_block":
+        _mutate_yaml(io, lambda m: m.setdefault("youtube", {}).update(guest_bio="A different bio."))
+    else:
+        d = episode_schema.load_defaults()
+        d["youtube_description"]["boilerplate_intro"] += " Changed."
+        monkeypatch.setattr(episode_schema, "load_defaults", lambda *a, **k: d)
+    assert digest(io, state, "spotify_publish") != before

@@ -151,13 +151,13 @@ print(f"Guest: {GUEST_NAME!r} / {GUEST_TITLE!r}")
 # empty tagline raises here, so no variant renders a placeholder.
 # Enforced by test_missing_or_empty_tagline_fails_loudly (tests/test_episode_meta.py).
 # `tagline_highlight` takes one phrase or a pipe-delimited list; each whole-phrase match in the tagline
-# (_hl_re, case-insensitive) gets the highlight treatment (red box for diary, color+underline for face-forward).
+# (_hl_re, case-insensitive) gets the highlight treatment (cornflower box for diary, color+underline for face-forward).
 EPISODE_META = load_episode_meta(
     REPO_ROOT / "episodes" / f"Episode{EPISODE_ID}" / f"SIB_E{EPISODE_ID}_metadata.yaml",
     expected_number=EPISODE_DISPLAY,
 )
 QUOTE_TAGLINE = EPISODE_META.tagline
-# Optional red pill top-left on D1/D2 (youtube.thumbnail_badge, e.g. "NEW" or "EP 46"); "" = no pill.
+# Optional red pill top-left on D2 (youtube.thumbnail_badge, e.g. "NEW" or "EP 46"); "" = no pill.
 # Pinned by tests/test_thumbnail_badge.py.
 BADGE_TEXT = EPISODE_META.thumbnail_badge
 QUOTE_HIGHLIGHTS = list(EPISODE_META.highlights)
@@ -1289,16 +1289,13 @@ def render_whimsical(variant, w, h):
 
     return canvas
 
-# ---------------- core layout: diary (D1, D2) -------------------------------
+# ---------------- core layout: diary (D2) -----------------------------------
 #
-# DOAC-inspired big-text variants. Square + vertical use the face as a full
+# DOAC-inspired big-text variant. Square + vertical use the face as a full
 # backdrop with a dark scrim under the text. Wide + banner use a split
 # layout: text-left (~58%), photo cover-fit on the right (~42%). The
 # tagline is broken into 3-5 short lines and the configured highlight word
-# gets a solid colored block behind it (red for D1, cornflower for D2).
-
-def _diary_palette(variant):
-    return DIARY_RED if variant == "d1" else CORN
+# gets a solid cornflower block behind it. There is no red highlight (owner, 2026-12-07).
 
 def _diary_split_lines(text: str, max_lines: int = 4) -> list[str]:
     """Split tagline into short lines for the big-text overlay. Greedy by
@@ -1387,10 +1384,10 @@ def _diary_scrim(w: int, total_h: int, fade_h: int = 0, solid_alpha: int = 240):
     return Image.fromarray(arr, "RGBA")
 
 def render_diary(variant, w, h):
-    """D1 (red highlights) / D2 (cornflower highlights)."""
+    """D2 (cornflower highlights)."""
     kind = aspect_kind(w, h)
     s = min(w, h) / 270.0
-    hl_color = _diary_palette(variant)
+    hl_color = CORN
     hl_phrases = QUOTE_HIGHLIGHTS
 
     target_lines = 4 if kind in ("vertical", "square") else 4
@@ -1581,7 +1578,7 @@ VARIANTS = (
     "a1w", "a2w", "a3w",
     "c1", "c2", "c3",
     "w1", "w2",
-    "d1", "d2",
+    "d2",
 )
 
 def render(variant, w, h):
@@ -1593,7 +1590,7 @@ def render(variant, w, h):
         return render_magazine(variant, w, h)
     if variant in ("w1", "w2"):
         return render_whimsical(variant, w, h)
-    if variant in ("d1", "d2"):
+    if variant == "d2":
         return render_diary(variant, w, h)
     raise ValueError(variant)
 

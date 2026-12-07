@@ -52,14 +52,14 @@ def test_clip_cards_are_rendered_under_the_generated_folder_not_the_tracked_one(
 def test_youtube_upload_takes_its_default_thumbnail_from_the_generated_folder(tmp_path, monkeypatch):
     """Why: the thumbnails step writes the file the upload reads; the tracked copy is no longer where it lives."""
     monkeypatch.setattr(pub, "REPO_ROOT", tmp_path)
-    assert pub._default_thumbnail(46) == tmp_path / "design" / "generated" / "Episode46" / "d1" \
+    assert pub._default_thumbnail(46) == tmp_path / "design" / "generated" / "Episode46" / "d2" \
         / "thumbnail-youtube-1920x1080.png"
 
 
 def test_spotify_takes_its_cover_and_thumbnail_from_the_generated_folder(tmp_path, monkeypatch):
-    """Why: the Spotify publish uploads the D2 cover and the D1 thumbnail the thumbnails step rendered."""
+    """Why: the Spotify publish uploads the D2 cover and the D2 thumbnail the thumbnails step rendered."""
     from scripts.podcast_lib import spotify_cloak as sc
     monkeypatch.setattr(sc, "REPO", tmp_path)
     gen = tmp_path / "design" / "generated" / "Episode46"
     assert sc.cover_path(46) == gen / "d2" / "podcast-cover-3000x3000.png"
-    assert sc.thumbnail_path(46) == gen / "d1" / "thumbnail-youtube-1920x1080.png"
+    assert sc.thumbnail_path(46) == gen / "d2" / "thumbnail-youtube-1920x1080.png"

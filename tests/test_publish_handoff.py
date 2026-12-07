@@ -93,7 +93,7 @@ def test_the_recording_date_is_shown_or_flagged_as_not_set():
 
 def test_the_thumbnail_names_the_render_path_from_the_settings():
     text = _block({"visibility": "public"})
-    assert "Thumbnail: upload design/generated/Episode46/d1/thumbnail-youtube-1920x1080.png" in text
+    assert "Thumbnail: upload design/generated/Episode46/d2/thumbnail-youtube-1920x1080.png" in text
 
 
 def test_the_block_is_plain_ascii_within_100_columns_and_deterministic():

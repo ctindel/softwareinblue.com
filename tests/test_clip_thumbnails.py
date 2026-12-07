@@ -37,15 +37,17 @@ def _count(img: Image.Image, rgb: tuple[int, int, int]) -> int:
 
 def test_sizes_are_exact(exp) -> None:
     for _name, w, h in gct.CLIP_SIZES:
-        img = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, w, h, "d1")
+        img = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, w, h, "d2")
         assert img.size == (w, h)
 
 
-def test_highlight_is_painted_in_style_color(exp) -> None:
-    red = _count(gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1080, 1920, "d1"), (220, 38, 38))
-    no_hl = _count(gct.render_clip_quote(exp, QUOTE, None, 1080, 1920, "d1"), (220, 38, 38))
-    # Cards carry no badge by default, so the extra red pixels come from the rectangle.
-    assert red > no_hl + 2000, (red, no_hl)
+def test_there_is_no_red_highlight_style(exp) -> None:
+    # Why: the owner's rule is the blue highlight on every thumbnail; a red card must not be producible.
+    assert gct.STYLES == ("d2",)
+    with pytest.raises(ValueError, match="unknown style"):
+        gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1080, 1080, "d1")
+    for _name, w, h in gct.CLIP_SIZES:
+        assert _count(gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, w, h, "d2"), (220, 38, 38)) == 0
 
 
 def test_d2_uses_cornflower_highlight(exp) -> None:
@@ -56,7 +58,7 @@ def test_d2_uses_cornflower_highlight(exp) -> None:
 
 def test_highlight_must_be_verbatim_substring(exp) -> None:
     with pytest.raises(ValueError, match="verbatim"):
-        gct.render_clip_quote(exp, QUOTE, "not in quote", 1080, 1080, "d1")
+        gct.render_clip_quote(exp, QUOTE, "not in quote", 1080, 1080, "d2")
 
 
 def test_render_clip_set_writes_every_quote_style_and_size(exp, tmp_path: Path) -> None:
@@ -64,19 +66,20 @@ def test_render_clip_set_writes_every_quote_style_and_size(exp, tmp_path: Path) 
               {"quote": "Second quote here", "highlight": "Second"},
               {"quote": "Third one", "highlight": "Third"}]
     written = gct.render_clip_set(exp, 4, quotes, out_root=tmp_path)
-    assert len(written) == 3 * 2 * 3  # quotes × styles × sizes
+    assert len(written) == 3 * 3  # quotes × sizes, blue only
+    assert not list(tmp_path.rglob("d1-*"))
     q1 = tmp_path / "clip4" / "q1"
-    assert (q1 / "d1-vertical-1080x1920.png").exists()
+    assert (q1 / "d2-vertical-1080x1920.png").exists()
     assert (q1 / "d2-wide-1920x1080.png").exists()
-    assert (q1 / "d1-square-1080x1080.png").exists()
+    assert (q1 / "d2-square-1080x1080.png").exists()
 
 
 def test_highlight_ending_in_a_symbol_paints_its_rectangle(exp) -> None:
     # The matcher used \\b word boundaries, which never hold after '%' when a
     # space follows, so "6%" silently painted nothing. It must paint now.
-    red = _count(gct.render_clip_quote(exp, "Our rate is 6% today", "6%", 1080, 1080, "d1"), (220, 38, 38))
-    none = _count(gct.render_clip_quote(exp, "Our rate is 6% today", None, 1080, 1080, "d1"), (220, 38, 38))
-    assert red > none + 500, (red, none)
+    corn = _count(gct.render_clip_quote(exp, "Our rate is 6% today", "6%", 1080, 1080, "d2"), (100, 149, 237))
+    none = _count(gct.render_clip_quote(exp, "Our rate is 6% today", None, 1080, 1080, "d2"), (100, 149, 237))
+    assert corn > none + 500, (corn, none)
 
 
 def test_hl_re_matches_whole_words_only_like_the_old_boundary_rule(exp) -> None:
@@ -210,7 +213,7 @@ def _red_in_corner(img: Image.Image, w: int, h: int) -> int:
     return sum(1 for px in box.getdata() if px == RED)
 
 
-@pytest.mark.parametrize("style", ["d1", "d2"])
+@pytest.mark.parametrize("style", ["d2"])
 @pytest.mark.parametrize("name,w,h", gct.CLIP_SIZES)
 def test_clip_card_has_no_pill_by_default_and_one_when_the_episode_sets_a_badge(
         exp, monkeypatch, style, name, w, h) -> None:
@@ -226,7 +229,7 @@ def test_clip_card_has_no_pill_by_default_and_one_when_the_episode_sets_a_badge(
 def test_clip_pill_width_follows_the_configured_text(exp, monkeypatch) -> None:
     def right_edge(text):
         monkeypatch.setattr(exp, "BADGE_TEXT", text)
-        img = gct.render_clip_quote(exp, QUOTE, None, 1920, 1080, "d1").convert("RGB").crop((0, 0, 800, 150))
+        img = gct.render_clip_quote(exp, QUOTE, None, 1920, 1080, "d2").convert("RGB").crop((0, 0, 800, 150))
         xs = [x for x in range(img.width) for y in range(img.height) if img.getpixel((x, y)) == RED]
         return max(xs)
     assert right_edge("PART 2 OF 3") > right_edge("NEW") + 40
@@ -236,9 +239,9 @@ def test_clip_card_differs_from_the_badged_one_only_in_the_badge_box_on_vertical
     # Why: on 9:16 the text block is bottom-anchored and unconstrained, so removing the pill must not
     # move anything else.
     from PIL import ImageChops
-    plain = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1080, 1920, "d1")
+    plain = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1080, 1920, "d2")
     monkeypatch.setattr(exp, "BADGE_TEXT", "NEW")
-    badged = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1080, 1920, "d1")
+    badged = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1080, 1920, "d2")
     box = ImageChops.difference(plain, badged).getbbox()
     assert box is not None and box[2] < 1080 * 0.30 and box[3] < 1920 * 0.10, box
 
@@ -248,9 +251,9 @@ def test_wide_clip_card_without_pill_centres_the_block_in_the_freed_space(exp, m
         px = img.convert("RGB").load()
         bg = px[2, 540]
         return next(y for y in range(img.height) if any(px[x, y] != bg for x in range(0, 1100, 3)))
-    none = block_top(gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1920, 1080, "d1"))
+    none = block_top(gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1920, 1080, "d2"))
     monkeypatch.setattr(exp, "BADGE_TEXT", "NEW")
-    badged_img = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1920, 1080, "d1")
+    badged_img = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1920, 1080, "d2")
     # the pill is the first ink when drawn; compare against the first row below it
     px = badged_img.convert("RGB").load()
     pill_bottom = max(y for y in range(300) if px[84, y] == RED)
@@ -259,7 +262,7 @@ def test_wide_clip_card_without_pill_centres_the_block_in_the_freed_space(exp, m
     assert none < badged_top - 10, (none, badged_top)
 
 
-@pytest.mark.parametrize("style", ["d1", "d2"])
+@pytest.mark.parametrize("style", ["d2"])
 def test_square_clip_card_without_pill_uses_the_room_the_pill_would_take(exp, style) -> None:
     # Why: on 1:1 the pill's height and 16*s margin limit the tagline size; with no pill the block
     # grows into that room (measured 671 px against 568 px with the pill). A layout that still
