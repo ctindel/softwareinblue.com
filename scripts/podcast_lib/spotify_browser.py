@@ -328,7 +328,7 @@ def upload_episode(episode_num: int, video: Path,
     a selector falls behind."""
     meta = _load_metadata(episode_num)
     title = _episode_title(meta)
-    description_html = youtube_description.to_spotify_html(youtube_description.render(meta).text)
+    description_html = youtube_description.spotify_html(meta)
     if (problem := youtube_description.spotify_problem(description_html)):
         raise RuntimeError(problem)
     ensure_session()

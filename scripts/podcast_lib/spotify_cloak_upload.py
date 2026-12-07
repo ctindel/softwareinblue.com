@@ -9,9 +9,9 @@ upload and transcode, fills title / description (the YouTube description as HTML
 16:9 video thumbnail, then SCHEDULES at --publish-at
 (Eastern wall time unless the value carries an offset) or, without it, SAVES A DRAFT.
 
-Hard rules, enforced in Driver: nothing that deletes or publishes is ever clicked (one exception: the stored image
-in the wizard's thumbnail list, with its confirm dialog, so the D2 thumbnail can take its place;the final button must read
-exactly "Schedule", or "Save as draft"); every selector must match exactly one element; title, description and
+Hard rules, enforced in Driver: nothing that deletes or publishes is ever clicked, with one exception (the stored
+image in the wizard's thumbnail list and its confirm dialog, so the D2 thumbnail can take its place); the final
+button must read exactly "Schedule", or "Save as draft"; every selector must match exactly one element; title, description and
 schedule are read back before the final click; a --publish-at in the past or under 10 minutes ahead at the moment
 of the final click is refused (a value without an offset must also be unambiguous in Eastern time: a DST gap or
 fold is refused, which is stricter than the engine's parser); any unexpected screen stops the run (exit 1, nothing clicked) with the page text
@@ -178,7 +178,7 @@ def episode_title(num: int, meta: dict, repo: Optional[Path] = None) -> str:
 
 def build_description(meta: dict) -> str:
     """The YouTube description (same template, same parts) as Spotify HTML."""
-    return youtube_description.to_spotify_html(youtube_description.render(meta, target="youtube").text)
+    return youtube_description.spotify_html(meta)
 
 
 def description_problem(description_html: str) -> Optional[str]:
@@ -483,10 +483,19 @@ class Driver:
             self.thumbnail_state = "NOT SET"
             self.log(f"THUMBNAIL NOT SET: set it by hand in Spotify for Creators ({why})")
 
-    def check_thumbnail_kept(self) -> None:
-        """While the Details step is on screen, our image must still be the selected one."""
-        if self.thumbnail_state == "set" and self.count(THUMB_LIST) == 1 and self.count(THUMB_SELECTED) != 1:
-            self.stop("the uploaded thumbnail is no longer the selected one", "thumbnail")
+    def check_thumbnail_kept(self, spec: "Spec") -> None:
+        """Positive evidence on the Details step: exactly one thumbnail list, with our image selected in it."""
+        if self.thumbnail_state != "set":  # only reachable with --allow-no-thumbnail
+            return
+        lists, selected = self.count(THUMB_LIST), self.count(THUMB_SELECTED)
+        if (lists, selected) == (1, 1):
+            return
+        why = (f"the uploaded thumbnail is not confirmed as selected ({lists} thumbnail list(s), "
+               f"{selected} selected uploaded image(s))")
+        if not spec.allow_no_thumbnail:
+            self.stop(f"thumbnail: {why}", "thumbnail")
+        self.thumbnail_state = "NOT SET"
+        self.log(f"THUMBNAIL NOT SET: check it by hand in Spotify for Creators ({why})")
 
     def fill_details(self, spec: "Spec") -> None:
         self.type_into(TITLE, spec.title, "title")
@@ -594,7 +603,8 @@ class Driver:
                 return final
             if self.count(NEXT) == 1:
                 self.wait_enabled(NEXT)
-                self.check_thumbnail_kept()  # Next saves the draft
+                if not self.advanced:  # leaving Details; this Next saves the draft
+                    self.check_thumbnail_kept(spec)
                 self.click(NEXT, "Next")
                 self.advanced = True
                 self.sched_advanced = self.sched is not None
@@ -635,7 +645,8 @@ class Driver:
         if label not in allowed:
             self.stop(f"the final button reads {label!r}, not one of {allowed}; refusing to click", "final-label")
         self.final_readback(spec)
-        self.check_thumbnail_kept()
+        if not self.advanced:  # the final button is on Details; after a Next it was checked there
+            self.check_thumbnail_kept(spec)
         if spec.publish_at is not None:
             check_schedule_gate(spec.publish_at, self.now())  # computed now, after the long upload
         self.click(final, "final button")

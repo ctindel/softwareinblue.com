@@ -281,16 +281,14 @@ python3 -m scripts.podcast_lib.fetch_show_notes 2 --force  # overwrite existing
 Override (rare): pass `--allow-empty-show-notes` to `publish-episode-spotify`
 when an episode genuinely has no links. Default is to refuse.
 
-**Spotify ~4000-char description ceiling.** Spotify rejects saves whose
-rendered description exceeds about 4000 chars (the limit isn't exposed
-via HTML `maxLength` but the form-Save handler silently no-ops the
-commit). The renderer therefore emits raw `<p>URL</p>` paragraphs for
-links instead of wrapping them in `<a href="…">…</a>` — Spotify and
-Apple Podcasts auto-linkify raw URLs, and the markup savings (~80
-chars/link) keep most episodes well under the ceiling. If a render
-still goes over, trim show notes manually in the YAML (combine related
-links under one heading, drop secondary references, shorten paragraph
-prose) until the render fits.
+**Spotify description and its ~4000 ceiling.** The upload and the edit script (`spotify_cloak.py`, also run by
+`spotify_batch.py`) send the same text as YouTube (`youtube_description.spotify_html`): `<p>` paragraphs with
+`<a href>` links. Spotify silently ignores a save over about 4000, and the markup is taken to count, so the run is
+refused when EITHER the text (breaks counted) or the HTML exceeds 4000. Shorten the guest bio or the links.
+
+The edit script also refuses, before it opens the episode, when the description cannot be built (no
+`youtube.guest_bio` or `episode.long_description`; this is the case for Episodes 0 to 43 today) or when a URL of
+`episode.show_notes` would not be linked in it. Add the missing parts to the metadata; do not work around it.
 
 **Episode art (the per-episode square Spotify cover) uses the D2
 variant — `design/generated/Episode<NN>/d2/podcast-cover-3000x3000-blue.png` (gitignored render).**
@@ -405,7 +403,7 @@ saved login profile (the old agent-browser uploader `spotify_browser.py` is stal
 2. Click New episode, upload the master video through `#uploadAreaInput`, wait for upload and transcode (polls
    every 15 s, progress at most once a minute, gives up after 90 minutes).
 3. Fill title (Hugo page title, else `episode.hugo_title`), description (the YouTube description as HTML
-   paragraphs with links, refused above 4000 visible characters), episode number, season (if present), explicit
+   paragraphs with links, refused when the text or the HTML exceeds 4000), episode number, season (if present), explicit
    off, cover (D2), and the 16:9 video thumbnail (D2, the same file as YouTube; `--thumbnail`). A stored image in
    the thumbnail list is deleted and replaced. If the thumbnail cannot be set the run stops before Next
    (`--allow-no-thumbnail` saves without it and prints `THUMBNAIL NOT SET`).
@@ -414,8 +412,8 @@ saved login profile (the old agent-browser uploader `spotify_browser.py` is stal
 5. Read back title, description and schedule, re-check that the time is at least 10 minutes ahead right now,
    click the final button, print one JSON line with `episode_url`.
 
-Never clicked: anything that deletes or publishes (except the stored image in the wizard's thumbnail list;the final button must read exactly `Schedule` or
-`Save as draft`). Any unexpected screen stops the run (exit 1) with the page text and a screenshot in
+Never clicked: anything that deletes or publishes, with one exception (the stored image in the wizard's thumbnail
+list and its confirm dialog). The final button must read exactly `Schedule` or `Save as draft`. Any unexpected screen stops the run (exit 1) with the page text and a screenshot in
 `--stop-dir` (default `/tmp/spotify_upload_stops`). If the final click happened but was not confirmed, the
 message says so: check Spotify for Creators before re-running.
 

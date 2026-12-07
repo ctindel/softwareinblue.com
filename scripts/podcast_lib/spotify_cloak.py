@@ -17,11 +17,11 @@ import yaml
 REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts" / "podcast_lib"))
 sys.path.insert(0, str(REPO))
+from scripts.podcast_lib import youtube_description  # noqa: E402
 from scripts.podcast_lib.config import generated_dir  # noqa: E402
 from scripts.podcast_lib.render_names import blue_cover, blue_thumbnail  # noqa: E402
 from cloakbrowser import launch_persistent_context
 from dotenv import load_dotenv
-from spotify_description import render_description_html
 
 load_dotenv(REPO / "scripts" / "podcast_lib" / ".env", override=False)
 
@@ -285,7 +285,8 @@ def edit_episode(page, num: int, set_desc: bool = True,
             print(f"[show_notes] WARNING: proceeding with empty show notes (--allow-empty-show-notes)")
 
     meta = metadata_yaml(num)
-    description_html = render_description_html(meta) if set_desc else None
+    # The upload's builder. Raises before the episode is opened rather than shorten or blank what Spotify holds.
+    description_html = youtube_description.spotify_edit_html(meta) if set_desc else None
 
     sid = find_spotify_episode_id(page, num)
     print(f"[ep{num}] spotify_id={sid}")

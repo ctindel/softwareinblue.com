@@ -21,7 +21,7 @@ from . import episode_schema, text_limits
 TEMPLATE_KEYS = ("template", "boilerplate_intro", "social_block", "links_mentioned_header")
 TARGETS = ("youtube", "hugo")  # the one line that differs: the Youtube URL (youtube_url.<target> in the defaults)
 YOUTUBE_DESCRIPTION_MAX = text_limits.YOUTUBE_DESCRIPTION_MAX  # a Hugo page has no such limit
-SPOTIFY_DESCRIPTION_MAX = 4000  # visible characters; Spotify refuses or silently drops a longer description
+SPOTIFY_DESCRIPTION_MAX = 4000  # applies to the HTML as well as the text; Spotify silently drops a longer save
 _HTTPS_URL = re.compile(r"https://[^\s<>\"]+")
 TEMPLATE_PLACEHOLDERS = ("intro_hook", "guest_bio", "boilerplate_intro", "social_block", "chapters_block",
                          "links_mentioned_block")
@@ -236,9 +236,39 @@ def to_spotify_html(text: str) -> str:
 
 
 def spotify_problem(description_html: str) -> Optional[str]:
-    """Why the HTML is too long for Spotify, or None. Counts visible characters (tags dropped, entities decoded)."""
-    n = len(html.unescape(re.sub(r"<[^>]+>", "", description_html.replace("<br>", "\n"))))
-    if n > SPOTIFY_DESCRIPTION_MAX:
-        return (f"the Spotify description is {n} characters, above Spotify's limit of {SPOTIFY_DESCRIPTION_MAX}. "
-                "Shorten youtube.guest_bio, the long_description or the links")
+    """Why the description is too long for Spotify, or None.
+
+    Conservative: refused when EITHER the visible text (paragraph and line breaks counted, entities decoded) or the
+    HTML sent (markup counted) is over the limit. Lengths are UTF-16 units, as the browser counts them."""
+    broken = description_html.replace("</p><p>", "\n\n").replace("<br>", "\n")
+    text = text_limits.utf16_len(html.unescape(re.sub(r"<[^>]+>", "", broken)))
+    markup = text_limits.utf16_len(description_html)
+    if max(text, markup) > SPOTIFY_DESCRIPTION_MAX:
+        return (f"the Spotify description is {text} characters of text and {markup} of HTML; Spotify's limit of "
+                f"{SPOTIFY_DESCRIPTION_MAX} applies to each. Shorten youtube.guest_bio, the long_description or "
+                "the links")
     return None
+
+
+def spotify_html(meta: dict[str, Any]) -> str:
+    """The description every Spotify path sends: the YouTube one, as HTML."""
+    return to_spotify_html(render(meta, target="youtube").text)
+
+
+def spotify_edit_html(meta: dict[str, Any]) -> str:
+    """For replacing a published episode's description, which has no undo: refuse (DescriptionError) when it cannot
+    be built, is too long, or would lose a link of episode.show_notes."""
+    out = spotify_html(meta)
+    if (problem := spotify_problem(out)):
+        raise DescriptionError(problem)
+    linked = set(re.findall(r'<a href="([^"]*)">', out))
+    lost = []
+    for note in _section(meta, "episode").get("show_notes") or []:
+        urls = note.get("urls") if isinstance(note, dict) else None
+        if not isinstance(urls, list):
+            raise DescriptionError(f"episode.show_notes: entry {note!r} has no list of urls; cannot check it is kept")
+        lost += [u for u in urls if html.escape(str(u).strip(), quote=False) not in linked]
+    if lost:
+        raise DescriptionError("the new description would drop show-note links: " + ", ".join(map(str, lost)) +
+                               ". Add them to youtube.links_mentioned or episode.links_mentioned")
+    return out

@@ -619,11 +619,10 @@ def test_f5_an_over_long_visible_description_fails_before_any_browser_work(tmp_p
     assert page.gotos == []
 
 
-def test_f5_entities_count_as_one_visible_character(tmp_path):
+def test_f5_markup_and_entities_count_toward_the_limit(tmp_path):
     page, result, _ = drive(tmp_path, publish_at=None)  # sanity: normal description passes
     assert result["status"] == "success"
-    assert up.description_problem("<p>" + "&amp;" * 4000 + "</p>") is None
-    assert up.description_problem("<p>" + "&amp;" * 4001 + "</p>")
+    assert up.description_problem("<p>" + "&amp;" * 4000 + "</p>")
 
 
 # F-6: profile lock ---------------------------------------------------------------------------------
@@ -985,3 +984,30 @@ def test_the_review_summary_readback_handles_line_breaks_and_links(tmp_path):
     d = up.Driver(P(), now=None, sleep=None, log=None, stop_dir=tmp_path)
     html = '<p>First line<br>see <a href="https://a.example">https://a.example</a> now</p>'
     assert d._summary_shows("description", html)
+
+
+@pytest.mark.parametrize("lists", [0, 2])
+def test_a_thumbnail_list_that_is_gone_or_doubled_stops_before_the_final_click(tmp_path, lists):
+    # Why: "the list is not there" is not evidence that our image is still the selected one.
+    page, err, _ = drive(tmp_path, thumb_lists_on_schedule=lists)
+    assert isinstance(err, up.Stop) and "thumbnail" in str(err) and page.submitted is None
+
+
+@pytest.mark.parametrize("lists", [0, 2])
+def test_before_next_there_must_be_exactly_one_list_with_our_image_selected(tmp_path, lists):
+    page2 = FakeSpotify(schedule_on="review")
+    d = up.Driver(page2, now=FakeClock(START).now, sleep=lambda s: None, log=print, stop_dir=tmp_path / "s")
+    page2.screen, page2.thumb_stored, page2.thumb_selected = "details", "x", True
+    d.check_thumbnail_kept(SPEC_STRICT)  # one list, selected: fine
+    page2.thumb_lists_on_schedule, page2.schedule_mode = lists, True
+    with pytest.raises(up.Stop, match="thumbnail"):
+        d.check_thumbnail_kept(SPEC_STRICT)
+
+
+def test_allow_no_thumbnail_covers_a_selection_lost_later(tmp_path):
+    page, result, lines = drive(tmp_path, thumb_lost_on_schedule=True, allow_no_thumbnail=True)
+    assert result["thumbnail"] == "NOT SET" and any("THUMBNAIL NOT SET" in ln for ln in lines)
+
+
+class SPEC_STRICT:
+    allow_no_thumbnail = False

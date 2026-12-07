@@ -136,7 +136,7 @@ class FakeSpotify:
                  mangle_title=False, auto_advance=True, post_click="done", unseen_next=False, desc_ok=True,
                  delete_button=True, clock=None, drift=None, list_href=True, alert_text=None,
                  raise_after_click=False, transient_links=0, draft_on="details", art_changes=True, untitled_draft=False,
-                 resume_row_text="Untitled\nDraft", resume_has_title=False, thumb_list=True, thumb_stored=False, thumb_dialog=True, thumb_takes=True, thumb_extra_delete=False, thumb_lost_on_schedule=False, review_summary=False, upload_continues=0, draft_autosave=False, resume_state="upload", attached_title="", continues_text="Uploading ({pct}%) About 5 seconds remaining", row_status=None, dup_rows=False, body_extra=""):
+                 resume_row_text="Untitled\nDraft", resume_has_title=False, thumb_list=True, thumb_stored=False, thumb_dialog=True, thumb_takes=True, thumb_extra_delete=False, thumb_lost_on_schedule=False, thumb_lists_on_schedule=1, review_summary=False, upload_continues=0, draft_autosave=False, resume_state="upload", attached_title="", continues_text="Uploading ({pct}%) About 5 seconds remaining", row_status=None, dup_rows=False, body_extra=""):
         self.logged_in, self.schedule_on, self.date_inputs = logged_in, schedule_on, date_inputs
         self.upload_error, self.browser_tz, self.cover_input = upload_error, browser_tz, cover_input
         self.crop_dialog, self.two_new_links, self.final_label = crop_dialog, two_new_links, final_label
@@ -154,6 +154,7 @@ class FakeSpotify:
         self.art_src = "blob:old-art"
         self.thumb_list, self.thumb_dialog, self.thumb_takes = thumb_list, thumb_dialog, thumb_takes
         self.thumb_extra_delete, self.thumb_lost_on_schedule = thumb_extra_delete, thumb_lost_on_schedule
+        self.thumb_lists_on_schedule = thumb_lists_on_schedule
         self.thumb_stored = "old" if thumb_stored else None  # the image in the first slot
         self.thumb_selected = False
         self.thumb_dialog_open = False
@@ -292,7 +293,8 @@ class FakeSpotify:
         if not self.thumb_list:
             return {}
         lst = "#thumbnail-list "
-        els = {"#thumbnail-list": [El(kind="div")],
+        lists = self.thumb_lists_on_schedule if self.schedule_mode else 1
+        els = {"#thumbnail-list": [El(kind="div") for _ in range(lists)],
                lst + "button[aria-label^=Thumbnail]": [El(), El()]}
         if self.thumb_stored:
             def ask():

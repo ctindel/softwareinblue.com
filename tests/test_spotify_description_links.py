@@ -52,11 +52,23 @@ def test_conversion_details(text, want):
     assert youtube_description.to_spotify_html(text) == f"<p>{want}</p>"
 
 
-def test_the_limit_is_exactly_4000_visible_characters_entities_counting_once():
-    for ch in ("a", "&", "<"):
-        assert youtube_description.spotify_problem(youtube_description.to_spotify_html(ch * 4000)) is None
-        msg = youtube_description.spotify_problem(youtube_description.to_spotify_html(ch * 4001))
-        assert msg and "4001" in msg and "4000" in msg
+def test_the_limit_is_4000_for_the_html_markup_included():
+    """Why: Spotify's save silently does nothing past about 4000, and <a> markup is reported to count."""
+    ok = youtube_description.to_spotify_html("a" * 3993)  # 3993 + <p></p> = 4000
+    assert len(ok) == 4000 and youtube_description.spotify_problem(ok) is None
+    msg = youtube_description.spotify_problem(youtube_description.to_spotify_html("a" * 3994))
+    assert msg and "4001" in msg and "4000" in msg
+
+
+def test_links_push_a_short_visible_text_over_the_limit():
+    html = youtube_description.to_spotify_html("\n\n".join(["https://a.example/" + "x" * 80] * 20))
+    assert len(html) > 4000 and youtube_description.spotify_problem(html)
+
+
+def test_paragraph_breaks_and_emoji_are_counted():
+    msg = youtube_description.spotify_problem(youtube_description.to_spotify_html("a\n\n" * 1400))
+    assert msg and "4198 characters of text" in msg  # 1400 letters and 1399 blank lines of 2
+    assert youtube_description.spotify_problem(youtube_description.to_spotify_html("\U0001F600" * 2000))
 
 
 def test_a_missing_guest_bio_is_an_error_not_an_empty_description():
@@ -75,3 +87,39 @@ def test_the_old_agent_browser_uploader_uses_the_same_text_and_refuses_when_too_
     with pytest.raises(RuntimeError, match="4000"):
         spotify_browser.upload_episode(46, pathlib.Path("/nonexistent.mp4"))
     assert not hasattr(spotify_browser, "_episode_description_html")
+
+
+# ---- editing an already published episode -------------------------------------------------------
+
+def _edit_meta(**episode):
+    return {"episode": {**META["episode"], **episode}}
+
+
+def test_the_edit_path_sends_the_same_html_as_the_upload():
+    meta = _edit_meta(show_notes=[{"heading": "Televerde", "urls": ["https://televerde.com"]}])
+    assert youtube_description.spotify_edit_html(meta) == up.build_description(meta)
+
+
+def test_the_edit_path_refuses_to_drop_a_show_note_link():
+    meta = _edit_meta(show_notes=[{"heading": "Old", "urls": ["https://televerde.com", "https://old.example/a"]}])
+    with pytest.raises(youtube_description.DescriptionError, match="https://old.example/a"):
+        youtube_description.spotify_edit_html(meta)
+
+
+def test_the_edit_path_refuses_an_episode_without_description_parts():
+    meta = {"episode": {"number": 3, "show_notes": [{"heading": "H", "urls": ["https://a.example"]}]}}
+    with pytest.raises(youtube_description.DescriptionError, match="guest_bio"):
+        youtube_description.spotify_edit_html(meta)
+
+
+def test_the_edit_path_refuses_a_description_over_the_limit():
+    with pytest.raises(youtube_description.DescriptionError, match="4000"):
+        youtube_description.spotify_edit_html(_edit_meta(long_description="Hook?\n\n" + "a" * 4100))
+
+
+def test_the_edit_script_uses_that_builder_before_it_opens_the_episode():
+    src = (up.REPO / "scripts/podcast_lib/spotify_cloak.py").read_text()
+    body = src[src.index("def edit_episode("):]
+    assert body.index("youtube_description.spotify_edit_html(") < body.index("find_spotify_episode_id(")
+    assert "render_description_html" not in src
+    assert not (up.REPO / "scripts/podcast_lib/spotify_description.py").exists()
