@@ -28,7 +28,6 @@ or multiple matches) — same convention as `podcast.py`.
 from __future__ import annotations
 
 import argparse
-import html
 import json
 import os
 import re
@@ -317,48 +316,6 @@ def _episode_title(meta: dict) -> str:
     return meta["episode"]["hugo_title"]
 
 
-def _episode_description_html(meta: dict) -> str:
-    """Spotify accepts limited HTML in the description editor. We feed it
-    the long_description with paragraph breaks preserved as <p>...</p>."""
-    desc = meta["episode"].get("long_description", "").strip()
-    if not desc:
-        return ""
-    # Split on blank lines into paragraphs.
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", desc) if p.strip()]
-    body = "".join(f"<p>{_html_escape(p)}</p>" for p in paragraphs)
-    # Append "Links mentioned" if present.
-    links, _ = youtube_description.link_lines(meta)  # youtube.links_mentioned, else episode.links_mentioned
-    if links:
-        items = "".join(_link_item(str(x)) for x in links)
-        body += f"<p><b>Links mentioned</b></p><ul>{items}</ul>"
-    return body
-
-
-SPOTIFY_WARN_CHARS = 4000  # Spotify's description editor is limited (about 4000 characters); warn before it bites
-
-
-def _description_warning(description_html: str) -> str | None:
-    n = len(html.unescape(re.sub(r"<[^>]+>", "", description_html)))  # visible characters, entities decoded
-    if n > SPOTIFY_WARN_CHARS:
-        return (f"the Spotify description is {n} characters, above {SPOTIFY_WARN_CHARS}; Spotify may refuse or "
-                "cut it. Shorten the long_description or the links")
-    return None
-
-
-def _link_item(entry: str) -> str:
-    """One <li>: a bare URL, or 'Label: URL' with only the URL linked."""
-    m = re.fullmatch(r"(.*?):\s*(https?://\S+)", entry.strip())
-    label, url = (f"{_html_escape(m.group(1))}: ", m.group(2)) if m else ("", entry.strip())
-    return f'<li>{label}<a href="{url}">{url}</a></li>'
-
-
-def _html_escape(s: str) -> str:
-    return (
-        s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        .replace("\n", "<br>")
-    )
-
-
 def upload_episode(episode_num: int, video: Path,
                    cover: Path | None = None,
                    publish_at: str | None = None) -> dict:
@@ -369,12 +326,12 @@ def upload_episode(episode_num: int, video: Path,
     Selectors for the upload form will drift. Each step does
     `snapshot()` first so a Hermes-style agent can inspect the page if
     a selector falls behind."""
-    ensure_session()
     meta = _load_metadata(episode_num)
     title = _episode_title(meta)
-    description_html = _episode_description_html(meta)
-    if (warning := _description_warning(description_html)):
-        print(f"[spotify] WARNING: {warning}", file=sys.stderr)
+    description_html = youtube_description.spotify_html(meta)
+    if (problem := youtube_description.spotify_problem(description_html)):
+        raise RuntimeError(problem)
+    ensure_session()
 
     # Spotify supports 2 entry points: the "Create" button on the
     # left rail, or "New episode" in the episodes table. The rail

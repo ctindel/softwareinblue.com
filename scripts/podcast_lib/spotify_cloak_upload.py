@@ -2,14 +2,16 @@
 
     python3 -m scripts.podcast_lib.spotify_cloak_upload login                  # owner: visible browser, log in once
     python3 -m scripts.podcast_lib.spotify_cloak_upload check                  # headless: is the profile logged in?
-    python3 -m scripts.podcast_lib.spotify_cloak_upload upload 46 --video V --cover C [--publish-at 2026-12-08T10:00]
+    python3 -m scripts.podcast_lib.spotify_cloak_upload upload 46 --video V --cover C --thumbnail T [--publish-at 2026-12-08T10:00]
 
 `upload` opens the dashboard with the saved profile, clicks New episode, uploads the master video, waits for the
-upload and transcode, fills title / description / numbers / explicit / cover, then SCHEDULES at --publish-at
+upload and transcode, fills title / description (the YouTube description as HTML) / numbers / explicit / cover /
+16:9 video thumbnail, then SCHEDULES at --publish-at
 (Eastern wall time unless the value carries an offset) or, without it, SAVES A DRAFT.
 
-Hard rules, enforced in Driver: nothing that deletes or publishes is ever clicked (the final button must read
-exactly "Schedule", or "Save as draft"); every selector must match exactly one element; title, description and
+Hard rules, enforced in Driver: nothing that deletes or publishes is ever clicked, with one exception (the stored
+image in the wizard's thumbnail list and its confirm dialog, so the D2 thumbnail can take its place); the final
+button must read exactly "Schedule", or "Save as draft"; every selector must match exactly one element; title, description and
 schedule are read back before the final click; a --publish-at in the past or under 10 minutes ahead at the moment
 of the final click is refused (a value without an offset must also be unambiguous in Eastern time: a DST gap or
 fold is refused, which is stricter than the engine's parser); any unexpected screen stops the run (exit 1, nothing clicked) with the page text
@@ -37,6 +39,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
+from scripts.podcast_lib import render_names, youtube_description
 from scripts.podcast_lib.release.private import open_private, private_dir
 from scripts.podcast_lib.release.redact import redact
 from scripts.podcast_lib.release.timeutil import parse_publish_time
@@ -72,6 +75,16 @@ def _button(*labels: str) -> str:
 
 COVER_CHANGE = _button("Change")  # the wizard has no input#show-art-upload (seen live 2026-12-07)
 CROP_FINISH = _button("Save", "Finish")  # live crop dialog: Cancel / Save
+# The video thumbnail (Details step, seen live 2026-12-07). The list's upload input reuses the video input's id.
+THUMB_LIST = "#thumbnail-list"
+THUMB_STORED = f"{THUMB_LIST} img[alt='Uploaded thumbnail']"
+THUMB_DELETE = f"{THUMB_LIST} button[aria-label=Delete]"
+THUMB_INPUT = f"{THUMB_LIST} input#uploadAreaInput"
+THUMB_SELECTED = f"{THUMB_LIST} [aria-checked=true] img[alt='Uploaded thumbnail']"
+# the Delete of the Cancel/Delete dialog (its container is NOT seen live: role or the class the edit page uses)
+THUMB_CONFIRM = ", ".join(f"{scope} {button}" for scope in
+                          ('[role="dialog"]', '[role="alertdialog"]', '[class*="dialog-confirmation"]')
+                          for button in _button("Delete").split(", "))
 EXPLICIT = 'input[name="podcastEpisodeIsExplicit"]'
 EXPLICIT_LABEL = 'label:has(input[name="podcastEpisodeIsExplicit"])'
 SCHED_RADIO = "input#publish-date-schedule"
@@ -119,6 +132,10 @@ class CoverFailed(Exception):
     pass
 
 
+class ThumbnailFailed(Exception):
+    pass
+
+
 def parse_publish_at(value: str) -> datetime:
     """The engine's own parser (so a value it validated means the same here), plus: a value without an offset must
     be unambiguous in Eastern time. A DST gap (2026-03-08T02:30) or fold (2026-11-01T01:30) is refused."""
@@ -160,13 +177,12 @@ def episode_title(num: int, meta: dict, repo: Optional[Path] = None) -> str:
 
 
 def build_description(meta: dict) -> str:
-    from scripts.podcast_lib import spotify_browser  # lazy: it loads the .env at import
-    return spotify_browser._episode_description_html(meta)
+    """The YouTube description (same template, same parts) as Spotify HTML."""
+    return youtube_description.spotify_html(meta)
 
 
 def description_problem(description_html: str) -> Optional[str]:
-    from scripts.podcast_lib import spotify_browser  # lazy: it loads the .env at import
-    return spotify_browser._description_warning(description_html)
+    return youtube_description.spotify_problem(description_html)
 
 
 def default_stop_dir() -> Path:
@@ -196,6 +212,7 @@ class Driver:
         self.sched_advanced = False
         self.plan: Optional[tuple] = None
         self.cover_state = "set"
+        self.thumbnail_state = "set"
 
     # ---- primitives -------------------------------------------------------------------------
     def count(self, sel: str) -> int:
@@ -409,6 +426,77 @@ class Driver:
             self.cover_state = "NOT SET"
             self.log(f"COVER NOT SET: set it by hand in Spotify for Creators ({e})")
 
+    def _delete_stored_thumbnail(self) -> None:
+        """The one permitted delete: the stored image in the thumbnail list, confirmed in its own dialog. It does
+        not go through click(), which refuses every label that says delete."""
+        if self.count(THUMB_CONFIRM) != 0:
+            raise ThumbnailFailed("a Delete dialog is already open before the thumbnail was touched")
+        if self.count(THUMB_DELETE) != 1 or self.count(THUMB_STORED) != 1:
+            raise ThumbnailFailed(f"expected exactly one stored thumbnail with one Delete button, found "
+                                  f"{self.count(THUMB_STORED)} image(s) and {self.count(THUMB_DELETE)} button(s)")
+        self.page.locator(THUMB_STORED).hover()  # the Delete button shows on hover
+        self.page.locator(THUMB_DELETE).click()
+        for _ in range(5):
+            self.sleep(1)
+            if self.count(THUMB_CONFIRM) == 1:
+                break
+        else:
+            raise ThumbnailFailed("the Delete confirmation dialog did not appear")
+        self.page.locator(THUMB_CONFIRM).click()
+        self.log("[thumbnail] removed the stored image")
+
+    def _set_thumbnail(self, thumbnail: Path) -> None:
+        for _ in range(15):
+            if self.count(THUMB_INPUT) + self.count(THUMB_STORED) >= 1:
+                break
+            self.sleep(2)
+        else:
+            raise ThumbnailFailed(f"the thumbnail list ({THUMB_LIST}) shows no upload tile and no stored image")
+        if self.count(THUMB_STORED) >= 1:
+            self._delete_stored_thumbnail()
+        for _ in range(10):
+            if self.count(THUMB_INPUT) == 1:
+                break
+            self.sleep(2)
+        else:
+            raise ThumbnailFailed(f"expected exactly one upload input in the thumbnail list, found "
+                                  f"{self.count(THUMB_INPUT)}")
+        self.page.locator(THUMB_INPUT).set_input_files(str(thumbnail))
+        for _ in range(15):
+            self.sleep(2)
+            if self.count(THUMB_SELECTED) == 1:
+                self.log("[thumbnail] the uploaded image is shown as selected")
+                return
+        raise ThumbnailFailed("the uploaded image is not shown as selected after the upload")
+
+    def fill_thumbnail(self, spec: "Spec") -> None:
+        self.wait_upload_done()  # auto frames can take the first slot while the video is still processing
+        try:
+            self._set_thumbnail(spec.thumbnail)
+        except Stop:
+            raise
+        except Exception as e:  # ThumbnailFailed, or a Playwright error on one of these controls
+            why = str(e) if isinstance(e, ThumbnailFailed) else f"{type(e).__name__}: {redact(str(e))[:200]}"
+            if not spec.allow_no_thumbnail:
+                self.stop(f"thumbnail: {why} (run with --allow-no-thumbnail to save the draft without it)",
+                          "thumbnail")
+            self.thumbnail_state = "NOT SET"
+            self.log(f"THUMBNAIL NOT SET: set it by hand in Spotify for Creators ({why})")
+
+    def check_thumbnail_kept(self, spec: "Spec") -> None:
+        """Positive evidence on the Details step: exactly one thumbnail list, with our image selected in it."""
+        if self.thumbnail_state != "set":  # only reachable with --allow-no-thumbnail
+            return
+        lists, selected = self.count(THUMB_LIST), self.count(THUMB_SELECTED)
+        if (lists, selected) == (1, 1):
+            return
+        why = (f"the uploaded thumbnail is not confirmed as selected ({lists} thumbnail list(s), "
+               f"{selected} selected uploaded image(s))")
+        if not spec.allow_no_thumbnail:
+            self.stop(f"thumbnail: {why}", "thumbnail")
+        self.thumbnail_state = "NOT SET"
+        self.log(f"THUMBNAIL NOT SET: check it by hand in Spotify for Creators ({why})")
+
     def fill_details(self, spec: "Spec") -> None:
         self.type_into(TITLE, spec.title, "title")
         self.set_description(self.page, spec.description_html)
@@ -426,6 +514,7 @@ class Driver:
             if self.page.locator(EXPLICIT).is_checked():
                 self.stop("could not turn the explicit toggle off", "explicit")
         self.fill_cover(spec)
+        self.fill_thumbnail(spec)
 
     def plan_schedule(self, when: datetime) -> None:
         """Before any click: the form's zone, and a local wall time that is unambiguous in it."""
@@ -492,7 +581,7 @@ class Driver:
         if what == "title":
             needle = expected
         else:
-            first = expected.split("</p>")[0]
+            first = expected.split("</p>")[0].replace("<br>", " ")
             needle = html_lib.unescape(re.sub(r"<[^>]+>", "", first))[:60]
         body = " ".join(self.page.inner_text("body").split())
         return bool(needle) and " ".join(needle.split()) in body
@@ -514,6 +603,8 @@ class Driver:
                 return final
             if self.count(NEXT) == 1:
                 self.wait_enabled(NEXT)
+                if not self.advanced:  # leaving Details; this Next saves the draft
+                    self.check_thumbnail_kept(spec)
                 self.click(NEXT, "Next")
                 self.advanced = True
                 self.sched_advanced = self.sched is not None
@@ -554,6 +645,8 @@ class Driver:
         if label not in allowed:
             self.stop(f"the final button reads {label!r}, not one of {allowed}; refusing to click", "final-label")
         self.final_readback(spec)
+        if not self.advanced:  # the final button is on Details; after a Next it was checked there
+            self.check_thumbnail_kept(spec)
         if spec.publish_at is not None:
             check_schedule_gate(spec.publish_at, self.now())  # computed now, after the long upload
         self.click(final, "final button")
@@ -567,7 +660,7 @@ class Driver:
 
     def _result(self, spec: "Spec", episode_id: Optional[str]) -> dict:
         result = {"status": "success", "mode": "scheduled" if spec.publish_at is not None else "draft",
-                  "title": spec.title, "cover": self.cover_state,
+                  "title": spec.title, "cover": self.cover_state, "thumbnail": self.thumbnail_state,
                   "episode_url": f"https://open.spotify.com/episode/{episode_id}" if episode_id else None}
         if spec.publish_at is not None:
             result["scheduled_eastern"] = spec.publish_at.astimezone(EASTERN).strftime("%Y-%m-%d %H:%M %Z")
@@ -623,15 +716,18 @@ class Spec:
     season: Optional[int]
     video: Path
     cover: Path
+    thumbnail: Path
     publish_at: Optional[datetime]
     allow_no_cover: bool = False
     resume_id: Optional[str] = None
+    allow_no_thumbnail: bool = False
 
 
-def upload_episode(page, *, title, description_html, number, season, video, cover, publish_at, now, sleep, log,
-                   stop_dir, set_description=None, allow_no_cover=False, resume_id=None) -> dict:
-    spec = Spec(title, description_html, number, season, Path(video), Path(cover), publish_at, allow_no_cover,
-                resume_id)
+def upload_episode(page, *, title, description_html, number, season, video, cover, thumbnail, publish_at, now, sleep,
+                   log, stop_dir, set_description=None, allow_no_cover=False, resume_id=None,
+                   allow_no_thumbnail=False) -> dict:
+    spec = Spec(title, description_html, number, season, Path(video), Path(cover), Path(thumbnail), publish_at,
+                allow_no_cover, resume_id, allow_no_thumbnail)
     driver = Driver(page, now=now, sleep=sleep, log=log, stop_dir=stop_dir, set_description=set_description)
     try:
         return driver.run(spec)
@@ -659,7 +755,12 @@ def _now() -> datetime:
 
 def _cover_default(num: int) -> Path:
     from scripts.podcast_lib.config import generated_dir
-    return generated_dir(num, REPO) / "d2" / "podcast-cover-3000x3000.png"
+    return render_names.blue_cover(generated_dir(num, REPO))
+
+
+def _thumbnail_default(num: int) -> Path:
+    from scripts.podcast_lib.config import generated_dir
+    return render_names.blue_thumbnail(generated_dir(num, REPO))  # the same file YouTube gets
 
 
 def _upload_cmd(args, open_page, now, sleep) -> int:
@@ -676,8 +777,10 @@ def _upload_cmd(args, open_page, now, sleep) -> int:
         return 2
     video = args.video
     cover = args.cover or _cover_default(args.episode)
-    if video is None or not Path(video).is_file() or not Path(cover).is_file():
-        err(f"video ({video}) and cover ({cover}) must both be existing files; pass --video / --cover")
+    thumbnail = args.thumbnail or _thumbnail_default(args.episode)
+    if video is None or not all(Path(p).is_file() for p in (video, cover, thumbnail)):
+        err(f"video ({video}), cover ({cover}) and thumbnail ({thumbnail}) must all be existing files; "
+            "pass --video / --cover / --thumbnail")
         return 2
     meta_path = REPO / "episodes" / f"Episode{args.episode:02d}" / f"SIB_E{args.episode:02d}_metadata.yaml"
     try:  # everything that can fail on the metadata fails here, before a browser exists
@@ -701,9 +804,10 @@ def _upload_cmd(args, open_page, now, sleep) -> int:
         with profile_lock(LOCK_PATH), open_page(True) as page:
             result = upload_episode(
                 page, title=title, description_html=description, number=args.episode, season=season,
-                video=video, cover=cover, publish_at=publish_at, now=now, sleep=sleep,
+                video=video, cover=cover, thumbnail=thumbnail, publish_at=publish_at, now=now, sleep=sleep,
                 log=lambda m: print(m, flush=True), stop_dir=stop_dir, set_description=default_set_description,
-                allow_no_cover=args.allow_no_cover, resume_id=args.resume_draft)
+                allow_no_cover=args.allow_no_cover, resume_id=args.resume_draft,
+                allow_no_thumbnail=args.allow_no_thumbnail)
     except NotLoggedIn as e:
         err(str(e))
         return EXIT_NOT_LOGGED_IN
@@ -755,6 +859,9 @@ def main(argv, *, open_page=None, now=None, sleep=None) -> int:
             sp.add_argument("--resume-draft", dest="resume_draft", help="episode id of an empty Untitled draft")
             sp.add_argument("--allow-no-cover", action="store_true",
                             help="save the draft even if the cover cannot be set (prints COVER NOT SET)")
+            sp.add_argument("--thumbnail", type=Path, help="16:9 video thumbnail (default: the d2 render)")
+            sp.add_argument("--allow-no-thumbnail", action="store_true",
+                            help="save the draft even if the thumbnail cannot be set (prints THUMBNAIL NOT SET)")
     args = p.parse_args(argv)
     stop_dir = args.stop_dir or default_stop_dir()
     try:

@@ -636,23 +636,23 @@ def test_a_failed_sync_is_named_in_the_advance_report_and_exits_1(io, monkeypatc
     """Why: a non-blocking step must still be loud. The failure, with the link it broke, is in the report a person reads,
     and the exit code is 1, so no one reads the release as clean."""
     drive = isolate_asset_sync(io, monkeypatch, tmp_path)
-    drive.fail_names.add("thumbnail-youtube-1920x1080.png")
+    drive.fail_names.add("thumbnail-youtube-1920x1080-blue.png")
     new_state(io, done=("thumbnails", "publish_site_assets"))
     r = runner.invoke(cli.app, ["advance", "46", "--only", "sync_assets"])
     assert r.exit_code == 1
-    assert "failed" in r.stdout and "drive_upload:d1/thumbnail-youtube-1920x1080.png" in r.stdout
+    assert "failed" in r.stdout and "drive_upload:d2/thumbnail-youtube-1920x1080-blue.png" in r.stdout
 
 
 def test_status_keeps_a_failed_sync_and_its_link_visible(io, monkeypatch, tmp_path):
     """Why: a sync failure must not be lost once the run is over. `status` reads the stored state, so the failed row
     and the link it broke must still be there the next time someone looks."""
     drive = isolate_asset_sync(io, monkeypatch, tmp_path)
-    drive.fail_names.add("thumbnail-youtube-1920x1080.png")
+    drive.fail_names.add("thumbnail-youtube-1920x1080-blue.png")
     new_state(io, done=("thumbnails", "publish_site_assets"))
     runner.invoke(cli.app, ["advance", "46", "--only", "sync_assets"])
     r = runner.invoke(cli.app, ["status", "46"])
     row = next(ln for ln in r.stdout.splitlines() if "sync_assets" in ln)
-    assert "failed" in row and "drive_upload:d1/thumbnail-youtube-1920x1080.png" in row
+    assert "failed" in row and "drive_upload:d2/thumbnail-youtube-1920x1080-blue.png" in row
 
 
 def test_mark_of_a_step_an_outward_facing_step_depends_on_needs_a_human(io, monkeypatch):

@@ -33,7 +33,7 @@ step or command, **owner** = edited by hand. Readers are the code that consumes 
 | `hosts` | Host names | intake | episode page |
 | `guest.*` | `slug, full_name, full_title, short_title, company, headshot_original, headshot_bg_removed, twitter_handle, twitter_title, linkedin, bio, bio_source` | intake `guest_*`, pipeline (`headshot_bg_removed`) | guest page, thumbnails, posts |
 | `links.*` | `youtube_full, spotify, apple_podcasts, posted_*` | pipeline (wait_public, publish) | episode page, clip posts |
-| `links_mentioned`, `show_notes` | Links in the episode | owner / drafting | Spotify description, episode page |
+| `links_mentioned`, `show_notes` | Links in the episode | owner / drafting | YouTube and Spotify description, episode page |
 | `twitter_topic` | Topic phrase for the episode post template | drafting | posting templates |
 | `images.balloon_no_overlay`, `images.balloon_with_overlay`, `images.podcast_cover_canonical` | Repo-relative image files | pipeline (thumbnails) | thumbnails, site |
 
@@ -45,7 +45,7 @@ the clips step, and `templates:` (generic post text copied from the previous epi
 | Key | Meaning | Written by | Read by / needed for | Example |
 |---|---|---|---|---|
 | `recorded_on` | Recording date `YYYY-MM-DD`. **No default.** Resolution: already set (revalidated: a past date, not after `posting_date`), else the owner gives it; optionally `release lookup-recorded-on <EPISODE>` fetches calendar suggestions (explicit, cached 24h in `~/.config/sib-release/`, never run by intake/advance/status) that the owner must confirm. An unquoted YAML date is accepted and read as `YYYY-MM-DD`. | intake `recorded_on` | `youtube_publish` (Studio "Recording date"); accessor `YoutubeSettings.recorded_on` | `recorded_on: '2026-11-20'` |
-| `images.thumbnail_youtube` | Repo-relative YouTube thumbnail (d1, 1920x1080). Empty = the generated `design/generated/Episode<NN>/d1/thumbnail-youtube-1920x1080.png` | pipeline / owner | `youtube.thumbnail` resolution | `hugosite/static/img/episode/Episode46/d1/thumbnail-youtube-1920x1080.png` |
+| `images.thumbnail_youtube` | Repo-relative YouTube thumbnail (d2, 1920x1080). Empty = the generated `design/generated/Episode<NN>/d2/thumbnail-youtube-1920x1080-blue.png` | pipeline / owner | `youtube.thumbnail` resolution | `hugosite/static/img/episode/Episode46/d2/thumbnail-youtube-1920x1080-blue.png` |
 | `images.site_images` | Extra site image files for the episode page | pipeline / owner | site deploy | `[hugosite/static/img/episode/Episode46/w1/a.png]` |
 
 ## `youtube:` (new; every key optional, defaults in `episodes/_defaults.yaml`)
@@ -71,10 +71,10 @@ Unknown keys inside `youtube:` and `social:` are an error (a typo like `comment:
 | `automatic_concepts` | bool | `true` | Automatic concepts |
 | `shorts_remixing` | `allow`, `audio_only`, `'off'` | `allow` | Shorts remixing |
 | `tags` | list of text | `[]` (then `episode.topics`) | Tags |
-| `thumbnail` | repo-relative path | none (then `images.thumbnail_youtube`, then the generated d1 path) | Thumbnail |
+| `thumbnail` | repo-relative path | none (then `images.thumbnail_youtube`, then the generated d2 path) | Thumbnail |
 | `title` | text | none (then `episode.hugo_title`) | Title |
 | `description_extra` | list of paragraphs appended after the long description | `[]` | Description |
-| `thumbnail_badge` | optional short text, 1-12 printable ASCII characters (the thumbnail font cannot draw others), no leading or trailing space (for example `NEW` or `EP 46`) | empty = **no badge** | none: it is drawn as a red top-left pill on the D1/D2 thumbnails (`design/gen_sib_exports.py`) and on the clip quote cards (`design/gen_clip_thumbnails.py`). `''`, null and `[]` count as unset, like every optional key. Per episode only (no channel default; setting it in `_defaults.yaml` is an error). Already published thumbnails are untouched until regenerated |
+| `thumbnail_badge` | optional short text, 1-12 printable ASCII characters (the thumbnail font cannot draw others), no leading or trailing space (for example `NEW` or `EP 46`) | empty = **no badge** | none: it is drawn as a red top-left pill on the D2 thumbnails (`design/gen_sib_exports.py`) and on the clip quote cards (`design/gen_clip_thumbnails.py`). `''`, null and `[]` count as unset, like every optional key. Per episode only (no channel default; setting it in `_defaults.yaml` is an error). Already published thumbnails are untouched until regenerated |
 
 ### Description parts (`youtube:`; rendered by `scripts/podcast_lib/youtube_description.py`)
 
@@ -96,7 +96,7 @@ when present. `youtube.description_extra` is not read by the description builder
 Show-wide text lives in the top-level `youtube_description:` block of `episodes/_defaults.yaml`: `template`
 (placeholders `{intro_hook} {guest_bio} {boilerplate_intro} {social_block} {chapters_block}
 {links_mentioned_block}`), `boilerplate_intro` (`{episode_number}`), `social_block`, `links_mentioned_header`.
-`social_block` takes `{youtube_url}`, chosen by the render target: `youtube_url.youtube` (the channel URL, published YouTube descriptions) or `youtube_url.hugo` (`@softwareinblue`, the tracked Hugo pages); that one line is the only difference between the YouTube description and the Hugo page body. Edit them there, once. An unknown placeholder or a missing key is an error, a malformed link or chapter is an error naming its key, and a YouTube description over 5000 UTF-16 units (Studio counter; an emoji is 2) or 5000 UTF-8 bytes (Data API) is an error with the count (`text_limits.py`, shared with the Studio upload check). Line endings are normalized to LF. A question hook may end with a closing quote or bracket (`?"`, `?)`, `?”`). The site step (`episode_page`) refuses to fill the video id into an existing page whose body differs from the Hugo render unless `advance --keep-page-body` is given. Spotify's description uses the same links and prints a warning above 4000 visible characters (HTML entities decoded). The dry run of
+`social_block` takes `{youtube_url}`, chosen by the render target: `youtube_url.youtube` (the channel URL, published YouTube descriptions) or `youtube_url.hugo` (`@softwareinblue`, the tracked Hugo pages); that one line is the only difference between the YouTube description and the Hugo page body. Edit them there, once. An unknown placeholder or a missing key is an error, a malformed link or chapter is an error naming its key, and a YouTube description over 5000 UTF-16 units (Studio counter; an emoji is 2) or 5000 UTF-8 bytes (Data API) is an error with the count (`text_limits.py`, shared with the Studio upload check). Line endings are normalized to LF. A question hook may end with a closing quote or bracket (`?"`, `?)`, `?”`). The site step (`episode_page`) refuses to fill the video id into an existing page whose body differs from the Hugo render unless `advance --keep-page-body` is given. Spotify gets this same description (`youtube` target) as HTML paragraphs with linked https URLs (`to_spotify_html`); the upload is refused before a browser opens when EITHER the text (breaks counted, entities decoded) or the HTML exceeds 4000. Editing a published episode uses the same text and also refuses to drop a `show_notes` link. The dry run of
 `publish-episode-youtube` prints the full text and, per block, whether it is show-wide or which episode key
 supplied it. Intake item `youtube_links_confirmed` (`yes` | `none`) makes the owner confirm the links; it is asked,
 never guessed. The Hugo front-matter `Description` is a separate summary and is not generated from this.

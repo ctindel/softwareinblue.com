@@ -185,7 +185,7 @@ call the model, through headless `claude -p` with tools disabled.
    **The current publishers do not read `drafts`.** They build copy from the
    shared `templates.*` strings, so wiring them to per-clip drafts is a
    separate change. `publish-clip-youtube` still titles from `clips[].overlay_text`.
-4. `podcast thumbnail EPISODE` renders D1 and D2 for the episode through
+4. `podcast thumbnail EPISODE` renders D1 (red) and D2 (blue, the only one published) for the episode through
    `design/gen_sib_exports.py` (loaded via `design/gen_clip_thumbnails.py::load_exports`),
    then the clip quote cards for every clip whose quotes were reviewed (see step 5). Neither the D1/D2
    thumbnails nor the clip cards carry a red pill by default; to draw one on both, set
@@ -240,7 +240,7 @@ commands so the producer can stagger them as needed.
 |------|---------|--------------|
 | A0 | (manual) | **Reverse-engineer the show notes** — see below |
 | A1 | `publish-episode-spotify <N>` | Browser-uploads master video → Spotify for Creators (host). Spotify auto-distributes to Apple/Amazon/iHeart via RSS. |
-| A2 | `publish-episode-youtube <N>` | YouTube Studio (browser, not Buffer) uploads the master video with the D1 thumbnail. Dry run unless `--upload`. Its id is recorded only after verification. See `sib-youtube-publish`. |
+| A2 | `publish-episode-youtube <N>` | YouTube Studio (browser, not Buffer) uploads the master video with the D2 thumbnail. Dry run unless `--upload`. Its id is recorded only after verification. See `sib-youtube-publish`. |
 
 A typical day-0 flow: A1 first (waits up to 10 min for transcode →
 saves Spotify URL into metadata YAML), A2 next (saves YT URL into
@@ -281,24 +281,23 @@ python3 -m scripts.podcast_lib.fetch_show_notes 2 --force  # overwrite existing
 Override (rare): pass `--allow-empty-show-notes` to `publish-episode-spotify`
 when an episode genuinely has no links. Default is to refuse.
 
-**Spotify ~4000-char description ceiling.** Spotify rejects saves whose
-rendered description exceeds about 4000 chars (the limit isn't exposed
-via HTML `maxLength` but the form-Save handler silently no-ops the
-commit). The renderer therefore emits raw `<p>URL</p>` paragraphs for
-links instead of wrapping them in `<a href="…">…</a>` — Spotify and
-Apple Podcasts auto-linkify raw URLs, and the markup savings (~80
-chars/link) keep most episodes well under the ceiling. If a render
-still goes over, trim show notes manually in the YAML (combine related
-links under one heading, drop secondary references, shorten paragraph
-prose) until the render fits.
+**Spotify description and its ~4000 ceiling.** The upload and the edit script (`spotify_cloak.py`, also run by
+`spotify_batch.py`) send the same text as YouTube (`youtube_description.spotify_html`): `<p>` paragraphs with
+`<a href>` links. Spotify silently ignores a save over about 4000, and the markup is taken to count, so the run is
+refused when EITHER the text (breaks counted) or the HTML exceeds 4000. Shorten the guest bio or the links.
+
+The edit script also refuses, before it opens the episode, when the description cannot be built (no
+`youtube.guest_bio` or `episode.long_description`; this is the case for Episodes 0 to 43 today) or when a URL of
+`episode.show_notes` would not be linked in it. Add the missing parts to the metadata; do not work around it.
 
 **Episode art (the per-episode square Spotify cover) uses the D2
-variant — `design/generated/Episode<NN>/d2/podcast-cover-3000x3000.png` (gitignored render).**
+variant — `design/generated/Episode<NN>/d2/podcast-cover-3000x3000-blue.png` (gitignored render).**
 The script uploads that file as Spotify's "show art" on each episode
 to match the D-series (DOAC-style) branding used on YouTube thumbnails.
 Hugo's `episode_image` front-matter still points at the W1 variant for
 the website — only Spotify gets D2. The video thumbnail (1920×1080) is
-the D1 variant: `design/generated/Episode<NN>/d1/thumbnail-youtube-1920x1080.png`.
+the D2 variant too: `design/generated/Episode<NN>/d2/thumbnail-youtube-1920x1080-blue.png`, on YouTube and on
+Spotify. Every thumbnail and cover uses the blue highlight, never red.
 
 ### Phase B — Clip drip (6–12 months later, per-clip)
 
@@ -397,22 +396,24 @@ Real gws upload, update and md5 behaviour is unverified until the first `--go` r
 ### Spotify for Creators upload (browser automation)
 
 `scripts/podcast_lib/spotify_cloak_upload.py` drives `https://creators.spotify.com` with cloakbrowser and the
-saved login profile (the old agent-browser uploader `spotify_browser.py` is stale; only its description renderer
-is still used). There is no Spotify upload API. **Spotify ToS prohibits automated access**; do not fan this out.
+saved login profile (the old agent-browser uploader `spotify_browser.py` is stale and unused). There is no Spotify upload API. **Spotify ToS prohibits automated access**; do not fan this out.
 
 `python3 podcast.py publish-episode-spotify <N> --video V --cover C [--publish-at ISO]` runs:
 1. Open the show's Episodes page with the profile; not logged in: exit 2 with the `--login` instruction.
 2. Click New episode, upload the master video through `#uploadAreaInput`, wait for upload and transcode (polls
    every 15 s, progress at most once a minute, gives up after 90 minutes).
-3. Fill title (Hugo page title, else `episode.hugo_title`), description (HTML editor, same renderer as before),
-   episode number, season (if present), explicit off, cover (D2).
+3. Fill title (Hugo page title, else `episode.hugo_title`), description (the YouTube description as HTML
+   paragraphs with links, refused when the text or the HTML exceeds 4000), episode number, season (if present), explicit
+   off, cover (D2), and the 16:9 video thumbnail (D2, the same file as YouTube; `--thumbnail`). A stored image in
+   the thumbnail list is deleted and replaced. If the thumbnail cannot be set the run stops before Next
+   (`--allow-no-thumbnail` saves without it and prints `THUMBNAIL NOT SET`).
 4. With `--publish-at` (Eastern wall time; an offset in the value is honored) set Schedule, filled in the
    zone the form reports (it says "All times are local") and print `SCHEDULED FOR: ...`; without it, Save as draft.
 5. Read back title, description and schedule, re-check that the time is at least 10 minutes ahead right now,
    click the final button, print one JSON line with `episode_url`.
 
-Never clicked: anything that deletes or publishes (the final button must read exactly `Schedule` or
-`Save as draft`). Any unexpected screen stops the run (exit 1) with the page text and a screenshot in
+Never clicked: anything that deletes or publishes, with one exception (the stored image in the wizard's thumbnail
+list and its confirm dialog). The final button must read exactly `Schedule` or `Save as draft`. Any unexpected screen stops the run (exit 1) with the page text and a screenshot in
 `--stop-dir` (default `/tmp/spotify_upload_stops`). If the final click happened but was not confirmed, the
 message says so: check Spotify for Creators before re-running.
 
@@ -573,7 +574,7 @@ Design inputs are committed under `hugosite/static/img/episode/Episode<N>/`:
 - `illustrations/SIB_E<N>_Balloon_no_overlay.png` — AI-generated balloon scene (from ChatGPT)
 - `illustrations/SIB_E<N>_Balloon_with_overlay.png` — same with the wordmark added by `design/add_wordmark_overlay.py`
 
-Renders are not committed. They go to the gitignored `design/generated/Episode<N>/<variant>/<size>.png` (clip cards under `clips/`). Only the two images the site links are copied into the tracked tree, to `hugosite/static/img/episode/Episode<N>/w1/` (`podcast-cover-3000x3000.png` and `profilepic-instagram-320x320.png`) by `python3 podcast.py publish-site-assets <N>`, which the release's `publish_site_assets` step also runs. `episode_image` in the front matter points at `img/episode/Episode<N>/w1/profilepic-instagram-320x320.png`.
+Renders are not committed. They go to the gitignored `design/generated/Episode<N>/<variant>/<size>.png` (D1 and D2 names end in `-red.png` / `-blue.png`; clip cards under `clips/`). Only the two images the site links are copied into the tracked tree, to `hugosite/static/img/episode/Episode<N>/w1/` (`podcast-cover-3000x3000.png` and `profilepic-instagram-320x320.png`) by `python3 podcast.py publish-site-assets <N>`, which the release's `publish_site_assets` step also runs. `episode_image` in the front matter points at `img/episode/Episode<N>/w1/profilepic-instagram-320x320.png`.
 
 ## Design pipeline scripts
 
@@ -593,8 +594,8 @@ python3 design/add_wordmark_overlay.py <EPISODE_NUM>
 #   A-series face-forward + balloon overlay: a1w, a2w, a3w
 #   C-series magazine split:      c1, c2, c3
 #   W-series whimsical balloon:   w1, w2  (skipped if balloon assets missing)
-#   D-series diary:               d1, d2  (red top-left pill only if youtube.thumbnail_badge is set; default none)
-# All eleven variants are produced unless their inputs are missing — never
+#   D-series diary:               d1, d2  (file names end -red / -blue; only blue is published; red top-left pill only if youtube.thumbnail_badge is set; default none)
+# All twelve variants are produced unless their inputs are missing — never
 # pass a flag to "just generate c1/c3" and skip d1/d2; if the user reports a
 # missing variant, check the per-variant skip messages in the script log
 # rather than re-running with restricted args.

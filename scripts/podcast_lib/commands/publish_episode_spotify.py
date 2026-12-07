@@ -37,6 +37,11 @@ def run(
         False, "--allow-no-cover",
         help="Save the draft even if the cover cannot be set (prints COVER NOT SET).",
     ),
+    thumbnail: Path = typer.Option(None, help="Override the 16:9 video thumbnail (default: the d2 render)."),
+    allow_no_thumbnail: bool = typer.Option(
+        False, "--allow-no-thumbnail",
+        help="Save the draft even if the video thumbnail cannot be set (prints THUMBNAIL NOT SET).",
+    ),
     test_login: bool = typer.Option(
         False, "--test-login",
         help="Skip upload — just verify (headless) that the saved profile is logged in.",
@@ -64,6 +69,10 @@ def run(
             cmd.append(f"--resume-draft={resume_draft}")
         if allow_no_cover:
             cmd.append("--allow-no-cover")
+        if thumbnail:
+            cmd.append(f"--thumbnail={thumbnail}")
+        if allow_no_thumbnail:
+            cmd.append("--allow-no-thumbnail")
     console.print(f"[dim]$ {' '.join(cmd)}[/dim]")
     # The Spotify child gets its own credentials: the 2FA code the release engine passed in, nothing else.
     child_env = subprocess_env({k: os.environ[k] for k in ("SPOTIFY_2FA_CODE",) if k in os.environ})

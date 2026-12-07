@@ -17,10 +17,11 @@ import yaml
 REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts" / "podcast_lib"))
 sys.path.insert(0, str(REPO))
+from scripts.podcast_lib import youtube_description  # noqa: E402
 from scripts.podcast_lib.config import generated_dir  # noqa: E402
+from scripts.podcast_lib.render_names import blue_cover, blue_thumbnail  # noqa: E402
 from cloakbrowser import launch_persistent_context
 from dotenv import load_dotenv
-from spotify_description import render_description_html
 
 load_dotenv(REPO / "scripts" / "podcast_lib" / ".env", override=False)
 
@@ -42,11 +43,11 @@ def cover_path(num: int) -> Path:
     # Spotify episode art uses the D2 variant (square 3000×3000 cornflower
     # version of the DOAC-style cover). Matches the D-series branding on
     # YouTube thumbnails. Hugo's episode_image still points at w1.
-    return generated_dir(num, REPO) / "d2" / "podcast-cover-3000x3000.png"
+    return blue_cover(generated_dir(num, REPO))
 
 
 def thumbnail_path(num: int) -> Path:
-    return generated_dir(num, REPO) / "d1" / "thumbnail-youtube-1920x1080.png"
+    return blue_thumbnail(generated_dir(num, REPO))
 
 
 def metadata_yaml(num: int) -> dict:
@@ -284,7 +285,8 @@ def edit_episode(page, num: int, set_desc: bool = True,
             print(f"[show_notes] WARNING: proceeding with empty show notes (--allow-empty-show-notes)")
 
     meta = metadata_yaml(num)
-    description_html = render_description_html(meta) if set_desc else None
+    # The upload's builder. Raises before the episode is opened rather than shorten or blank what Spotify holds.
+    description_html = youtube_description.spotify_edit_html(meta) if set_desc else None
 
     sid = find_spotify_episode_id(page, num)
     print(f"[ep{num}] spotify_id={sid}")

@@ -39,7 +39,7 @@ def run(
         for name, w, h in exp.RENDER_TARGETS:
             exp.render_one(variant, name, w, h)
         exp.make_profile_pics(variant)
-    console.print(f"Main thumbnails under {exp.OUT_DIR}/d1 and /d2")
+    console.print(f"Main thumbnails under {exp.OUT_DIR}/d1 (red) and /d2 (blue, the published one)")
     if main_only:
         return
 

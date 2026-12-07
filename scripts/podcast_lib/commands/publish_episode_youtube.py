@@ -42,7 +42,7 @@ from typing import Callable, Optional
 import typer
 import yaml
 
-from scripts.podcast_lib import config, human_gate, outbound, youtube_description, youtube_studio
+from scripts.podcast_lib import config, human_gate, outbound, render_names, youtube_description, youtube_studio
 from scripts.podcast_lib.episode_schema import load_defaults, youtube_settings
 from scripts.podcast_lib.publish_handoff import publish_handoff, show_time
 from scripts.podcast_lib.release import pages
@@ -95,7 +95,7 @@ def _load_metadata(episode_num: int) -> dict:
 
 
 def _default_thumbnail(episode_num: int) -> Path:
-    return config.generated_dir(episode_num, REPO_ROOT) / "d1" / "thumbnail-youtube-1920x1080.png"
+    return render_names.blue_thumbnail(config.generated_dir(episode_num, REPO_ROOT))
 
 
 def _build_description(meta: dict) -> str:
@@ -407,7 +407,7 @@ def run(
         help="One extra folder the --video may come from (absolute, owned by you, at least 3 levels deep). "
              "A .mp4 or .mov with Final in its name. Default: $SIB_VIDEO_ROOT, else none.",
     ),
-    thumbnail: Path = typer.Option(None, help="Thumbnail (.png or .jpg, 2 MB max). Default: the d1 YouTube thumbnail."),
+    thumbnail: Path = typer.Option(None, help="Thumbnail (.png or .jpg, 2 MB max). Default: the d2 YouTube thumbnail."),
     publish_at: str = typer.Option(
         None, "--publish-at",
         help="Schedule the public video (ISO, e.g. 2026-12-08T07:00). Without an offset it is America/New_York "
