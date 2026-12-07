@@ -606,8 +606,11 @@ def test_answer_rejects_compact_and_week_dates(io, value):
 
 def _hostile_cache(kind, path):
     """Put something hostile at the cache path (replacing the real cache)."""
+    valid = path.read_text()
     path.unlink()
-    if kind == "deep json":
+    if kind == "valid but oversized":
+        path.write_text(valid + " " * (64 * 1024))
+    elif kind == "deep json":
         path.write_text("[" * 200000)
     elif kind == "deep objects":
         path.write_text('{"a":' * 200000)
@@ -625,7 +628,7 @@ def _hostile_cache(kind, path):
         path.chmod(0o600)
 
 
-HOSTILE = ["deep json", "deep objects", "10 MB file", "just over the cap", "directory", "fifo", "invalid utf-8"]
+HOSTILE = ["valid but oversized", "deep json", "deep objects", "10 MB file", "just over the cap", "directory", "fifo", "invalid utf-8"]
 
 
 def _with_timeout(fn, seconds=5):

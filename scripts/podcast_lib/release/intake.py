@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 from dataclasses import dataclass
@@ -270,9 +271,28 @@ def _valid_candidate(c: Any) -> bool:
             and isinstance(c.get("mentions_guest"), bool))
 
 
+CACHE_MAX_BYTES = 64 * 1024  # a real cache is a few KB; anything bigger is damage, not data
+
+
+def _read_cache_bytes(path: Path) -> Optional[bytes]:
+    """Open once, check the OPEN descriptor, read at most CACHE_MAX_BYTES + 1 bytes. None for anything but a
+    small private regular file. O_NONBLOCK keeps a FIFO from blocking the open; O_NOFOLLOW refuses a symlink."""
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+    try:
+        st = os.fstat(fd)
+        if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077
+                or st.st_size > CACHE_MAX_BYTES):
+            return None
+        data = os.read(fd, CACHE_MAX_BYTES + 1)
+        return data if len(data) <= CACHE_MAX_BYTES else None
+    finally:
+        os.close(fd)
+
+
 def _read_cache(ctx: Context, meta: dict[str, Any]) -> Optional[dict[str, Any]]:
     """The cached lookup for THIS guest and posting date, or None. ANY damage (loose or symlinked location,
-    bad JSON, wrong types, missing keys, naive/unparseable/future `fetched_at`) means "no cache": never raises."""
+    a FIFO/directory/oversized file, bad or absurdly nested JSON, wrong types, missing keys, naive/unparseable/
+    future `fetched_at`) means "no cache". This function never raises and never blocks."""
     path = _cache_file(ctx)
     if path is None:
         return None
@@ -280,8 +300,10 @@ def _read_cache(ctx: Context, meta: dict[str, Any]) -> Optional[dict[str, Any]]:
         if path.parent.is_symlink():
             return None
         private_dir(path.parent, create=False)
-        with os.fdopen(open_private(path, os.O_RDONLY)) as f:
-            rec = json.load(f)
+        raw = _read_cache_bytes(path)
+        if raw is None:
+            return None
+        rec = json.loads(raw.decode("utf-8"))  # RecursionError and MemoryError are Exceptions: caught below
         if not isinstance(rec, dict) or rec["key"] != _lookup_key(meta):
             return None
         fetched = datetime.fromisoformat(rec["fetched_at"])
@@ -296,7 +318,7 @@ def _read_cache(ctx: Context, meta: dict[str, Any]) -> Optional[dict[str, Any]]:
             date.fromisoformat(d)
         if rec.get("error") is not None and not isinstance(rec["error"], str):
             return None
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except Exception:  # total on purpose: a damaged cache must never take intake, status or advance down
         return None
     return rec
 
