@@ -2413,7 +2413,7 @@ def test_a_readable_non_draft_edit_page_refuses_before_any_change(paths, vis):
 
 def test_an_unreadable_visibility_control_warns_loudly_and_is_not_a_verdict(paths, capsys):
     """Why (F-27, F-22): the list is the proof. An unreadable control is a loud warning, and the run goes on."""
-    page = _draft_page(first_body="Something the page shows without a visibility control",
+    page = _draft_page(first_body="Nothing here names the access setting",
                        after_save_body=EDIT_BODY.format(vis="Private"))
     assert ys.resume_draft(_resume_spec(paths), launch=_launch_with(page)) == RESUME_ID
     assert "WARNING" in capsys.readouterr().err

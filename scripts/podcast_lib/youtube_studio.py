@@ -114,6 +114,8 @@ UI_TIMEOUT_S = 120
 UPLOAD_TIMEOUT_S = 2 * 3600  # Studio's checks on a long video can take a long time; the release step caps at 3 h
 LOGIN_TIMEOUT_S = 15 * 60
 POLL_S = 15
+LIST_TIMEOUT_S = 60  # resume: the Content list must show its rows within this
+LIST_POLL_S = 2
 PROGRESS_EVERY_S = 60
 FORM_SLICE_S = 5  # the details-form wait looks for announcement dialogs this often
 FILE_RECHECK_S = 10  # a dialog was closed and the form is still missing this long after the file: choose it once more
@@ -832,8 +834,8 @@ class StudioPage:
         if channel and channel not in self.page.url:
             raise ChannelChoice(f"Studio opened {self.page.url}, not channel {channel}; check SIB_YOUTUBE_CHANNEL")
 
-    def _fill_checked(self, key: str, value: str, what: str) -> None:
-        loc = _loc(self.page, key).first
+    def _fill_checked(self, key: str, value: str, what: str, *, unique: bool = False) -> None:
+        loc = self._unique(key, f"the {what} field") if unique else _loc(self.page, key).first
         loc.fill(value)
         got = _read(loc)
         if _squash(got) != _squash(value):
@@ -1059,6 +1061,23 @@ class StudioPage:
         d = editors[0]
         d.shown[d.keys.index("done")].click()
 
+    def _await_list_rows(self) -> Any:
+        """The Content list's rows, once they stop changing. Zero rows after LIST_TIMEOUT_S is a refusal by name."""
+        rows = self.page.get_by_role("row")
+        deadline = _now() + LIST_TIMEOUT_S
+        last = -1
+        while True:
+            n = rows.count()
+            if n > 0 and n == last:
+                return rows
+            if _now() >= deadline:
+                if n == 0:
+                    raise self.fail(f"the Content list did not load: no rows after {LIST_TIMEOUT_S}s; "
+                                    f"nothing was changed")
+                return rows
+            last = n
+            _sleep(LIST_POLL_S)
+
     def resume(self, spec: ResumeSpec) -> None:
         """Finish an existing draft: fill, set thumbnail, audience and visibility, Save, then read back. No file input.
 
@@ -1076,7 +1095,7 @@ class StudioPage:
         if problem:
             raise self.fail(f"{problem}; nothing was changed")
         self._dismiss()  # strict announcements only, and only after the channel check; nothing else is clicked
-        problem = _draft_row_problem(p, spec.video_id)
+        problem = _draft_row_problem(self._await_list_rows(), spec.video_id)
         if problem:
             raise self.fail(f"{problem}; nothing was changed")
 
@@ -1085,10 +1104,14 @@ class StudioPage:
         if _video_path(p.url) != f"/video/{spec.video_id}/edit":
             raise self.fail(f"the edit page opened {_video_path(p.url)}, not /video/{spec.video_id}/edit; "
                             f"nothing was changed")
-        for status in _status_windows(p.inner_text("body")):
-            if re.search(r"\b(?:public|scheduled|published)\b", status):
-                _say(f"[youtube] WARNING: the edit page's Visibility line reads {status!r}, but the Content list "
-                     f"says Draft for {spec.video_id}. Check Studio before the save is trusted.", err=True)
+        windows = _status_windows(p.inner_text("body"))
+        for status in windows:
+            if re.search(r"\b(?:public|unlisted|scheduled|premieres?|published)\b", status):
+                raise self.fail(f"the edit page's Visibility line reads {status!r}: video {spec.video_id} is not a "
+                                f"draft on the page any more; nothing was changed")
+        if not windows:
+            _say("[youtube] WARNING: the edit page's Visibility control could not be read; the Content list's Draft "
+                 "row is the only proof of the draft", err=True)
         self._dismiss()
         try:
             _wait_visible(p, "title_box", UI_TIMEOUT_S)
@@ -1096,20 +1119,21 @@ class StudioPage:
             raise self.fail(f"the edit page of {spec.video_id} did not show its title box ({type(e).__name__})") from e
 
         self.phase_to("resume-title")
-        self._fill_checked("title_box", spec.title, "title")
+        self._fill_checked("title_box", spec.title, "title", unique=True)
         self.phase_to("resume-description")
-        self._fill_checked("description_box", spec.description, "description")
+        self._fill_checked("description_box", spec.description, "description", unique=True)
         self.phase_to("resume-thumbnail")
+        thumbnail = self._unique("thumbnail_button", "the thumbnail control")
         with p.expect_file_chooser() as chooser:
-            _loc(p, "thumbnail_button").first.click()
+            thumbnail.click()
         chooser.value.set_files(str(spec.thumbnail))
         self.phase_to("resume-audience")
         self._unique_checked("not_made_for_kids", "'not made for kids'")
         self.phase_to(f"resume-visibility-{spec.visibility}")
         if spec.publish_at is not None:
             self._unique_checked("visibility_schedule", "'Schedule'")
-            self._fill_checked("schedule_date", _studio_date(spec.publish_at), "schedule date")
-            self._fill_checked("schedule_time", _studio_time(spec.publish_at), "schedule time")
+            self._fill_checked("schedule_date", _studio_date(spec.publish_at), "schedule date", unique=True)
+            self._fill_checked("schedule_time", _studio_time(spec.publish_at), "schedule time", unique=True)
         else:
             self._unique_checked(f"visibility_{spec.visibility}", f"visibility {spec.visibility}")
         self._click_visibility_done()
@@ -1161,11 +1185,31 @@ def _list_problem(url: str, channel: str) -> Optional[str]:
     return None
 
 
-def _draft_row_problem(page: Any, video_id: str) -> Optional[str]:
-    """None if exactly one Content-list row links to this video (an anchor whose path is /video/<id>/edit or
-    /video/<id>) and that row's status cell reads exactly 'Draft', with no published-like word in the other cells.
-    The first cell (the title) is not checked for words. Anything else is a refusal."""
-    rows = page.get_by_role("row")
+EMPTY_CELL_TEXTS = frozenset({"", "-", "\u2014", "\u2013"})
+DATE_CELL_RE = re.compile(r"^(?:[A-Za-z]{3,9}\.? \d{1,2}, \d{4}|\d{1,2}/\d{1,2}/\d{2,4}|\d{4}-\d{2}-\d{2})$")
+DURATION_CELL_RE = re.compile(r"^\d{1,2}:\d{2}(?::\d{2})?$")
+ROW_BLOCK_WORDS_RE = re.compile(
+    r"\b(?:public|unlisted|private|scheduled|premieres?|published|views?|subscribers?)\b", re.IGNORECASE)
+
+
+def _is_target_href(href: str, video_id: str) -> bool:
+    return _video_path(href) in (f"/video/{video_id}/edit", f"/video/{video_id}")
+
+
+def _host_ok(href: str) -> bool:
+    """A relative link or studio.youtube.com over https. Anything else (another host, http, user info) is not ours."""
+    parts = urlsplit(href)
+    return parts.scheme in ("", "https") and parts.netloc.lower() in ("", "studio.youtube.com")
+
+
+def _draft_row_problem(rows: Any, video_id: str) -> Optional[str]:
+    """None if exactly one Content-list row links to this video and that row is a draft.
+
+    The row links the video through its anchors: every /video/ anchor in the row must be this video, on a trusted
+    host, and there must be at least one. The title (the first cell) is never evidence. Exactly one other cell must
+    read exactly 'Draft'; every other cell must be empty, a date, or a duration, and carry no public, unlisted,
+    private, scheduled, premiere, published, view or subscriber word. Any other text refuses.
+    """
     n = rows.count()
     if n == 0:
         return "the Content list shows no rows (its structure is not as expected)"
@@ -1173,19 +1217,35 @@ def _draft_row_problem(page: Any, video_id: str) -> Optional[str]:
     for i in range(n):
         row = rows.nth(i)
         hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
-        if any(_video_path(h) in (f"/video/{video_id}/edit", f"/video/{video_id}") for h in hrefs):
-            linking.append(row)
+        if any(_is_target_href(h, video_id) for h in hrefs):
+            linking.append((row, hrefs))
     if not linking:
         return f"no Content-list row links to video {video_id}"
     if len(linking) > 1:
         return f"{len(linking)} Content-list rows link to video {video_id}; refusing to guess"
-    cells = linking[0].get_by_role("cell")
+    row, hrefs = linking[0]
+    video_hrefs = [h for h in hrefs if _video_path(h).startswith("/video/")]
+    for h in video_hrefs:
+        if not _host_ok(h):
+            return f"the row for video {video_id} links to an untrusted host ({h!r}); refusing"
+    others = [h for h in video_hrefs if not _is_target_href(h, video_id)]
+    if others:
+        return f"the row for video {video_id} also links to other videos ({others}); refusing to guess"
+    cells = row.get_by_role("cell")
     texts = [_squash(cells.nth(j).inner_text()) for j in range(cells.count())]
-    if texts.count("Draft") != 1:
+    if len(texts) < 2:
+        return f"the row for video {video_id} has no status cell besides its title (cells: {texts})"
+    rest = texts[1:]
+    if rest.count("Draft") != 1:
         return f"the row for video {video_id} has no single status cell reading exactly 'Draft' (cells: {texts})"
-    for text in texts[1:]:
-        if PUBLISHED_ROW_WORD_RE.search(_fold(text)):
+    for text in rest:
+        if text == "Draft":
+            continue
+        if ROW_BLOCK_WORDS_RE.search(text):
             return f"the row for video {video_id} shows a published-like word ({text!r}); it is not a draft"
+        if text in EMPTY_CELL_TEXTS or DATE_CELL_RE.match(text) or DURATION_CELL_RE.match(text):
+            continue
+        return f"the row for video {video_id} has an unexpected cell text ({text!r}); refusing to guess"
     return None
 
 
