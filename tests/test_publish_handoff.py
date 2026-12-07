@@ -5,8 +5,6 @@ what to check. The block is the instruction; these tests pin what it says for ea
 """
 from __future__ import annotations
 
-import pytest
-
 from scripts.podcast_lib.episode_schema import load_defaults, youtube_settings
 from scripts.podcast_lib.publish_handoff import publish_handoff
 
