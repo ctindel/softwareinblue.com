@@ -254,16 +254,16 @@ def test_an_event_without_a_usable_start_is_skipped():
 # ---- privacy ------------------------------------------------------------------------------------------
 
 def test_attendee_emails_links_phone_numbers_and_descriptions_never_appear_in_the_result():
-    e = ev("Software in Blue: jenny.white@televerde.com / https://zoom.us/j/123456789 +1 (415) 555-0100",
+    e = ev("Software in Blue: casey.lind@example.com / https://zoom.us/j/123456789 +1 (415) 555-0100",
            "2026-11-20T14:00:00-05:00",
            desc="Dial-in +1 415 555 0100 pin 998877 https://meet.google.com/abc-defg-hij secret agenda",
-           attendees=[{"email": "jenny.white@televerde.com", "displayName": "Jenny White"}],
+           attendees=[{"email": "casey.lind@example.com", "displayName": "Jenny White"}],
            hangoutLink="https://meet.google.com/abc-defg-hij",
            conferenceData={"entryPoints": [{"uri": "tel:+14155550100"}]},
            location="555 Market St", organizer={"email": "boss@example.com"})
     res = run(FakeCalendar(by_q={"SIB": [e]}))
     blob = json.dumps({"c": res.candidates, "e": res.error})
-    for leak in ("jenny.white@televerde.com", "zoom.us", "meet.google.com", "555", "998877", "secret agenda",
+    for leak in ("casey.lind@example.com", "zoom.us", "meet.google.com", "555", "998877", "secret agenda",
                  "boss@example.com", "555 Market", "tel:"):
         assert leak not in blob, leak
     assert set(res.candidates[0]) == {"date", "title", "start", "reason", "mentions_guest"}
@@ -334,7 +334,7 @@ def test_start_is_new_york_local_minute_precision_never_the_raw_timestamp(raw, s
     ("SIB sync teams.microsoft.com/l/meetup-join/x", "meetup-join"),
     ("SIB sync televerde.com/join", "televerde.com"),
     ("SIB sync bit.ly/3xYz", "bit.ly"),
-    ("SIB sync jenny.white@televerde.com", "@televerde"),
+    ("SIB sync casey.lind@example.com", "@example.com"),
     ("SIB sync call +1 (415) 555-0100", "555"),
     ("SIB sync dial 415-555-0100 pin 998877", "998877"),
     ("SIB sync www.example.org", "example.org"),
@@ -361,10 +361,10 @@ SECRET_TEXTS = [
     "Bearer abcDEF123456",
     "cannot read /Users/ctindel/.config/gws-gmail-ctindel/credentials.enc",
     "cannot read ~/.config/gws-gmail-ctindel/token_cache.json",
-    "failed for jenny.white@televerde.com",
+    "failed for casey.lind@example.com",
 ]
 LEAKS = ["ya29", "GOCSPX", "1//0g", "eyJhbGci", "abcDEF123456", "gws-gmail-ctindel", "credentials.enc",
-         "token_cache", "jenny.white@", "/Users/ctindel"]
+         "token_cache", "casey.lind@", "/Users/ctindel"]
 
 
 @pytest.mark.parametrize("text", SECRET_TEXTS)
