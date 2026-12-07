@@ -737,6 +737,27 @@ def test_a_different_id_already_recorded_refuses_the_resume(repo, monkeypatch):
     assert r.exit_code == 2 and res.calls == [] and "finishing a second video" in r.output
 
 
+def test_the_plan_prints_the_template_description_and_where_each_block_came_from(repo, monkeypatch):
+    """Why: the owner reviews the dry-run text before a go; the markers show which parts are show-wide and which
+    come from the episode, so a wrong hook or a missing link is spotted without reading the code."""
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo))
+    assert r.exit_code == 0, r.output
+    assert "Episode #46 of “Can I get that software in blue?”" in r.output and "Our website:" in r.output
+    assert "description blocks (block: where it came from):" in r.output
+    assert "boilerplate_intro: show-wide (episodes/_defaults.yaml youtube_description.boilerplate_intro)" in r.output
+    assert "links_mentioned_block: empty, omitted" in r.output and "Chapters:" not in r.output.split("description (")[1]
+
+
+def test_a_missing_guest_bio_is_refused_naming_the_key(repo, monkeypatch):
+    meta = yaml.safe_load(_yaml(repo))
+    meta["episode"]["long_description"] = ""
+    (repo / "episodes" / "Episode46" / "SIB_E46_metadata.yaml").write_text(yaml.safe_dump(meta, sort_keys=False))
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 2 and "youtube.guest_bio" in r.output and up.calls == []
+
+
 # ---- the DRAFT READY block after a finished private draft (publish_handoff) --------------------------------------
 
 HANDOFF = "DRAFT READY FOR YOUR CLICK"
@@ -805,16 +826,12 @@ def _metadata_path(root: Path) -> Path:
     return root / "episodes/Episode46/SIB_E46_metadata.yaml"
 
 
-@pytest.mark.parametrize("failure", ["youtube-string", "naive-publish-at", "settings-raises", "block-raises"],
-                         ids=["youtube-string", "naive-publish-at", "settings-raises", "block-raises"])
+@pytest.mark.parametrize("failure", ["naive-publish-at", "settings-raises", "block-raises"],
+                         ids=["naive-publish-at", "settings-raises", "block-raises"])
 def test_a_handoff_failure_after_the_id_is_recorded_keeps_exit_zero_and_the_id(repo, monkeypatch, failure):
     """Why (F-1, F-8): the upload succeeded and the id is recorded. The block is advisory: its failure says so on
     stderr and leaves the exit code and the recorded id alone."""
-    if failure == "youtube-string":
-        meta = yaml.safe_load(_metadata_path(repo).read_text())
-        meta["youtube"] = "private"
-        _metadata_path(repo).write_text(yaml.safe_dump(meta, sort_keys=False))
-    elif failure == "naive-publish-at":
+    if failure == "naive-publish-at":
         meta = yaml.safe_load(_metadata_path(repo).read_text())
         meta["youtube"] = {"publish_at": "2031-01-02T07:00:00"}
         _metadata_path(repo).write_text(yaml.safe_dump(meta, sort_keys=False))
@@ -827,6 +844,19 @@ def test_a_handoff_failure_after_the_id_is_recorded_keeps_exit_zero_and_the_id(r
     assert r.exit_code == 0, r.output
     assert f"recorded {ID}" in r.stdout
     assert "handoff block not printed" in r.stderr and "the video id above is recorded" in r.stderr
+
+
+def test_a_non_mapping_youtube_value_is_refused_before_the_upload_naming_the_key(repo, monkeypatch):
+    """F-15 (PR 20): the description builder reads `youtube:`; a string used to crash it with AttributeError, and
+    PR 18 relied on that value to break the handoff after the upload. It is now refused up front with the key
+    named and nothing is uploaded, which is better than a half-configured upload; the handoff-failure tests
+    use the other failure modes."""
+    meta = yaml.safe_load(_metadata_path(repo).read_text())
+    meta["youtube"] = "private"
+    _metadata_path(repo).write_text(yaml.safe_dump(meta, sort_keys=False))
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 2 and "youtube: must be a mapping" in r.output and up.calls == []
 
 
 def test_a_handoff_note_goes_to_stderr(repo, monkeypatch):

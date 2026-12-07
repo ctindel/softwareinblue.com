@@ -24,6 +24,7 @@ DEFAULTS_PATH = REPO_ROOT / "episodes" / "_defaults.yaml"
 
 PLATFORMS = ("linkedin_company", "linkedin_personal", "youtube_community")
 IMAGE_TEXT_KEYS = ("balloon_no_overlay", "balloon_with_overlay", "podcast_cover_canonical", "thumbnail_youtube")
+LINK_URL = re.compile(r"https?://\S+")  # a links_mentioned entry must carry a URL
 _LANG = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 
 # name -> (kind, allowed values). kinds: bool | choice | text | text_list | iso_offset | lang | badge
@@ -52,6 +53,16 @@ YOUTUBE_FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 BADGE_MAX_CHARS = 12
 
+# Description parts (see youtube_description.py). Not in YOUTUBE_FIELDS: they have no Studio setting of their own
+# and no channel default (the show-wide text is the top-level `youtube_description:` block of the defaults file).
+DESCRIPTION_FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "intro_hook": ("text", ()),
+    "guest_bio": ("text", ()),
+    "links_mentioned": ("links", ()),
+    "include_chapters": ("bool", ()),
+    "description_override": ("text", ()),
+}
+
 
 def _empty(v: Any) -> bool:
     return v is None or v == "" or v == []
@@ -71,6 +82,11 @@ def _check_field(key: str, kind: str, allowed: tuple[str, ...], v: Any) -> Optio
     if kind == "text_list":
         ok = isinstance(v, list) and all(_is_text(x) for x in v)
         return None if ok else f"{key}: must be a list of text, got {v!r}"
+    if kind == "links":
+        ok = isinstance(v, list) and all(
+            (_is_text(x) and LINK_URL.search(x)) or (isinstance(x, dict) and set(x) == {"label", "url"} and _is_text(x["label"])
+                            and _is_text(x["url"]) and LINK_URL.match(x["url"].strip()) and x["label"].strip()) for x in v)
+        return None if ok else (f"{key}: must be a list of 'Label: URL' text (with an http(s) URL) or {{label, url}} entries, got {v!r}")
     if kind == "badge":
         if not _is_text(v):
             return f"{key}: must be a short text such as NEW or EP 46, got {v!r}"
@@ -134,14 +150,18 @@ def validate_metadata(data: Any, *, is_defaults: bool = False) -> list[str]:
             errors.append("youtube: must be a mapping")
         else:
             for k, v in yt.items():
-                if k not in YOUTUBE_FIELDS:
-                    errors.append(f"youtube.{k}: unknown key (known: {', '.join(YOUTUBE_FIELDS)})")
+                known = {**YOUTUBE_FIELDS, **DESCRIPTION_FIELDS}
+                if k not in known:
+                    errors.append(f"youtube.{k}: unknown key (known: {', '.join(known)})")
                 elif is_defaults and k == "thumbnail_badge":
                     errors.append("youtube.thumbnail_badge: is per episode; it has no channel default and is ignored here")
                 elif not _empty(v):
-                    kind, allowed = YOUTUBE_FIELDS[k]
+                    kind, allowed = known[k]
                     if (msg := _check_field(f"youtube.{k}", kind, allowed, v)):
                         errors.append(msg)
+    if is_defaults and "youtube_description" in data:
+        from .youtube_description import check_templates  # late: it imports this module
+        errors += check_templates(data["youtube_description"])
     errors += _validate_social(data.get("social"), data.get("clips"))
     return errors
 
@@ -232,6 +252,8 @@ def youtube_settings(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = 
     default; `False` is a real value. Raises ValueError when the merged result breaks the schema."""
     base = copy.deepcopy((load_defaults() if defaults is None else defaults).get("youtube") or {})
     own = meta.get("youtube") or {}
+    if not isinstance(own, dict):
+        raise ValueError(f"youtube: must be a mapping, got {own!r}")
     merged = {**base, **{k: v for k, v in own.items() if not _empty(v)}}
     episode = meta.get("episode") or {}
     errors = validate_metadata({"youtube": merged})

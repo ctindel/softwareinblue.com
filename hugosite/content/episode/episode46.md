@@ -24,20 +24,22 @@ Jenny White is a Strategic Account Director on the field sales team at Televerde
 
 Televerde staffs its engagement centers with incarcerated women in the Arizona and Indiana Departments of Corrections. Jenny first came across the company while serving a sentence at Perryville Correctional Facility in Arizona, and she has since built her career in sales on the company's team.
 
-Episode #46 of "Can I get that software in blue?", a podcast by and for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
-
-Subscribe to us on your favorite social media platforms to get notified about new episodes!
+Episode #46 of “Can I get that software in blue?”, a podcast by and for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
 
 Our website: https://softwareinblue.com
 
 Twitter: https://twitter.com/softwareinblue
 
-LinkedIn: https://linkedin.com/company/softwareinblue
+LinkedIn: https://www.linkedin.com/showcase/softwareinblue
 
-Youtube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg
+Make sure to subscribe or follow us to get notified about our upcoming episodes:
 
-TikTok: https://www.tiktok.com/@softwareinblue
+Youtube: https://www.youtube.com/@softwareinblue
 
 Apple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125
 
 Spotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2
+
+Links mentioned in the episode:
+
+Televerde: https://televerde.com

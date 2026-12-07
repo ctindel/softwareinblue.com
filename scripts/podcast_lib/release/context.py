@@ -46,6 +46,9 @@ class Context:
     # Where `release lookup-recorded-on` stores its result (0700 dir, 0600 file, outside the repo). None = no cache:
     # the explicit lookup refuses. Only real_context sets the real directory, so tests never touch the home dir.
     calendar_cache_dir: Optional[Path] = None
+    # `advance --keep-page-body`: the site step keeps an existing episode page body that differs from the template
+    # render (the owner chose it); without it the step refuses.
+    keep_page_body: bool = False
 
 
 MAX_HTTP_BYTES = 10 * 1024 * 1024

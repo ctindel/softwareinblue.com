@@ -1,6 +1,7 @@
 """Render the Hugo guest page and episode page from the metadata YAML.
 
-Deterministic: same YAML in, same file out. Front matter shape follows
+Deterministic: same YAML in, same file out. The page body is the YouTube description (youtube_description.render):
+the published pages of Ep43-45 carry exactly that text, so both come from one source. Front matter shape follows
 hugosite/content/guest/robertakang.md and hugosite/content/episode/episode45.md.
 """
 from __future__ import annotations
@@ -8,23 +9,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .. import youtube_description
+
 BASE_TAGS = ["Cloud", "Technology", "Sales"]
-
-_BOILERPLATE = """Episode #{n} of “Can I get that software in blue?”, a podcast by and for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
-
-Our website: https://softwareinblue.com
-
-Twitter: https://twitter.com/softwareinblue
-
-LinkedIn: https://www.linkedin.com/showcase/softwareinblue
-
-Make sure to subscribe or follow us to get notified about our upcoming episodes:
-
-Youtube: https://www.youtube.com/@softwareinblue
-
-Apple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125
-
-Spotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"""
 
 
 class PageError(Exception):
@@ -120,9 +107,5 @@ def render_episode_page(meta: dict[str, Any], youtube_id: str) -> str:
         f"tags = {_arr(tags)}",
         "+++",
     ]
-    body = [long_desc, _BOILERPLATE.format(n=n)]
-    links = ep.get("links_mentioned") or []
-    if links:
-        body.append("Links mentioned in the episode:")
-        body.extend(str(u) for u in links)
-    return "\n".join(front) + "\n" + "\n\n".join(body) + "\n"
+    body = youtube_description.render(meta, target="hugo").text  # the YouTube description; only the Youtube URL line differs
+    return "\n".join(front) + "\n" + body + "\n"
