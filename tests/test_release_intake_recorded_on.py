@@ -600,3 +600,81 @@ def test_answer_rejects_compact_and_week_dates(io, value):
     write_meta(io, meta_with())
     with pytest.raises(IntakeError):
         answer(io.ctx, new_state(io), "recorded_on", value)
+
+
+# ---- round 3: the cache read is total (F-16, F-21, F-24, F-25, F-26) -------------------------------------
+
+def _hostile_cache(kind, path):
+    """Put something hostile at the cache path (replacing the real cache)."""
+    path.unlink()
+    if kind == "deep json":
+        path.write_text("[" * 200000)
+    elif kind == "deep objects":
+        path.write_text('{"a":' * 200000)
+    elif kind == "10 MB file":
+        path.write_text('{"x": "' + "a" * (10 * 1024 * 1024) + '"}')
+    elif kind == "just over the cap":
+        path.write_text(" " * (64 * 1024 + 1))
+    elif kind == "directory":
+        path.mkdir()
+    elif kind == "fifo":
+        os.mkfifo(path, 0o600)
+    elif kind == "invalid utf-8":
+        path.write_bytes(b"\xff\xfe{\"a\": 1}")
+    if kind not in ("directory", "fifo"):
+        path.chmod(0o600)
+
+
+HOSTILE = ["deep json", "deep objects", "10 MB file", "just over the cap", "directory", "fifo", "invalid utf-8"]
+
+
+def _with_timeout(fn, seconds=5):
+    import threading
+    out = {}
+    t = threading.Thread(target=lambda: out.update(v=fn()), daemon=True)
+    t.start()
+    t.join(seconds)
+    return not t.is_alive(), out.get("v")
+
+
+@pytest.mark.parametrize("kind", HOSTILE)
+def test_a_hostile_cache_is_no_cache_and_never_hangs_or_raises(io, kind):
+    state, path = _cached(io)
+    _hostile_cache(kind, path)
+    finished, r = _with_timeout(lambda: row(io, state))
+    if not finished and kind == "fifo":  # free the stuck reader so the test process can end
+        fd = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
+        os.close(fd)
+    assert finished, f"reading a {kind} cache must not block"
+    assert r["status"] == "missing" and r["suggestions"] == [] and "no lookup run yet" in r["note"]
+
+
+@pytest.mark.parametrize("kind", HOSTILE)
+def test_a_hostile_cache_does_not_crash_intake_status_or_advance(cli_io, kind):
+    state, path = _cached(cli_io)
+    _hostile_cache(kind, path)
+    for argv in (["intake", "46"], ["intake", "46", "--json"], ["status", "46"], ["status", "46", "--json"],
+                 ["advance", "46", "--json"]):
+        finished, r = _with_timeout(lambda a=argv: runner.invoke(cli.app, a))
+        assert finished, (kind, argv)
+        assert r.exception is None or isinstance(r.exception, SystemExit), (kind, argv, r.exception)
+    out = runner.invoke(cli.app, ["intake", "46"]).stdout
+    assert "no lookup run yet" in out
+
+
+def test_a_regular_valid_cache_is_still_read(io):
+    state, path = _cached(io)
+    assert len(row(io, state)["suggestions"]) == 1
+
+
+def test_reading_the_cache_never_leaks_a_file_descriptor(io):
+    state, path = _cached(io)
+    count = lambda: len(os.listdir("/dev/fd"))
+    row(io, state)
+    before = count()
+    for _ in range(30):
+        row(io, state)
+    path.chmod(0o644)  # rejected after the open: that path must close too
+    for _ in range(30):
+        row(io, state)
+    assert count() == before
