@@ -158,7 +158,7 @@ EPISODE_META = load_episode_meta(
 )
 QUOTE_TAGLINE = EPISODE_META.tagline
 # Optional red pill top-left on D1/D2 (youtube.thumbnail_badge, e.g. "NEW" or "EP 46"); "" = no pill.
-# Enforced by test_no_badge_by_default_and_badge_when_configured (tests/test_thumbnail_badge.py).
+# Pinned by tests/test_thumbnail_badge.py.
 BADGE_TEXT = EPISODE_META.thumbnail_badge
 QUOTE_HIGHLIGHTS = list(EPISODE_META.highlights)
 QUOTE_FULL_TEXT = f'"{QUOTE_TAGLINE}"'
