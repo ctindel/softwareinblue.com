@@ -58,7 +58,14 @@ class Loc:
         self.page, self.sel = page, sel
 
     def _els(self):
-        return self.page.elements().get(self.sel, [])
+        els = self.page.elements()
+        if self.sel in els:
+            found = els[self.sel]
+        elif self.sel.endswith(":visible"):
+            found = els.get(self.sel[: -len(":visible")], [])
+        else:
+            found = []
+        return [e for e in found if e.visible] if self.sel.endswith(":visible") else found
 
     def _one(self):
         els = self._els()
@@ -254,9 +261,10 @@ class FakeSpotify:
     def elements(self):
         s = self.screen
         if s == "episodes":
-            def link():
-                return El("New episode", kind="a", on_click=self._go("wizard"))
-            els = {up.NEW_EPISODE: [link(), link()] if self.two_new_links else [link()]}
+            def link(visible=True):
+                return El("New episode", kind="a", on_click=self._go("wizard"), visible=visible)
+            # the real page has a second, hidden match of the same href next to the visible violet button
+            els = {up.NEW_EPISODE_ANY: [link(False), link(), link()] if self.two_new_links else [link(False), link()]}
         elif s == "wizard":
             els = {up.FILE_INPUT: [self.upload_in]}
         elif s == "uploading":

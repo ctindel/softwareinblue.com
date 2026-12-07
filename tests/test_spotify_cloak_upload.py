@@ -108,7 +108,7 @@ def test_logged_in_dashboard_is_opened_with_the_saved_show(tmp_path):
 
 # ---- the form: one test per step -----------------------------------------------------------
 
-def test_new_episode_link_must_be_unique(tmp_path):
+def test_new_episode_link_must_be_unique_among_the_visible_ones(tmp_path):
     page, err, _ = drive(tmp_path, two_new_links=True)
     assert isinstance(err, up.Stop) and "New episode" in str(err) and page.uploads == []
 
@@ -696,3 +696,10 @@ def test_f20_a_playwright_error_mid_run_writes_a_stop_dump_and_exits_1(tmp_path,
     rc, _, err = run_main(tmp_path, monkeypatch, Boom())
     assert rc == 1 and "Traceback" not in err and "abc123def456ghi789jkl" not in err
     assert list((tmp_path / "stops").glob("*exception*.txt"))
+
+
+def test_live_hidden_duplicate_new_episode_link_is_ignored(tmp_path):
+    # Live run 2026-12-07: the Episodes page matched a[href$="/episode/wizard"] twice, one of them hidden.
+    page, result, _ = drive(tmp_path, publish_at=None)
+    assert result["status"] == "success"
+    assert up.NEW_EPISODE.endswith(":visible")
