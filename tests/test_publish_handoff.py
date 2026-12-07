@@ -168,7 +168,7 @@ def test_a_long_title_and_a_long_tag_keep_the_width_and_the_words():
     tag = "t" * 120
     text = _block({"visibility": "public", "tags": [tag]}, extra={"title": title})
     assert max(len(line) for line in text.splitlines() if "://" not in line) <= 100
-    assert "".join(text.split()).count("t" * 120) == 1 or "".join(text.split()).count("t" * 120) == 0
+    assert "t" * 120 in "".join(text.split())  # the whole tag is shown, wrapped or split, never dropped
     assert "Episode Episode Episode" in text  # the title's words are intact across the wrap
 
 
@@ -204,7 +204,8 @@ def test_the_step_text_follows_the_target_and_the_schedule_time():
     """Why (m25, m26): step 3 names the planned visibility, and a scheduled step 3 names the time."""
     assert "Set Visibility to public" in _block({"visibility": "public"})
     sched = _block({"visibility": "public", "publish_at": "2031-01-02T07:00:00-05:00"})
-    assert "Set Visibility to public and the time to 2031-01-02 07:00 EST" in sched
+    assert "Choose Schedule (not Public), set the date and time to 2031-01-02 07:00 EST, then press Schedule" in sched
+    assert "Set Visibility to public" not in sched
 
 
 def test_the_studio_state_line_is_the_visibility_the_run_left_it_at():
@@ -277,3 +278,49 @@ def test_a_url_longer_than_the_width_inside_a_wrapped_line_is_never_split():
 def test_a_line_without_a_url_is_still_held_to_the_width():
     text = _block({"visibility": "public"}, extra={"title": " ".join(["Word"] * 40)})
     assert all(len(line) <= 100 for line in text.splitlines() if "://" not in line)
+
+
+# ---- PR 18 round 2 (F-16, F-23, F-19, F-22 and the wording the owner reads before clicking) -----------------------
+
+def test_a_private_target_with_a_publish_time_is_a_loud_conflict_not_a_guess():
+    """Why (F-16): Studio cannot schedule a private video. Naming a button would make the owner guess which setting wins."""
+    text = _block({"visibility": "private", "publish_at": "2031-01-02T07:00:00-05:00"}, visibility="private")
+    assert "CONFLICT" in text and "decide before you click" in text
+    steps = text.split("What to do:")[1].split("Checklist")[0]
+    assert "Press" not in steps and "Set Visibility" not in steps
+    assert "Final button: none until the conflict is resolved" in text
+
+
+def test_a_scheduled_public_step_names_schedule_not_public():
+    """Why (F-23): Public goes live at once. The step must say to choose Schedule and press Schedule."""
+    text = _block({"visibility": "public", "publish_at": "2031-07-04T10:00:00-04:00"})
+    steps = text.split("What to do:")[1].split("Checklist")[0]
+    assert "Choose Schedule (not Public), set the date and time to 2031-07-04 10:00 EDT, then press Schedule" in steps
+    assert "Publish" not in steps
+
+
+def test_the_scheduled_checklist_line_says_schedule_not_public_now():
+    text = _block({"visibility": "public", "publish_at": "2031-07-04T10:00:00-04:00"})
+    assert "Visibility: scheduled public at 2031-07-04 10:00 EDT (choose Schedule, not Public)" in text
+    assert "Final button: Schedule" in text
+
+
+def test_an_unfoldable_character_shows_as_a_question_mark_so_the_title_differs_visibly():
+    """Why (F-19): a title in Japanese or an emoji must not silently lose its characters."""
+    text = _block({"visibility": "public"}, extra={"title": "\u65e5\u672c\u8a9e Episode 46 \U0001F3B5"})
+    assert "Episode 46: ??? Episode 46 ?" in text
+
+
+def test_a_combining_accent_folds_to_its_base_letter():
+    text = _block({"visibility": "public"}, extra={"title": "Cafe\u0301 Talk"})
+    assert "Episode 46: Cafe Talk" in text
+
+
+@pytest.mark.parametrize("length, word", [(1, "character"), (2, "characters"), (0, None)],
+                         ids=["one", "two", "zero"])
+def test_the_description_count_is_pluralised_correctly(length, word):
+    text = _block({"visibility": "public"}, extra={"description": "x" * length})
+    if word is None:
+        assert "MISSING: the description is empty" in text
+    else:
+        assert f"Description: present, {length} {word}" in text

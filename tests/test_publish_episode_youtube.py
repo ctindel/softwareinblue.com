@@ -903,3 +903,80 @@ def test_an_unlisted_resume_prints_no_block(repo, monkeypatch):
     _stub_resume(monkeypatch, Resume())
     r = runner.invoke(app, _resume_args(repo, "--visibility", "unlisted"))
     assert r.exit_code == 0 and HANDOFF not in r.output
+
+
+# ---- PR 18 round 2 (F-17, F-20, F-21, F-18): the stderr advisory is one debuggable line; the state comes from the
+# metadata; the CLI path carries now and redact -------------------------------------------------------------------
+
+def _boom(*args, **kwargs):
+    raise RuntimeError("first line\nsecond line\tand a tab")
+
+
+def test_the_advisory_is_exactly_one_stderr_line_with_its_location(repo, monkeypatch):
+    """Why (F-20, F-21): one line the owner can grep, with the exception type and where it came from. Multi-line text
+    in the message must not spread over several lines."""
+    monkeypatch.setattr(pub, "publish_handoff", _boom)
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0
+    lines = [line for line in r.stderr.splitlines() if line.strip()]
+    assert len(lines) == 1, lines
+    assert "handoff block not printed (RuntimeError: first line second line and a tab at " in lines[0]
+    assert "test_publish_episode_youtube.py:_boom" in lines[0]
+    assert "the video id above is recorded" in lines[0]
+
+
+def test_the_advisory_reason_is_capped_at_200_characters(repo, monkeypatch):
+    monkeypatch.setattr(pub, "publish_handoff", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x" * 500)))
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    line = [ln for ln in r.stderr.splitlines() if "handoff block not printed" in ln][0]
+    reason = line.split("(", 1)[1].split(" at ", 1)[0]
+    assert len(reason) <= len("RuntimeError: ") + 200
+
+
+def test_a_secret_shaped_handoff_error_is_redacted_on_stderr(repo, monkeypatch):
+    """Why (F-18): an exception text can carry a secret. The advisory is printed through the same redaction as the rest."""
+    monkeypatch.setattr(pub, "publish_handoff", lambda *a, **k: (_ for _ in ()).throw(
+        RuntimeError("POSTIZ_TOKEN=abc123secretvalue")))
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert "abc123secretvalue" not in r.stderr and "<redacted>" in r.stderr
+
+
+def test_a_past_publish_time_reaches_the_block_from_the_cli(repo, monkeypatch):
+    """Why (F-18): the CLI passes the clock. A past time in the metadata must warn in the printed block."""
+    meta = yaml.safe_load(_metadata_path(repo).read_text())
+    meta["youtube"] = {"visibility": "public", "publish_at": "2001-01-02T07:00:00-05:00"}
+    _metadata_path(repo).write_text(yaml.safe_dump(meta, sort_keys=False))
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0 and "publish_at is in the past" in r.stdout
+
+
+def test_the_recorded_state_is_read_from_the_metadata_for_a_resume(repo, monkeypatch):
+    """Why (F-17): an id the upload already recorded must not be described as not recorded."""
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", "UC" + "d" * 22)
+    meta = yaml.safe_load(_metadata_path(repo).read_text())
+    meta["episode"]["links"] = {"youtube_full": f"https://youtu.be/{ID}"}
+    _metadata_path(repo).write_text(yaml.safe_dump(meta, sort_keys=False))
+    _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo))
+    assert r.exit_code == 0 and "Recorded: yes" in r.stdout and "Recorded: no" not in r.stdout
+
+
+def test_a_resume_of_an_unrecorded_draft_says_not_recorded(repo, monkeypatch):
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", "UC" + "d" * 22)
+    _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo))
+    assert "Recorded: no" in r.stdout and "Recorded: yes" not in r.stdout
+
+
+def test_a_failed_block_after_a_resume_says_the_id_is_not_recorded(repo, monkeypatch):
+    """Why (F-18): the not-recorded note must not claim a recording that did not happen."""
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", "UC" + "d" * 22)
+    monkeypatch.setattr(pub, "youtube_settings", lambda meta: (_ for _ in ()).throw(RuntimeError("boom")))
+    _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo))
+    assert r.exit_code == 0
+    assert "the video id above is not recorded" in r.stderr
