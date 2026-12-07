@@ -204,7 +204,7 @@ def test_the_step_text_follows_the_target_and_the_schedule_time():
     """Why (m25, m26): step 3 names the planned visibility, and a scheduled step 3 names the time."""
     assert "Set Visibility to public" in _block({"visibility": "public"})
     sched = _block({"visibility": "public", "publish_at": "2031-01-02T07:00:00-05:00"})
-    assert "Choose Schedule (not Public), set the date and time to 2031-01-02 07:00 EST, then press Schedule" in sched
+    assert "Choose Schedule (not Public), set the date and time to 2031-01-02 07:00 EST, then press Schedule" in " ".join(sched.split())
     assert "Set Visibility to public" not in sched
 
 
@@ -294,7 +294,7 @@ def test_a_private_target_with_a_publish_time_is_a_loud_conflict_not_a_guess():
 def test_a_scheduled_public_step_names_schedule_not_public():
     """Why (F-23): Public goes live at once. The step must say to choose Schedule and press Schedule."""
     text = _block({"visibility": "public", "publish_at": "2031-07-04T10:00:00-04:00"})
-    steps = text.split("What to do:")[1].split("Checklist")[0]
+    steps = " ".join(text.split("What to do:")[1].split("Checklist")[0].split())
     assert "Choose Schedule (not Public), set the date and time to 2031-07-04 10:00 EDT, then press Schedule" in steps
     assert "Publish" not in steps
 

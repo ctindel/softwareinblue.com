@@ -28,8 +28,11 @@ HEADER = "DRAFT READY FOR YOUR CLICK"
 
 
 def _ascii(text: str) -> str:
-    """Plain ASCII: accents and fullwidth letters fold to their base letters; anything else with no ASCII form is dropped."""
-    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    """Plain ASCII. Accents and fullwidth letters fold to their base letters (combining marks are removed). A character
+    with no ASCII form becomes '?', so a title that differs from Studio's shows the difference."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    no_marks = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return no_marks.encode("ascii", "replace").decode("ascii")
 
 
 def _aware(iso: str) -> datetime:
@@ -96,14 +99,17 @@ def publish_handoff(meta: Mapping[str, Any], video_id: Optional[str], visibility
     number = str(episode.get("number") or "?")
     target = settings.visibility
     scheduled = settings.publish_at is not None
-    final = _final_button(target, scheduled)
+    conflict = scheduled and target != "public"  # Studio can only schedule a public video
+    final = _final_button(target, scheduled) if not conflict else None
+    when = show_time(settings.publish_at) if scheduled else ""
     known_id = bool(video_id and VIDEO_ID_RE.fullmatch(video_id))
     known_channel = bool(channel and CHANNEL_ID_RE.fullmatch(channel))
     shown_title = title or _episode_title(meta, settings)
     shown_thumbnail = str(thumbnail) if thumbnail is not None else settings.thumbnail
     text = episode.get("long_description") if description is None else description
     body = "" if text is None else str(text)
-    desc_line = (f"Description: present, {len(body)} characters (the description the run uses)" if body.strip()
+    unit = "character" if len(body) == 1 else "characters"
+    desc_line = (f"Description: present, {len(body)} {unit} (the description the run uses)" if body.strip()
                  else "Description: MISSING: the description is empty (a failed check). Add it before you publish.")
     past = scheduled and now is not None and _aware(settings.publish_at) < now
 
@@ -114,7 +120,7 @@ def publish_handoff(meta: Mapping[str, Any], video_id: Optional[str], visibility
     out += _lines(f"Studio state now: {visibility} (as the run left it)")
     plan = f"Planned in the metadata: {target}"
     if scheduled:
-        plan += f", scheduled for {show_time(settings.publish_at)} (America/New_York)"
+        plan += f", scheduled for {when} (America/New_York)"
     out += _lines(plan)
     out.append("")
     if known_id:
@@ -127,13 +133,27 @@ def publish_handoff(meta: Mapping[str, Any], video_id: Optional[str], visibility
         out += _lines("Content list: not shown (SIB_YOUTUBE_CHANNEL is not a channel id)")
     out.append("")
     out.append("What to do:")
-    steps = [
-        "Open the review link" if known_id else "Open the Content list and find this draft's row",
-        "Click Edit draft (the page says: This video is in a draft state)",
-        "Click Next until you reach the Visibility step",
-        f"Set Visibility to {target}" + (f" and the time to {show_time(settings.publish_at)}" if scheduled else ""),
-        f"Press {final}",
-    ]
+    if conflict:
+        steps = [
+            "Click nothing in Studio yet",
+            f"Decide: remove publish_at for a private draft, or set youtube.visibility to public to schedule it for {when}",
+            "Tell the assistant which one you chose; this block names no final button until then",
+        ]
+    elif scheduled:
+        steps = [
+            "Open the review link" if known_id else "Open the Content list and find this draft's row",
+            "Click Edit draft (the page says: This video is in a draft state)",
+            "Click Next until you reach the Visibility step",
+            f"Choose Schedule (not Public), set the date and time to {when}, then press Schedule",
+        ]
+    else:
+        steps = [
+            "Open the review link" if known_id else "Open the Content list and find this draft's row",
+            "Click Edit draft (the page says: This video is in a draft state)",
+            "Click Next until you reach the Visibility step",
+            f"Set Visibility to {target}",
+            f"Press {final}",
+        ]
     for i, step in enumerate(steps, 1):
         out += _lines(f"{i}. {step}", indent="  ", hang="     ")
     out.append("")
@@ -153,31 +173,38 @@ def publish_handoff(meta: Mapping[str, Any], video_id: Optional[str], visibility
         f"notify subscribers: {'on' if settings.notify_subscribers else 'off'}",
         ("Tags: " + ", ".join(settings.tags) + " (the upload does not set tags: type them by hand)")
         if settings.tags else "Tags: none",
-        f"Visibility: {target}; "
-        + ("no Premiere; Schedule at the time above" if scheduled else "no Premiere, no Schedule"),
-        f"Final button: {final}{_final_note(final, target)}",
+        (f"Visibility: CONFLICT, the metadata says {target} with a publish time ({when}); decide before you click"
+         if conflict else
+         f"Visibility: scheduled public at {when} (choose Schedule, not Public); no Premiere"
+         if scheduled else f"Visibility: {target}; no Premiere, no Schedule"),
+        ("Final button: none until the conflict is resolved" if conflict
+         else f"Final button: {final}{_final_note(final, target)}"),
     ]
     for item in checks:
         out += _lines(f"[ ] {item}", indent="  ", hang="      ")
     out.append("")
-    if past:
+    if conflict:
+        out += _lines(f"CONFLICT: the metadata says visibility {target} and publish_at {when}. Studio can only schedule "
+                      "a public video, so these disagree. Decide before you click anything in Studio.")
+    elif past:
         out += _lines(f"WARNING: publish_at is in the past: Studio will publish immediately "
-                      f"(planned {show_time(settings.publish_at)}). Decide before you press {final}.")
+                      f"(planned {when}). Decide before you press {final}.")
     elif scheduled:
-        out += _lines(f"WARNING: scheduled, not now. Studio makes the video public at "
-                      f"{show_time(settings.publish_at)} (America/New_York). Check the time.")
+        out += _lines(f"WARNING: scheduled, not now. Studio makes the video public at {when} "
+                      "(America/New_York). Check the time.")
     elif target == "public":
         out += _lines("WARNING: public goes live as soon as you press Publish. The planned time is now.")
     out.append("")
     if recorded:
         out += _lines("Recorded: yes. episode.links.youtube_full in the metadata and the episode page's youtube "
                       "field hold this id (the record ran before this block).")
-        out += _lines(f"After you press {final}: tell the assistant. It verifies the video read-only.")
+        out += _lines(("After the conflict is resolved and you press " + final if final else
+                       "After the conflict is resolved") + ": tell the assistant. It verifies the video read-only.")
     else:
         out += _lines("Recorded: no. A private fill-only run records nothing; the id is recorded once the video is "
                       "public or scheduled.")
-        out += _lines(f"After you press {final}: tell the assistant. It verifies the video read-only, then records "
-                      "the id in the metadata.")
+        out += _lines((f"After you press {final}" if final else "After the conflict is resolved") +
+                      ": tell the assistant. It verifies the video read-only, then records the id in the metadata.")
     out += _lines("Commands (verify-youtube is available once PR 17 is merged):")
     if known_id:
         out += _lines(f"  python3 podcast.py verify-youtube {number} --video-id {video_id}", hang="      ")
