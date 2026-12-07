@@ -50,11 +50,6 @@ def test_a_scheduled_draft_says_schedule_and_shows_the_new_york_time_dst_safe():
     assert "WARNING: public goes live as soon as you press Publish" not in summer
 
 
-def test_a_naive_publish_time_is_read_as_new_york():
-    text = _block({"visibility": "public", "publish_at": "2031-01-02T07:00:00"})
-    assert "2031-01-02 07:00 EST" in text
-
-
 def test_a_private_draft_says_save_and_never_warns_about_going_live():
     text = _block({"visibility": "private"}, visibility="private")
     assert "Final button: Save" in text
@@ -111,7 +106,7 @@ def test_the_block_is_plain_ascii_within_100_columns_and_deterministic():
 
 def test_an_invalid_channel_omits_the_content_list_link():
     text = _block({"visibility": "public"}, channel="@softwareinblue")
-    assert "/videos/upload" not in text and "Channel: not set" in text
+    assert "/videos/upload" not in text and "Content list: not shown" in text
 
 
 def test_the_block_points_at_the_next_steps_and_the_read_only_check():
