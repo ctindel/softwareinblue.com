@@ -415,3 +415,17 @@ def test_schema_requires_a_url_in_string_links():
     errors = episode_schema.validate_metadata({"youtube": {"links_mentioned": ["Televerde"]}})
     assert any(e.startswith("youtube.links_mentioned") for e in errors), errors
     assert episode_schema.validate_metadata({"youtube": {"links_mentioned": ["T: https://t.example", "https://u.example"]}}) == []
+
+
+@pytest.mark.parametrize("bad", ["private", ["a"], 5])
+def test_a_non_mapping_youtube_or_episode_value_raises_a_description_error_naming_the_key(bad):
+    """F-15: the description builder must not crash with AttributeError on odd metadata."""
+    with pytest.raises(DescriptionError, match=r"^youtube: must be a mapping"):
+        render({"episode": {"number": 1, "long_description": "Q?\n\nBio."}, "youtube": bad})
+    with pytest.raises(DescriptionError, match=r"^episode: must be a mapping"):
+        render({"episode": bad, "youtube": {"guest_bio": "b"}})
+
+
+def test_youtube_settings_refuses_a_non_mapping_youtube_value():
+    with pytest.raises(ValueError, match="youtube: must be a mapping"):
+        episode_schema.youtube_settings({"episode": {"number": 46}, "youtube": "private"})

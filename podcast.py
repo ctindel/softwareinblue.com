@@ -34,6 +34,7 @@ from scripts.podcast_lib.commands import (
     sync_assets,
     thumbnail,
     transcribe,
+    verify_youtube,
 )
 from scripts.podcast_lib.release.cli import app as release_app
 
@@ -63,6 +64,7 @@ app.command("publish-clip-youtube")(publish_clip_youtube.run)
 app.command("publish-clip-socials")(publish_clip_socials.run)
 app.command("sync-assets")(sync_assets.command)
 app.command("publish-site-assets")(publish_site_assets.run)
+app.command("verify-youtube")(verify_youtube.run)
 app.add_typer(release_app, name="release")
 
 

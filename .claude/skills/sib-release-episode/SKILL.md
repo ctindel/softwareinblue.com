@@ -9,6 +9,10 @@ All logic lives in `scripts/podcast_lib/release/`. This skill never reimplements
 
 Start it as `/loop /sib-release-episode <EPISODE>` (dynamic mode, no interval) so waits survive: YouTube processing, the Anchor RSS and the Amplify build can each take from minutes to hours.
 
+## Mandatory: the DRAFT READY block
+
+MANDATORY: whenever a draft is ready for the owner's click, the assistant MUST print the DRAFT READY block (the review URL, the checklist, what to click, and what happens next) and must not ask the owner to find the link. Copy the block from the command's output as it is. `publish-episode-youtube` prints it after a private upload or a private resume; the same text comes from `scripts/podcast_lib/publish_handoff.py`.
+
 ## Order (the engine checks dependencies; listed for orientation)
 
 `sib-intake` -> `sib-prepare-content` (transcribe, clips, social drafts, thumbnails, guest page) -> `sib-publish-episode` (YouTube, wait public, Spotify, wait Anchor feed) -> `sib-publish-site` (episode page, deploy, Amplify build, Podtrac feed check) -> `sib-retrospective`.

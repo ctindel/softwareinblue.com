@@ -37,6 +37,16 @@ class Rendered:
     sources: tuple[tuple[str, str], ...]  # (block, where it came from), in template order
 
 
+def _section(meta: dict[str, Any], key: str) -> dict[str, Any]:
+    """meta[key] as a mapping ({} when absent); anything else is a DescriptionError naming the key."""
+    value = meta.get(key)
+    if value is None or value == "":
+        return {}
+    if not isinstance(value, dict):
+        raise DescriptionError(f"{key}: must be a mapping, got {value!r}")
+    return value
+
+
 def _fields(text: str) -> list[str]:
     return [f for _, f, _, _ in string.Formatter().parse(text) if f is not None]
 
@@ -75,8 +85,8 @@ def _hook_and_bio(meta: dict[str, Any]) -> tuple[str, str, str, str]:
     """(hook, bio, hook source, bio source). Explicit youtube.* keys win, each on its own; whatever is missing
     comes from episode.long_description, whose first paragraph is the hook only when it is a question and more
     text follows."""
-    yt = meta.get("youtube") or {}
-    ep = meta.get("episode") or {}
+    yt = _section(meta, "youtube")
+    ep = _section(meta, "episode")
     hook = str(yt.get("intro_hook") or "").strip()
     bio = str(yt.get("guest_bio") or "").strip()
     paras = _paragraphs(str(ep.get("long_description") or ""))
@@ -102,9 +112,9 @@ def _hook_and_bio(meta: dict[str, Any]) -> tuple[str, str, str, str]:
 def link_lines(meta: dict[str, Any]) -> tuple[list[str], str]:
     """The 'Label: URL' (or bare URL) lines and the key they came from: youtube.links_mentioned, else
     episode.links_mentioned. Raises DescriptionError naming the key for a malformed entry. Shared with Spotify."""
-    yt = meta.get("youtube") or {}
+    yt = _section(meta, "youtube")
     for key, raw in (("youtube.links_mentioned", yt.get("links_mentioned")),
-                     ("episode.links_mentioned", (meta.get("episode") or {}).get("links_mentioned"))):
+                     ("episode.links_mentioned", _section(meta, "episode").get("links_mentioned"))):
         if not raw:
             continue
         if not isinstance(raw, list):
@@ -126,7 +136,7 @@ def link_lines(meta: dict[str, Any]) -> tuple[list[str], str]:
 
 def _chapters(meta: dict[str, Any]) -> str:
     chapters = meta.get("chapters") or []
-    if not (meta.get("youtube") or {}).get("include_chapters") or not chapters:
+    if not _section(meta, "youtube").get("include_chapters") or not chapters:
         return ""
     lines = []
     for c in chapters:
@@ -146,11 +156,11 @@ def _limit(text: str, target: str) -> str:
 def render(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = None, *, target: str = "youtube") -> Rendered:
     if target not in TARGETS:
         raise DescriptionError(f"unknown target {target!r} (known: {', '.join(TARGETS)})")
-    yt = meta.get("youtube") or {}
+    yt = _section(meta, "youtube")
     override = str(yt.get("description_override") or "").strip()
     if override:
         return Rendered(_limit(override, target), (("description", "youtube.description_override"),))
-    number = (meta.get("episode") or {}).get("number")
+    number = _section(meta, "episode").get("number")
     if number in (None, ""):
         raise DescriptionError("episode.number is missing: the boilerplate needs the episode number")
     tpl = (defaults if defaults is not None else episode_schema.load_defaults()).get("youtube_description")

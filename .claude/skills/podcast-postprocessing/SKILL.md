@@ -7,6 +7,10 @@ description: Post-production tasks for the "Can I Get That Software in Blue?" po
 
 Post-production for the SIB podcast — both the audio pipeline (transcribe → align → diarize → render) and the design pipeline (BG removal → AI balloon scene → wordmark overlay → thumbnail compositor). All real work lives in scripts at the repo root and under `design/`. This skill never reimplements logic — it runs preflight, dispatches to the right script, and surfaces errors verbatim.
 
+## Mandatory: the DRAFT READY block
+
+MANDATORY: whenever a draft is ready for the owner's click, the assistant MUST print the DRAFT READY block (the review URL, the checklist, what to click, and what happens next) and must not ask the owner to find the link. Copy the block from the command's output as it is. `publish-episode-youtube` prints it after a private upload or a private resume; the same text comes from `scripts/podcast_lib/publish_handoff.py`.
+
 ## STEP 0 — Preflight (mandatory, every invocation)
 
 Before running any pipeline command, run the preflight check. It verifies: brand assets, fonts (`design/fonts/Futurama-Bold.ttf`), reference cover, host photos, system tools (ffmpeg, headless Chrome), Python packages (Pillow, rembg, etc.), and per-episode inputs (Hugo metadata, guest source photo, BG-removed headshot, AI balloon PNG).
@@ -183,7 +187,9 @@ call the model, through headless `claude -p` with tools disabled.
    separate change. `publish-clip-youtube` still titles from `clips[].overlay_text`.
 4. `podcast thumbnail EPISODE` renders D1 and D2 for the episode through
    `design/gen_sib_exports.py` (loaded via `design/gen_clip_thumbnails.py::load_exports`),
-   then the clip quote cards for every clip whose quotes were reviewed (see step 5). A clip that fails
+   then the clip quote cards for every clip whose quotes were reviewed (see step 5). Neither the D1/D2
+   thumbnails nor the clip cards carry a red pill by default; to draw one on both, set
+   `youtube.thumbnail_badge` in the metadata YAML (printable ASCII, 1-12 characters). A clip that fails
    (missing or bad `quotes.json`, or a render error) is reported, the other clips still render,
    and the command exits 2 for an unsafe base or corrupt file (see step 5).
 5. `podcast clip-thumbnail EPISODE [CLIP]` renders only the clip quote cards. Quotes are pending
@@ -594,7 +600,7 @@ python3 design/add_wordmark_overlay.py <EPISODE_NUM>
 #   A-series face-forward + balloon overlay: a1w, a2w, a3w
 #   C-series magazine split:      c1, c2, c3
 #   W-series whimsical balloon:   w1, w2  (skipped if balloon assets missing)
-#   D-series diary:               d1, d2
+#   D-series diary:               d1, d2  (red top-left pill only if youtube.thumbnail_badge is set; default none)
 # All eleven variants are produced unless their inputs are missing — never
 # pass a flag to "just generate c1/c3" and skip d1/d2; if the user reports a
 # missing variant, check the per-variant skip messages in the script log

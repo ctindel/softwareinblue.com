@@ -27,7 +27,7 @@ IMAGE_TEXT_KEYS = ("balloon_no_overlay", "balloon_with_overlay", "podcast_cover_
 LINK_URL = re.compile(r"https?://\S+")  # a links_mentioned entry must carry a URL
 _LANG = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 
-# name -> (kind, allowed values). kinds: bool | choice | text | text_list | iso_offset | lang
+# name -> (kind, allowed values). kinds: bool | choice | text | text_list | iso_offset | lang | badge
 YOUTUBE_FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "visibility": ("choice", ("public", "unlisted", "private")),
     "publish_at": ("iso_offset", ()),
@@ -49,7 +49,9 @@ YOUTUBE_FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "thumbnail": ("text", ()),
     "title": ("text", ()),
     "description_extra": ("text_list", ()),
+    "thumbnail_badge": ("badge", ()),
 }
+BADGE_MAX_CHARS = 12
 
 # Description parts (see youtube_description.py). Not in YOUTUBE_FIELDS: they have no Studio setting of their own
 # and no channel default (the show-wide text is the top-level `youtube_description:` block of the defaults file).
@@ -85,6 +87,17 @@ def _check_field(key: str, kind: str, allowed: tuple[str, ...], v: Any) -> Optio
             (_is_text(x) and LINK_URL.search(x)) or (isinstance(x, dict) and set(x) == {"label", "url"} and _is_text(x["label"])
                             and _is_text(x["url"]) and LINK_URL.match(x["url"].strip()) and x["label"].strip()) for x in v)
         return None if ok else (f"{key}: must be a list of 'Label: URL' text (with an http(s) URL) or {{label, url}} entries, got {v!r}")
+    if kind == "badge":
+        if not _is_text(v):
+            return f"{key}: must be a short text such as NEW or EP 46, got {v!r}"
+        if not v.strip() or v != v.strip():
+            return f"{key}: must not be blank or start or end with whitespace, got {v!r}"
+        if len(v) > BADGE_MAX_CHARS:
+            return f"{key}: at most {BADGE_MAX_CHARS} characters (the pill sits in a corner), got {len(v)}"
+        if any(not 0x20 <= ord(c) <= 0x7E for c in v):
+            return (f"{key}: badge text must be printable ASCII: the thumbnail font cannot render other "
+                    f"characters, got {v!r}")
+        return None
     if kind == "lang":
         return None if _is_text(v) and _LANG.fullmatch(v) else f"{key}: must be a language tag like en-US, got {v!r}"
     if kind == "iso_offset":
@@ -140,6 +153,8 @@ def validate_metadata(data: Any, *, is_defaults: bool = False) -> list[str]:
                 known = {**YOUTUBE_FIELDS, **DESCRIPTION_FIELDS}
                 if k not in known:
                     errors.append(f"youtube.{k}: unknown key (known: {', '.join(known)})")
+                elif is_defaults and k == "thumbnail_badge":
+                    errors.append("youtube.thumbnail_badge: is per episode; it has no channel default and is ignored here")
                 elif not _empty(v):
                     kind, allowed = known[k]
                     if (msg := _check_field(f"youtube.{k}", kind, allowed, v)):
@@ -237,6 +252,8 @@ def youtube_settings(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = 
     default; `False` is a real value. Raises ValueError when the merged result breaks the schema."""
     base = copy.deepcopy((load_defaults() if defaults is None else defaults).get("youtube") or {})
     own = meta.get("youtube") or {}
+    if not isinstance(own, dict):
+        raise ValueError(f"youtube: must be a mapping, got {own!r}")
     merged = {**base, **{k: v for k, v in own.items() if not _empty(v)}}
     episode = meta.get("episode") or {}
     errors = validate_metadata({"youtube": merged})
@@ -247,7 +264,7 @@ def youtube_settings(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = 
     from . import config  # late: config pulls in the artifact paths
     convention = (Path("design") / "generated" / config.episode_folder_name(number)
                   / "d1" / "thumbnail-youtube-1920x1080.png").as_posix()
-    missing = [k for k in YOUTUBE_FIELDS if k not in merged and k not in ("publish_at", "thumbnail", "title")]
+    missing = [k for k in YOUTUBE_FIELDS if k not in merged and k not in ("publish_at", "thumbnail", "title", "thumbnail_badge")]
     if missing:
         raise ValueError(f"youtube defaults lack: {', '.join(missing)}")
     return YoutubeSettings(
