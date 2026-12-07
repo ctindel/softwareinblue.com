@@ -429,3 +429,172 @@ def test_recorded_on_gates_only_youtube_publish(io):
     for step in ("transcribe", "episode_page", "thumbnails", "guest_page", "spotify_publish", "site_deploy"):
         assert "recorded_on" not in missing_for(rows, step), step
     assert "recorded_on" not in {r["key"] for r in checklist(io.ctx, new_state(io), steps={"transcribe"})}
+
+
+# ---- round 2: a damaged cache is "no cache", never a crash (F-16, F-21) ---------------------------------
+
+def _cached(io):
+    write_meta(io, meta_with())
+    io.ctx.calendar_runner = Cal([ev("Software in Blue with Jenny White", "2026-11-20T14:00:00-05:00")])
+    state = new_state(io)
+    lookup(io, state)
+    return state, io.ctx.calendar_cache_dir / "Episode46-recorded_on.json"
+
+
+def _tamper(path, fn):
+    mode = stat.S_IMODE(path.stat().st_mode)
+    data = json.loads(path.read_text())
+    out = fn(data)
+    path.write_text(out if isinstance(out, str) else json.dumps(data if out is None else out))
+    path.chmod(mode)
+
+
+def _drop(k):
+    return lambda d: d.pop(k)
+
+
+def _set(k, v):
+    def f(d):
+        d[k] = v
+    return f
+
+
+BAD_CACHES = {
+    "naive fetched_at": _set("fetched_at", "2026-12-05T10:00:00"),
+    "unparseable fetched_at": _set("fetched_at", "yesterday"),
+    "fetched_at not text": _set("fetched_at", 5),
+    "future fetched_at": _set("fetched_at", "2026-12-06T15:00:00+00:00"),
+    "missing fetched_at": _drop("fetched_at"),
+    "missing window": _drop("window"),
+    "window wrong type": _set("window", "2026-07-11"),
+    "window not dates": _set("window", ["a", "b"]),
+    "missing key": _drop("key"),
+    "missing candidates": _drop("candidates"),
+    "candidates a mapping": _set("candidates", {"a": 1}),
+    "candidate not a mapping": _set("candidates", ["x"]),
+    "candidate missing fields": _set("candidates", [{"date": "2026-11-20"}]),
+    "candidate bad date": _set("candidates", [{"date": "x", "title": "t", "start": "s", "reason": "r", "mentions_guest": True}]),
+    "error not text": _set("error", 5),
+    "not json": lambda d: "{not json",
+    "json list": lambda d: [1, 2],
+}
+
+
+@pytest.mark.parametrize("name", list(BAD_CACHES))
+def test_a_malformed_cache_is_ignored_and_never_raises(io, name):
+    state, path = _cached(io)
+    _tamper(path, BAD_CACHES[name])
+    r = row(io, state)
+    assert r["status"] == "missing" and r["suggestions"] == [] and "no lookup run yet" in r["note"], name
+
+
+def test_a_malformed_cache_does_not_crash_intake_status_or_advance(cli_io):
+    state, path = _cached(cli_io)
+    _tamper(path, BAD_CACHES["naive fetched_at"])
+    for argv in (["intake", "46"], ["intake", "46", "--json"], ["status", "46"], ["advance", "46", "--json"]):
+        r = runner.invoke(cli.app, argv)
+        assert r.exception is None or isinstance(r.exception, SystemExit), (argv, r.exception)
+
+
+def test_a_small_clock_skew_in_fetched_at_is_tolerated(io):
+    state, path = _cached(io)
+    _tamper(path, _set("fetched_at", "2026-12-05T15:01:00+00:00"))  # clock is 15:00 UTC
+    assert len(row(io, state)["suggestions"]) == 1
+
+
+# ---- F-17: the cache location is trusted only when private ----------------------------------------------
+
+def test_a_symlinked_cache_file_is_ignored(io, tmp_path):
+    state, path = _cached(io)
+    real = tmp_path / "elsewhere.json"
+    real.write_bytes(path.read_bytes())
+    real.chmod(0o600)
+    path.unlink()
+    path.symlink_to(real)
+    assert row(io, state)["suggestions"] == []
+
+
+def test_a_symlinked_cache_dir_is_ignored_for_reading_and_refused_for_writing(io, tmp_path):
+    state, path = _cached(io)
+    cache_dir = io.ctx.calendar_cache_dir
+    moved = tmp_path / "moved"
+    cache_dir.rename(moved)
+    cache_dir.symlink_to(moved)
+    assert row(io, state)["suggestions"] == []
+    with pytest.raises(OSError):
+        lookup(io, state)
+
+
+@pytest.mark.parametrize("mode", [0o775, 0o777, 0o755])
+def test_a_loose_cache_dir_is_not_read(io, mode):
+    state, path = _cached(io)
+    io.ctx.calendar_cache_dir.chmod(mode)
+    assert row(io, state)["suggestions"] == []
+
+
+def test_a_loose_cache_dir_is_tightened_when_writing(io):
+    state, path = _cached(io)
+    io.ctx.calendar_cache_dir.chmod(0o777)
+    lookup(io, state)
+    assert stat.S_IMODE(io.ctx.calendar_cache_dir.stat().st_mode) == 0o700
+
+
+def test_without_a_cache_dir_the_lookup_refuses_before_calling_the_calendar(io):
+    write_meta(io, meta_with())
+    io.ctx.calendar_runner = cal = Cal()
+    io.ctx.calendar_cache_dir = None
+    with pytest.raises(IntakeError, match="cache directory"):
+        lookup(io, new_state(io))
+    assert cal.argvs == []
+
+
+# ---- F-22: every cache write uses its own temp file ----------------------------------------------------------
+
+def test_two_interleaved_cache_writes_both_complete_and_leave_no_temp_file(io, monkeypatch):
+    state, path = _cached(io)
+    rec_a = {"fetched_at": io.ctx.now().isoformat(), "key": intake._lookup_key(intake.load_meta(io.ctx)),
+             "candidates": [], "error": "A", "window": ["2026-07-11", "2026-12-08"]}
+    rec_b = {**rec_a, "error": "B"}
+    real_replace, calls, sources = os.replace, [], []
+
+    def replace(src, dst):
+        sources.append(os.path.basename(src))
+        if not calls:
+            calls.append(1)
+            intake._write_cache(io.ctx, rec_b)  # a second lookup finishes while the first is mid-write
+        real_replace(src, dst)
+
+    monkeypatch.setattr(intake.os, "replace", replace)
+    intake._write_cache(io.ctx, rec_a)
+    assert json.loads(path.read_text())["error"] == "A"
+    assert len(set(sources)) == 2 and "Episode46-recorded_on.json.tmp" not in sources
+    assert [f.name for f in io.ctx.calendar_cache_dir.iterdir()] == ["Episode46-recorded_on.json"]
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_a_failed_cache_write_removes_its_temp_file(io, monkeypatch):
+    state, path = _cached(io)
+    def boom(src, dst):
+        raise OSError("disk")
+    monkeypatch.setattr(intake.os, "replace", boom)
+    with pytest.raises(OSError):
+        intake._write_cache(io.ctx, {"x": 1})
+    assert [f.name for f in io.ctx.calendar_cache_dir.iterdir()] == ["Episode46-recorded_on.json"]
+
+
+# ---- F-18: only an ISO YYYY-MM-DD string is a recorded_on ---------------------------------------------------
+
+@pytest.mark.parametrize("stored", [20261120, True, ["2026-11-20"], "20261120", "2026-W47-5", {"a": 1}])
+def test_a_stored_recorded_on_that_is_not_an_iso_string_is_invalid(io, stored):
+    m = meta_with()
+    m["episode"]["recorded_on"] = stored
+    write_meta(io, m)
+    r = row(io, new_state(io))
+    assert r["status"] == "invalid" and r["error"], stored
+
+
+@pytest.mark.parametrize("value", ["20261120", "2026-W47-5", "2026-11-2"])
+def test_answer_rejects_compact_and_week_dates(io, value):
+    write_meta(io, meta_with())
+    with pytest.raises(IntakeError):
+        answer(io.ctx, new_state(io), "recorded_on", value)

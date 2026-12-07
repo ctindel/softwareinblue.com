@@ -396,3 +396,64 @@ def test_failure_text_is_length_capped():
     def runner(argv):
         raise CalendarLookupError("x" * 5000)
     assert len(run(runner).error) < 1200
+
+
+# ---- round 2: config paths outside .config, cap after aggregation (F-8, F-19, F-23) -------------------------
+
+def test_a_custom_config_dir_outside_dot_config_is_scrubbed(monkeypatch, tmp_path):
+    cfg = tmp_path / "private" / "calendar-auth"
+    monkeypatch.setenv("SIB_CALENDAR_GWS_CONFIG", str(cfg))
+    def runner(argv):
+        raise CalendarLookupError(f"gws failed: cannot decrypt {cfg}/credentials.enc")
+    res = run(runner)
+    assert str(cfg) not in res.error and "calendar-auth" not in res.error and "credentials.enc" not in res.error
+    assert "<gws-config>" in res.error
+
+
+def test_the_realpath_of_the_config_dir_is_scrubbed_too(monkeypatch, tmp_path):
+    real = tmp_path / "real-cfg"
+    real.mkdir()
+    link = tmp_path / "link-cfg"
+    link.symlink_to(real)
+    monkeypatch.setenv("SIB_CALENDAR_GWS_CONFIG", str(link))
+    def runner(argv):
+        raise CalendarLookupError(f"gws failed: {real.resolve()}/token_cache.json")
+    assert "real-cfg" not in run(runner).error
+
+
+def test_the_real_runner_scrubs_an_explicit_config_dir_that_is_not_the_env_one(monkeypatch):
+    monkeypatch.delenv("SIB_CALENDAR_GWS_CONFIG", raising=False)
+    monkeypatch.setattr(cl.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(
+        argv, 1, stdout="", stderr="bad /opt/secret-place/cfg/credentials.enc"))
+    with pytest.raises(CalendarLookupError) as e:
+        cl.gws_runner(Path("/opt/secret-place/cfg"))(["calendar", "events", "list", "--params", "{}"])
+    assert "secret-place" not in str(e.value)
+
+
+@pytest.mark.parametrize("path", ["/Users/anyone/work/x.json", "/private/var/folders/ab/cd/T/x", "/tmp/gws-1/download.html",
+                                  "/home/anyone/.local/x", "/var/folders/zz/T/y"])
+def test_absolute_paths_under_home_users_private_and_tmp_become_a_placeholder(path):
+    def runner(argv):
+        raise CalendarLookupError(f"gws wrote {path} and stopped")
+    res = run(runner)
+    assert path not in res.error and "anyone" not in res.error and "<path>" in res.error
+
+
+def test_the_home_directory_is_scrubbed_wherever_it_is(monkeypatch):
+    monkeypatch.setenv("HOME", "/srv/odd-home")
+    def runner(argv):
+        raise CalendarLookupError("gws wrote /srv/odd-home/stuff/y.json")
+    assert "odd-home" not in run(runner).error
+
+
+def test_the_total_failure_text_respects_the_cap_after_all_query_errors_are_joined():
+    def runner(argv):
+        raise CalendarLookupError("y" * 5000)
+    res = run(runner)
+    assert res.error and len(res.error) <= cl.MAX_ERROR_CHARS
+
+
+def test_a_partial_failure_text_respects_the_cap_too():
+    fake = FakeCalendar(fail={"SIB", "Televerde", "Jenny White"})
+    res = run(fake)
+    assert res.error and len(res.error) <= cl.MAX_ERROR_CHARS
