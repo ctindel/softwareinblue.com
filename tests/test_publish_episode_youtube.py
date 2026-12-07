@@ -790,3 +790,10 @@ def test_a_resume_dry_run_prints_no_block(repo, monkeypatch):
     _stub_resume(monkeypatch, Resume())
     r = runner.invoke(app, _resume_args(repo, "--dry-run"))
     assert HANDOFF not in r.output
+
+
+def test_a_plain_dry_run_prints_the_plan_and_no_block(repo, monkeypatch):
+    """Why: the plain dry run is the branch that reaches the plan printer. A draft has not been made, so no block."""
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo))
+    assert r.exit_code == 0 and "dry run" in r.output and HANDOFF not in r.output
