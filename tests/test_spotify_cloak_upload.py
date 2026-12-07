@@ -709,3 +709,10 @@ def test_live_a_transient_second_new_episode_link_while_the_page_renders_is_wait
     # Live run 2026-12-07 05:06: the visible match count was 2 right after load and 1 once the page settled.
     page, result, _ = drive(tmp_path, publish_at=None, transient_links=4)
     assert result["status"] == "success" and page.uploads
+
+
+def test_live_the_sidebar_create_link_is_not_a_second_new_episode_link(tmp_path):
+    # Live run 2026-12-07: a[href$="/episode/wizard"]:visible matched the violet button AND the sidebar "Create".
+    assert up.NEW_EPISODE.startswith("main ")
+    page, result, _ = drive(tmp_path, publish_at=None)
+    assert result["status"] == "success" and page.clicks[0][0] == up.NEW_EPISODE

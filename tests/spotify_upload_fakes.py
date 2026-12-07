@@ -264,10 +264,12 @@ class FakeSpotify:
         if s == "episodes":
             def link(visible=True):
                 return El("New episode", kind="a", on_click=self._go("wizard"), visible=visible)
-            # the real page has a second, hidden match of the same href next to the visible violet button
             self.element_calls += 1
             twice = self.two_new_links or self.element_calls <= self.transient_links  # live: a render glitch
-            els = {up.NEW_EPISODE_ANY: [link(False), link(), link()] if twice else [link(False), link()]}
+            main_links = [link(False), link(), link()] if twice else [link(False), link()]
+            # live: the sidebar "Create" button is a second visible link to the same wizard href, outside <main>
+            els = {up.NEW_EPISODE_ANY: main_links,
+                   'a[href$="/episode/wizard"]': main_links + [link()]}
         elif s == "wizard":
             els = {up.FILE_INPUT: [self.upload_in]}
         elif s == "uploading":
