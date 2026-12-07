@@ -858,3 +858,14 @@ def test_a_non_16_9_local_thumbnail_is_unchecked_too(tmp_path):
     odd = png(Image.open(io.BytesIO(gradient())).resize((100, 100)))
     r = thumb_check(tmp_path, odd, gradient())
     assert r.status == "UNCHECKED" and "local" in r.detail and "not 16:9" in r.detail
+
+
+def test_a_one_level_step_is_not_structure_for_dhash(tmp_path):
+    """A dHash bit needs a brightness step of more than THUMB_DHASH_MARGIN: one level of JPEG ripple must not read
+    as structure, or a re-encoded flat picture would fail against itself."""
+    ripple = Image.new("L", (9, 8))
+    ripple.putdata([129 if x % 2 == 0 else 128 for y in range(8) for x in range(9)])
+    big = ripple.resize((160, 90), Image.NEAREST).convert("RGB")
+    r = thumb_check(tmp_path, flat((128, 128, 128)), png(big))
+    assert r.status == "PASS", r.detail
+    assert yv.thumbnail_metrics(Image.new("RGB", (160, 90), (128,) * 3), big)["dh"] == 0
