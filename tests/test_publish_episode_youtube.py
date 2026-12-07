@@ -735,3 +735,24 @@ def test_a_different_id_already_recorded_refuses_the_resume(repo, monkeypatch):
     res = _stub_resume(monkeypatch, Resume())
     r = runner.invoke(app, _resume_args(repo))
     assert r.exit_code == 2 and res.calls == [] and "finishing a second video" in r.output
+
+
+def test_the_plan_prints_the_template_description_and_where_each_block_came_from(repo, monkeypatch):
+    """Why: the owner reviews the dry-run text before a go; the markers show which parts are show-wide and which
+    come from the episode, so a wrong hook or a missing link is spotted without reading the code."""
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo))
+    assert r.exit_code == 0, r.output
+    assert "Episode #46 of “Can I get that software in blue?”" in r.output and "Our website:" in r.output
+    assert "description blocks (block: where it came from):" in r.output
+    assert "boilerplate_intro: show-wide (episodes/_defaults.yaml youtube_description.boilerplate_intro)" in r.output
+    assert "links_mentioned_block: empty, omitted" in r.output and "Chapters:" not in r.output.split("description (")[1]
+
+
+def test_a_missing_guest_bio_is_refused_naming_the_key(repo, monkeypatch):
+    meta = yaml.safe_load(_yaml(repo))
+    meta["episode"]["long_description"] = ""
+    (repo / "episodes" / "Episode46" / "SIB_E46_metadata.yaml").write_text(yaml.safe_dump(meta, sort_keys=False))
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 2 and "youtube.guest_bio" in r.output and up.calls == []

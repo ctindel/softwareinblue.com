@@ -507,6 +507,19 @@ def _show_notes(value: str, env: Env) -> str:
     return "yes"
 
 
+def _links_confirmed(value: str, env: Env) -> str:
+    """`none` = the episode truly has no links (an empty block is then omitted); `yes` = the YAML list is right."""
+    s = value.strip().lower()
+    if s == "none":
+        return "none"
+    _yes(value, env)
+    links = yget(env.meta, "youtube.links_mentioned") or yget(env.meta, "episode.links_mentioned")
+    if not links:
+        raise IntakeError("no links are in the YAML (youtube.links_mentioned / episode.links_mentioned); add them, "
+                          "or answer `none` if the episode mentions none")
+    return "yes"
+
+
 # ---- checks -----------------------------------------------------------------
 
 def env_names_missing(ctx: Context, names: tuple[str, ...]) -> list[str]:
@@ -677,6 +690,10 @@ ITEMS: tuple[Item, ...] = (
     Item("youtube_visibility", "YouTube visibility.", "public | unlisted | private", "fact:youtube_visibility",
          ("youtube_publish",), validate=_choice("public", "unlisted", "private"),
          options=("public", "unlisted", "private"), suggest=lambda env: "public"),
+    Item("youtube_links_confirmed", "Are the links mentioned in the episode (youtube.links_mentioned, else "
+         "episode.links_mentioned) complete and correct for the YouTube description? Never guessed.",
+         "yes | none", "fact:youtube_links_confirmed", ("youtube_publish",), kind="confirm",
+         validate=_links_confirmed),
     Item("show_notes_confirmed", "Are the show notes in the metadata YAML complete and correct? Spotify's "
          "description save is destructive.", "yes | none", "fact:show_notes_confirmed", ("spotify_publish",),
          kind="confirm", validate=_show_notes),

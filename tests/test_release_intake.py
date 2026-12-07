@@ -36,7 +36,7 @@ def test_new_episode_lists_every_required_input_as_missing(io):
                 "guest_slug", "guest_linkedin", "guest_photo", "guest_bio", "hosts", "posting_date",
                 "publish_at", "youtube_publish_at", "tagline", "tagline_highlight", "drive_folder_id",
                 "clips_sheet_id", "youtube_title", "youtube_description", "youtube_tags",
-                "youtube_visibility", "show_notes_confirmed"):
+                "youtube_visibility", "show_notes_confirmed", "youtube_links_confirmed"):
         assert rows[key]["status"] == "missing", key
         assert rows[key]["prompt"] and rows[key]["store"], key
 
@@ -106,8 +106,7 @@ def test_answers_are_written_by_code_to_the_yaml_key_named_in_store(io):
 def test_fact_and_go_answers_do_not_rewrite_the_yaml(io, monkeypatch):
     path = write_meta(io)
     path.write_text("# hand comment\n" + path.read_text())
-    state = new_state(io, done=("thumbnails",), youtube_publish_at="now",
-                      )
+    state = new_state(io, done=("thumbnails",), youtube_publish_at="now", youtube_links_confirmed="yes")
     answer(io.ctx, state, "youtube_visibility", "public")
     answer(io.ctx, state, "go_youtube_publish", "yes")
     assert path.read_text().startswith("# hand comment")
@@ -317,3 +316,19 @@ def test_once_the_publish_has_started_the_login_check_is_not_run_again(io):
     before = sum("youtube_studio check-login" in " ".join(a) for a in io.ran)
     assert _rows(io, state)["youtube_logged_in"]["status"] != "invalid"
     assert sum("youtube_studio check-login" in " ".join(a) for a in io.ran) == before
+
+
+def test_links_mentioned_are_asked_never_guessed_and_none_is_a_valid_answer(io):
+    """Why: the owner supplies the links of an episode; an empty list is an answer (omit the block), not a gap."""
+    import copy
+    from tests.release_fakes import META
+    meta = copy.deepcopy(META)
+    meta["episode"]["links_mentioned"] = []
+    write_meta(io, meta)
+    state = new_state(io)
+    assert _rows(io, state)["youtube_links_confirmed"]["status"] == "missing"
+    with pytest.raises(IntakeError):
+        answer(io.ctx, state, "youtube_links_confirmed", "yes")  # nothing to confirm: no links in the YAML
+    answer(io.ctx, state, "youtube_links_confirmed", "none")
+    assert state.facts["youtube_links_confirmed"] == "none"
+    assert _rows(io, state)["youtube_links_confirmed"]["status"] == "ok"
