@@ -75,6 +75,31 @@ Unknown keys inside `youtube:` and `social:` are an error (a typo like `comment:
 | `title` | text | none (then `episode.hugo_title`) | Title |
 | `description_extra` | list of paragraphs appended after the long description | `[]` | Description |
 
+### Description parts (`youtube:`; rendered by `scripts/podcast_lib/youtube_description.py`)
+
+The YouTube description (and the Hugo episode page body) is the published show template (Ep41-45) filled with the
+episode's own parts. These keys have no channel default; unknown keys are still errors.
+
+| Key | Meaning | Falls back to |
+|---|---|---|
+| `intro_hook` | one teaser question; optional | first paragraph of `episode.long_description` when it ends with `?` and more text follows |
+| `guest_bio` | 1-3 paragraphs and an optional plug. **Required**: the build fails naming the key | the rest of `episode.long_description` |
+| `links_mentioned` | list of `'Label: URL'` text or `{label, url}`; empty = no links block | `episode.links_mentioned` |
+| `include_chapters` | bool, default `false`; chapters are printed (before the links) only when true AND `chapters:` exists | none; no published description has chapters |
+| `description_override` | the complete description text; skips the template | none |
+
+Mapping decision (evidence: Ep43-45 pages and descriptions): `episode.long_description` already holds hook + bio as
+one field and feeds the Hugo page, Spotify and intake, so it stays the fallback; the explicit `youtube.*` keys win
+when present. `youtube.description_extra` is not read by the description builder.
+
+Show-wide text lives in the top-level `youtube_description:` block of `episodes/_defaults.yaml`: `template`
+(placeholders `{intro_hook} {guest_bio} {boilerplate_intro} {social_block} {chapters_block}
+{links_mentioned_block}`), `boilerplate_intro` (`{episode_number}`), `social_block`, `links_mentioned_header`.
+Edit them there, once. An unknown placeholder or a missing key is an error. The dry run of
+`publish-episode-youtube` prints the full text and, per block, whether it is show-wide or which episode key
+supplied it. Intake item `youtube_links_confirmed` (`yes` | `none`) makes the owner confirm the links; it is asked,
+never guessed. The Hugo front-matter `Description` is a separate summary and is not generated from this.
+
 `episode.recorded_on` maps to Studio "Recording date" (it is under `episode:`, not `youtube:`, because it is a fact
 about the recording). Studio labels are as of writing: the follow-up that applies them must check the live UI.
 Writers: **owner** (by hand) or a future intake item; the accessor is the only reader the automation should use.

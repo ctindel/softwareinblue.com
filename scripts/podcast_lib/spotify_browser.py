@@ -326,9 +326,16 @@ def _episode_description_html(meta: dict) -> str:
     # Append "Links mentioned" if present.
     links = meta["episode"].get("links_mentioned") or []
     if links:
-        items = "".join(f'<li><a href="{url}">{url}</a></li>' for url in links)
+        items = "".join(_link_item(str(x)) for x in links)
         body += f"<p><b>Links mentioned</b></p><ul>{items}</ul>"
     return body
+
+
+def _link_item(entry: str) -> str:
+    """One <li>: a bare URL, or 'Label: URL' with only the URL linked."""
+    m = re.fullmatch(r"(.*?):\s*(https?://\S+)", entry.strip())
+    label, url = (f"{_html_escape(m.group(1))}: ", m.group(2)) if m else ("", entry.strip())
+    return f'<li>{label}<a href="{url}">{url}</a></li>'
 
 
 def _html_escape(s: str) -> str:

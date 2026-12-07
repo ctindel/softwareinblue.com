@@ -29,6 +29,26 @@ Runs `podcast.py publish-episode-spotify <N> --video <master> --cover <d2 cover>
 | 1 | failed | relay the printed message verbatim (it names the broken link); stop |
 | 2 | no state file, bad arguments, or a refused `go` | read the printed message. Only if it says `No release state` run `python3 -m scripts.podcast_lib.release init <EPISODE>`; otherwise fix the arguments. `refused: ... needs a human` means the user must run that command in a terminal (see `sib-intake`) |
 
+## YouTube description (published show template)
+
+The description is the template the channel already shows on Ep41-45, rendered by `scripts/podcast_lib/youtube_description.py` (the Hugo episode page body is the same text from the same renderer, so the page and YouTube cannot drift). Block order, a blank line between blocks, empty blocks skipped:
+
+1. `intro_hook`: one teaser question (optional). Episode-specific.
+2. `guest_bio`: 1-3 paragraphs, plus an optional plug (book, donate link). Episode-specific; required.
+3. `boilerplate_intro`: `Episode #N of “Can I get that software in blue?”, ...`. Show-wide.
+4. `social_block`: website, Twitter, LinkedIn showcase, subscribe line, YouTube, Apple Podcasts, Spotify. Show-wide.
+5. `links_mentioned_block`: `Links mentioned in the episode:` then one `Label: URL` (or bare URL) per paragraph. Episode-specific; omitted when there are none. Always last.
+
+No chapters, TikTok line or sponsor text in a published description (`youtube.include_chapters` is false unless set).
+
+Show-wide text (template, boilerplate, social block, links header) is edited ONCE, in the `youtube_description:` block of `episodes/_defaults.yaml`; never in an episode file or a skill. Episode-specific parts come from the episode's metadata: `youtube.intro_hook` / `youtube.guest_bio` (else the paragraphs of `episode.long_description`; its first paragraph is the hook when it is a question) and `youtube.links_mentioned` (else `episode.links_mentioned`). `youtube.description_override` is the full-text escape hatch. Fields: `docs/podcast-episode-metadata.md`.
+
+Copy the previous published episode's description as the structural reference and change only the episode-specific parts.
+
+Ask the owner for missing episode-specific inputs (links mentioned, guest plug, confirmation of bio facts); never invent them. A missing `youtube.guest_bio` makes the build fail naming the key; intake asks `youtube_links_confirmed` (`yes`, or `none` for an episode with no links).
+
+Spotify's description is built from the same metadata: `episode.long_description` (hook + bio paragraphs) and `episode.links_mentioned` (labelled entries keep their label, only the URL is linked). It does not carry the boilerplate or social block, so keep the hook, bio and links in the episode metadata and the two platforms stay consistent.
+
 ## Next step
 
 `sib-wait-anchor-feed`

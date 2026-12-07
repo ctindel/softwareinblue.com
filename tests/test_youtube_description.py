@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts.podcast_lib import episode_schema, youtube_description
+from scripts.podcast_lib import episode_schema
 from scripts.podcast_lib.youtube_description import DescriptionError, render
 
 REPO = Path(__file__).resolve().parent.parent

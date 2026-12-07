@@ -12,7 +12,7 @@ import pytest
 
 SKILLS = Path(__file__).resolve().parent.parent / ".claude" / "skills"
 NAMES = ("sib-youtube-publish", "sib-spotify-publish", "sib-social-drafts", "sib-release-episode",
-         "podcast-postprocessing")
+         "podcast-postprocessing", "sib-site-deploy")
 COPY_RULE = ("Copy the previous published episode's description as the structural reference and change only "
              "the episode-specific parts.")
 ASK_RULE = ("Ask the owner for missing episode-specific inputs (links mentioned, guest plug, confirmation of bio "
