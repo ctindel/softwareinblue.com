@@ -319,6 +319,7 @@ class FakeSpotify:
         elif s == "resume_wizard":
             els = {up.FILE_INPUT: [self.upload_in]}
             if self.resume_has_title:
+                self.title.value = "Old title"
                 els[up.TITLE] = [self.title]
         elif s == "uploading":
             els = {up.ALERT: [El(self.alert_text, kind="alert")]} if self.alert_text else {}

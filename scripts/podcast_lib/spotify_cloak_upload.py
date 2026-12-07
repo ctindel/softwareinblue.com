@@ -328,10 +328,11 @@ class Driver:
             self.sleep(3)
             if self.count(FILE_INPUT) == 1 or self.count(TITLE) == 1:
                 break
-        no_media, attached = self.count(FILE_INPUT) == 1, self.count(TITLE) == 1
-        if no_media == attached:  # both or neither: not a screen we know
-            self.stop(f"the wizard of draft {episode_id} is not empty or not recognised (upload step "
-                      f"{no_media}, details step {attached}); refusing to resume it", "resume-refused")
+        attached = self.count(TITLE) == 1  # the Details page also carries the upload input id (seen live)
+        no_media = not attached and self.count(FILE_INPUT) == 1
+        if not attached and not no_media:
+            self.stop(f"the wizard of draft {episode_id} is not recognised (no upload step, no details form); "
+                      "refusing to resume it", "resume-refused")
         if attached and self.page.locator(TITLE).input_value() != "":
             self.stop(f"the wizard of draft {episode_id} is not empty: it already has a title; refusing to resume "
                       "it", "resume-refused")
