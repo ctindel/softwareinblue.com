@@ -148,7 +148,7 @@ MISMATCHES = [
     ("made_for_kids", set_(("status", "selfDeclaredMadeForKids"), True), "selfDeclaredMadeForKids"),
     ("age_restriction", set_(("contentDetails", "contentRating"), {"ytRating": "ytAgeRestricted"}), "ytAgeRestricted"),
     ("ai_disclosure", set_(("status", "containsSyntheticMedia"), True), "True"),
-    ("paid_promotion", set_(("status", "paidProductPlacementDetails"), {"hasPaidProductPlacement": True}), "True"),
+    ("paid_promotion", set_(("paidProductPlacementDetails", "hasPaidProductPlacement"), True), "True"),
     ("license", set_(("status", "license"), "creativeCommon"), "creativeCommon"),
     ("embeddable", set_(("status", "embeddable"), False), "False"),
     ("public_stats", set_(("status", "publicStatsViewable"), False), "False"),
@@ -407,3 +407,183 @@ def test_category_names_map_to_ids():
     assert yv.CATEGORY_IDS["science & technology"] == "28"
     assert yv.CATEGORY_IDS["people & blogs"] == "22"
     assert yv.CATEGORY_IDS["education"] == "27"
+
+
+# ---- F-9: paid placement is its own videos.list part --------------------------------------------------
+
+def test_paid_placement_part_is_requested():
+    _, _, fake = check()
+    url = [c[1] for c in fake.calls if urlsplit(c[1]).path.endswith("/videos")][0]
+    parts = parse_qs(urlsplit(url).query)["part"][0].split(",")
+    assert "paidProductPlacementDetails" in parts
+
+
+def test_paid_placement_true_at_top_level_fails_when_expected_false():
+    video = good_video()
+    video["paidProductPlacementDetails"] = {"hasPaidProductPlacement": True}
+    report, by, _ = check(fake=Fake(video=video))
+    assert by["paid_promotion"].status == "FAIL" and not report.ready
+
+
+def test_paid_placement_false_at_top_level_passes_and_true_is_expected_when_declared():
+    video = good_video()
+    video["paidProductPlacementDetails"] = {"hasPaidProductPlacement": False}
+    assert check(fake=Fake(video=video))[1]["paid_promotion"].status == "PASS"
+    video["paidProductPlacementDetails"] = {"hasPaidProductPlacement": True}
+    assert check(expected(paid_promotion=True), Fake(video=video))[1]["paid_promotion"].status == "PASS"
+
+
+def test_paid_placement_key_absent_is_false_only_when_the_other_parts_came_back():
+    _, by, _ = check()  # good_video has snippet, status and contentDetails but no paid key
+    assert by["paid_promotion"].status == "PASS"
+    partial = {"id": VID, "snippet": good_video()["snippet"]}  # status and contentDetails missing: cannot trust absence
+    _, by, _ = check(fake=Fake(video=partial))
+    assert by["paid_promotion"].status == "UNCHECKED"
+
+
+def test_paid_placement_under_the_wrong_key_is_never_a_silent_pass():
+    video = good_video()
+    video["status"]["paidProductPlacementDetails"] = {"hasPaidProductPlacement": True}
+    report, by, _ = check(fake=Fake(video=video))
+    assert by["paid_promotion"].status == "UNCHECKED"
+    assert "unexpected" in by["paid_promotion"].detail and not report.ready
+
+
+def test_license_missing_is_unchecked_not_fail_or_pass():
+    video = good_video()
+    del video["status"]["license"]
+    _, by, _ = check(fake=Fake(video=video))
+    assert by["license"].status == "UNCHECKED"
+
+
+# ---- F-10: thumbnail comparison ------------------------------------------------------------------------
+
+def png(img) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def flat(color) -> bytes:
+    return png(Image.new("RGB", (160, 90), color))
+
+
+def checker() -> bytes:
+    img = Image.new("RGB", (160, 90))
+    img.putdata([(255, 255, 255) if ((x // 20) + (y // 15)) % 2 else (0, 0, 0) for y in range(90) for x in range(160)])
+    return png(img)
+
+
+def cells(flipped_rows: int) -> bytes:
+    """A 9x8 picture blown up to 160x90: every row falls left to right (all dHash bits 1), except the first
+    `flipped_rows` rows, which rise (bits 0). Few pixels differ by little: the mean difference stays tiny while
+    the horizontal dHash moves by 8 bits per flipped row."""
+    img = Image.new("L", (9, 8))
+    img.putdata([(152 + 6 * x) if y < flipped_rows else (200 - 6 * x) for y in range(8) for x in range(9)])
+    return png(img.resize((160, 90), Image.NEAREST).convert("RGB"))
+
+
+def thumb_check(tmp_path, local: bytes, remote: bytes, video=None):
+    p = tmp_path / "local.png"
+    p.write_bytes(local)
+    fake = Fake(video=video)
+    fake.thumb_bytes = remote
+    return check(expected(thumbnail=p), fake)[1]["thumbnail"]
+
+
+def test_identical_images_pass(tmp_path):
+    assert thumb_check(tmp_path, checker(), checker()).status == "PASS"
+
+
+@pytest.mark.parametrize("a,b", [
+    ((255, 0, 0), (0, 0, 255)),      # flat red vs flat blue: both hash to zero in a horizontal dHash
+    ((0, 0, 0), (255, 255, 255)),
+])
+def test_different_flat_images_fail(tmp_path, a, b):
+    assert thumb_check(tmp_path, flat(a), flat(b)).status == "FAIL"
+
+
+def test_the_same_flat_image_passes_after_jpeg(tmp_path):
+    buf = io.BytesIO()
+    Image.open(io.BytesIO(flat((200, 30, 30)))).resize((1280, 720)).save(buf, "JPEG", quality=60)
+    assert thumb_check(tmp_path, flat((200, 30, 30)), buf.getvalue()).status == "PASS"
+
+
+def test_flat_versus_gradient_fails(tmp_path):
+    assert thumb_check(tmp_path, flat((128, 128, 128)), gradient()).status == "FAIL"
+    assert thumb_check(tmp_path, gradient(), flat((128, 128, 128))).status == "FAIL"
+
+
+def test_different_pictures_fail(tmp_path):
+    assert thumb_check(tmp_path, checker(), gradient()).status == "FAIL"
+    assert thumb_check(tmp_path, gradient(), gradient(invert=True)).status == "FAIL"
+
+
+def test_dhash_distance_threshold_is_enforced_when_everything_else_is_close(tmp_path):
+    ok = thumb_check(tmp_path, cells(0), cells(1))      # 8 bits differ
+    assert ok.status == "PASS", ok.detail
+    bad = thumb_check(tmp_path, cells(0), cells(2))     # 16 bits differ, pixels still almost the same
+    assert bad.status == "FAIL" and "dHash" in bad.detail
+
+
+def test_vertical_order_matters_too(tmp_path):
+    a = Image.new("L", (160, 90))
+    a.putdata([int(255 * y / 89) for y in range(90) for x in range(160)])
+    b = Image.new("L", (160, 90))
+    b.putdata([255 - int(255 * y / 89) for y in range(90) for x in range(160)])
+    assert thumb_check(tmp_path, png(a.convert("RGB")), png(b.convert("RGB"))).status == "FAIL"
+
+
+def test_letterboxed_43_thumbnail_is_unchecked_never_pass(tmp_path):
+    video = good_video()
+    video["snippet"]["thumbnails"] = {"high": {"url": "https://i.ytimg.com/vi/x/hqdefault.jpg", "width": 480, "height": 360}}
+    box = Image.new("RGB", (480, 360), (0, 0, 0))
+    box.paste(Image.open(io.BytesIO(gradient())).resize((480, 270)), (0, 45))
+    r = thumb_check(tmp_path, gradient(), png(box), video)
+    assert r.status == "UNCHECKED" and "letterbox" in r.detail and "by eye" in r.detail
+
+
+def test_undecodable_remote_image_is_unchecked(tmp_path):
+    assert thumb_check(tmp_path, gradient(), b"not an image").status == "UNCHECKED"
+
+
+# ---- F-1, F-2: response sanity -------------------------------------------------------------------------
+
+def test_a_response_for_another_video_id_is_refused():
+    video = good_video()
+    video["id"] = "zzzzzzzzzzz"
+    with pytest.raises(yv.VerifyError, match="zzzzzzzzzzz"):
+        check(fake=Fake(video=video))
+
+
+@pytest.mark.parametrize("items", [[None], ["x"], [[]], [{"id": VID, "snippet": []}], [{"id": VID, "snippet": {"thumbnails": []}}]])
+def test_odd_response_shapes_are_a_clean_error_not_a_traceback(items):
+    with pytest.raises(yv.VerifyError):
+        check(fake=Fake(items=items))
+
+
+def test_top_level_list_json_is_a_clean_error():
+    class ListHttp:
+        def __call__(self, method, url, headers, body=None):
+            return yv.HttpResponse(200, b"[1,2]")
+    with pytest.raises(yv.VerifyError):
+        yv.check_video(expected(), VID, ListHttp(), "t")
+
+
+# ---- F-5: recording date offsets; F-8: real booleans ---------------------------------------------------
+
+@pytest.mark.parametrize("stamp,ok", [
+    ("2026-11-20T23:30:00-05:00", False),   # that is 2026-11-21 04:30 UTC: the date part alone would wrongly pass
+    ("2026-11-21T02:00:00+05:00", True),    # that is 2026-11-20 21:00 UTC: the date part alone would wrongly fail
+])
+def test_recording_date_converts_offsets_to_utc_before_comparing(stamp, ok):
+    video = good_video()
+    video["recordingDetails"]["recordingDate"] = stamp
+    assert (check(fake=Fake(video=video))[1]["recording_date"].status == "PASS") is ok
+
+
+@pytest.mark.parametrize("field,path", [("embeddable", ("status", "embeddable")), ("public_stats", ("status", "publicStatsViewable"))])
+def test_integer_one_is_not_the_boolean_true(field, path):
+    video = good_video()
+    set_(path, 1)(video)
+    assert check(fake=Fake(video=video))[1][field].status == "FAIL"

@@ -175,3 +175,16 @@ def test_missing_metadata_is_a_usage_error(env):
 def test_malformed_video_id_is_refused_before_any_request(env):
     r = runner.invoke(app, ["verify-youtube", "99", "--video-id", "../x?y=1"])
     assert r.exit_code == 2 and env.fake.calls == []
+
+
+@pytest.mark.parametrize("value", ["2026-12-08T10:00:00", "2026-12-08", "not a time"])
+def test_expect_publish_at_without_an_offset_is_a_usage_error(env, value):
+    r = invoke("--expect-publish-at", value)
+    assert r.exit_code == 2 and "offset" in r.output
+    assert env.fake.calls == []
+
+
+def test_response_for_another_video_is_not_ready(env):
+    env.video["id"] = "zzzzzzzzzzz"
+    r = invoke()
+    assert r.exit_code == 1 and "zzzzzzzzzzz" in r.output

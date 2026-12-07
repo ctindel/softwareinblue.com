@@ -96,7 +96,7 @@ def test_error_for_a_bad_token_file_does_not_contain_its_secrets(token_path):
 
 
 def test_corrupt_token_json_is_refused(token_path):
-    token_path.parent.mkdir(parents=True)
+    token_path.parent.mkdir(parents=True, mode=0o700)
     token_path.write_text("{not json")
     os.chmod(token_path, 0o600)
     with pytest.raises(yv.AuthSetupError, match="login"):
@@ -300,3 +300,167 @@ def test_rendered_report_never_contains_the_token():
 
 def test_default_channel_constant_is_the_show_channel():
     assert yv.DEFAULT_CHANNEL_ID == CHANNEL
+
+
+# ---- F-11 / F-6: the token directory ----------------------------------------------------------------
+
+def test_save_token_tightens_an_existing_wide_directory(token_path):
+    token_path.parent.mkdir(parents=True)
+    os.chmod(token_path.parent, 0o755)
+    yv.save_token(token_path, {"access_token": ACCESS, "refresh_token": REFRESH, "expires_at": 1.0})
+    assert stat.S_IMODE(token_path.parent.stat().st_mode) == 0o700
+
+
+def test_save_token_refuses_a_symlinked_directory(token_path, tmp_path):
+    real = tmp_path / "realdir"
+    real.mkdir(mode=0o700)
+    token_path.parent.symlink_to(real)
+    with pytest.raises(yv.AuthSetupError, match="directory"):
+        yv.save_token(token_path, {"access_token": ACCESS})
+    assert list(real.iterdir()) == []
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o770, 0o705])
+def test_load_token_refuses_a_group_or_world_accessible_directory(token_path, mode):
+    write_token(token_path, expires_at=1.0)
+    os.chmod(token_path.parent, mode)
+    with pytest.raises(yv.AuthSetupError, match="chmod 700"):
+        yv.load_token(token_path)
+
+
+# ---- F-3: token-shaped strings are scrubbed even when not passed in ------------------------------------
+
+@pytest.mark.parametrize("secret", [
+    "ya29.a0AfH6SMBxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "1//0gAbCdEfGhIjKlMnOpQrStUvWxYz0123456789",
+    "GOCSPX-AbCdEfGhIjKlMnOpQrStUv",
+    "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.c2lnbmF0dXJlLXZhbHVl",
+    "4/0AX4XfWhAbCdEfGhIjKlMnOpQrStUvWx",
+])
+def test_scrub_removes_token_shapes_without_being_told_the_value(secret):
+    out = yv.scrub(f"oops: {secret} happened")
+    assert secret not in out and "oops" in out
+    assert secret not in yv.scrub_lines(f"a\n{secret}\nb")
+
+
+def test_scrub_removes_bearer_values():
+    assert "abc123XYZ" not in yv.scrub("Authorization: Bearer abc123XYZ-def")
+    assert "abc123XYZ" not in yv.scrub("sent Bearer abc123XYZ-def to host")
+
+
+def test_scrub_leaves_ordinary_text_alone():
+    assert yv.scrub("Episode 46 | Jenny White: 1:00:08 on 2026-12-08") == "Episode 46 | Jenny White: 1:00:08 on 2026-12-08"
+
+
+# ---- F-4: the real urllib client, against a loopback server --------------------------------------------
+
+import http.server
+import threading
+
+
+class _Server:
+    def __init__(self):
+        outer = self
+        self.paths = []
+        self.auth = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                outer.paths.append(self.path)
+                outer.auth.append(self.headers.get("Authorization"))
+                if self.path == "/redirect":
+                    self.send_response(302)
+                    self.send_header("Location", "/landed")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                body = b"x" * 5000 if self.path == "/big" else b"ok"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        self.srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        self.t = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.t.start()
+
+    def close(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+@pytest.fixture
+def server():
+    s = _Server()
+    yield s
+    s.close()
+
+
+def test_urllib_http_does_not_follow_redirects(server):
+    r = yv.urllib_http("GET", server.base + "/redirect", {})
+    assert r.status == 302
+    assert server.paths == ["/redirect"]  # the Location was never requested (a bearer would have travelled with it)
+
+
+def test_urllib_http_never_sends_a_bearer_to_a_non_google_host(server):
+    yv.urllib_http("GET", server.base + "/x", {"Authorization": "Bearer secret-value", "Accept": "x"})
+    assert server.auth == [None]
+
+
+def test_urllib_http_caps_the_body_it_reads(server, monkeypatch):
+    monkeypatch.setattr(yv, "MAX_THUMB_BYTES", 100)
+    r = yv.urllib_http("GET", server.base + "/big", {})
+    assert len(r.body) == 101  # cap + 1, enough for the caller to see it was too large
+
+
+def test_urllib_http_uses_a_timeout(server, monkeypatch):
+    import urllib.request
+    seen = {}
+    real = urllib.request.OpenerDirector.open
+
+    def spy(self, req, data=None, timeout=None):
+        seen["timeout"] = timeout
+        return real(self, req, data, timeout) if timeout is not None else real(self, req, data)
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", spy)
+    yv.urllib_http("GET", server.base + "/x", {})
+    assert seen["timeout"] == 30
+
+
+# ---- F-7: the loopback listener ----------------------------------------------------------------------------
+
+def test_listener_ignores_redirects_with_the_wrong_state_and_keeps_waiting():
+    import urllib.request
+    lst = yv.LoopbackListener()
+    lst.set_expected_state("right")
+    result = {}
+    t = threading.Thread(target=lambda: result.update(lst.wait_for_redirect(10)))
+    t.start()
+    try:
+        urllib.request.urlopen(lst.redirect_uri + "/?error=access_denied&state=forged", timeout=5).read()
+        urllib.request.urlopen(lst.redirect_uri + "/?code=abc&state=right", timeout=5).read()
+        t.join(10)
+    finally:
+        lst.close()
+    assert result["code"] == ["abc"]
+
+
+def test_login_tells_the_listener_which_state_to_expect(token_path, client_file):
+    seen = {}
+
+    class L(FakeListener):
+        def set_expected_state(self, s):
+            seen["state"] = s
+
+    listener = L(lambda st: {"code": [CODE], "state": [st]})
+    http = TokenHttp(200, {"access_token": ACCESS, "refresh_token": REFRESH, "expires_in": 3599})
+
+    def open_url(url):
+        listener.state = parse_qs(urlsplit(url).query)["state"][0]
+
+    yv.login(http, client_file, token_path, open_url=open_url, listener=listener, now=lambda: 1.0)
+    assert seen["state"] == listener.state
