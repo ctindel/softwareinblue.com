@@ -484,6 +484,9 @@ class Driver:
             elif self.sched_advanced:
                 self.stop("readback refused: the schedule inputs are not on the final screen", "readback")
 
+    def _on_review(self) -> bool:
+        return "Review and publish" in self.page.inner_text("body")
+
     def _summary_shows(self, what: str, expected: str) -> bool:
         """The Review step is a summary (live), not inputs: the title / the start of the description must be shown."""
         if what == "title":
@@ -494,10 +497,14 @@ class Driver:
         body = " ".join(self.page.inner_text("body").split())
         return bool(needle) and " ".join(needle.split()) in body
 
-    def reach_final(self, spec: "Spec") -> str:
+    def reach_final(self, spec: "Spec") -> Optional[str]:
+        """The final button's selector, or None when a draft was already saved by Next (seen live: the Review step
+        is 'Review and publish' with only Back and Publish; the draft exists from the moment Next was clicked)."""
         final = FINAL_SCHEDULE if spec.publish_at is not None else SAVE_DRAFT
         self.wait_upload_done()
         for _ in range(4):
+            if spec.publish_at is None and self.count(final) == 0 and self.advanced and self._on_review():
+                return None
             if spec.publish_at is not None and self.sched is None and self.count(SCHED_RADIO) == 1:
                 self.set_schedule(spec.publish_at)
             if self.count(final) == 1:
@@ -530,8 +537,17 @@ class Driver:
             self.progress(self.check_wait())
             self.sleep(POLL_SECONDS)
 
-    def submit(self, spec: "Spec", final: str) -> dict:
+    def submit(self, spec: "Spec", final: Optional[str]) -> dict:
         self.wait_upload_done()
+        if final is None:  # draft saved by Next: read the Review summary back, click nothing, prove it from the list
+            self.final_readback(spec)
+            self.log("[submit] draft saved by Next; Publish was not touched")
+            try:
+                return self.confirm(spec)
+            except Stop:
+                raise
+            except Exception as e:
+                self.stop(f"{UNPROVEN}; {type(e).__name__}: {redact(str(e))[:200]}", "unproven")
         self.wait_enabled(final)
         label = (self.one(final, "final button").inner_text(timeout=2000) or "").strip()
         allowed = ("Schedule",) if spec.publish_at is not None else DRAFT_LABELS

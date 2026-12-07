@@ -865,3 +865,16 @@ def test_live_a_draft_saved_by_next_still_needs_the_list_proof(tmp_path):
 def test_live_publish_is_never_clicked_even_when_it_is_the_only_button_on_review(tmp_path):
     page, err, _ = drive(tmp_path, publish_at="default", draft_autosave=True, draft_button=False)
     assert clicked(page, "Publish") == []
+
+
+def test_live_an_episode_id_in_a_wizard_url_is_not_proof(tmp_path):
+    # The wizard URL carries the draft id from the moment the upload starts; only /details or the list proves a save.
+    page = FakeSpotify(draft_autosave=True, draft_button=False, post_click="nothing")
+    orig = page._next
+
+    def next_with_id_url():
+        orig()()
+        page.url = f"{up.SHOW_PREFIX}/episode/{EP_ID}/wizard"
+    page._next = lambda: next_with_id_url
+    page, err, _ = drive(tmp_path, page, publish_at=None)
+    assert isinstance(err, up.Stop) and UNPROVEN in str(err)
