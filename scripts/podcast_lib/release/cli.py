@@ -403,6 +403,30 @@ def _mint(ctx: Context, state: ReleaseState, steps: list[Step], for_: list[str])
     typer.echo("token printed on the terminal")
 
 
+@app.command("lookup-recorded-on")
+def lookup_recorded_on(episode: int = typer.Argument(...)) -> None:
+    """Search your primary Google Calendar (read-only) for the recording date and cache the candidates.
+
+    Run only when you ask for it: `intake`, `advance` and `status` never call the calendar. Nothing is stored
+    in the metadata; confirm a date with `answer <EPISODE> recorded_on YYYY-MM-DD`.
+    """
+    ctx, state, _steps = _open_readonly(episode)
+    try:
+        rec = intake_mod.lookup_recorded_on(ctx, state)
+    except intake_mod.IntakeError as e:
+        typer.echo(f"refused: {e}", err=True)
+        raise typer.Exit(1)
+    if rec["error"]:
+        typer.echo(f"note: {rec['error']}")
+    if not rec["candidates"]:
+        typer.echo(f"calendar lookup found nothing between {rec['window'][0]} and {rec['window'][1]}; "
+                   f"give the date: answer {episode} recorded_on YYYY-MM-DD")
+    for c in rec["candidates"]:
+        typer.echo(f"  {c['date']}  {c['title']}  [{c['reason']}]")
+    typer.echo(f"nothing is stored. Confirm one or give the date: python3 -m scripts.podcast_lib.release answer "
+               f"{episode} recorded_on YYYY-MM-DD")
+
+
 @app.command("intake")
 def intake(
     episode: int = typer.Argument(...),

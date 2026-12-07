@@ -8,10 +8,14 @@ Guarantees (each pinned by tests/test_calendar_lookup.py):
 - Read only. The only argv ever built or run is `calendar events list --params <json>` on the PRIMARY
   calendar (`gws_runner` refuses any other shape). No insert/update/delete/patch/move/import/quickAdd, and no
   `gws auth`.
-- Private. The request asks only for summary, status, start, end and description; the result carries a
-  redacted title and a short generated reason. Attendees, emails, meeting links, phone numbers, locations and
-  the description text itself are never requested for output and never returned.
-- Loud. A failed query is returned as `LookupResult.error` (redacted text); the caller shows it and still asks.
+- Private. The request asks only for summary, status, start and end (no description: a Calendar search `q`
+  matches descriptions server-side, but the text is never fetched). The result carries a scrubbed title
+  (links, emails and numbers removed), a New York date, a minute-precision start and a generated reason.
+  Attendees, meeting links, phone numbers and locations are never requested and never returned.
+- Loud. A failed query is returned as `LookupResult.error` (scrubbed: tokens, config paths, home dir, emails
+  removed, length capped); the caller shows it and still asks.
+- Explicit. Nothing in this module runs by itself: `release lookup-recorded-on` is the only caller, and
+  `release intake/advance/status` never run it (they read its cache).
 
 Known gws behaviour (RISK, owner action): every gws call refreshes `token_cache.json` in the config dir
 (benign), and gws once DELETED an undecryptable `credentials.enc`. Back up the config dir
@@ -45,10 +49,32 @@ MAX_CANDIDATES = 5
 GWS_TIMEOUT_S = 30
 SHOW_TERMS = ("Software in Blue", "SIB")
 TITLE_WORDS = ("software in blue", "sib", "podcast", "recording")
-FIELDS = "items(summary,status,start,end,description)"  # no attendees, links, locations, organizer
+FIELDS = "items(summary,status,start,end)"  # only what is used: no description, attendees, links, locations
 _PARAM_KEYS = {"calendarId", "timeMin", "timeMax", "q", "singleEvents", "orderBy", "maxResults", "fields"}
 
 CalendarRunner = Callable[[list[str]], Any]
+
+
+_SECRET_PATTERNS = (
+    (re.compile(r"eyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]{5,}"), "<token>"),   # JWT
+    (re.compile(r"ya29\.[\w.-]+"), "<token>"),                          # Google access token
+    (re.compile(r"GOCSPX-[\w-]+"), "<token>"),                           # OAuth client secret
+    (re.compile(r"(?<![\w/])1//[\w.-]+"), "<token>"),                    # Google refresh token
+    (re.compile(r"(?i)\bBearer\s+\S+"), "Bearer <token>"),
+    (re.compile(r"\S*\.config/gws-[^\s'\",;)]*"), "<gws-config>"),       # credentials and token cache paths
+)
+MAX_ERROR_CHARS = 200
+
+
+def scrub_error(text: str) -> str:
+    """Make gws failure text safe to print: no tokens, config paths, home directory or emails; capped."""
+    text = str(text)[:4096]
+    for rx, rep in _SECRET_PATTERNS:
+        text = rx.sub(rep, text)
+    for home in {os.environ.get("HOME", ""), str(Path.home())} - {"", "/"}:
+        text = text.replace(home, "~")
+    text = _EMAIL.sub("[link]", text)
+    return " ".join(redact(text).split())[:MAX_ERROR_CHARS]
 
 
 class CalendarLookupError(Exception):
@@ -93,8 +119,7 @@ def gws_runner(config: Optional[Path] = None) -> CalendarRunner:
         except OSError as e:
             raise CalendarLookupError(f"cannot run gws: {type(e).__name__}") from e
         if proc.returncode != 0:
-            tail = redact((proc.stderr or proc.stdout).strip())[-300:]
-            raise CalendarLookupError(f"gws calendar events list failed: {tail}")
+            raise CalendarLookupError(f"gws calendar events list failed: {scrub_error((proc.stderr or proc.stdout).strip())}")
         text = proc.stdout.strip()
         if not text:
             return {}
@@ -135,10 +160,14 @@ def _word(term: str) -> re.Pattern[str]:
     return re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.IGNORECASE)
 
 
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _SCRUB = (
-    (re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+"), "[removed]"),
-    (re.compile(r"(?i)\b(?:https?://|www\.|tel:|mailto:)\S+"), "[removed]"),
-    (re.compile(r"\+?\d[\d\s().-]{6,}\d"), "[removed]"),
+    (re.compile(r"(?i)\b(?:https?://|www\.|tel:|mailto:)\S+"), "[link]"),
+    (_EMAIL, "[link]"),
+    # any host-looking token (label.label, with or without a path or query): meet.google.com/x, zoom.us/j/1?pwd=2
+    (re.compile(r"(?<![\w@])(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24}(?:[/:?#]\S*)?"), "[link]"),
+    (re.compile(r"(?<!\d)(?!\d{4}-\d{2}-\d{2}\b)\+?\d[\d\s().-]{6,}\d"), "[number]"),  # phones, meeting ids
+    (re.compile(r"\b\d{6,}\b"), "[number]"),                                                # PINs
 )
 
 
@@ -148,14 +177,15 @@ def _scrub(text: str) -> str:
     return " ".join(text.split())[:120]
 
 
-def _start(event: dict[str, Any]) -> Optional[tuple[date, str]]:
-    """(New York date, the raw start text) or None when the event has no readable start."""
+def _start(event: dict[str, Any]) -> Optional[tuple[date, str, str]]:
+    """(New York date, display start, raw start) or None. The display start is the date for an all-day event,
+    else the New York local time to the minute; the raw timestamp is only used to tell events apart."""
     raw = event.get("start")
     if not isinstance(raw, dict):
         return None
     if isinstance(raw.get("date"), str):  # all-day: the date is already local
         try:
-            return date.fromisoformat(raw["date"]), raw["date"]
+            return date.fromisoformat(raw["date"]), raw["date"], raw["date"]
         except ValueError:
             return None
     text = raw.get("dateTime")
@@ -167,7 +197,8 @@ def _start(event: dict[str, Any]) -> Optional[tuple[date, str]]:
         return None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=TZ)
-    return dt.astimezone(TZ).date(), text
+    local = dt.astimezone(TZ)
+    return local.date(), local.strftime("%Y-%m-%dT%H:%M"), text
 
 
 @dataclass
@@ -188,13 +219,11 @@ def _add(hits: dict[tuple[str, str], _Hit], event: Any, q: Optional[str], guest_
     if parsed is None or not (lo <= parsed[0] <= hi):
         return
     title = event.get("summary") if isinstance(event.get("summary"), str) else ""
-    desc = event.get("description") if isinstance(event.get("description"), str) else ""
     reasons: list[str] = []
     guest = False
     for term in guest_terms:
-        where = ("the title" if _word(term).search(title) else "the description" if _word(term).search(desc) else None)
-        if where:
-            reasons.append(f"'{term}' is in {where}")
+        if _word(term).search(title):
+            reasons.append(f"'{term}' is in the title")
         elif q == term:
             reasons.append(f"calendar search for '{term}' matched it")
         else:
@@ -207,7 +236,7 @@ def _add(hits: dict[tuple[str, str], _Hit], event: Any, q: Optional[str], guest_
         reasons.append(f"calendar search for '{q}' matched it")
     if not reasons:
         return
-    key = (parsed[1], title)
+    key = (parsed[2], title)
     hit = hits.setdefault(key, _Hit(parsed[0], parsed[1], _scrub(title), reasons=[]))
     hit.guest |= guest
     hit.title_match |= bool(title_hit)
@@ -234,10 +263,10 @@ def find_recording_candidates(*, guest_name: Optional[str], company: Optional[st
             if not isinstance(items, list):
                 raise CalendarLookupError("gws returned items that are not a list")
         except CalendarLookupError as e:
-            failures.append(f"{label}: {redact(str(e))[:200]}")
+            failures.append(f"{label}: {scrub_error(e)}")
             continue
         except Exception as e:  # a runner bug must degrade to "ask the owner", not abort intake
-            failures.append(f"{label}: {type(e).__name__}: {redact(str(e))[:200]}")
+            failures.append(f"{label}: {type(e).__name__}: {scrub_error(e)}")
             continue
         for event in items:
             _add(hits, event, q, guest_terms, lo, hi)
