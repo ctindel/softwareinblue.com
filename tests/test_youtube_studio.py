@@ -72,6 +72,8 @@ class FakeLocator:
     def click(self) -> None:
         self.page.clicks.append(self.key)
         self.page.on_click(self.key)
+        if self.key == "show_more":  # Show more reveals the advanced fields, the language box among them
+            self.page.visible.add("language_box")
         if self.key.startswith("visibility_") or self.key == "not_made_for_kids":
             self.page.checked = {k for k in self.page.checked if not k.startswith("visibility_")}
             self.page.checked.add(self.key)
@@ -99,6 +101,31 @@ class FakeLocator:
     def wait_for(self, state: str, timeout: int) -> None:
         if self.key not in self.page.visible:
             raise TimeoutError(f"{self.key} never became {state} within {timeout} ms")
+
+
+class FakeOption:
+    """The language list's options, looked up by role and exact label. Clicking one shows its label in the box."""
+
+    def __init__(self, page: "FakePage", name) -> None:
+        self.page = page
+        self.name = name
+
+    @property
+    def first(self) -> "FakeOption":
+        return self
+
+    def _matches(self) -> list[str]:
+        return [o for o in self.page.language_options if self.name.search(o)]
+
+    def count(self) -> int:
+        return len(self._matches())
+
+    def click(self) -> None:
+        self.page.clicks.append("language_option")
+        label = self._matches()[0]
+        self.page.language_choices.append(label)
+        if self.page.language_sticks:
+            self.page.values["language_box"] = label
 
 
 class _FileChooser:
@@ -145,6 +172,9 @@ class FakePage:
         self.counts: dict[str, int] = {}  # how many elements a SELECTORS key matches (default: 1 if present)
         self.hrefs: list[str] = []  # the page's links (a[href]), for the channel check
         self.rows: list[FakeRow] = []  # the Content list's rows
+        self.language_options = ["English (United Kingdom)", "English (United States)", "English", "Spanish"]
+        self.language_choices: list[str] = []  # the labels of the options that were clicked
+        self.language_sticks = True  # False: a click on an option does not change what the box shows
 
     def get_by_role(self, role: str, name=None) -> FakeLocator:
         if role in ("dialog", "alertdialog") and name is None:  # the driver lists every dialog and reads each one
@@ -153,6 +183,8 @@ class FakePage:
             return FakeRowList(self)
         if role == "link":
             raise AssertionError("the video link must be looked up inside the upload dialog, never on the page")
+        if role == "option":  # the language list's entries: the label is chosen by the driver, not a SELECTORS key
+            return FakeOption(self, name)
         return FakeLocator(self, _key_for(role, name.pattern))
 
     def locator(self, css: str):
@@ -375,8 +407,9 @@ def _signed_in_studio(url: str = "https://studio.youtube.com/") -> FakePage:
     p.present |= {"create_button", "file_input", "title_box", "description_box", "thumbnail_button",
                   "not_made_for_kids", "next_button", "visibility_private", "visibility_unlisted",
                   "visibility_public", "visibility_schedule", "schedule_date", "schedule_time",
-                  "final_button", "upload_menu_item", "upload_dialog", "video_link", "thumbnail_image"}
-    p.visible |= {"create_button", "upload_menu_item", "title_box", "upload_dialog", "video_link"}
+                  "final_button", "upload_menu_item", "upload_dialog", "video_link", "thumbnail_image",
+                  "show_more", "language_box"}
+    p.visible |= {"create_button", "upload_menu_item", "title_box", "upload_dialog", "video_link", "show_more"}
     p.enabled |= {"next_button", "final_button", "create_button"}
     p.attrs[("video_link", "href")] = "https://youtu.be/AAAAAAAAAAA"
     return p
@@ -1951,10 +1984,11 @@ def test_each_blocking_word_alone_stops_an_otherwise_announcement_dialog(word):
 RESUME_ID = "AAAAAAAAAAA"
 RESUME_CHANNEL = "UC" + "d" * 22
 RESUME_CLICKS = {"edit_save", "thumbnail_button", "not_made_for_kids", "visibility_private", "visibility_unlisted",
-                 "visibility_public", "visibility_schedule", "visibility_done"}
+                 "visibility_public", "visibility_schedule", "visibility_done", "show_more", "language_box",
+                 "language_option"}
 RESUME_PRESENT = {"title_box", "description_box", "thumbnail_button", "thumbnail_image", "not_made_for_kids",
                   "visibility_private", "visibility_unlisted", "visibility_public", "visibility_schedule",
-                  "schedule_date", "schedule_time", "edit_save"}
+                  "schedule_date", "schedule_time", "edit_save", "show_more", "language_box"}
 
 
 def _resume_spec(paths, **kw) -> ys.ResumeSpec:
@@ -1976,7 +2010,7 @@ def _draft_page(*, list_channel=RESUME_CHANNEL, rows=None, edit_path=None, first
     loads after Save show `after_save_body`."""
     p = FakePage()
     p.present |= RESUME_PRESENT | {"create_button"}
-    p.visible |= {"title_box", "description_box", "create_button"}
+    p.visible |= {"title_box", "description_box", "create_button", "show_more"}
     p.enabled |= {"edit_save"}
     p.rows = list(rows) if rows is not None else [_draft_row()]
     edit_loads = {"n": 0}
@@ -2470,3 +2504,132 @@ def test_the_named_reason_for_each_refusal_is_pinned(paths, cells, message):
     with pytest.raises(StudioError) as exc:
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
     assert message in exc.value.detail and page.fills == []
+
+
+# ---------------------------------------------------------------------------
+# Title and description language (Details step, under Show more). The tag comes from the metadata
+# (youtube_settings(...).language); Studio's option label comes from one explicit map. Real labels are unverified.
+# ---------------------------------------------------------------------------
+
+LANGUAGE_CLICKS = ["show_more", "language_box", "language_option"]
+PUBLISH_CONTROLS = {"final_button", "edit_save", "visibility_public", "visibility_unlisted", "visibility_private",
+                    "visibility_schedule", "visibility_done"}
+
+
+def _clicks_around_language(clicks: list[str]) -> list[str]:
+    """The clicks from Show more through the chosen option, which must be consecutive."""
+    start = clicks.index("show_more")
+    return clicks[start:start + len(LANGUAGE_CLICKS)]
+
+
+def test_the_language_tag_maps_to_studios_option_label_and_an_unknown_tag_is_refused_by_name():
+    """Why: a wrong guess would label the video in the wrong language for every viewer's caption and search."""
+    assert ys.studio_language_label("en-US") == "English (United States)"
+    assert ys.studio_language_label("en-GB") == "English (United Kingdom)"
+    with pytest.raises(ys.SpecError) as exc:
+        ys.studio_language_label("xx-YY")
+    assert "xx-YY" in str(exc.value)
+
+
+def test_an_upload_picks_the_language_option_for_the_metadata_tag_and_reads_it_back(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, language="en-US"), launch=_launch_with(page))
+    assert page.language_choices == ["English (United States)"]  # not "English", not the first en-* option
+    assert _clicks_around_language(page.clicks) == LANGUAGE_CLICKS
+    assert page.values["language_box"] == "English (United States)"
+
+
+def test_the_other_english_tag_picks_the_other_option(paths):
+    """Why: proves the choice follows the tag, not a hard-coded label."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, language="en-GB"), launch=_launch_with(page))
+    assert page.language_choices == ["English (United Kingdom)"]
+
+
+def test_the_language_is_set_on_the_details_step_before_next(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert page.clicks.index("language_option") < page.clicks.index("next_button")
+
+
+def test_show_more_is_not_clicked_when_the_language_box_is_already_showing(paths):
+    page = _signed_in_studio()
+    page.visible.add("language_box")
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert "show_more" not in page.clicks and page.language_choices == ["English (United States)"]
+
+
+def test_a_language_that_does_not_read_back_is_a_failure_naming_both_labels(paths):
+    """Why: a dropdown that silently kept 'Spanish' would publish with the wrong language and nobody would see it."""
+    page = _signed_in_studio()
+    page.language_sticks = False
+    page.values["language_box"] = "Spanish"
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language"
+    assert "English (United States)" in exc.value.detail and "Spanish" in exc.value.detail
+    assert "next_button" not in page.clicks  # stopped on the details step, nothing later was done
+
+
+def test_a_missing_option_is_a_failure_and_no_other_option_is_tried(paths):
+    page = _signed_in_studio()
+    page.language_options = ["English (United Kingdom)", "English"]
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language" and "English (United States)" in exc.value.detail
+    assert "language_option" not in page.clicks
+
+
+def test_two_matching_options_are_refused_not_guessed(paths):
+    page = _signed_in_studio()
+    page.language_options = ["English (United States)", "English (United States)"]
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language" and "language_option" not in page.clicks
+
+
+def test_two_language_boxes_are_refused_before_any_click_on_them(paths):
+    page = _signed_in_studio()
+    page.counts["language_box"] = 2
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language" and "language_box" not in page.clicks
+
+
+def test_an_unknown_language_tag_fails_before_a_browser_is_opened(paths):
+    """Why: the map is explicit; a tag it does not know must stop the run, with the tag named, before Studio is touched."""
+    with pytest.raises(ys.SpecError) as exc:
+        ys.upload_video(_spec(paths, language="xx-YY"), launch=_no_launch)
+    assert "xx-YY" in str(exc.value)
+    with pytest.raises(ys.SpecError) as exc:
+        ys.resume_draft(_resume_spec(paths, language="xx-YY"), launch=_no_launch)
+    assert "xx-YY" in str(exc.value)
+
+
+def test_the_language_step_clicks_no_visibility_or_publish_control(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    around = _clicks_around_language(page.clicks)
+    assert around == LANGUAGE_CLICKS and not (set(around) & PUBLISH_CONTROLS)
+
+
+def test_resume_sets_the_language_and_touches_no_other_new_control(paths):
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths, language="en-US"), launch=_launch_with(page))
+    assert page.language_choices == ["English (United States)"]
+    assert _clicks_around_language(page.clicks) == LANGUAGE_CLICKS
+    assert page.clicks.index("language_option") < page.clicks.index("edit_save")
+    assert set(page.clicks) <= RESUME_CLICKS
+
+
+def test_resume_fails_loud_when_the_language_does_not_read_back(paths):
+    page = _draft_page()
+    page.language_sticks = False
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "resume-language" and "edit_save" not in page.clicks

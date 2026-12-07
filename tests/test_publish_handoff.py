@@ -79,7 +79,7 @@ def test_the_checklist_shows_the_non_default_settings_it_was_given():
     assert "Age restriction: on" in text
     assert "Paid promotion: on" in text and "AI disclosure (altered content): on" in text
     assert "License: creative_commons; embedding: off; notify subscribers: off" in text
-    assert "Language: fr; Category: Education" in text
+    assert "Language: fr (set by this run; check it); Category: Education" in text
 
 
 def test_the_default_audience_is_not_made_for_kids():
