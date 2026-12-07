@@ -160,39 +160,63 @@ def test_spotify_publish_runs_detached_and_reports_failure_with_link_and_log(io)
     assert r.steps[0]["message"].startswith("Spotify publish: rc=1") and "spotify_publish.log" in r.steps[0]["message"]
 
 
-def test_spotify_2fa_request_blocks_on_the_user_instead_of_failing(io):
+def _spotify_started(io):
     state = new_state(io, done=("thumbnails",), publish_at="2026-12-08T10:00")
     io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
     advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
-    io.finish("spotify_publish", 1)
-    (io.log_dir / "spotify_publish.log").write_text("Traceback...\nEnter the Spotify verification code: EOFError")
+    return state
+
+
+def test_f17_a_logged_out_profile_blocks_on_the_owner_with_the_login_command(io):
+    """The uploader exits 75 before touching Spotify when the saved profile is logged out: nothing was uploaded,
+    so the engine asks the owner to log in (like youtube's 75) instead of reporting a plain failure."""
+    from scripts.podcast_lib import spotify_cloak_upload as up
+    state = _spotify_started(io)
+    io.finish("spotify_publish", up.EXIT_NOT_LOGGED_IN)
     io.clock.tick(121)
     r = advance(state, STEPS, io.ctx, only=["spotify_publish"])
-    assert r.exit_code == 5 and r.needs_user == ["spotify_2fa_code"]
-    # the code is answered through intake: it lands in a private file, not in state or argv
+    assert r.exit_code == 5 and r.needs_user == ["spotify_login_confirmed"]
+    msg = r.steps[0]["message"]
+    assert f"run: python3 podcast.py publish-episode-spotify {io.ctx.episode} --login" in msg
+    assert state.step("spotify_publish")["status"] == "blocked_on_user"
+
+
+def test_f17_after_the_owner_confirms_the_login_a_new_go_starts_a_new_attempt_without_a_2fa_env(io):
+    from scripts.podcast_lib import spotify_cloak_upload as up
     from scripts.podcast_lib.release import intake
-    intake.answer(io.ctx, state, "spotify_2fa_code", "123456")
-    (io.log_dir / "spotify_publish.rc").unlink()
+    state = _spotify_started(io)
+    io.finish("spotify_publish", up.EXIT_NOT_LOGGED_IN)
+    io.clock.tick(121)
     advance(state, STEPS, io.ctx, only=["spotify_publish"])
-    assert len(io.spawned) == 1       # the first go was spent by the first start: a new attempt needs a new go
+    intake.answer(io.ctx, state, "spotify_login_confirmed", "yes")
+    (io.log_dir / "spotify_publish.rc").unlink()
     advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
     assert len(io.spawned) == 2
-    assert io.spawn_env[1] == {"SPOTIFY_2FA_CODE": "123456"}
-    assert not any("123456" in a for a in io.spawned[1])
-    assert "123456" not in state.path.read_text()
-    assert "123456" not in " ".join(str(v) for v in io.spawned)
-    assert not (io.log_dir / "secrets" / "spotify_2fa_code").exists()      # spent after the spawn
+    assert io.spawn_env[1] in (None, {}) and not state.facts.get("spotify_login_required")
 
 
-def test_a_stale_2fa_word_in_the_log_is_not_a_2fa_request(io):
-    """Only the exact prompt marker counts; a failure that merely mentions 2fa stays a failure."""
+def test_f17_the_login_question_exists_only_while_a_login_is_missing(io):
+    from scripts.podcast_lib.release import intake
     state = new_state(io, done=("thumbnails",), publish_at="2026-12-08T10:00")
-    io.urls[feed.ANCHOR_RSS_URL] = (200, rss(anchor_items(BASE)))
-    advance(state, STEPS, io.ctx, only=["spotify_publish"], go=["spotify_publish"])
-    io.finish("spotify_publish", 1)
-    (io.log_dir / "spotify_publish.log").write_text("selector for 2FA page changed; Zfa")
+    rows = {r["key"] for r in intake.checklist(io.ctx, state)}
+    assert "spotify_login_confirmed" not in rows
+    state.facts["spotify_login_required"] = True
+    rows = {r["key"]: r for r in intake.checklist(io.ctx, state)}
+    assert rows["spotify_login_confirmed"]["status"] == "missing"
+
+
+def test_f17_exit_2_and_a_stale_2fa_word_are_plain_failures(io):
+    """The old 2FA marker is gone: only the exit code decides, and exit 2 (bad arguments) is a failure."""
+    state = _spotify_started(io)
+    io.finish("spotify_publish", 2)
+    (io.log_dir / "spotify_publish.log").write_text("Enter the Spotify verification code: EOFError")
     io.clock.tick(121)
     assert advance(state, STEPS, io.ctx, only=["spotify_publish"]).exit_code == 1
+
+
+def test_f17_the_spotify_child_is_started_without_a_2fa_code_in_its_environment(io):
+    _spotify_started(io)
+    assert io.spawn_env[0] in (None, {})
 
 
 def test_dead_process_without_result_is_a_loud_failure(io):

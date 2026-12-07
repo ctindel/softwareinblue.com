@@ -697,6 +697,10 @@ ITEMS: tuple[Item, ...] = (
     Item("show_notes_confirmed", "Are the show notes in the metadata YAML complete and correct? Spotify's "
          "description save is destructive.", "yes | none", "fact:show_notes_confirmed", ("spotify_publish",),
          kind="confirm", validate=_show_notes),
+    Item("spotify_login_confirmed", "The saved Spotify profile was logged out. In a terminal run "
+         "`python3 podcast.py publish-episode-spotify <N> --login`, log in, then answer yes.", "yes",
+         "fact:spotify_login_confirmed", ("spotify_publish",), kind="confirm", validate=_yes,
+         applies=lambda env: bool(env.state.facts.get("spotify_login_required"))),
     Item("spotify_2fa_code", "Spotify asked for a 2FA code. Enter the code you just received.", "digits",
          "secret:spotify_2fa_code", ("spotify_publish",), validate=_digits,
          applies=lambda env: bool(env.state.facts.get("spotify_2fa_requested"))),
