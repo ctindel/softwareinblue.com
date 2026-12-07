@@ -313,8 +313,10 @@ class Driver:
                 self.stop(f"an episode titled {title!r} already exists on Spotify ({nxt}); not creating another",
                           "existing-title")
 
-    def resume(self, episode_id: str) -> None:
-        """Open the wizard of an existing empty Untitled draft, after verifying it is that and nothing else."""
+    def resume(self, episode_id: str) -> bool:
+        """Open the wizard of an existing empty Untitled draft, after verifying it is that and nothing else.
+
+        Returns True when media is already attached (the wizard opens at Details with an empty title)."""
         self.list_lines()
         row = self.page.evaluate(DRAFT_ROW_JS, episode_id)
         lines = [ln.strip() for ln in (row or "").splitlines() if ln.strip()]
@@ -324,12 +326,18 @@ class Driver:
         self.page.goto(f"{SHOW_PREFIX}/episode/{episode_id}/wizard")
         for _ in range(10):
             self.sleep(3)
-            if self.count(FILE_INPUT) == 1:
+            if self.count(FILE_INPUT) == 1 or self.count(TITLE) == 1:
                 break
-        if self.count(FILE_INPUT) != 1 or self.count(TITLE) != 0:
-            self.stop(f"the wizard of draft {episode_id} is not empty (it has a title or no upload step); "
-                      "refusing to resume it", "resume-refused")
-        self.log(f"[resume] continuing the empty Untitled draft {episode_id}")
+        no_media, attached = self.count(FILE_INPUT) == 1, self.count(TITLE) == 1
+        if no_media == attached:  # both or neither: not a screen we know
+            self.stop(f"the wizard of draft {episode_id} is not empty or not recognised (upload step "
+                      f"{no_media}, details step {attached}); refusing to resume it", "resume-refused")
+        if attached and self.page.locator(TITLE).input_value() != "":
+            self.stop(f"the wizard of draft {episode_id} is not empty: it already has a title; refusing to resume "
+                      "it", "resume-refused")
+        self.log(f"[resume] continuing the empty Untitled draft {episode_id} "
+                 f"({'media already attached' if attached else 'no media yet'})")
+        return attached
 
     def start_upload(self, video: Path, resume: bool = False) -> None:
         if not resume:
@@ -567,13 +575,15 @@ class Driver:
         if (problem := description_problem(spec.description_html)):
             raise Stop(problem)
         self.open_dashboard()
-        if spec.resume_id:
-            self.resume(spec.resume_id)
-        else:
+        attached = self.resume(spec.resume_id) if spec.resume_id else False
+        if not spec.resume_id:
             self.refuse_existing(spec.title)
         if spec.publish_at is not None:
             self.plan_schedule(spec.publish_at)
-        self.start_upload(spec.video, resume=bool(spec.resume_id))
+        if attached:
+            self.deadline = self.now() + UPLOAD_TIMEOUT
+        else:
+            self.start_upload(spec.video, resume=bool(spec.resume_id))
         self.wait_for_details()
         self.fill_details(spec)
         final = self.reach_final(spec)
