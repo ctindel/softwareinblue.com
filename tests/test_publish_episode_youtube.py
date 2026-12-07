@@ -997,3 +997,33 @@ def test_a_metadata_that_cannot_be_read_after_the_record_is_said_not_checkable(r
     r = runner.invoke(app, _args(repo, "--upload"))
     assert r.exit_code == 0 and f"recorded {ID}" in r.stdout
     assert "the video id above is not checkable (the metadata did not load)" in r.stderr
+
+
+# ---- Studio "Title and description language" -------------------------------------------------------------
+
+def test_the_upload_spec_carries_the_metadata_language(repo, monkeypatch):
+    """Why: the Studio step must set what the metadata says, not a constant."""
+    meta = yaml.safe_load(_metadata_path(repo).read_text())
+    meta["youtube"] = {"language": "en-GB"}
+    _metadata_path(repo).write_text(yaml.safe_dump(meta, sort_keys=False))
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0, r.output
+    assert up.calls[0].language == "en-GB"
+
+
+def test_the_upload_spec_language_is_the_show_default_when_the_metadata_says_nothing(repo, monkeypatch):
+    up = _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0, r.output
+    assert up.calls[0].language == "en-US"
+
+
+def test_an_unknown_language_tag_refuses_the_upload_before_the_browser_and_names_the_tag(repo, monkeypatch):
+    meta = yaml.safe_load(_metadata_path(repo).read_text())
+    meta["youtube"] = {"language": "tlh"}
+    _metadata_path(repo).write_text(yaml.safe_dump(meta, sort_keys=False))
+    up = _stub_upload(monkeypatch, Upload(raises=AssertionError("uploaded with an unmapped language")))
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code != 0 and up.calls == []
+    assert "tlh" in r.output

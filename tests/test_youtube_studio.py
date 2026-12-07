@@ -2633,3 +2633,11 @@ def test_resume_fails_loud_when_the_language_does_not_read_back(paths):
     with pytest.raises(StudioError) as exc:
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
     assert exc.value.step == "resume-language" and "edit_save" not in page.clicks
+
+
+def test_the_option_is_matched_by_its_whole_label_so_plain_english_is_not_every_english(paths):
+    """Why: an unanchored match on 'English' would hit three options and the driver could not tell which it clicked."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, language="en"), launch=_launch_with(page))
+    assert page.language_choices == ["English"]

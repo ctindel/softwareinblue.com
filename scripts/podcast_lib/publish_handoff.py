@@ -166,7 +166,7 @@ def publish_handoff(meta: Mapping[str, Any], video_id: Optional[str], visibility
         f"Age restriction: {'on' if settings.age_restricted else 'off'}",
         f"Comments: {settings.comments}",
         f"Recording date: {settings.recorded_on or 'NOT SET: answer it in the metadata before publishing'}",
-        f"Language: {settings.language}; Category: {settings.category}",
+        f"Language: {settings.language} (set by this run; check it); Category: {settings.category}",
         f"Paid promotion: {'on' if settings.paid_promotion else 'off'}; "
         f"AI disclosure (altered content): {'on' if settings.altered_content else 'off'}",
         f"License: {settings.license}; embedding: {'on' if settings.allow_embedding else 'off'}; "

@@ -60,7 +60,7 @@ Unknown keys inside `youtube:` and `social:` are an error (a typo like `comment:
 | `made_for_kids` | bool | `false` | Audience > Made for kids |
 | `age_restricted` | bool | `false` | Audience > Age restriction |
 | `category` | text, a Studio category name | `Science & Technology` | Category |
-| `language` | BCP-47 tag | `en-US` | Video language |
+| `language` | BCP-47 tag | `en-US` | Studio "Title and description language" (set by the Studio step under Show more; tags without a known Studio label, see `STUDIO_LANGUAGE_LABELS` in `youtube_studio.py`, are refused before a browser opens) |
 | `altered_content` | bool (AI disclosure) | `false` | Altered content |
 | `paid_promotion` | bool | `false` | Paid promotion |
 | `license` | `youtube`, `creative_commons` | `youtube` | License |
