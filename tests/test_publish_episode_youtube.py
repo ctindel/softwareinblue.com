@@ -797,3 +797,105 @@ def test_a_plain_dry_run_prints_the_plan_and_no_block(repo, monkeypatch):
     _stub_upload(monkeypatch, Upload())
     r = runner.invoke(app, _args(repo))
     assert r.exit_code == 0 and "dry run" in r.output and HANDOFF not in r.output
+
+
+# ---- PR 18 round 1 (F-1, F-8, F-7, F-9, F-3, F-14): the handoff never changes the exit code -------------------
+
+def _metadata_path(root: Path) -> Path:
+    return root / "episodes/Episode46/SIB_E46_metadata.yaml"
+
+
+@pytest.mark.parametrize("failure", ["youtube-string", "naive-publish-at", "settings-raises", "block-raises"],
+                         ids=["youtube-string", "naive-publish-at", "settings-raises", "block-raises"])
+def test_a_handoff_failure_after_the_id_is_recorded_keeps_exit_zero_and_the_id(repo, monkeypatch, failure):
+    """Why (F-1, F-8): the upload succeeded and the id is recorded. The block is advisory: its failure says so on
+    stderr and leaves the exit code and the recorded id alone."""
+    if failure == "youtube-string":
+        meta = yaml.safe_load(_metadata_path(repo).read_text())
+        meta["youtube"] = "private"
+        _metadata_path(repo).write_text(yaml.safe_dump(meta, sort_keys=False))
+    elif failure == "naive-publish-at":
+        meta = yaml.safe_load(_metadata_path(repo).read_text())
+        meta["youtube"] = {"publish_at": "2031-01-02T07:00:00"}
+        _metadata_path(repo).write_text(yaml.safe_dump(meta, sort_keys=False))
+    elif failure == "settings-raises":
+        monkeypatch.setattr(pub, "youtube_settings", lambda meta: (_ for _ in ()).throw(RuntimeError("boom")))
+    else:
+        monkeypatch.setattr(pub, "publish_handoff", lambda *a, **k: (_ for _ in ()).throw(KeyError("x")))
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0, r.output
+    assert f"recorded {ID}" in r.stdout
+    assert "handoff block not printed" in r.stderr and "the video id above is recorded" in r.stderr
+
+
+def test_the_handoff_note_goes_to_stderr_and_the_block_to_stdout(repo, monkeypatch):
+    """Why (c6, c7): the note is for the operator's error stream; the block is the stdout the owner reads."""
+    monkeypatch.setattr(pub, "youtube_settings", lambda meta: (_ for _ in ()).throw(RuntimeError("boom")))
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert "handoff block not printed" in r.stderr and "handoff block not printed" not in r.stdout
+    monkeypatch.undo()
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert HANDOFF in r.stdout and HANDOFF not in r.stderr
+
+
+def test_a_scheduled_public_upload_is_not_described_as_live(repo, monkeypatch):
+    """Why (F-9): a future publish time means the video is not live yet; saying 'live as public' is false."""
+    _human(monkeypatch)
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--visibility", "public", "--publish-at", "2031-01-02T07:00"))
+    assert r.exit_code == 0, r.output
+    assert "scheduled for 2031-01-02 07:00 EST" in r.output and "goes live then" in r.output
+    assert "live as public" not in r.output
+
+
+def test_the_block_shows_the_thumbnail_the_run_used(repo, monkeypatch):
+    """Why (F-3): a --thumbnail override is what the owner must upload in Studio; the metadata's path is wrong then."""
+    other = repo / "other.png"
+    other.write_bytes(b"o" * 100)
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload", "--thumbnail", str(other)))
+    assert r.exit_code == 0, r.output
+    assert f"Thumbnail: upload {other}" in r.stdout
+
+
+def test_the_block_says_the_id_is_recorded_and_where(repo, monkeypatch):
+    """Why (F-14): the block is printed after the record. It must say so, and say where the id lives."""
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0 and "Recorded: yes" in r.stdout and "episode.links.youtube_full" in r.stdout
+
+
+def test_the_block_names_the_planned_visibility_not_the_run_state_only(repo, monkeypatch):
+    """Why (c12): a private upload's block says the run left it private; the metadata's target is separate."""
+    _stub_upload(monkeypatch, Upload())
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert "Studio state now: private" in r.stdout and "Planned in the metadata: public" in r.stdout
+
+
+def test_a_channel_that_cannot_be_read_still_prints_the_block_without_the_content_list(repo, monkeypatch):
+    """Why (c10): an unreadable channel setting is not a reason to hide the block; the list link is just omitted."""
+    _stub_upload(monkeypatch, Upload())
+    monkeypatch.setattr(ys, "configured_channel",
+                        lambda: (_ for _ in ()).throw(ys.SpecError("bad channel")))
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert r.exit_code == 0 and HANDOFF in r.stdout and "Content list: not shown" in r.stdout
+
+
+def test_a_readable_channel_is_in_the_block_as_the_content_list_link(repo, monkeypatch):
+    """Why (c9): the list link uses the configured channel, not a missing value."""
+    _stub_upload(monkeypatch, Upload())
+    monkeypatch.setattr(ys, "configured_channel", lambda: "UC" + "d" * 22)
+    r = runner.invoke(app, _args(repo, "--upload"))
+    assert f"https://studio.youtube.com/channel/UC{'d' * 22}/videos/upload" in r.stdout
+
+
+def test_an_unlisted_resume_prints_no_block(repo, monkeypatch):
+    """Why (c3): only a private draft is handed to the owner; unlisted is already out."""
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", "UC" + "d" * 22)
+    _human(monkeypatch)
+    _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo, "--visibility", "unlisted"))
+    assert r.exit_code == 0 and HANDOFF not in r.output
