@@ -6,7 +6,7 @@ For each clip and each of its three quotes this renders the D2 style (cornflower
 at 9:16 (1080x1920), 16:9 (1920x1080) and 1:1 (1080x1080).
 
 Output:
-  design/generated/Episode<NN>/clips/clip<I>/q<k>/<style>-<name>.png  (gitignored)
+  design/generated/Episode<NN>/clips/clip<I>/q<k>/d2-<name>-<W>x<H>-blue.png  (gitignored)
 
 Everything (fonts, palette, photo, the highlight rectangle, scrim, footer
 wordmark) comes from design/gen_sib_exports.py. That module reads sys.argv and
@@ -29,6 +29,8 @@ from typing import Optional
 from PIL import Image, ImageDraw
 
 DESIGN_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(DESIGN_DIR.parent))
+from scripts.podcast_lib.render_names import render_filename  # noqa: E402
 CLIP_SIZES = [
     ("vertical", 1080, 1920),
     ("wide", 1920, 1080),
@@ -176,7 +178,7 @@ def render_clip_set(exp: ModuleType, clip_number: int, quotes: list[dict],
         for style in STYLES:
             for name, w, h in CLIP_SIZES:
                 img = render_clip_quote(exp, q["quote"], q["highlight"], w, h, style)
-                path = out_dir / f"{style}-{name}-{w}x{h}.png"
+                path = out_dir / render_filename(style, f"{style}-{name}-{w}x{h}")
                 img.save(path, format="PNG", optimize=True)
                 written.append(path)
     return written

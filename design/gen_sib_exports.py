@@ -53,6 +53,7 @@ sys.path.insert(0, str(REPO_ROOT))  # the folder rule lives in scripts/podcast_l
 from scripts.podcast_lib.config import generated_dir  # noqa: E402
 # _hl_re is the one highlight matcher, shared with the loader's warning (see highlight_pattern).
 from scripts.podcast_lib.episode_meta import highlight_pattern as _hl_re, load_episode_meta  # noqa: E402
+from scripts.podcast_lib.render_names import render_filename  # noqa: E402
 
 # Tracked inputs (headshot, balloon illustrations) stay in the site tree.
 EPISODE_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EPISODE_ID}"
@@ -151,13 +152,13 @@ print(f"Guest: {GUEST_NAME!r} / {GUEST_TITLE!r}")
 # empty tagline raises here, so no variant renders a placeholder.
 # Enforced by test_missing_or_empty_tagline_fails_loudly (tests/test_episode_meta.py).
 # `tagline_highlight` takes one phrase or a pipe-delimited list; each whole-phrase match in the tagline
-# (_hl_re, case-insensitive) gets the highlight treatment (cornflower box for diary, color+underline for face-forward).
+# (_hl_re, case-insensitive) gets the highlight treatment (red or cornflower box for diary, color+underline for face-forward).
 EPISODE_META = load_episode_meta(
     REPO_ROOT / "episodes" / f"Episode{EPISODE_ID}" / f"SIB_E{EPISODE_ID}_metadata.yaml",
     expected_number=EPISODE_DISPLAY,
 )
 QUOTE_TAGLINE = EPISODE_META.tagline
-# Optional red pill top-left on D2 (youtube.thumbnail_badge, e.g. "NEW" or "EP 46"); "" = no pill.
+# Optional red pill top-left on D1/D2 (youtube.thumbnail_badge, e.g. "NEW" or "EP 46"); "" = no pill.
 # Pinned by tests/test_thumbnail_badge.py.
 BADGE_TEXT = EPISODE_META.thumbnail_badge
 QUOTE_HIGHLIGHTS = list(EPISODE_META.highlights)
@@ -1289,13 +1290,17 @@ def render_whimsical(variant, w, h):
 
     return canvas
 
-# ---------------- core layout: diary (D2) -----------------------------------
+# ---------------- core layout: diary (D1, D2) -------------------------------
 #
-# DOAC-inspired big-text variant. Square + vertical use the face as a full
+# DOAC-inspired big-text variants. Square + vertical use the face as a full
 # backdrop with a dark scrim under the text. Wide + banner use a split
 # layout: text-left (~58%), photo cover-fit on the right (~42%). The
 # tagline is broken into 3-5 short lines and the configured highlight word
-# gets a solid cornflower block behind it. There is no red highlight (owner, 2026-12-07).
+# gets a solid colored block behind it (red for D1, cornflower for D2). Only D2 is ever published
+# (owner, 2026-12-07); the file names carry the color (scripts/podcast_lib/render_names.py).
+
+def _diary_palette(variant):
+    return DIARY_RED if variant == "d1" else CORN
 
 def _diary_split_lines(text: str, max_lines: int = 4) -> list[str]:
     """Split tagline into short lines for the big-text overlay. Greedy by
@@ -1384,10 +1389,10 @@ def _diary_scrim(w: int, total_h: int, fade_h: int = 0, solid_alpha: int = 240):
     return Image.fromarray(arr, "RGBA")
 
 def render_diary(variant, w, h):
-    """D2 (cornflower highlights)."""
+    """D1 (red highlights) / D2 (cornflower highlights)."""
     kind = aspect_kind(w, h)
     s = min(w, h) / 270.0
-    hl_color = CORN
+    hl_color = _diary_palette(variant)
     hl_phrases = QUOTE_HIGHLIGHTS
 
     target_lines = 4 if kind in ("vertical", "square") else 4
@@ -1578,7 +1583,7 @@ VARIANTS = (
     "a1w", "a2w", "a3w",
     "c1", "c2", "c3",
     "w1", "w2",
-    "d2",
+    "d1", "d2",
 )
 
 def render(variant, w, h):
@@ -1590,7 +1595,7 @@ def render(variant, w, h):
         return render_magazine(variant, w, h)
     if variant in ("w1", "w2"):
         return render_whimsical(variant, w, h)
-    if variant == "d2":
+    if variant in ("d1", "d2"):
         return render_diary(variant, w, h)
     raise ValueError(variant)
 
@@ -1618,22 +1623,22 @@ def render_one(variant, name, w, h):
     img = render(variant, w, h).convert("RGB")
     if img.size != (w, h):
         raise RuntimeError(f"{variant}/{name}: got {img.size}, expected {(w,h)}")
-    out = OUT_DIR / variant / f"{name}.png"
+    out = OUT_DIR / variant / render_filename(variant, name)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, format="PNG", optimize=True)
-    print(f"  {variant}/{name}.png  ({out.stat().st_size:,} bytes)")
+    print(f"  {variant}/{out.name}  ({out.stat().st_size:,} bytes)")
 
 
 def make_profile_pics(variant):
-    cover = OUT_DIR / variant / f"{COVER_KEY}.png"
+    cover = OUT_DIR / variant / render_filename(variant, COVER_KEY)
     if not cover.exists():
         print(f"  SKIP profile pics for {variant}: cover missing")
         return
     with Image.open(cover) as src:
         for name, sz in PROFILE_PIC_SIZES:
-            out = OUT_DIR / variant / f"{name}.png"
+            out = OUT_DIR / variant / render_filename(variant, name)
             src.resize((sz, sz), Image.LANCZOS).save(out, format="PNG")
-            print(f"  {variant}/{name}.png  ({out.stat().st_size:,} bytes, downscaled)")
+            print(f"  {variant}/{out.name}  ({out.stat().st_size:,} bytes, downscaled)")
 
 
 if __name__ == "__main__":

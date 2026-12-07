@@ -954,7 +954,7 @@ def test_main_refuses_a_missing_thumbnail_before_the_browser(tmp_path, monkeypat
 
 
 def test_the_default_thumbnail_is_the_blue_16x9_render():
-    assert up._thumbnail_default(46).parts[-2:] == ("d2", "thumbnail-youtube-1920x1080.png")
+    assert up._thumbnail_default(46).parts[-2:] == ("d2", "thumbnail-youtube-1920x1080-blue.png")
 
 
 def test_the_command_passes_the_thumbnail_flags_through(monkeypatch):

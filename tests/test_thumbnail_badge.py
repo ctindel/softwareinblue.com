@@ -80,7 +80,7 @@ def _red_in_corner(img: Image.Image, w: int, h: int) -> int:
     return sum(1 for px in box.getdata() if all(abs(a - b) <= 6 for a, b in zip(px, RED)))
 
 
-@pytest.mark.parametrize("variant", ["d2"])
+@pytest.mark.parametrize("variant", ["d1", "d2"])
 @pytest.mark.parametrize("w,h", SIZES)
 def test_no_badge_by_default_and_badge_when_configured(exp, monkeypatch, variant, w, h) -> None:
     assert exp.BADGE_TEXT == "", "default must be no badge"
@@ -89,7 +89,7 @@ def test_no_badge_by_default_and_badge_when_configured(exp, monkeypatch, variant
     assert _red_in_corner(exp.render(variant, w, h), w, h) > 300
 
 
-@pytest.mark.parametrize("variant", ["d2"])
+@pytest.mark.parametrize("variant", ["d1", "d2"])
 def test_badge_width_follows_the_configured_text(exp, monkeypatch, variant) -> None:
     # Why: the pill is measured from the string, not a fixed "NEW" width.
     def red_cols(text):
@@ -104,7 +104,7 @@ ALL_SIZES = [(w, h) for _n, w, h in [("", 1920, 1080), ("", 2560, 1440), ("", 15
                                     ("", 1128, 191), ("", 3000, 3000), ("", 1080, 1920)]]
 
 
-@pytest.mark.parametrize("variant", ["d2"])
+@pytest.mark.parametrize("variant", ["d1", "d2"])
 @pytest.mark.parametrize("w,h", ALL_SIZES)
 def test_every_generator_size_has_no_red_pill_without_badge(exp, variant, w, h) -> None:
     assert exp.RENDER_TARGETS and {(w_, h_) for _n, w_, h_ in exp.RENDER_TARGETS} >= {(w, h)}
@@ -126,7 +126,7 @@ def _tagline_box(exp, img: Image.Image, variant: str, skip_top: float = 0.01) ->
     return min(xs), min(ys), max(xs), max(ys)
 
 
-@pytest.mark.parametrize("variant", ["d2"])
+@pytest.mark.parametrize("variant", ["d1", "d2"])
 @pytest.mark.parametrize("w,h", SIZES)
 def test_no_badge_tagline_block_is_inside_the_canvas(exp, variant, w, h) -> None:
     img = exp.render(variant, w, h)
@@ -138,13 +138,13 @@ def test_wide_no_badge_block_is_not_pushed_down_by_a_reserved_badge_gap(exp, mon
     # Why: with no pill, the 16:9 text block is centred in the space the pill used to take, so it moves up
     # by about half the pill's height relative to the badged layout, never down.
     w, h = 1920, 1080
-    none = _tagline_box(exp, exp.render("d2", w, h), "d2", skip_top=0.12)
+    none = _tagline_box(exp, exp.render("d1", w, h), "d1", skip_top=0.12)
     monkeypatch.setattr(exp, "BADGE_TEXT", "NEW")
-    badged = _tagline_box(exp, exp.render("d2", w, h), "d2", skip_top=0.12)
+    badged = _tagline_box(exp, exp.render("d1", w, h), "d1", skip_top=0.12)
     assert none[1] <= badged[1] - 10 and none[3] <= badged[3] - 10, (none, badged)
 
 
-@pytest.mark.parametrize("variant", ["d2"])
+@pytest.mark.parametrize("variant", ["d1", "d2"])
 @pytest.mark.parametrize("w,h", [(1080, 1920)])
 def test_default_render_differs_from_badged_render_only_in_the_badge_box(exp, monkeypatch, variant, w, h) -> None:
     # Why: removing the pill must not disturb anything else on the bottom-anchored layouts.
@@ -157,7 +157,7 @@ def test_default_render_differs_from_badged_render_only_in_the_badge_box(exp, mo
     assert box[2] < w * 0.25 and box[3] < h * 0.10, box
 
 
-@pytest.mark.parametrize("variant", ["d2"])
+@pytest.mark.parametrize("variant", ["d1", "d2"])
 def test_square_without_badge_uses_the_room_the_pill_reserved(exp, monkeypatch, variant) -> None:
     # Why: on 1:1 the pill's reserved height limited the tagline size; with no pill the block grows into that
     # room (a layout that still reserved it would not), and must stay inside the canvas.
@@ -200,7 +200,7 @@ def _text_panel_clusters(img: Image.Image, text_w: int) -> list[tuple[int, int]]
     return out
 
 
-@pytest.mark.parametrize("variant", ["d2"])
+@pytest.mark.parametrize("variant", ["d1", "d2"])
 @pytest.mark.parametrize("w,h", WIDE)
 def test_wide_no_badge_block_is_vertically_centred_between_top_and_footer(exp, variant, w, h) -> None:
     # Why: with no pill the block is centred in the panel; a top-aligned block or one that still
@@ -212,8 +212,8 @@ def test_wide_no_badge_block_is_vertically_centred_between_top_and_footer(exp, v
     assert abs(above - below) < 0.04 * h, (above, below)
 
 
-@pytest.mark.parametrize("variant,w,h,min_h", [("d2", 1080, 1080, 650),
-                                                ("d2", 3000, 3000, 1800)])
+@pytest.mark.parametrize("variant,w,h,min_h", [("d1", 1080, 1080, 650), ("d2", 1080, 1080, 650),
+                                                ("d1", 3000, 3000, 1800), ("d2", 3000, 3000, 1800)])
 def test_square_without_badge_gives_the_tagline_all_the_room(exp, variant, w, h, min_h) -> None:
     # Why: pins the size the freed room allows on Episode 45 (measured 665 px and 1852 px). A layout
     # that kept any constant for the pill would shrink it.
@@ -227,20 +227,19 @@ def _ink(img: Image.Image, color) -> "set[int]":
             if px[x, y] in ((255, 255, 255), color)}
 
 
-@pytest.mark.parametrize("variant", ["d2"])
+@pytest.mark.parametrize("variant", ["d1", "d2"])
 @pytest.mark.parametrize("w,h", ALL_SIZES)
-def test_tagline_ends_above_the_real_footer_for_every_size(exp, monkeypatch, variant, w, h) -> None:
+def test_tagline_ends_above_the_real_footer_for_every_size(exp, variant, w, h) -> None:
     # Why: scanning only to 84% of the height ignored exactly the pixels a tagline overlapping the
-    # footer would occupy. The footer top is found from its own cornflower "in blue?" (rendered with no
-    # highlighted words, so there is no other cornflower); the rows just above it must hold no tagline ink.
-    with monkeypatch.context() as m:
-        m.setattr(exp, "QUOTE_HIGHLIGHTS", [])
-        px = exp.render(variant, w, h).convert("RGB").load()
+    # footer would occupy. The footer top is found from its own cornflower "in blue?" (D1 has no other
+    # cornflower); the rows just above it must hold no tagline ink.
+    d1 = exp.render("d1", w, h).convert("RGB")
+    px = d1.load()
     corn_rows = [y for y in range(h // 2, h) for x in range(0, w, 1) if px[x, y] == CORN]
     assert corn_rows, "footer wordmark not found"
     footer_top = min(corn_rows)
     img = exp.render(variant, w, h)
-    ink_rows = _ink(img.crop((0, 0, w, footer_top)), CORN)
+    ink_rows = _ink(img.crop((0, 0, w, footer_top)), (220, 38, 38) if variant == "d1" else CORN)
     gap = max(2, round(h * 0.01))
     clash = [y for y in range(footer_top - gap, footer_top) if y in ink_rows]
     assert not clash, f"tagline ink within {gap}px of the footer top {footer_top}: rows {clash}"

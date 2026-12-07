@@ -49,11 +49,11 @@ def _archive_symlink(io, tmp_path, monkeypatch):
     (_archive(tmp_path) / "d2").mkdir()
     target = tmp_path / "elsewhere.png"
     target.write_bytes(b"x")
-    (_archive(tmp_path) / "d2" / "thumbnail-youtube-1920x1080.png").symlink_to(target)
+    (_archive(tmp_path) / "d2" / "thumbnail-youtube-1920x1080-blue.png").symlink_to(target)
 
 
 def _archive_directory(io, tmp_path, monkeypatch):
-    (_archive(tmp_path) / "d2" / "thumbnail-youtube-1920x1080.png").mkdir(parents=True)
+    (_archive(tmp_path) / "d2" / "thumbnail-youtube-1920x1080-blue.png").mkdir(parents=True)
 
 
 def _archive_subfolder_is_file(io, tmp_path, monkeypatch):
@@ -96,16 +96,16 @@ def _ledger_write_fails(io, tmp_path, monkeypatch):
 # The fragment is the relative form of the message, with its link: a leak would replace it with a placeholder.
 CASES = [
     ("archive_file_is_a_link", _archive_symlink,
-     "local_copy: d2/thumbnail-youtube-1920x1080.png is a symlink; refused", "46"),
+     "local_copy: d2/thumbnail-youtube-1920x1080-blue.png is a symlink; refused", "46"),
     ("archive_file_is_a_folder", _archive_directory,
-     "local_copy: d2/thumbnail-youtube-1920x1080.png is not a plain file; refused", "46"),
+     "local_copy: d2/thumbnail-youtube-1920x1080-blue.png is not a plain file; refused", "46"),
     ("archive_folder_is_a_file", _archive_subfolder_is_file,
-     "local_copy: cannot prepare d2/podcast-cover-3000x3000.png", "46"),
+     "local_copy: cannot prepare d2/podcast-cover-3000x3000-blue.png", "46"),
     ("state_folder_is_a_file", _state_folder_is_a_file, "FileExistsError: File exists", "46"),
     ("generated_root_is_a_link", _generated_root_is_a_link, "the generated folder is not a directory", None),
     ("episode_folder_is_a_link", _episode_folder_is_a_link, "local_copy: Episode46 is a symlink; refused", None),
     ("generated_folder_empty", _generated_folder_empty, "Episode46 holds no files", "46"),
-    ("ledger_write_fails", _ledger_write_fails, "ledger: could not write the ledger after d2/podcast-cover-3000x3000.png",
+    ("ledger_write_fails", _ledger_write_fails, "ledger: could not write the ledger after d2/podcast-cover-3000x3000-blue.png",
      "46"),
 ]
 # the sites that raise a SyncFailed/SyncRefused from sync_episode itself (the layer below the step wrapper)

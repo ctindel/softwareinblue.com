@@ -1,6 +1,6 @@
 ---
 name: podcast-postprocessing
-description: Post-production tasks for the "Can I Get That Software in Blue?" podcast — transcription, subtitle generation, speaker labeling, plus design-pipeline outputs (BG-removed headshots, AI-balloon scenes with wordmark, full thumbnail variant set A/C/W/D — a1/a2/a3, a1w/a2w/a3w, c1/c2/c3, w1/w2, d2 — across all standard sizes). Use when the user asks to transcribe an episode, regenerate subtitles, label speakers, generate per-episode design assets, or run any other podcast post-production step.
+description: Post-production tasks for the "Can I Get That Software in Blue?" podcast — transcription, subtitle generation, speaker labeling, plus design-pipeline outputs (BG-removed headshots, AI-balloon scenes with wordmark, full thumbnail variant set A/C/W/D — a1/a2/a3, a1w/a2w/a3w, c1/c2/c3, w1/w2, d1/d2 — across all standard sizes). Use when the user asks to transcribe an episode, regenerate subtitles, label speakers, generate per-episode design assets, or run any other podcast post-production step.
 ---
 
 # Podcast post-processing
@@ -80,7 +80,7 @@ podcast linkedin EPISODE [CLIP] [--prompt-only]   # all platform drafts; drafts 
 podcast posts EPISODE [--drafts]            # shows pending drafts, descriptions, chapters, quotes; records your review (needs a terminal)
 podcast posts EPISODE --drafts --show       # read-only: displays pending text (quote source spans too); records nothing; exit 0
 podcast posts EPISODE --promote [--clip N] [--replace] [--yes-new]  # promotes reviewed pending text (needs a terminal); prints what it applies
-podcast thumbnail EPISODE [--yes-new] [--main-only]  # D2 episode thumbnails + clip quote cards; --main-only skips the cards; --yes-new needs a terminal
+podcast thumbnail EPISODE [--yes-new] [--main-only]  # D1/D2 episode thumbnails + clip quote cards; --main-only skips the cards; --yes-new needs a terminal
 podcast clip-thumbnail EPISODE [CLIP] [--yes-new]  # quote cards only; refuses quotes not reviewed with `posts --drafts`; --yes-new needs a terminal
 podcast describe EPISODE [--prompt-only] [--force]  # writes episode.long_description_pending; already pending -> exit 3 unless --force (archives the old artifact)
 podcast chapters EPISODE [--prompt-only] [--force]   # writes chapters_pending; already pending -> exit 3 unless --force (archives the previous chapters.json)
@@ -185,9 +185,9 @@ call the model, through headless `claude -p` with tools disabled.
    **The current publishers do not read `drafts`.** They build copy from the
    shared `templates.*` strings, so wiring them to per-clip drafts is a
    separate change. `publish-clip-youtube` still titles from `clips[].overlay_text`.
-4. `podcast thumbnail EPISODE` renders D2 (blue highlight; there is no red variant) for the episode through
+4. `podcast thumbnail EPISODE` renders D1 (red) and D2 (blue, the only one published) for the episode through
    `design/gen_sib_exports.py` (loaded via `design/gen_clip_thumbnails.py::load_exports`),
-   then the clip quote cards for every clip whose quotes were reviewed (see step 5). Neither the D2
+   then the clip quote cards for every clip whose quotes were reviewed (see step 5). Neither the D1/D2
    thumbnails nor the clip cards carry a red pill by default; to draw one on both, set
    `youtube.thumbnail_badge` in the metadata YAML (printable ASCII, 1-12 characters). A clip that fails
    (missing or bad `quotes.json`, or a render error) is reported, the other clips still render,
@@ -293,12 +293,12 @@ links under one heading, drop secondary references, shorten paragraph
 prose) until the render fits.
 
 **Episode art (the per-episode square Spotify cover) uses the D2
-variant — `design/generated/Episode<NN>/d2/podcast-cover-3000x3000.png` (gitignored render).**
+variant — `design/generated/Episode<NN>/d2/podcast-cover-3000x3000-blue.png` (gitignored render).**
 The script uploads that file as Spotify's "show art" on each episode
 to match the D-series (DOAC-style) branding used on YouTube thumbnails.
 Hugo's `episode_image` front-matter still points at the W1 variant for
 the website — only Spotify gets D2. The video thumbnail (1920×1080) is
-the D2 variant too: `design/generated/Episode<NN>/d2/thumbnail-youtube-1920x1080.png`, on YouTube and on
+the D2 variant too: `design/generated/Episode<NN>/d2/thumbnail-youtube-1920x1080-blue.png`, on YouTube and on
 Spotify. Every thumbnail and cover uses the blue highlight, never red.
 
 ### Phase B — Clip drip (6–12 months later, per-clip)
@@ -576,7 +576,7 @@ Design inputs are committed under `hugosite/static/img/episode/Episode<N>/`:
 - `illustrations/SIB_E<N>_Balloon_no_overlay.png` — AI-generated balloon scene (from ChatGPT)
 - `illustrations/SIB_E<N>_Balloon_with_overlay.png` — same with the wordmark added by `design/add_wordmark_overlay.py`
 
-Renders are not committed. They go to the gitignored `design/generated/Episode<N>/<variant>/<size>.png` (clip cards under `clips/`). Only the two images the site links are copied into the tracked tree, to `hugosite/static/img/episode/Episode<N>/w1/` (`podcast-cover-3000x3000.png` and `profilepic-instagram-320x320.png`) by `python3 podcast.py publish-site-assets <N>`, which the release's `publish_site_assets` step also runs. `episode_image` in the front matter points at `img/episode/Episode<N>/w1/profilepic-instagram-320x320.png`.
+Renders are not committed. They go to the gitignored `design/generated/Episode<N>/<variant>/<size>.png` (D1 and D2 names end in `-red.png` / `-blue.png`; clip cards under `clips/`). Only the two images the site links are copied into the tracked tree, to `hugosite/static/img/episode/Episode<N>/w1/` (`podcast-cover-3000x3000.png` and `profilepic-instagram-320x320.png`) by `python3 podcast.py publish-site-assets <N>`, which the release's `publish_site_assets` step also runs. `episode_image` in the front matter points at `img/episode/Episode<N>/w1/profilepic-instagram-320x320.png`.
 
 ## Design pipeline scripts
 
@@ -596,9 +596,9 @@ python3 design/add_wordmark_overlay.py <EPISODE_NUM>
 #   A-series face-forward + balloon overlay: a1w, a2w, a3w
 #   C-series magazine split:      c1, c2, c3
 #   W-series whimsical balloon:   w1, w2  (skipped if balloon assets missing)
-#   D-series diary:               d2      (blue highlight; red top-left pill only if youtube.thumbnail_badge is set; default none)
+#   D-series diary:               d1, d2  (file names end -red / -blue; only blue is published; red top-left pill only if youtube.thumbnail_badge is set; default none)
 # All twelve variants are produced unless their inputs are missing — never
-# pass a flag to "just generate c1/c3" and skip d2; if the user reports a
+# pass a flag to "just generate c1/c3" and skip d1/d2; if the user reports a
 # missing variant, check the per-variant skip messages in the script log
 # rather than re-running with restricted args.
 python3 design/gen_sib_exports.py <EPISODE_NUM> <GUEST_SLUG>

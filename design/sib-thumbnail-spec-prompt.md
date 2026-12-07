@@ -156,15 +156,19 @@ Eight base variants plus three emblem variants (suffix `w` = whimsical balloon e
 - Same layout as A1 / A2 / A3 plus a small circular crop of the no-overlay balloon image inset in the lower-right corner (≈12% of canvas height, 4% margin, white ring).
 - Use when the producer wants the recognizable brand cartoon to read alongside the photo, without committing to the full whimsical layout.
 
-### D2 — Hot Take (cornflower highlight, DOAC-style)
+### D1 — Hot Take (red highlight, DOAC-style)
 - **Square + vertical (1:1, 9:16):** face-as-backdrop. The rembg'd guest photo is `cover`-fit on a navy canvas; a bottom-up navy gradient scrim covers ~65% of the canvas for text legibility.
 - **Wide + banner (16:9, banners):** split layout. Left ~58% navy text panel; right ~42% photo panel `cover`-fit on navy.
-- **Optional** red `#dc2626` pill badge top-left (white SF Pro Black text, sized from the text). **Off by default**: it is drawn only when the episode metadata sets `youtube.thumbnail_badge` (1-12 printable ASCII characters, e.g. `NEW` or `EP 46`; the clip quote cards follow the same rule). With no badge, no space is reserved for it: the 16:9 tagline block is centred between the top padding and the footer, and the 1:1 / 9:16 block may use the freed room.
+- **Optional** red pill badge top-left (same red as the highlight, white SF Pro Black text, sized from the text). **Off by default**: it is drawn only when the episode metadata sets `youtube.thumbnail_badge` (1-12 printable ASCII characters, e.g. `NEW` or `EP 46`; the clip quote cards follow the same rule). With no badge, no space is reserved for it: the 16:9 tagline block is centred between the top padding and the footer, and the 1:1 / 9:16 block may use the freed room.
 - Tagline auto-split into 3-5 short lines (greedy word-wrap targeting balanced length per line). Line type is huge SF Pro Black, white, left-aligned.
-- The configured `tagline_highlight` word gets a solid **cornflower (`#6495ED`)** rectangle behind it (no border, no padding rounding). Same word still rendered white on top.
+- The configured `tagline_highlight` word gets a solid **red `#dc2626`** rectangle behind it (no border, no padding rounding). Same word still rendered white on top.
 - Footer pinned to bottom-left: small `Can I get that software in blue?` wordmark (cornflower on `in blue`) + `EPISODE #N` faded white.
 - Vibe: punchy, signature DOAC look. Best for shorts and per-episode promo art that has to read at thumbnail scale.
-- There is no red-highlight variant (the former D1 was removed 2026-12-07: every thumbnail and cover uses the blue highlight).
+
+### D2 — Hot Take (cornflower highlight, on-brand)
+- Identical layout to D1, with the highlight rectangle in **cornflower (`#6495ED`)** instead of red. The optional badge (see D1) stays red when `youtube.thumbnail_badge` is set; there is none by default.
+- Use when the producer wants the bold-text style without departing from the brand palette. This is the only variant that is published: the 16:9 thumbnail and the cover come from D2, never from D1 (owner, 2026-12-07).
+- File names carry the highlight color: every D1 file ends in `-red.png`, every D2 file in `-blue.png` (for example `d2/thumbnail-youtube-1920x1080-blue.png`).
 
 ### C1 — Magazine split, cream + cornflower accent
 - Background: cream (`#f4f1ea`) on the text side, **cornflower** on the photo side. Text: navy.
@@ -184,7 +188,7 @@ Eight base variants plus three emblem variants (suffix `w` = whimsical balloon e
 - Quote enclosed in a **cornflower-stroked rounded box**.
 - Vibe: same magazine feel as C2, inverted polarity. Pick when a guest's photo reads better on cornflower than navy.
 
-**Generation policy: render every variant for every episode.** All 12 variants (A1, A2, A3, A1w, A2w, A3w, C1, C2, C3, W1, W2, D2) × all 10 standard sizes = 120 assets per episode. The producer picks per-channel from the full set rather than committing to a fixed pair up front.
+**Generation policy: render every variant for every episode.** All 13 variants (A1, A2, A3, A1w, A2w, A3w, C1, C2, C3, W1, W2, D1, D2) × all 10 standard sizes = 130 assets per episode. The producer picks per-channel from the full set rather than committing to a fixed pair up front.
 
 ## 9. Multi-host / multi-guest (16:9 only)
 
@@ -392,7 +396,7 @@ The compositor wraps the tagline in matched smart-quotes ("…").
 5. For each (variant × size) in the standard catalog (section 4b), pick the layout (section 4c) and render HTML.
 6. **Run the QA loop** with grid overlay; iterate sizes if any rule fails.
 7. Final export at full resolution; grid copy archived in `qa/`.
-8. Store under `EpisodeN/artifacts/thumbnails/<variant>/<size-name>.png`.
+8. Store under `EpisodeN/artifacts/thumbnails/<variant>/<size-name>.png` (D1: `<size-name>-red.png`, D2: `<size-name>-blue.png`).
 
 ## 18. Headless rendering commands
 

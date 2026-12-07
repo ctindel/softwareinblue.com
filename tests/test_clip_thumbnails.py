@@ -69,9 +69,9 @@ def test_render_clip_set_writes_every_quote_style_and_size(exp, tmp_path: Path) 
     assert len(written) == 3 * 3  # quotes × sizes, blue only
     assert not list(tmp_path.rglob("d1-*"))
     q1 = tmp_path / "clip4" / "q1"
-    assert (q1 / "d2-vertical-1080x1920.png").exists()
-    assert (q1 / "d2-wide-1920x1080.png").exists()
-    assert (q1 / "d2-square-1080x1080.png").exists()
+    assert (q1 / "d2-vertical-1080x1920-blue.png").exists()
+    assert (q1 / "d2-wide-1920x1080-blue.png").exists()
+    assert (q1 / "d2-square-1080x1080-blue.png").exists()
 
 
 def test_highlight_ending_in_a_symbol_paints_its_rectangle(exp) -> None:

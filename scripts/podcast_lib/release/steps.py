@@ -18,7 +18,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Callable, Optional
 
-from .. import asset_sync, config, episode_schema, outbound, spotify_profile_lock, youtube_studio
+from .. import asset_sync, config, episode_schema, outbound, render_names, spotify_profile_lock, youtube_studio
 from . import amplify, feed, pages, site_assets
 from .advance import NotReadyToApprove, Outcome, Step
 from .context import Context
@@ -203,7 +203,7 @@ def _pending(skill: str, how: str):
 
 def _thumbs_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
     d = _gen_dir(ctx)
-    wanted = [d / "d2" / "thumbnail-youtube-1920x1080.png", d / "d2" / "podcast-cover-3000x3000.png",
+    wanted = [render_names.blue_thumbnail(d), render_names.blue_cover(d),
               d / "w1" / "podcast-cover-3000x3000.png"]
     return Outcome("done", "thumbnail set exists") if all(p.exists() for p in wanted) else None
 
@@ -310,11 +310,11 @@ def _youtube_done(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
 
 
 def _thumb(ctx: Context) -> Path:
-    return _gen_dir(ctx) / "d2" / "thumbnail-youtube-1920x1080.png"
+    return render_names.blue_thumbnail(_gen_dir(ctx))
 
 
 def _spotify_cover(ctx: Context) -> Path:
-    return _gen_dir(ctx) / "d2" / "podcast-cover-3000x3000.png"
+    return render_names.blue_cover(_gen_dir(ctx))
 
 
 def _need_file(path: Path, what: str) -> str:
@@ -902,8 +902,8 @@ def _media_inputs(ctx: Context, state: ReleaseState) -> dict:
     return {
         "yaml.episode": meta.get("episode"), "yaml.chapters": meta.get("chapters"),
         "yaml.templates": meta.get("templates"), "yaml.links": (meta.get("episode") or {}).get("links"),
-        "file.thumbnail": _fingerprint(d / "d2" / "thumbnail-youtube-1920x1080.png"),
-        "file.cover_d2": _fingerprint(d / "d2" / "podcast-cover-3000x3000.png"),
+        "file.thumbnail": _fingerprint(render_names.blue_thumbnail(d)),
+        "file.cover_d2": _fingerprint(render_names.blue_cover(d)),
         "file.cover_w1": _fingerprint(d / "w1" / "podcast-cover-3000x3000.png"),
         "file.video": _fingerprint(Path(video)) if video else "none",
     }

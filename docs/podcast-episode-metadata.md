@@ -45,7 +45,7 @@ the clips step, and `templates:` (generic post text copied from the previous epi
 | Key | Meaning | Written by | Read by / needed for | Example |
 |---|---|---|---|---|
 | `recorded_on` | Recording date `YYYY-MM-DD`. **No default.** Resolution: already set (revalidated: a past date, not after `posting_date`), else the owner gives it; optionally `release lookup-recorded-on <EPISODE>` fetches calendar suggestions (explicit, cached 24h in `~/.config/sib-release/`, never run by intake/advance/status) that the owner must confirm. An unquoted YAML date is accepted and read as `YYYY-MM-DD`. | intake `recorded_on` | `youtube_publish` (Studio "Recording date"); accessor `YoutubeSettings.recorded_on` | `recorded_on: '2026-11-20'` |
-| `images.thumbnail_youtube` | Repo-relative YouTube thumbnail (d2, 1920x1080). Empty = the generated `design/generated/Episode<NN>/d2/thumbnail-youtube-1920x1080.png` | pipeline / owner | `youtube.thumbnail` resolution | `hugosite/static/img/episode/Episode46/d2/thumbnail-youtube-1920x1080.png` |
+| `images.thumbnail_youtube` | Repo-relative YouTube thumbnail (d2, 1920x1080). Empty = the generated `design/generated/Episode<NN>/d2/thumbnail-youtube-1920x1080-blue.png` | pipeline / owner | `youtube.thumbnail` resolution | `hugosite/static/img/episode/Episode46/d2/thumbnail-youtube-1920x1080-blue.png` |
 | `images.site_images` | Extra site image files for the episode page | pipeline / owner | site deploy | `[hugosite/static/img/episode/Episode46/w1/a.png]` |
 
 ## `youtube:` (new; every key optional, defaults in `episodes/_defaults.yaml`)

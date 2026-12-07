@@ -15,9 +15,9 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --only thumbnails --jso
 
 ## What it does
 
-Runs `design/gen_sib_exports.py <N> <slug>` detached. Renders go to the gitignored `design/generated/Episode<NN>/` (not the tracked site tree). Done when `d2/thumbnail-youtube-1920x1080.png`, `d2/podcast-cover-3000x3000.png` and `w1/podcast-cover-3000x3000.png` exist there. Run `python3 design/preflight.py <N>` first if it fails; clip thumbnails are produced by `design/gen_clip_thumbnails.py` (see `podcast-postprocessing`).
+Runs `design/gen_sib_exports.py <N> <slug>` detached. Renders go to the gitignored `design/generated/Episode<NN>/` (not the tracked site tree). Done when `d2/thumbnail-youtube-1920x1080-blue.png`, `d2/podcast-cover-3000x3000-blue.png` and `w1/podcast-cover-3000x3000.png` exist there. Run `python3 design/preflight.py <N>` first if it fails; clip thumbnails are produced by `design/gen_clip_thumbnails.py` (see `podcast-postprocessing`).
 
-D2 and the clip quote cards use the blue highlight (never red) and carry **no red badge by default**. To add one to all of them (for example `NEW` or `EP 46`; printable ASCII, 1-12 characters) set `youtube.thumbnail_badge` in the episode metadata YAML before rendering (`docs/podcast-episode-metadata.md`); already published thumbnails are untouched until regenerated.
+File names in `d1/` end in `-red.png` and in `d2/` in `-blue.png` (all sizes); clip cards are blue only and end in `-blue.png`. Only the blue files are published, never red. A folder rendered before this naming must be re-rendered. D1/D2 and the clip quote cards carry **no red badge by default**. To add one to all of them (for example `NEW` or `EP 46`; printable ASCII, 1-12 characters) set `youtube.thumbnail_badge` in the episode metadata YAML before rendering (`docs/podcast-episode-metadata.md`); already published thumbnails are untouched until regenerated.
 
 ## Publish the site images
 

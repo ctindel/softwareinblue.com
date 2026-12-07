@@ -42,7 +42,7 @@ from typing import Callable, Optional
 import typer
 import yaml
 
-from scripts.podcast_lib import config, human_gate, outbound, youtube_description, youtube_studio
+from scripts.podcast_lib import config, human_gate, outbound, render_names, youtube_description, youtube_studio
 from scripts.podcast_lib.episode_schema import load_defaults, youtube_settings
 from scripts.podcast_lib.publish_handoff import publish_handoff, show_time
 from scripts.podcast_lib.release import pages
@@ -95,7 +95,7 @@ def _load_metadata(episode_num: int) -> dict:
 
 
 def _default_thumbnail(episode_num: int) -> Path:
-    return config.generated_dir(episode_num, REPO_ROOT) / "d2" / "thumbnail-youtube-1920x1080.png"
+    return render_names.blue_thumbnail(config.generated_dir(episode_num, REPO_ROOT))
 
 
 def _build_description(meta: dict) -> str:

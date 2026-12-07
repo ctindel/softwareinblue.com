@@ -39,7 +39,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
-from scripts.podcast_lib import youtube_description
+from scripts.podcast_lib import render_names, youtube_description
 from scripts.podcast_lib.release.private import open_private, private_dir
 from scripts.podcast_lib.release.redact import redact
 from scripts.podcast_lib.release.timeutil import parse_publish_time
@@ -744,12 +744,12 @@ def _now() -> datetime:
 
 def _cover_default(num: int) -> Path:
     from scripts.podcast_lib.config import generated_dir
-    return generated_dir(num, REPO) / "d2" / "podcast-cover-3000x3000.png"
+    return render_names.blue_cover(generated_dir(num, REPO))
 
 
 def _thumbnail_default(num: int) -> Path:
     from scripts.podcast_lib.config import generated_dir
-    return generated_dir(num, REPO) / "d2" / "thumbnail-youtube-1920x1080.png"  # the same file YouTube gets
+    return render_names.blue_thumbnail(generated_dir(num, REPO))  # the same file YouTube gets
 
 
 def _upload_cmd(args, open_page, now, sleep) -> int:

@@ -1,4 +1,4 @@
-"""`podcast thumbnail EPISODE` — main-episode thumbnails (D2, cornflower highlight
+"""`podcast thumbnail EPISODE` — main-episode thumbnails (D1 red / D2 cornflower
 via the gen_sib_exports pipeline) plus the per-clip quote cards."""
 from __future__ import annotations
 
@@ -34,11 +34,12 @@ def run(
                            "the main thumbnail would render a placeholder.", style="red"))
         raise typer.Exit(2)
 
-    console.print("=== D2 ===")
-    for name, w, h in exp.RENDER_TARGETS:
-        exp.render_one("d2", name, w, h)
-    exp.make_profile_pics("d2")
-    console.print(f"Main thumbnails under {exp.OUT_DIR}/d2")
+    for variant in ("d1", "d2"):
+        console.print(f"=== {variant.upper()} ===")
+        for name, w, h in exp.RENDER_TARGETS:
+            exp.render_one(variant, name, w, h)
+        exp.make_profile_pics(variant)
+    console.print(f"Main thumbnails under {exp.OUT_DIR}/d1 (red) and /d2 (blue, the published one)")
     if main_only:
         return
 
