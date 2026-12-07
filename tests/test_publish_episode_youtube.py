@@ -829,16 +829,18 @@ def test_a_handoff_failure_after_the_id_is_recorded_keeps_exit_zero_and_the_id(r
     assert "handoff block not printed" in r.stderr and "the video id above is recorded" in r.stderr
 
 
-def test_the_handoff_note_goes_to_stderr_and_the_block_to_stdout(repo, monkeypatch):
-    """Why (c6, c7): the note is for the operator's error stream; the block is the stdout the owner reads."""
+def test_a_handoff_note_goes_to_stderr(repo, monkeypatch):
+    """Why (c6, c7): the note is for the operator's error stream, not the stdout the owner reads."""
     monkeypatch.setattr(pub, "youtube_settings", lambda meta: (_ for _ in ()).throw(RuntimeError("boom")))
     _stub_upload(monkeypatch, Upload())
     r = runner.invoke(app, _args(repo, "--upload"))
     assert "handoff block not printed" in r.stderr and "handoff block not printed" not in r.stdout
-    monkeypatch.undo()
+
+
+def test_a_working_handoff_prints_the_block_to_stdout_and_nothing_to_stderr(repo, monkeypatch):
     _stub_upload(monkeypatch, Upload())
     r = runner.invoke(app, _args(repo, "--upload"))
-    assert HANDOFF in r.stdout and HANDOFF not in r.stderr
+    assert HANDOFF in r.stdout and HANDOFF not in r.stderr and "handoff block not printed" not in r.stderr
 
 
 def test_a_scheduled_public_upload_is_not_described_as_live(repo, monkeypatch):
@@ -856,9 +858,11 @@ def test_the_block_shows_the_thumbnail_the_run_used(repo, monkeypatch):
     other = repo / "other.png"
     other.write_bytes(b"o" * 100)
     _stub_upload(monkeypatch, Upload())
-    r = runner.invoke(app, _args(repo, "--upload", "--thumbnail", str(other)))
+    r = runner.invoke(app, ["46", "--video", str(repo / "episodes/Episode46/Episode46_Final.mp4"),
+                            "--thumbnail", str(other), "--upload"])
     assert r.exit_code == 0, r.output
-    assert f"Thumbnail: upload {other}" in r.stdout
+    # a long path may be split across lines (only URLs are kept whole), so compare it without whitespace
+    assert "Thumbnail:upload" + str(other) in "".join(r.stdout.split())
 
 
 def test_the_block_says_the_id_is_recorded_and_where(repo, monkeypatch):

@@ -43,7 +43,7 @@ import yaml
 
 from scripts.podcast_lib import config, human_gate, outbound, youtube_studio
 from scripts.podcast_lib.episode_schema import youtube_settings
-from scripts.podcast_lib.publish_handoff import publish_handoff
+from scripts.podcast_lib.publish_handoff import publish_handoff, show_time
 from scripts.podcast_lib.release import pages
 from scripts.podcast_lib.release.redact import redact
 from scripts.podcast_lib.yaml_io import atomic_write_text, update_yaml
@@ -253,20 +253,27 @@ def record_video(repo: Path, episode: int, video_id: str) -> list[Path]:
     return changed
 
 
-def _print_handoff(episode: int, video_id: str, visibility: str) -> None:
-    """The DRAFT READY block for a draft the owner must finish by hand. A metadata problem is said, not hidden."""
-    meta = _load_metadata(episode)
+def _print_handoff(episode: int, video_id: str, visibility: str, *, title: str, thumbnail: Path, description: str,
+                   recorded: bool) -> None:
+    """The DRAFT READY block. It is advisory: it runs after the id is settled, and any failure here is a stderr note.
+    It never changes the exit code and never hides the id."""
     try:
+        meta = _load_metadata(episode)
         settings = youtube_settings(meta)
-    except ValueError as e:
-        typer.echo(f"DRAFT READY block not shown: the YouTube settings do not validate ({e}). Fix the metadata "
-                   "before you click anything in Studio.", err=True)
+        try:
+            channel = youtube_studio.configured_channel()
+        except youtube_studio.SpecError:
+            channel = None
+        text = publish_handoff(meta, video_id, visibility, settings=settings, channel=channel, title=title,
+                               thumbnail=thumbnail, description=description, recorded=recorded,
+                               now=datetime.now(timezone.utc))
+    except Exception as e:  # advisory: every failure is said, none is raised
+        reason = redact(f"{type(e).__name__}: {e}")
+        state = "recorded" if recorded else "not recorded"
+        typer.echo(f"handoff block not printed ({reason}); the video id above is {state}. Check the metadata before "
+                   "you click anything in Studio.", err=True)
         return
-    try:
-        channel = youtube_studio.configured_channel()
-    except youtube_studio.SpecError:
-        channel = None
-    typer.echo(publish_handoff(meta, video_id, visibility, settings=settings, channel=channel))
+    typer.echo(text)
 
 
 def print_resume_plan(spec: youtube_studio.ResumeSpec) -> None:
@@ -343,7 +350,8 @@ def _resume(episode: int, video_id: str, video: Optional[Path], video_root: Opti
         typer.echo(f"saved and read back as {spec.visibility}; nothing recorded (the id is recorded only when the "
                    "result is public or scheduled)")
         if spec.visibility == "private":
-            _print_handoff(episode, video_id, "private")
+            _print_handoff(episode, video_id, "private", title=spec.title, thumbnail=spec.thumbnail,
+                           description=spec.description, recorded=False)
         return
     try:
         changed = record_video(REPO_ROOT, episode, video_id)
@@ -454,7 +462,11 @@ def run(
     for path in changed:
         typer.echo(f"  wrote {path.relative_to(REPO_ROOT)}")
     if spec.visibility == "private":
-        _print_handoff(episode, video_id, "private")
+        _print_handoff(episode, video_id, "private", title=spec.title, thumbnail=spec.thumbnail,
+                       description=spec.description, recorded=True)
+    elif spec.publish_at is not None:
+        typer.echo(f"scheduled for {show_time(spec.publish_at.isoformat())}: the video goes live then, not now. "
+                   "Verify it in Studio, and tell the assistant.")
     else:
         typer.echo(f"{spec.visibility}: the video is live as {spec.visibility}; no click is needed. Tell the "
                    "assistant and it verifies the video read-only.")

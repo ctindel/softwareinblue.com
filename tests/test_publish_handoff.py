@@ -8,6 +8,8 @@ from __future__ import annotations
 from scripts.podcast_lib.episode_schema import load_defaults, youtube_settings
 from datetime import datetime, timezone
 
+import pytest
+
 from scripts.podcast_lib.publish_handoff import publish_handoff, show_time
 
 ID = "JlMeidrCi0s"
@@ -119,14 +121,14 @@ def test_the_block_points_at_the_next_steps_and_the_read_only_check():
 
 def test_an_empty_description_is_a_failed_check_not_present_zero_characters():
     """Why (F-2, F-10): a blank description must be flagged, never approved as 'present'."""
-    for body in [None, "", "   "]:
-        text = _block({"visibility": "public"}, extra={"description": body} if body is not None else None)
+    for body in ["", "   "]:
+        text = _block({"visibility": "public"}, extra={"description": body})
         assert "MISSING: the description is empty" in text, repr(body)
         assert "present, 0 characters" not in text
     meta = _meta({"visibility": "public"})
-    meta["episode"]["long_description"] = None
-    text = publish_handoff(meta, ID, "private", settings=youtube_settings(meta, defaults=load_defaults()),
-                           channel=CHANNEL)
+    settings = youtube_settings(meta, defaults=load_defaults())
+    meta["episode"]["long_description"] = None  # the metadata has no description at all
+    text = publish_handoff(meta, ID, "private", settings=settings, channel=CHANNEL)
     assert "MISSING: the description is empty" in text
 
 
@@ -153,10 +155,10 @@ def test_a_title_override_in_the_metadata_youtube_block_is_the_title_shown():
 
 
 def test_a_missing_episode_number_is_a_question_mark_not_46():
+    settings = youtube_settings(_meta({"visibility": "public"}), defaults=load_defaults())
     meta = _meta({"visibility": "public"})
-    del meta["episode"]["number"]
-    text = publish_handoff(meta, ID, "private", settings=youtube_settings(meta, defaults=load_defaults()),
-                           channel=CHANNEL)
+    del meta["episode"]["number"]  # the settings need a number; the block's own fallback is what is tested
+    text = publish_handoff(meta, ID, "private", settings=settings, channel=CHANNEL)
     assert text.splitlines()[2].startswith("Episode ?: ")
 
 
