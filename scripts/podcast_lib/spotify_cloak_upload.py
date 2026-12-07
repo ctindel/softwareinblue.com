@@ -54,7 +54,8 @@ POLL_SECONDS = 15
 PROGRESS_EVERY = timedelta(minutes=1)
 
 # Seen on the live dashboard / edit page (exploration 2026-12-06).
-NEW_EPISODE = 'a[href$="/episode/wizard"]'
+NEW_EPISODE_ANY = 'a[href$="/episode/wizard"]'
+NEW_EPISODE = NEW_EPISODE_ANY + ":visible"  # the live page also has a hidden match of the same href
 FILE_INPUT = "input#uploadAreaInput"
 TITLE = "input#title-input"
 DESC_TEXTAREA = 'textarea[name="description"]'
