@@ -845,3 +845,23 @@ def test_live_button_selectors_also_match_a_label_wrapped_in_a_span(sel, label):
 def test_live_draft_button_selector_covers_both_labels_in_both_shapes():
     for label in ("Save as draft", "Save draft"):
         assert f'button:has(> span:text-is("{label}"))' in up.SAVE_DRAFT and f'button:text-is("{label}")' in up.SAVE_DRAFT
+
+
+# ---- live: the Review step has no Save as draft; Next already saved the draft --------------------------------
+
+def test_live_draft_is_saved_by_next_and_proven_by_the_list_without_touching_publish(tmp_path):
+    page, result, _ = drive(tmp_path, publish_at=None, draft_autosave=True, draft_button=False,
+                            post_click="episodes")
+    assert result["mode"] == "draft" and result["episode_url"].endswith(EP_ID)
+    assert clicked(page, "Next") and clicked(page, "Publish") == [] and clicked(page, "Back") == []
+
+
+def test_live_a_draft_saved_by_next_still_needs_the_list_proof(tmp_path):
+    page, err, _ = drive(tmp_path, publish_at=None, draft_autosave=True, draft_button=False,
+                         post_click="nothing")
+    assert isinstance(err, up.Stop) and UNPROVEN in str(err)
+
+
+def test_live_publish_is_never_clicked_even_when_it_is_the_only_button_on_review(tmp_path):
+    page, err, _ = drive(tmp_path, publish_at="default", draft_autosave=True, draft_button=False)
+    assert clicked(page, "Publish") == []

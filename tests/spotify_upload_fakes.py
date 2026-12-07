@@ -129,7 +129,7 @@ class FakeSpotify:
                  mangle_title=False, auto_advance=True, post_click="done", unseen_next=False, desc_ok=True,
                  delete_button=True, clock=None, drift=None, list_href=True, alert_text=None,
                  raise_after_click=False, transient_links=0, draft_on="details", art_changes=True, untitled_draft=False,
-                 resume_row_text="Untitled\nDraft", resume_has_title=False, review_summary=False, upload_continues=0, resume_state="upload", attached_title="", continues_text="Uploading ({pct}%) About 5 seconds remaining", row_status=None, dup_rows=False, body_extra=""):
+                 resume_row_text="Untitled\nDraft", resume_has_title=False, review_summary=False, upload_continues=0, draft_autosave=False, resume_state="upload", attached_title="", continues_text="Uploading ({pct}%) About 5 seconds remaining", row_status=None, dup_rows=False, body_extra=""):
         self.logged_in, self.schedule_on, self.date_inputs = logged_in, schedule_on, date_inputs
         self.upload_error, self.browser_tz, self.cover_input = upload_error, browser_tz, cover_input
         self.crop_dialog, self.two_new_links, self.final_label = crop_dialog, two_new_links, final_label
@@ -143,6 +143,7 @@ class FakeSpotify:
         self.resume_has_title, self.review_summary, self.upload_continues = resume_has_title, review_summary, upload_continues
         self.continues_text = continues_text
         self.resume_state, self.attached_title = resume_state, attached_title
+        self.draft_autosave = draft_autosave
         self.art_src = "blob:old-art"
         self.title_text = "Episode 46 | Jenny White | Strategic Account Director at Televerde"
         self.polls_at_final = None
@@ -239,6 +240,8 @@ class FakeSpotify:
             self.upload_continues -= 1
             return f"Details {self.continues_text.format(pct=100 - self.upload_continues)} {self.body_extra}"
         summary = f" {self.title.value} {self.desc.value} " if self.screen == "review" and self.review_summary else ""
+        if self.screen == "review" and self.draft_autosave:
+            summary = f" Review and publish {self.title.value} {self.desc.value} "
         return f"screen {self.screen}{summary} {self.post_text if self.screen == 'done' else ''} {self.body_extra}"
 
     @property
@@ -260,6 +263,13 @@ class FakeSpotify:
     def _go(self, screen):
         def f():
             self.screen = screen
+        return f
+
+    def _next(self):
+        def f():
+            self.screen = "review"
+            if self.draft_autosave:  # live: Next saves the draft; the Review step has only Back and Publish
+                self.submitted = "saved as a draft"
         return f
 
     def _toggle_schedule(self):
@@ -341,9 +351,9 @@ class FakeSpotify:
                 if self.schedule_mode:
                     els[up.FINAL_SCHEDULE] = [El(self.final_label, on_click=self._final("scheduled"))]
                 else:
-                    els[up.NEXT] = [El("Next", on_click=self._go("review"))]
+                    els[up.NEXT] = [El("Next", on_click=self._next())]
             else:
-                els[up.NEXT] = [El("Next", on_click=self._go("review"))]
+                els[up.NEXT] = [El("Next", on_click=self._next())]
             if self.draft_button and self.draft_on == "details":
                 els[up.SAVE_DRAFT] = [El("Save as draft", on_click=self._final("saved as a draft"))]
             if self.delete_button:
@@ -352,6 +362,10 @@ class FakeSpotify:
             els = {}
             if self.schedule_on == "review":
                 els.update(self._schedule_block())
+            if self.draft_autosave:
+                els['button:text-is("Publish")'] = [El("Publish")]
+                els['button:text-is("Back")'] = [El("Back")]
+                return els
             els[up.FINAL_SCHEDULE] = [El(self.final_label, on_click=self._final("scheduled"))]
             if self.draft_button:
                 els[up.SAVE_DRAFT] = [El("Save as draft", on_click=self._final("saved as a draft"))]
