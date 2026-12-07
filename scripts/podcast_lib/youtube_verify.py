@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
+import stat
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
@@ -557,3 +559,279 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
     add(_check_thumbnail(exp, sn, guarded))
     add(_check_comments(exp, video_id, guarded, headers))
     return Report(checks, tuple(allow_unchecked))
+
+
+# ---- auth: OAuth 2.0 installed-app flow, read-only scope ---------------------------------------------
+
+AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+TOKEN_PATH = Path.home() / ".config" / "sib-youtube-api" / "token.json"
+CLIENT_ENV = "SIB_YOUTUBE_OAUTH_CLIENT"
+REFRESH_MARGIN_S = 60
+
+SETUP_STEPS = f"""One-time setup (about 10 minutes, in your own Google account):
+  1. Create a Google Cloud project at https://console.cloud.google.com/ (any name).
+  2. APIs & Services > Library: enable "YouTube Data API v3".
+  3. APIs & Services > OAuth consent screen: User type External, publishing status Testing, and add your own
+     Google account (the one that owns the YouTube channel) as a test user.
+  4. APIs & Services > Credentials > Create credentials > OAuth client ID, application type "Desktop app".
+     Download the JSON.
+  5. Keep that JSON outside the repository and export {CLIENT_ENV}=/absolute/path/to/client_secret.json
+  6. Run, in a terminal you are sitting at: python3 -m scripts.podcast_lib.youtube_verify login
+     (a browser opens a consent page for the read-only scope {SCOPE}; approve it).
+The token is stored in {TOKEN_PATH} (mode 0600). Tokens in Testing mode expire after 7 days: run login again."""
+
+
+class AuthSetupError(Exception):
+    """The verifier cannot authenticate; the message says what to do. Never contains a token."""
+
+
+def _setup_error(headline: str) -> AuthSetupError:
+    return AuthSetupError(f"{headline}\n{SETUP_STEPS}")
+
+
+def load_token(path: Path = TOKEN_PATH) -> dict:
+    """Read the token file after refusing a symlink, a non-regular file, a file of another user, or one that
+    group/world can read."""
+    path = Path(path)
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        raise _setup_error(f"No YouTube API token at {path}.")
+    except OSError as e:
+        raise AuthSetupError(f"cannot read the token file {path}: {e.strerror}")
+    if stat.S_ISLNK(st.st_mode):
+        raise AuthSetupError(f"{path} is a symlink; refusing to read a token through it. Remove it and run login.")
+    if not stat.S_ISREG(st.st_mode):
+        raise AuthSetupError(f"{path} is not a regular file; refusing it.")
+    if st.st_uid != os.getuid():
+        raise AuthSetupError(f"{path} is owned by another user; refusing it.")
+    if st.st_mode & 0o077:
+        raise AuthSetupError(f"{path} is readable by group/others (mode {stat.S_IMODE(st.st_mode):o}); refusing it. "
+                             f"Fix with: chmod 600 {path}")
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, "rb") as f:
+            data = json.loads(f.read(65536).decode("utf-8"))
+    except (OSError, ValueError):
+        raise AuthSetupError(f"{path} is not a valid token file; run login again.")
+    if not isinstance(data, dict) or not isinstance(data.get("access_token"), str) \
+            or not isinstance(data.get("refresh_token"), str):
+        raise AuthSetupError(f"{path} lacks an access or refresh token; run login again.")
+    return data
+
+
+def save_token(path: Path, data: dict) -> None:
+    """Atomic 0600 write (temp file in the same 0700 directory, fsync, rename). Refuses a symlink target."""
+    path = Path(path)
+    parent = path.parent
+    if not parent.exists():
+        parent.mkdir(parents=True, mode=0o700)
+        os.chmod(parent, 0o700)
+    try:
+        if stat.S_ISLNK(os.lstat(path).st_mode):
+            raise AuthSetupError(f"{path} is a symlink; refusing to write a token through it.")
+    except FileNotFoundError:
+        pass
+    tmp = parent / f".{path.name}.{os.getpid()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(json.dumps(data).encode("utf-8"))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def load_client(client_path: Optional[Path] = None) -> tuple:
+    """(client_id, client_secret) from the owner's downloaded 'Desktop app' JSON; never from the repo."""
+    raw = client_path if client_path is not None else os.environ.get(CLIENT_ENV, "").strip()
+    if not raw:
+        raise _setup_error(f"{CLIENT_ENV} is not set.")
+    try:
+        data = json.loads(Path(raw).read_text(encoding="utf-8"))
+        inst = data["installed"]
+        return str(inst["client_id"]), str(inst["client_secret"])
+    except (OSError, ValueError, KeyError, TypeError):
+        raise _setup_error(f"{CLIENT_ENV} does not point at a readable 'Desktop app' OAuth client JSON.")
+
+
+def _form(params: dict) -> bytes:
+    return urlencode(params).encode("ascii")
+
+
+_FORM_HEADERS = {"Content-Type": "application/x-www-form-urlencoded"}
+
+
+def _token_error(what: str, resp: HttpResponse, secrets: Iterable[str]) -> AuthSetupError:
+    code = ""
+    try:
+        code = str(json.loads(resp.body.decode("utf-8", "replace")).get("error", ""))[:60]
+    except (ValueError, AttributeError):
+        pass
+    return AuthSetupError(scrub(f"{what} failed (HTTP {resp.status} {code}); run login again: "
+                                "python3 -m scripts.podcast_lib.youtube_verify login", secrets))
+
+
+def get_access_token(http: HttpClient, token_path: Path = TOKEN_PATH, client_path: Optional[Path] = None,
+                     now: Callable[[], float] = None) -> str:
+    """The stored access token, refreshed (POST to the token endpoint) when it expires within a minute."""
+    import time
+    clock = now or time.time
+    tok = load_token(token_path)
+    if float(tok.get("expires_at", 0)) > clock() + REFRESH_MARGIN_S:
+        return tok["access_token"]
+    cid, csecret = load_client(client_path)
+    secrets_ = [tok["access_token"], tok["refresh_token"], csecret]
+    resp = GuardedHttp(http)("POST", TOKEN_URL, _FORM_HEADERS, _form({
+        "grant_type": "refresh_token", "refresh_token": tok["refresh_token"],
+        "client_id": cid, "client_secret": csecret}))
+    if resp.status != 200:
+        raise _token_error("token refresh", resp, secrets_)
+    try:
+        body = json.loads(resp.body.decode("utf-8"))
+        access = str(body["access_token"])
+        ttl = float(body.get("expires_in", 3600))
+    except (ValueError, KeyError, TypeError):
+        raise AuthSetupError("token refresh returned an unreadable answer; run login again.")
+    tok.update({"access_token": access, "expires_at": clock() + ttl})
+    if isinstance(body.get("refresh_token"), str):
+        tok["refresh_token"] = body["refresh_token"]
+    save_token(token_path, tok)
+    return access
+
+
+class LoopbackListener:
+    """Receives Google's redirect on 127.0.0.1 (random port) during login. Not used by tests."""
+
+    def __init__(self) -> None:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from urllib.parse import parse_qs
+        outer = self
+        self.params: Optional[dict] = None
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                q = parse_qs(urlsplit(self.path).query)
+                body = b"Done. You can close this tab and return to the terminal."
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                if "code" in q or "error" in q:
+                    outer.params = q
+
+            def log_message(self, *a):  # keep the code out of any log line
+                pass
+
+        self._server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.redirect_uri = f"http://127.0.0.1:{self._server.server_address[1]}"
+
+    def wait_for_redirect(self, timeout: float) -> dict:
+        import time
+        deadline = time.monotonic() + timeout
+        self._server.timeout = 5
+        while self.params is None and time.monotonic() < deadline:
+            self._server.handle_request()
+        if self.params is None:
+            raise AuthSetupError("timed out waiting for the Google consent redirect; run login again.")
+        return self.params
+
+    def close(self) -> None:
+        self._server.server_close()
+
+
+def login(http: HttpClient, client_path: Optional[Path] = None, token_path: Path = TOKEN_PATH, *,
+          open_url: Callable[[str], Any] = None, listener: Any = None, now: Callable[[], float] = None,
+          timeout: float = 300) -> None:
+    """Owner-run, interactive: open the consent page, receive the code on loopback, exchange it (PKCE) and
+    store the token. Prints the consent URL only; never a code or a token."""
+    import base64
+    import hashlib
+    import secrets as _secrets
+    import time
+    import webbrowser
+    clock = now or time.time
+    opener = open_url or webbrowser.open
+    cid, csecret = load_client(client_path)
+    listener = listener or LoopbackListener()
+    verifier = _secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+    state = _secrets.token_urlsafe(24)
+    url = AUTH_URL + "?" + urlencode({
+        "client_id": cid, "redirect_uri": listener.redirect_uri, "response_type": "code", "scope": SCOPE,
+        "access_type": "offline", "prompt": "consent", "state": state,
+        "code_challenge": challenge, "code_challenge_method": "S256"})
+    print("Opening the Google consent page (read-only YouTube access). If no browser opens, visit:")
+    print(url)
+    try:
+        opener(url)
+        params = listener.wait_for_redirect(timeout)
+    finally:
+        listener.close()
+    if "error" in params:
+        raise AuthSetupError(f"Google reported {scrub(str(params['error'][0])[:60])}; no token stored.")
+    if params.get("state", [""])[0] != state:
+        raise AuthSetupError("the redirect carried the wrong state value; no token stored.")
+    code = params.get("code", [""])[0]
+    resp = GuardedHttp(http)("POST", TOKEN_URL, _FORM_HEADERS, _form({
+        "grant_type": "authorization_code", "code": code, "redirect_uri": listener.redirect_uri,
+        "client_id": cid, "client_secret": csecret, "code_verifier": verifier}))
+    if resp.status != 200:
+        raise _token_error("code exchange", resp, [code, csecret, verifier])
+    try:
+        body = json.loads(resp.body.decode("utf-8"))
+        data = {"access_token": str(body["access_token"]), "expires_at": clock() + float(body.get("expires_in", 3600)),
+                "scope": str(body.get("scope", SCOPE))}
+    except (ValueError, KeyError, TypeError):
+        raise AuthSetupError("code exchange returned an unreadable answer; no token stored.")
+    if not isinstance(body.get("refresh_token"), str):
+        raise AuthSetupError("Google returned no refresh token (revoke the app at "
+                             "https://myaccount.google.com/permissions and run login again); no token stored.")
+    data["refresh_token"] = body["refresh_token"]
+    save_token(token_path, data)
+    print(f"Token stored in {token_path} (mode 0600). You can now run: python3 podcast.py verify-youtube EPISODE --video-id ID")
+
+
+# ---- the real HTTP client -----------------------------------------------------------------------------
+
+def urllib_http(method: str, url: str, headers: Optional[dict] = None, body: Optional[bytes] = None) -> HttpResponse:
+    """stdlib client: 30 s timeout, redirects are not followed (a 3xx is returned as is), body capped."""
+    import urllib.error
+    import urllib.request
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+
+    req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        with opener.open(req, timeout=30) as r:
+            return HttpResponse(r.status, r.read(MAX_THUMB_BYTES + 1), dict(r.headers))
+    except urllib.error.HTTPError as e:
+        return HttpResponse(e.code, e.read(65536), dict(e.headers or {}))
+
+
+def main(argv: Optional[list] = None) -> int:
+    import sys
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args != ["login"]:
+        print("usage: python3 -m scripts.podcast_lib.youtube_verify login   (owner-run, interactive)\n\n" + SETUP_STEPS)
+        return 2
+    try:
+        login(urllib_http)
+    except AuthSetupError as e:
+        print(scrub(str(e)), file=sys.stderr)
+        return 75
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
