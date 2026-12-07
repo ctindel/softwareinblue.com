@@ -233,7 +233,7 @@ class UploadSpec:
     publish_at: Optional[datetime]  # aware, in SHOW_ZONE; None to publish now
     channel: Optional[str]  # channel id (UC...), or None for the account's default channel
     video_root: Optional[Path] = None  # --video-root: the one extra folder the video may come from
-    language: str = "en-US"  # the metadata's youtube language tag: Studio's "Title and description language"
+    language: Optional[str] = "en-US"  # the metadata's youtube language tag; None: none resolved, the step is skipped
 
 
 @dataclass(frozen=True)
@@ -464,7 +464,8 @@ def _check_plan(title: str, description: str, thumbnail: Path, visibility: str,
 
 def validate(spec: UploadSpec) -> CheckedVideo:
     """Raise SpecError for anything that would fail later, before a browser is opened. Returns what was checked."""
-    studio_language_label(spec.language)
+    if spec.language is not None:
+        studio_language_label(spec.language)
     root = base = None
     if spec.video_root is not None:
         root = check_video_root(str(spec.video_root))
@@ -496,7 +497,7 @@ class ResumeSpec:
     visibility: str  # public | unlisted | private (the value to set)
     publish_at: Optional[datetime]  # as for UploadSpec
     channel: Optional[str]  # the channel the page must be on: required in resume mode
-    language: str = "en-US"  # as for UploadSpec
+    language: Optional[str] = "en-US"  # as for UploadSpec
 
 
 def check_resume_id(raw: str) -> str:
@@ -509,7 +510,8 @@ def check_resume_id(raw: str) -> str:
 def validate_resume(spec: ResumeSpec) -> None:
     """Raise SpecError for anything that would fail later, before a browser is opened."""
     check_resume_id(spec.video_id)
-    studio_language_label(spec.language)
+    if spec.language is not None:
+        studio_language_label(spec.language)
     _check_plan(spec.title, spec.description, spec.thumbnail, spec.visibility, spec.publish_at)
     if spec.channel is None:
         raise SpecError("resume needs SIB_YOUTUBE_CHANNEL set to the channel id (UC...), so the page can be checked "
@@ -872,26 +874,31 @@ class StudioPage:
         if not loc.is_checked():
             raise RuntimeError(f"{what} did not become selected")
 
-    def _set_language(self, language: str) -> None:
-        """Title and description language: open Show more if the box is hidden, choose the option whose label is
-        exactly the map's, then read the box back. Each lookup must match exactly one element; nothing is guessed.
-        No visibility, publish or Save control is touched here."""
+    def _set_language(self, language: Optional[str]) -> None:
+        """Title and description language: open Show more if the box is hidden, then (unless the box already shows
+        the label) choose the option whose label is exactly the map's, then read the box back: its whole displayed
+        text, whitespace collapsed, must EQUAL the label. Each lookup must match exactly one element; nothing is
+        guessed. No visibility, publish or Save control is touched here. No language (None) skips the step, loudly."""
+        if language is None:
+            _say("[youtube] language NOT set: no language was resolved for this run; set Title and description "
+                 "language by hand", err=True)
+            return
         p = self.page
         label = studio_language_label(language)
         if not _visible(p, "language_box"):
             self._unique("show_more", "Show more").click()
         box = self._unique("language_box", "the language box")
-        box.click()
-        options = p.get_by_role("option", name=re.compile(rf"^{re.escape(label)}$", re.IGNORECASE))
-        n = options.count()
-        if n != 1:
-            raise RuntimeError(f"the language option {label!r} matches {n} elements, not exactly one; "
-                               f"nothing was chosen")
-        options.first.click()
-        shown = [_squash(line) for line in box.inner_text().splitlines()]
-        if label not in shown:
-            raise RuntimeError(f"the language box does not read back {label!r}; it shows "
-                               f"{' / '.join(x for x in shown if x)[:80]!r}")
+        if _squash(box.inner_text()) != label:
+            box.click()
+            options = p.get_by_role("option", name=re.compile(rf"^{re.escape(label)}$", re.IGNORECASE))
+            n = options.count()
+            if n != 1:
+                raise RuntimeError(f"the language option {label!r} matches {n} elements, not exactly one; "
+                                   f"nothing was chosen")
+            options.first.click()
+        shown = _squash(box.inner_text())
+        if shown != label:
+            raise RuntimeError(f"the language box does not read back {label!r}; it shows {shown[:80]!r}")
 
     def _wait_enabled(self, key: str, timeout_s: int) -> None:
         deadline = _now() + timeout_s

@@ -1111,3 +1111,22 @@ def test_resume_passes_the_metadata_language_into_the_spec(repo, monkeypatch):
     r = runner.invoke(app, _resume_args(repo))
     assert r.exit_code == 0, r.output
     assert res.calls[0][0].language == "en-GB"
+
+
+@pytest.mark.usefixtures("resume_channel")
+def test_a_resume_that_set_no_language_says_so_in_the_handoff(repo, monkeypatch):
+    real = pub.youtube_settings
+    calls = {"n": 0}
+
+    def settings(meta):  # building the spec fails; the handoff, later, resolves
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("settings broken")
+        return real(meta)
+    monkeypatch.setattr(pub, "youtube_settings", settings)
+    monkeypatch.setattr(pub, "load_defaults", lambda: (_ for _ in ()).throw(ValueError("defaults invalid")))
+    res = _stub_resume(monkeypatch, Resume())
+    r = runner.invoke(app, _resume_args(repo))
+    assert r.exit_code == 0, r.output
+    assert res.calls[0][0].language is None
+    assert "Language: NOT set by this run: set it by hand" in r.stdout

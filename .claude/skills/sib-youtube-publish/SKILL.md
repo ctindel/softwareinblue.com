@@ -25,7 +25,7 @@ Before a go can be given, `youtube_logged_in` (the intake item) runs `check-logi
 
 The child command:
 
-- Opens Studio in its own profile (`~/.config/sib-youtube/profile`, 0700) and uploads the file, title, description, thumbnail and "not made for kids", sets "Title and description language" under Show more from the metadata's `youtube.language` (a small explicit tag-to-label map; an unknown tag is refused before any browser opens; the box is read back; the option labels are unverified against a live Studio page), then sets visibility (or schedules), then clicks Done.
+- Opens Studio in its own profile (`~/.config/sib-youtube/profile`, 0700) and uploads the file, title, description, thumbnail and "not made for kids", sets "Title and description language" under Show more from the metadata's `youtube.language` (a small explicit tag-to-label map; an unknown tag is refused before any browser opens; if no language can be resolved at all the step is skipped with a loud `language NOT set` line and the handoff says to set it by hand; a box that already shows the label is not clicked; the box's whole text must equal the label on read-back; the option labels are unverified against a live Studio page), then sets visibility (or schedules), then clicks Done.
 - Reads the video id from the share link.
 - Verifies it: oEmbed must answer 200 for a public video; for private, unlisted or scheduled videos the title is read back on the Studio video page.
 - Only after verification writes the id to `episode.links.youtube_full` in the metadata YAML and to the Hugo episode page. If verification fails it records nothing and prints the id, so the upload is not lost.
