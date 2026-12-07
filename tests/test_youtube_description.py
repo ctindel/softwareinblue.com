@@ -302,21 +302,30 @@ def test_a_missing_per_target_url_fails_loudly():
         render(base_meta(), d, target="hugo")
 
 
+# body lines (1-based, after the front matter, trailing spaces ignored) where the regenerated page may differ from
+# the tracked page. They are hand edits of the tracked text (typos fixed in the metadata); any other line must match.
+MASKED_HUGO_LINES = {44: [3, 5, 27], 45: [3]}
+
+
 @pytest.mark.parametrize("n", [44, 45])
-def test_generated_hugo_body_matches_the_tracked_page(n):
-    """F-8: the page writer must reproduce the tracked Ep44/Ep45 pages. Only hand edits that exist in the tracked
-    page text (not the template) are replaced, listed here; the @softwareinblue line now matches as it is."""
+def test_generated_hugo_body_differs_from_the_tracked_page_only_on_the_pinned_lines(n):
+    """F-8/F-22: regenerating a tracked page must not change anything but the known hand-edited lines."""
     from scripts.podcast_lib.release import pages
     tracked = (REPO / "hugosite" / "content" / "episode" / f"episode{n}.md").read_text(encoding="utf-8")
-    tracked_body = tracked.split("\n+++\n", 1)[1]
-    hand_edits = {45: [("takes her aroun the world", "takes her around the world")],
-                  44: [("natural report, he goes", "natural rapport — he goes"), ('""', '"'),
-                       ("the learning the process", "the learning process"), ("Ian's Book", "Ian's book")]}[n]
-    for old, new in hand_edits:
-        tracked_body = tracked_body.replace(old, new)
-    generated = pages.render_episode_page(load_meta(n), "AAAAAAAAAAA").split("\n+++\n", 1)[1]
-    assert HUGO_LINE in generated
-    assert [ln.rstrip() for ln in generated.strip().split("\n")] == [ln.rstrip() for ln in tracked_body.strip().split("\n")]
+    t = [ln.rstrip() for ln in tracked.split("\n+++\n", 1)[1].strip().split("\n")]
+    g = [ln.rstrip() for ln in pages.render_episode_page(load_meta(n), "AAAAAAAAAAA").split("\n+++\n", 1)[1].strip().split("\n")]
+    assert len(t) == len(g)
+    assert [i + 1 for i, (a, b) in enumerate(zip(t, g)) if a != b] == MASKED_HUGO_LINES[n]
+    assert HUGO_LINE in g
+
+
+def test_the_tracked_ep46_page_body_is_the_template_render():
+    """F-16: the site step only fills in the youtube id, so the committed Ep46 body must already be the render."""
+    from scripts.podcast_lib.release import pages
+    tracked = (REPO / "hugosite" / "content" / "episode" / "episode46.md").read_text(encoding="utf-8")
+    want = pages.render_episode_page(load_meta(46), "AAAAAAAAAAA").split("\n+++\n", 1)[1]
+    assert tracked.split("\n+++\n", 1)[1] == want
+    assert 'youtube = ""' in tracked  # front matter untouched
 
 
 def test_page_body_equals_the_youtube_description_except_the_youtube_line():
@@ -429,3 +438,133 @@ def test_a_non_mapping_youtube_or_episode_value_raises_a_description_error_namin
 def test_youtube_settings_refuses_a_non_mapping_youtube_value():
     with pytest.raises(ValueError, match="youtube: must be a mapping"):
         episode_schema.youtube_settings({"episode": {"number": 46}, "youtube": "private"})
+
+
+# ---- review round 2 ---------------------------------------------------------------------------------------
+
+import difflib  # noqa: E402
+
+
+def _differences(published: str, expected: str):
+    hunks = [ln for ln in difflib.unified_diff(published.split("\n"), expected.split("\n"), lineterm="", n=0)
+             if ln.startswith("@@")]
+    sm = difflib.SequenceMatcher(None, published.split(), expected.split(), autojunk=False)
+    tokens = [(" ".join(published.split()[a:b]), " ".join(expected.split()[c:d]))
+              for tag, a, b, c, d in sm.get_opcodes() if tag != "equal"]
+    return hunks, tokens
+
+
+PINNED_DIFFERENCES = {
+    44: (["@@ -3 +3 @@", "@@ -5 +5 @@", "@@ -27 +27 @@"],
+         [("report,", "rapport —"), ("the", ""), ('""Rescuing', '"Rescuing'), ('Mutt""', 'Mutt"'),
+          ('Book ""Rescuing', 'book "Rescuing'), ('Mutt"":', 'Mutt":')]),
+    45: (["@@ -3 +3,2 @@"], [("aroun", "around")]),
+}
+
+
+@pytest.mark.parametrize("n", [44, 45])
+def test_ep44_and_ep45_renders_are_byte_exact_and_differ_from_the_published_text_only_by_pinned_edits(n):
+    """F-5: byte-for-byte golden of the render, and the documented hand edits of the published text as a pinned diff
+    (hunk positions and the exact token changes), so neither side can drift unnoticed."""
+    expected = (DATA / f"ep{n}_expected.txt").read_text(encoding="utf-8")
+    assert render(load_meta(n)).text == expected
+    published = (DATA / f"ep{n}_published.txt").read_text(encoding="utf-8")
+    assert _differences(published, expected) == PINNED_DIFFERENCES[n]
+
+
+def test_a_mid_text_question_mark_does_not_make_a_hook():
+    """F-17: only a paragraph that ENDS with the question mark is a hook."""
+    r = render({"episode": {"number": 7, "long_description": "Why? Because it works.\n\nBio."}})
+    assert dict(r.sources)["intro_hook"] == "empty, omitted"
+    assert r.text.startswith("Why? Because it works.\n\nBio.\n\nEpisode #7")
+
+
+@pytest.mark.parametrize("end", ['?"', "?)", "?”", "?’", "?]", '?")'])
+def test_a_question_followed_by_a_closing_quote_or_bracket_is_a_hook(end):
+    """F-24."""
+    r = render({"episode": {"number": 7, "long_description": f"Why does it work{end}\n\nBio."}})
+    assert dict(r.sources)["intro_hook"].startswith("derived")
+    r2 = render({"episode": {"number": 7, "long_description": f"Why does it work{end}\n\nOld."},
+                 "youtube": {"guest_bio": "New."}})
+    assert r2.text.startswith(f"Why does it work{end}\n\nNew.")
+
+
+def test_crlf_in_hook_bio_links_and_override_is_normalized_to_lf():
+    """F-21: a bio pasted with CRLF must not carry carriage returns into the description or the page."""
+    m = base_meta(intro_hook="Why?\r\n", guest_bio="One.\r\n\r\nTwo.\rThree.", links_mentioned=["A: https://a.example\r"])
+    text = render(m).text
+    assert "\r" not in text and "One.\n\nTwo.\nThree." in text and text.endswith("A: https://a.example")
+    assert render(base_meta(description_override="x\r\ny")).text == "x\ny"
+
+
+# UTF-16 units (the Studio counter) and UTF-8 bytes (the Data API limit) both stop at 5000; messages differ.
+
+def _units(text: str) -> int:
+    from scripts.podcast_lib.text_limits import utf16_len
+    return utf16_len(text)
+
+
+def _fill(ch: str, units: int) -> str:
+    """guest_bio of `ch` repeated until the rendered YouTube text has `units` UTF-16 units."""
+    shell = _units(render(base_meta(guest_bio="x")).text) - 1
+    per = _units(ch)
+    n = (units - shell) // per
+    bio = ch * n
+    assert _units(render(base_meta(guest_bio=bio)).text) in (units, units - 1)
+    return bio
+
+
+def test_emoji_count_as_two_utf16_units_against_the_limit():
+    """F-14/F-23: 2500 emoji are 5000 units on their own; with the template the description is far over."""
+    with pytest.raises(DescriptionError, match=r"UTF-16 units.*5000"):
+        render(base_meta(guest_bio="\U0001F600" * 2500))
+    ok = _fill("\U0001F600", 4999)  # ends at 4999 or 4998 units: accepted
+    assert render(base_meta(guest_bio=ok)).text
+
+
+def test_the_utf16_boundary_is_exactly_5000_units():
+    shell = _units(render(base_meta(guest_bio="x")).text) - 1
+    at = "x" * (5000 - shell)
+    assert _units(render(base_meta(guest_bio=at)).text) == 5000  # accepted
+    with pytest.raises(DescriptionError, match=r"5001 UTF-16 units"):
+        render(base_meta(guest_bio=at + "x"))
+    # an astral character is two units: 4999 units of text plus one emoji is 5001
+    with pytest.raises(DescriptionError, match=r"5001 UTF-16 units"):
+        render(base_meta(guest_bio="x" * (5000 - shell - 1) + "\U0001F600"))
+
+
+def test_cjk_is_one_utf16_unit_but_three_utf8_bytes_so_the_byte_limit_is_a_separate_message():
+    """The Data API documents 5000 BYTES; CJK stays under the unit limit and is refused on bytes, with its own
+    message."""
+    with pytest.raises(DescriptionError, match=r"UTF-8 bytes.*5000") as e:
+        render(base_meta(guest_bio="\u6f22" * 1700))  # 1700 units, 5100 bytes
+    assert "UTF-16" not in str(e.value)
+    shell_bytes = len(render(base_meta(guest_bio="x")).text.encode()) - 1
+    n = (5000 - shell_bytes) // 3
+    assert len(render(base_meta(guest_bio="\u6f22" * n)).text.encode()) <= 5000  # accepted just under
+    with pytest.raises(DescriptionError, match=r"UTF-8 bytes"):
+        render(base_meta(guest_bio="\u6f22" * (n + 1)))
+
+
+def test_the_studio_validation_uses_the_same_helper_and_rule():
+    """F-14/F-23: youtube_studio.validate must agree with render (one shared helper)."""
+    from scripts.podcast_lib import text_limits, youtube_studio
+    assert youtube_studio.DESCRIPTION_MAX == text_limits.YOUTUBE_DESCRIPTION_MAX == 5000
+    assert text_limits.description_problem("x" * 5000) is None
+    assert "5001 UTF-16 units" in text_limits.description_problem("x" * 5001)
+    assert "UTF-16 units" in text_limits.description_problem("\U0001F600" * 2501)
+    assert "UTF-8 bytes" in text_limits.description_problem("\u6f22" * 1700)
+    import inspect
+    assert "text_limits" in inspect.getsource(youtube_studio.validate)
+
+
+@pytest.mark.parametrize("links,bad", [
+    ([{"label": "A", "url": "ftp://a.example"}], "ftp"),
+    ([{"label": "A", "url": "not a url"}], "not a url"),
+    ([{"label": "  ", "url": "https://a.example"}], "label"),
+    ([{"label": "A", "url": "https://a.example", "extra": 1}], "extra"),
+])
+def test_schema_rejects_dict_links_with_a_bad_url_a_blank_label_or_extra_keys(links, bad):
+    """F-19."""
+    errors = episode_schema.validate_metadata({"youtube": {"links_mentioned": links}})
+    assert any(e.startswith("youtube.links_mentioned") and bad in e for e in errors), errors
