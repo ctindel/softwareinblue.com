@@ -52,6 +52,8 @@ Ask the owner for missing episode-specific inputs (links mentioned, guest plug, 
 
 The episode page body written by this step is that same rendered text (hook, bio, boilerplate, social block, links), so the page and the YouTube description are identical by construction. The page's front-matter `Description` is a separate short summary (the `short_description`, else the hook) and is not part of that.
 
+If the episode page already exists, this step compares its body with that render (trailing spaces and blank edges ignored) and REFUSES on a difference, naming the file and the first differing body line; the page's `youtube = ""` id is filled in only when the body matches. Fix or delete the page (it is then regenerated), or run `advance <EPISODE> --keep-page-body` to keep an existing body on purpose. Never pass the flag to get past an error you have not read.
+
 ## Next step
 
 `sib-verify-podtrac-feed`

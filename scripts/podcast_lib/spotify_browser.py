@@ -28,6 +28,7 @@ or multiple matches) — same convention as `podcast.py`.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import re
@@ -337,7 +338,7 @@ SPOTIFY_WARN_CHARS = 4000  # Spotify's description editor is limited (about 4000
 
 
 def _description_warning(description_html: str) -> str | None:
-    n = len(re.sub(r"<[^>]+>", "", description_html))
+    n = len(html.unescape(re.sub(r"<[^>]+>", "", description_html)))  # visible characters, entities decoded
     if n > SPOTIFY_WARN_CHARS:
         return (f"the Spotify description is {n} characters, above {SPOTIFY_WARN_CHARS}; Spotify may refuse or "
                 "cut it. Shorten the long_description or the links")

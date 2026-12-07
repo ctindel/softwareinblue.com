@@ -15,11 +15,11 @@ import string
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from . import episode_schema
+from . import episode_schema, text_limits
 
 TEMPLATE_KEYS = ("template", "boilerplate_intro", "social_block", "links_mentioned_header")
 TARGETS = ("youtube", "hugo")  # the one line that differs: the Youtube URL (youtube_url.<target> in the defaults)
-YOUTUBE_DESCRIPTION_MAX = 5000  # YouTube's limit (youtube_studio.DESCRIPTION_MAX); a Hugo page has none
+YOUTUBE_DESCRIPTION_MAX = text_limits.YOUTUBE_DESCRIPTION_MAX  # a Hugo page has no such limit
 TEMPLATE_PLACEHOLDERS = ("intro_hook", "guest_bio", "boilerplate_intro", "social_block", "chapters_block",
                          "links_mentioned_block")
 BOILERPLATE_PLACEHOLDERS = ("episode_number",)
@@ -77,6 +77,9 @@ def check_templates(block: Any) -> list[str]:
     return errors
 
 
+_QUESTION_END = re.compile(r"\?[\"')\]\u201d\u2019]*$")  # a question mark, then optional closing quotes or brackets
+
+
 def _paragraphs(text: str) -> list[str]:
     return [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
 
@@ -92,7 +95,7 @@ def _hook_and_bio(meta: dict[str, Any]) -> tuple[str, str, str, str]:
     paras = _paragraphs(str(ep.get("long_description") or ""))
     derived_hook = derived_bio = ""
     if paras:
-        if len(paras) > 1 and paras[0].endswith("?"):
+        if len(paras) > 1 and _QUESTION_END.search(paras[0]):
             derived_hook, derived_bio = paras[0], "\n\n".join(paras[1:])
         else:
             derived_bio = "\n\n".join(paras)
@@ -147,17 +150,22 @@ def _chapters(meta: dict[str, Any]) -> str:
 
 
 def _limit(text: str, target: str) -> str:
-    if target == "youtube" and len(text) > YOUTUBE_DESCRIPTION_MAX:
-        raise DescriptionError(f"the YouTube description is {len(text)} characters; YouTube allows "
-                               f"{YOUTUBE_DESCRIPTION_MAX}. Shorten youtube.guest_bio or the links")
+    problem = text_limits.description_problem(text) if target == "youtube" else None
+    if problem:
+        raise DescriptionError(f"{problem}. Shorten youtube.guest_bio or the links")
     return text
+
+
+def _lf(text: str) -> str:
+    """CRLF and lone CR become LF: a pasted bio must not carry carriage returns into the description or the page."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def render(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = None, *, target: str = "youtube") -> Rendered:
     if target not in TARGETS:
         raise DescriptionError(f"unknown target {target!r} (known: {', '.join(TARGETS)})")
     yt = _section(meta, "youtube")
-    override = str(yt.get("description_override") or "").strip()
+    override = _lf(str(yt.get("description_override") or "")).strip()
     if override:
         return Rendered(_limit(override, target), (("description", "youtube.description_override"),))
     number = _section(meta, "episode").get("number")
@@ -182,7 +190,7 @@ def render(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = None, *, t
         "chapters_block": chapters,
         "links_mentioned_block": links_block,
     }
-    text = re.sub(r"\n{3,}", "\n\n", tpl["template"].format_map(values)).strip()
+    text = re.sub(r"\n{3,}", "\n\n", _lf(tpl["template"].format_map(values))).strip()
     where = {
         "intro_hook": hook_src or "empty, omitted",
         "guest_bio": bio_src,

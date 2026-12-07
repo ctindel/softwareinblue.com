@@ -128,7 +128,7 @@ Copy the previous published episode's description as the structural reference an
 
 Ask the owner for missing episode-specific inputs (links mentioned, guest plug, confirmation of bio facts); never invent them. A missing `youtube.guest_bio` makes the build fail naming the key; intake asks `youtube_links_confirmed` (`yes`, or `none` for an episode with no links).
 
-The dry-run plan prints the full rendered description and, above it, `description blocks (block: where it came from)` (show-wide vs which episode key). Review that text before any go. A description over 5000 characters is refused at render with the count.
+The dry-run plan prints the full rendered description and, above it, `description blocks (block: where it came from)` (show-wide vs which episode key). Review that text before any go. A description over 5000 UTF-16 units (an emoji counts as 2) or over 5000 UTF-8 bytes (the Data API limit) is refused at render and again at the upload check, with the count and which limit.
 
 ## Next step
 

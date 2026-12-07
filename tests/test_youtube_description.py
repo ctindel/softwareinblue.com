@@ -347,13 +347,15 @@ def test_braces_in_hook_bio_links_and_chapters_render_literally():
 
 
 def test_a_description_over_the_youtube_limit_fails_loudly():
-    """F-9: YouTube allows 5000 characters; fail at render with the count, not later at upload."""
-    short = render(base_meta()).text
+    """F-9: YouTube allows 5000; fail at render with the count, not later at upload. ASCII-only show text here so
+    units and bytes agree (the real boilerplate has curly quotes, which are 3 bytes each)."""
+    d = defaults(boilerplate_intro="Number {episode_number} here.")
+    short = render(base_meta(), d).text
     pad = "x" * (episode_schema_limit() - len(short) + len("Bio text."))
-    assert len(render(base_meta(guest_bio=pad)).text) == episode_schema_limit()
-    with pytest.raises(DescriptionError, match=r"5001 characters.*5000"):
-        render(base_meta(guest_bio=pad + "y"))
-    long_page = render(base_meta(guest_bio=pad * 2), target="hugo").text  # a page has no such limit
+    assert len(render(base_meta(guest_bio=pad), d).text) == episode_schema_limit()
+    with pytest.raises(DescriptionError, match=r"5001 UTF-16 units.*5000"):
+        render(base_meta(guest_bio=pad + "y"), d)
+    long_page = render(base_meta(guest_bio=pad * 2), d, target="hugo").text  # a page has no such limit
     assert len(long_page) > 9000
 
 
@@ -504,46 +506,49 @@ def _units(text: str) -> int:
     return utf16_len(text)
 
 
-def _fill(ch: str, units: int) -> str:
-    """guest_bio of `ch` repeated until the rendered YouTube text has `units` UTF-16 units."""
-    shell = _units(render(base_meta(guest_bio="x")).text) - 1
-    per = _units(ch)
-    n = (units - shell) // per
-    bio = ch * n
-    assert _units(render(base_meta(guest_bio=bio)).text) in (units, units - 1)
-    return bio
+ASCII_SHOW = {"boilerplate_intro": "Number {episode_number} here."}  # no curly quotes: bytes == units for ASCII text
 
 
 def test_emoji_count_as_two_utf16_units_against_the_limit():
     """F-14/F-23: 2500 emoji are 5000 units on their own; with the template the description is far over."""
     with pytest.raises(DescriptionError, match=r"UTF-16 units.*5000"):
-        render(base_meta(guest_bio="\U0001F600" * 2500))
-    ok = _fill("\U0001F600", 4999)  # ends at 4999 or 4998 units: accepted
-    assert render(base_meta(guest_bio=ok)).text
+        render(base_meta(guest_bio="\U0001F600" * 2500), defaults(**ASCII_SHOW))
+    assert render(base_meta(guest_bio="Hi \U0001F600"), defaults(**ASCII_SHOW)).text  # a little emoji is fine
 
 
 def test_the_utf16_boundary_is_exactly_5000_units():
-    shell = _units(render(base_meta(guest_bio="x")).text) - 1
+    d = defaults(**ASCII_SHOW)
+    shell = _units(render(base_meta(guest_bio="x"), d).text) - 1
     at = "x" * (5000 - shell)
-    assert _units(render(base_meta(guest_bio=at)).text) == 5000  # accepted
+    assert _units(render(base_meta(guest_bio=at), d).text) == 5000  # accepted
     with pytest.raises(DescriptionError, match=r"5001 UTF-16 units"):
-        render(base_meta(guest_bio=at + "x"))
-    # an astral character is two units: 4999 units of text plus one emoji is 5001
+        render(base_meta(guest_bio=at + "x"), d)
+    # an astral character is two units: 4999 units of text plus one emoji is 5001 (python len() would say 5000)
+    bio = "x" * (5000 - shell - 1) + "\U0001F600"
+    assert len(bio) + shell == 5000  # python len() sees exactly 5000 characters
     with pytest.raises(DescriptionError, match=r"5001 UTF-16 units"):
-        render(base_meta(guest_bio="x" * (5000 - shell - 1) + "\U0001F600"))
+        render(base_meta(guest_bio=bio), d)
+
+
+def test_the_real_template_is_bytes_limited_because_of_its_curly_quotes():
+    """The show text has 2 curly quotes (3 bytes each): an ASCII bio that fills 5000 units is 5004 bytes."""
+    shell = _units(render(base_meta(guest_bio="x")).text) - 1
+    with pytest.raises(DescriptionError, match=r"UTF-8 bytes"):
+        render(base_meta(guest_bio="x" * (5000 - shell)))
 
 
 def test_cjk_is_one_utf16_unit_but_three_utf8_bytes_so_the_byte_limit_is_a_separate_message():
     """The Data API documents 5000 BYTES; CJK stays under the unit limit and is refused on bytes, with its own
     message."""
+    d = defaults(**ASCII_SHOW)
     with pytest.raises(DescriptionError, match=r"UTF-8 bytes.*5000") as e:
-        render(base_meta(guest_bio="\u6f22" * 1700))  # 1700 units, 5100 bytes
+        render(base_meta(guest_bio="\u6f22" * 1700), d)  # 1700 units, 5100 bytes
     assert "UTF-16" not in str(e.value)
-    shell_bytes = len(render(base_meta(guest_bio="x")).text.encode()) - 1
+    shell_bytes = len(render(base_meta(guest_bio="x"), d).text.encode()) - 1
     n = (5000 - shell_bytes) // 3
-    assert len(render(base_meta(guest_bio="\u6f22" * n)).text.encode()) <= 5000  # accepted just under
+    assert len(render(base_meta(guest_bio="\u6f22" * n), d).text.encode()) <= 5000  # accepted just under
     with pytest.raises(DescriptionError, match=r"UTF-8 bytes"):
-        render(base_meta(guest_bio="\u6f22" * (n + 1)))
+        render(base_meta(guest_bio="\u6f22" * (n + 1)), d)
 
 
 def test_the_studio_validation_uses_the_same_helper_and_rule():
@@ -554,8 +559,17 @@ def test_the_studio_validation_uses_the_same_helper_and_rule():
     assert "5001 UTF-16 units" in text_limits.description_problem("x" * 5001)
     assert "UTF-16 units" in text_limits.description_problem("\U0001F600" * 2501)
     assert "UTF-8 bytes" in text_limits.description_problem("\u6f22" * 1700)
-    import inspect
-    assert "text_limits" in inspect.getsource(youtube_studio.validate)
+
+
+def test_the_studio_upload_check_counts_utf16_units_and_bytes_like_the_renderer(tmp_path):
+    """F-14/F-23: the plan check is where an upload is refused; it must use the same rule as render."""
+    from scripts.podcast_lib import youtube_studio as ys
+    thumb = tmp_path / "t.png"
+    thumb.write_bytes(b"x" * 10)
+    for text, word in (("\U0001F600" * 2501, "UTF-16 units"), ("\u6f22" * 1700, "UTF-8 bytes")):
+        with pytest.raises(ys.SpecError, match=word):
+            ys._check_plan("T", text, thumb, "private", None)
+    ys._check_plan("T", "x" * 5000, thumb, "private", None)
 
 
 @pytest.mark.parametrize("links,bad", [
