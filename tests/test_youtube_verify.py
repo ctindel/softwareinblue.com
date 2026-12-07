@@ -525,6 +525,21 @@ def test_dhash_distance_threshold_is_enforced_when_everything_else_is_close(tmp_
     assert bad.status == "FAIL" and "dHash" in bad.detail
 
 
+def rows(values) -> bytes:
+    img = Image.new("L", (8, 9))
+    img.putdata([values[y] for y in range(9) for x in range(8)])
+    return png(img.resize((160, 90), Image.NEAREST).convert("RGB"))
+
+
+def test_vertical_dhash_alone_can_reject(tmp_path):
+    """Every column is identical, so the horizontal hash cannot see the change; two reversed row steps move the
+    vertical hash by 16 bits while the pixels stay within 12 levels of each other."""
+    falling = [200 - 6 * r for r in range(9)]
+    wobble = [188, 194, 200] + falling[3:]
+    r = thumb_check(tmp_path, rows(falling), rows(wobble))
+    assert r.status == "FAIL" and "vertical 16" in r.detail and "horizontal 0" in r.detail
+
+
 def test_vertical_order_matters_too(tmp_path):
     a = Image.new("L", (160, 90))
     a.putdata([int(255 * y / 89) for y in range(90) for x in range(160)])
