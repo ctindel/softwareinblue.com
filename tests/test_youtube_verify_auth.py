@@ -464,3 +464,22 @@ def test_login_tells_the_listener_which_state_to_expect(token_path, client_file)
 
     yv.login(http, client_file, token_path, open_url=open_url, listener=listener, now=lambda: 1.0)
     assert seen["state"] == listener.state
+
+
+# ---- round 2: the scrub shapes are enforced by their own regexes, at their boundaries -----------------------
+
+@pytest.mark.parametrize("text,hit", [
+    ("ya29.12345678", True), ("ya29.1234567", False),
+    ("1//" + "a" * 16, True), ("1//" + "a" * 15, False),
+    ("GOCSPX-12345678", True), ("GOCSPX-1234567", False),
+    ("eyJabcdef.abcdef.abcdef", True), ("eyJabcde.abcdef.abcdef", False),
+    ("eyJabcdef.abcde.abcdef", False), ("eyJabcdef.abcdef.abcde", False),
+    ("4/" + "A" * 20, True), ("4/" + "A" * 19, False),
+    ("Bearer abcdef", True), ("Bearer abcde", False),
+])
+def test_each_token_shape_regex_matches_exactly_from_its_minimum_length(text, hit):
+    assert any(rx.search(text) for rx in yv._TOKEN_SHAPES) is hit
+
+
+def test_a_date_or_fraction_is_not_taken_for_an_auth_code():
+    assert not any(rx.search("on 4/20 and 14/2026 and 1//2") for rx in yv._TOKEN_SHAPES)

@@ -601,3 +601,245 @@ def test_integer_one_is_not_the_boolean_true(field, path):
     video = good_video()
     set_(path, 1)(video)
     assert check(fake=Fake(video=video))[1][field].status == "FAIL"
+
+
+# ---- round 2 --------------------------------------------------------------------------------------------
+# F-13: paidProductPlacementDetails must be absent, or a dict with a real boolean. Anything else cannot be
+# read, and an unreadable required field blocks READY.
+
+@pytest.mark.parametrize("bad", [
+    [], [{"hasPaidProductPlacement": True}], "true", "", True, False, 1, 0, {}, {"hasPaidProductPlacement": None},
+    {"hasPaidProductPlacement": "true"}, {"hasPaidProductPlacement": 1}, {"hasPaidProductPlacement": [True]},
+    {"somethingElse": True}, None,
+], ids=lambda b: repr(b)[:40])
+def test_malformed_paid_placement_part_is_unchecked_and_blocks_ready(bad):
+    video = good_video()
+    video["paidProductPlacementDetails"] = bad
+    report, by, _ = check(fake=Fake(video=video))
+    assert by["paid_promotion"].status == "UNCHECKED", by["paid_promotion"]
+    assert not report.ready
+
+
+@pytest.mark.parametrize("where", ["status", "top"])
+def test_flat_paid_flag_in_the_wrong_place_is_unchecked(where):
+    video = good_video()
+    (video["status"] if where == "status" else video)["hasPaidProductPlacement"] = True
+    report, by, _ = check(fake=Fake(video=video))
+    assert by["paid_promotion"].status == "UNCHECKED" and not report.ready
+
+
+# F-14, F-18, F-19: the thumbnail comparison is pixel level. YouTube re-encodes the upload (JPEG, resized), so the
+# same file differs by a few levels; a same-template thumbnail of another episode differs by whole blocks.
+
+def template(text_dx=0, tone=(224, 172, 140), head_dx=0, extra_line=False) -> Image.Image:
+    """SYNTHETIC stand-in for the d1 thumbnail (design/generated is gitignored, so the real file is not in the
+    test environment): navy background, three white text blocks, a shaded photo-like head and shoulders. The real
+    Episode 46 d1 PNG was measured by hand with the same functions; the numbers are in the PR trail."""
+    from PIL import ImageDraw
+    img = Image.new("RGB", (1920, 1080), (18, 28, 78))
+    d = ImageDraw.Draw(img)
+    for i, w in enumerate((900, 760, 840)):
+        d.rectangle([80 + text_dx, 120 + i * 130, 80 + text_dx + w, 120 + i * 130 + 90], fill=(245, 245, 245))
+    if extra_line:
+        d.rectangle([80, 520, 700, 590], fill=(245, 245, 245))
+    cx = 1400 + head_dx
+    for r in range(380, 0, -4):
+        k = r / 380
+        d.ellipse([cx - r, 480 - r, cx + r, 480 + r], fill=tuple(int(c * (0.45 + 0.55 * (1 - k * 0.6))) for c in tone))
+    d.rectangle([cx - 420, 800, cx + 420, 1080], fill=(60, 70, 110))
+    return img
+
+
+def jpeg(img: Image.Image, size, quality) -> bytes:
+    buf = io.BytesIO()
+    img.resize(size, Image.LANCZOS).save(buf, "JPEG", quality=quality)
+    return buf.getvalue()
+
+
+def png_bytes(img: Image.Image) -> bytes:
+    return png(img)
+
+
+@pytest.mark.parametrize("size", [(1280, 720), (640, 360)])
+@pytest.mark.parametrize("quality", [70, 80, 95])
+def test_the_same_thumbnail_reencoded_by_youtube_passes(tmp_path, size, quality):
+    base = template()
+    r = thumb_check(tmp_path, png_bytes(base), jpeg(base, size, quality))
+    assert r.status == "PASS", f"{size} q{quality}: {r.detail}"
+
+
+@pytest.mark.parametrize("name,other", [
+    ("text bars moved 100 px", dict(text_dx=100)),
+    ("different face tone", dict(tone=(120, 80, 60))),
+    ("extra text line", dict(extra_line=True)),
+    ("head moved 80 px", dict(head_dx=80)),
+])
+def test_a_sibling_thumbnail_from_the_same_template_fails(tmp_path, name, other):
+    r = thumb_check(tmp_path, png_bytes(template()), jpeg(template(**other), (1280, 720), 85))
+    assert r.status == "FAIL", f"{name}: {r.detail}"
+
+
+def checker_gray(a=109, b=147, cell=4) -> bytes:
+    img = Image.new("RGB", (160, 90))
+    img.putdata([(a,) * 3 if ((x // cell) + (y // cell)) % 2 else (b,) * 3 for y in range(90) for x in range(160)])
+    return png(img)
+
+
+def test_flat_gray_against_a_checkerboard_of_the_same_mean_fails_both_ways(tmp_path):
+    assert thumb_check(tmp_path, flat((128, 128, 128)), checker_gray()).status == "FAIL"
+    assert thumb_check(tmp_path, checker_gray(), flat((128, 128, 128))).status == "FAIL"
+
+
+def test_the_same_checkerboard_passes(tmp_path):
+    assert thumb_check(tmp_path, checker_gray(), checker_gray()).status == "PASS"
+
+
+def test_no_subcheck_is_skipped_for_flat_images():
+    flat_m = yv.thumbnail_metrics(Image.new("RGB", (160, 90), (128,) * 3), Image.new("RGB", (160, 90), (128,) * 3))
+    assert set(flat_m) == {"gray", "chan", "block", "dh", "dv"}
+    assert flat_m == {"gray": 0, "chan": 0, "block": 0, "dh": 0, "dv": 0}
+
+
+BASE = {"gray": 0, "chan": 0, "block": 0, "dh": 0, "dv": 0}
+
+
+@pytest.mark.parametrize("key,at_max,over,name", [
+    ("gray", yv.THUMB_MAD_MAX, yv.THUMB_MAD_MAX + 0.01, "gray"),
+    ("chan", yv.THUMB_CHAN_MAX, yv.THUMB_CHAN_MAX + 0.01, "channel"),
+    ("block", yv.THUMB_BLOCK_MAX, yv.THUMB_BLOCK_MAX + 1, "block"),
+    ("dh", yv.THUMB_HAMMING_MAX, yv.THUMB_HAMMING_MAX + 1, "dHash"),
+    ("dv", yv.THUMB_HAMMING_MAX, yv.THUMB_HAMMING_MAX + 1, "dHash"),
+])
+def test_every_thumbnail_threshold_passes_at_the_maximum_and_fails_just_over(key, at_max, over, name):
+    assert yv.thumbnail_failures({**BASE, key: at_max}) == []
+    assert yv.thumbnail_failures({**BASE, key: over}) == [name]
+
+
+def test_the_thresholds_are_the_documented_numbers():
+    assert (yv.THUMB_MAD_MAX, yv.THUMB_CHAN_MAX, yv.THUMB_BLOCK_MAX, yv.THUMB_HAMMING_MAX) == (6, 8, 24, 6)
+
+
+def cell_pic(n: int, transpose: bool) -> Image.Image:
+    """A 9x8 (or 8x9) picture blown up to 16:9. n pixels are nudged so exactly n dHash bits flip in one direction
+    while the pixels stay within 6 levels."""
+    if not transpose:
+        px = [[200 - 6 * x for x in range(9)] for _ in range(8)]
+        for y in range(n):
+            px[y][1] = 206
+        img = Image.new("L", (9, 8))
+        img.putdata([px[y][x] for y in range(8) for x in range(9)])
+    else:
+        px = [[200 - 6 * y for _ in range(8)] for y in range(9)]
+        for x in range(n):
+            px[1][x] = 206
+        img = Image.new("L", (8, 9))
+        img.putdata([px[y][x] for y in range(9) for x in range(8)])
+    return img.resize((160, 90), Image.NEAREST).convert("RGB")
+
+
+@pytest.mark.parametrize("transpose,field", [(False, "dh"), (True, "dv")])
+def test_dhash_boundary_on_real_images_is_six_pass_seven_fail(tmp_path, transpose, field):
+    at = yv.thumbnail_metrics(cell_pic(0, transpose), cell_pic(yv.THUMB_HAMMING_MAX, transpose))
+    over = yv.thumbnail_metrics(cell_pic(0, transpose), cell_pic(yv.THUMB_HAMMING_MAX + 1, transpose))
+    assert at[field] == yv.THUMB_HAMMING_MAX and yv.thumbnail_failures(at) == []
+    assert over[field] == yv.THUMB_HAMMING_MAX + 1 and yv.thumbnail_failures(over) == ["dHash"]
+    assert thumb_check(tmp_path, png_bytes(cell_pic(0, transpose)), png_bytes(cell_pic(6, transpose))).status == "PASS"
+    assert thumb_check(tmp_path, png_bytes(cell_pic(0, transpose)), png_bytes(cell_pic(7, transpose))).status == "FAIL"
+
+
+def with_bars(img: Image.Image, px: int) -> bytes:
+    img = img.copy()
+    for y in list(range(px)) + list(range(1080 - px, 1080)):
+        for x in range(0, 1920, 1):
+            img.putpixel((x, y), (0, 0, 0))
+    return png(img.resize((640, 360), Image.LANCZOS))
+
+
+def test_black_bars_baked_into_a_16_9_image_are_unchecked_beyond_five_percent(tmp_path):
+    base = template()
+    r = thumb_check(tmp_path, png_bytes(base), with_bars(base, 60))          # 5.6% top and bottom
+    assert r.status == "UNCHECKED" and "bars" in r.detail and "by eye" in r.detail
+
+
+def test_bars_up_to_five_percent_are_still_compared(tmp_path):
+    base = template()
+    r = thumb_check(tmp_path, png_bytes(base), with_bars(base, 54))          # exactly 5%: compared, not skipped
+    assert r.status in ("PASS", "FAIL")
+
+
+def test_bars_present_in_both_images_are_compared_normally(tmp_path):
+    barred = with_bars(template(), 120)
+    big = Image.open(io.BytesIO(barred)).resize((1920, 1080))
+    assert thumb_check(tmp_path, png_bytes(big), barred).status == "PASS"
+
+
+def test_an_all_black_picture_is_not_a_bar_case(tmp_path):
+    assert thumb_check(tmp_path, flat((0, 0, 0)), flat((255, 255, 255))).status == "FAIL"
+
+
+def test_a_passing_thumbnail_adds_the_confirm_by_eye_reminder(local_thumb):
+    report, _, _ = check(expected(thumbnail=local_thumb))
+    assert any("confirm the thumbnail by eye" in u for u in report.ui_only)
+    assert any("confirm the thumbnail by eye" in u for u in report.to_json(episode=1, video_id=VID)["ui_only"])
+    report, _, _ = check(expected(thumbnail=local_thumb), Fake(thumb=("404", None)))
+    assert not any("confirm the thumbnail by eye" in u for u in report.ui_only)  # UNCHECKED already says by eye
+
+
+def test_thumbnail_size_cap_is_enforced_at_the_byte(tmp_path, monkeypatch):
+    data = gradient()
+    local = tmp_path / "l.png"
+    local.write_bytes(data)
+    monkeypatch.setattr(yv, "MAX_THUMB_BYTES", len(data))
+    assert check(expected(thumbnail=local))[1]["thumbnail"].status == "PASS"
+    monkeypatch.setattr(yv, "MAX_THUMB_BYTES", len(data) - 1)
+    assert check(expected(thumbnail=local))[1]["thumbnail"].status == "UNCHECKED"
+
+
+# F-15, F-20: any field of the wrong type is a clean FAIL or UNCHECKED, never a traceback and never READY.
+
+def test_string_thumbnail_dimensions_do_not_crash(local_thumb):
+    video = good_video()
+    video["snippet"]["thumbnails"] = {"a": {"url": "https://i.ytimg.com/vi/x/a.jpg", "width": "1280", "height": "720"},
+                                      "b": {"url": "https://i.ytimg.com/vi/x/b.jpg", "width": None, "height": 5.5}}
+    assert check(expected(thumbnail=local_thumb), Fake(video=video))[1]["thumbnail"].status in ("PASS", "UNCHECKED")
+
+
+FUZZ = [("snippet", k) for k in ("channelId", "title", "description", "tags", "categoryId", "defaultLanguage",
+                                 "defaultAudioLanguage", "liveBroadcastContent", "thumbnails")] + \
+       [("status", k) for k in ("uploadStatus", "privacyStatus", "license", "embeddable", "publicStatsViewable",
+                                "madeForKids", "selfDeclaredMadeForKids", "containsSyntheticMedia")] + \
+       [("recordingDetails", "recordingDate"), ("contentDetails", "duration"), ("snippet", "tags")]
+JUNK = [5, 1.5, True, False, [1], ["x"], [], {"a": 1}, {}, None, "zzz", ""]
+
+
+@pytest.mark.parametrize("path", FUZZ, ids=lambda p: ".".join(p))
+def test_a_wrong_type_in_any_checked_field_never_crashes_and_never_gives_ready(path, local_thumb):
+    import copy
+    for junk in JUNK:
+        video = copy.deepcopy(good_video())
+        original = video[path[0]][path[1]]
+        if junk == original and type(junk) is type(original):
+            continue
+        video[path[0]][path[1]] = junk
+        try:
+            report = yv.check_video(expected(thumbnail=local_thumb), VID, Fake(video=video), "tok")
+        except yv.VerifyError:
+            continue  # refusing to judge is fine
+        assert not report.ready, f"{'.'.join(path)}={junk!r} gave READY"
+
+
+@pytest.mark.parametrize("junk", [5, "x", [1], True])
+def test_content_rating_that_is_not_an_object_is_unchecked(junk):
+    video = good_video()
+    video["contentDetails"]["contentRating"] = junk
+    report, by, _ = check(fake=Fake(video=video))
+    assert by["age_restriction"].status == "UNCHECKED" and not report.ready
+
+
+def test_non_text_title_and_tags_are_clean_failures():
+    video = good_video()
+    video["snippet"]["title"] = 5
+    video["snippet"]["tags"] = [1, 2]
+    _, by, _ = check(fake=Fake(video=video))
+    assert by["title"].status == "FAIL" and "not text" in by["title"].detail
+    assert by["tags"].status in ("FAIL", "UNCHECKED")
