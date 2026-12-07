@@ -63,7 +63,7 @@ DESC_TEXTAREA = 'textarea[name="description"]'
 SEASON = "input#season-number"
 EPNUM = "input#episode-number"
 COVER_CHANGE = 'button:text-is("Change"):visible'  # the wizard has no input#show-art-upload (seen live 2026-12-07)
-CROP_FINISH = '[class*="dialog-confirmation__footer"] button:text-is("Finish")'
+CROP_FINISH = 'button:text-is("Save"):visible, button:text-is("Finish"):visible'  # live crop dialog: Cancel / Save
 EXPLICIT = 'input[name="podcastEpisodeIsExplicit"]'
 EXPLICIT_LABEL = 'label:has(input[name="podcastEpisodeIsExplicit"])'
 SCHED_RADIO = "input#publish-date-schedule"
@@ -86,7 +86,7 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 EPISODE_ID_URL = re.compile(r"/episode/([A-Za-z0-9]{22})(?:/|$)")
 HREF_JS = ("(title) => { const a = [...document.querySelectorAll('a[href$=\"/details\"]')]"
            ".find(e => e.innerText.trim() === title); return a ? a.getAttribute('href') : null; }")
-UPLOADING = re.compile(r"Uploading\s*\(\d+%\)|(?:seconds?|minutes?|hours?) remaining", re.I)
+UPLOADING = re.compile(r"Uploading\s*\(\d+%\)|(?:seconds?|minutes?|hours?) remaining|Generating preview", re.I)
 ART_JS = ("() => { const h = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && "
           "e.textContent.trim() === 'Episode art'); let p = h; "
           "for (let i = 0; p && i < 5; i++) { const img = p.querySelector('img'); "

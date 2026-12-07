@@ -141,6 +141,7 @@ class FakeSpotify:
         self.transient_links, self.element_calls = transient_links, 0
         self.art_changes, self.untitled_draft, self.resume_row_text = art_changes, untitled_draft, resume_row_text
         self.resume_has_title, self.review_summary, self.upload_continues = resume_has_title, review_summary, upload_continues
+        self.continues_text = continues_text
         self.art_src = "blob:old-art"
         self.title_text = "Episode 46 | Jenny White | Strategic Account Director at Televerde"
         self.polls_at_final = None
