@@ -62,20 +62,28 @@ TITLE = "input#title-input"
 DESC_TEXTAREA = 'textarea[name="description"]'
 SEASON = "input#season-number"
 EPNUM = "input#episode-number"
-COVER_CHANGE = 'button:text-is("Change"):visible'  # the wizard has no input#show-art-upload (seen live 2026-12-07)
-CROP_FINISH = 'button:text-is("Save"):visible, button:text-is("Finish"):visible'  # live crop dialog: Cancel / Save
+
+
+def _button(*labels: str) -> str:
+    """A visible button by exact label, whether the label is the button's own text or wrapped in a <span> (the
+    encore primary buttons are <button><span>Save</span></button>, seen live; :text-is would miss those)."""
+    return ", ".join(f'button:has(> span:text-is("{x}")):visible, button:text-is("{x}"):visible' for x in labels)
+
+
+COVER_CHANGE = _button("Change")  # the wizard has no input#show-art-upload (seen live 2026-12-07)
+CROP_FINISH = _button("Save", "Finish")  # live crop dialog: Cancel / Save
 EXPLICIT = 'input[name="podcastEpisodeIsExplicit"]'
 EXPLICIT_LABEL = 'label:has(input[name="podcastEpisodeIsExplicit"])'
 SCHED_RADIO = "input#publish-date-schedule"
 SCHED_LABEL = 'label[for="publish-date-schedule"]'
+DRAFT_LABELS = ("Save as draft", "Save draft")
 # NOT seen live (the wizard's Details/Review steps need a real upload): modeled guesses, strict on purpose.
 DATE_INPUT = 'input[type="date"]'
 TIME_INPUT = 'input[type="time"]'
 DATETIME_INPUT = 'input[type="datetime-local"]'
-NEXT = 'button:text-is("Next")'
-SAVE_DRAFT = 'button:text-is("Save as draft"), button:text-is("Save draft")'
-FINAL_SCHEDULE = 'button:text-is("Schedule")'
-DRAFT_LABELS = ("Save as draft", "Save draft")
+NEXT = _button("Next")
+SAVE_DRAFT = _button(*DRAFT_LABELS)
+FINAL_SCHEDULE = _button("Schedule")
 
 FORBIDDEN = re.compile(r"delet|remov|discard|publish", re.IGNORECASE)
 ALERT = '[role="alert"]'
