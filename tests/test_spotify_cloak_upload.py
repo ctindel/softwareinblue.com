@@ -832,3 +832,16 @@ def test_resume_with_media_attached_but_a_title_already_typed_is_refused(tmp_pat
     page, err, _ = drive(tmp_path, publish_at=None, resume_id=DRAFT_ID, untitled_draft=True,
                          resume_state="attached", attached_title="Something else")
     assert isinstance(err, up.Stop) and "not empty" in str(err) and page.submitted is None
+
+
+@pytest.mark.parametrize("sel,label", [(up.NEXT, "Next"), (up.FINAL_SCHEDULE, "Schedule"), (up.CROP_FINISH, "Save"),
+                                       (up.COVER_CHANGE, "Change")])
+def test_live_button_selectors_also_match_a_label_wrapped_in_a_span(sel, label):
+    # Live 2026-12-07: the encore primary buttons are <button><span>Save</span></button>; Playwright's :text-is on the
+    # button alone does not match them (the span is the smallest match), which left the crop dialog unconfirmed.
+    assert f'button:has(> span:text-is("{label}"))' in sel and f'button:text-is("{label}")' in sel
+
+
+def test_live_draft_button_selector_covers_both_labels_in_both_shapes():
+    for label in ("Save as draft", "Save draft"):
+        assert f'button:has(> span:text-is("{label}"))' in up.SAVE_DRAFT and f'button:text-is("{label}")' in up.SAVE_DRAFT
