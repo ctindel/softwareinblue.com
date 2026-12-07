@@ -817,3 +817,18 @@ def test_generating_preview_is_not_done_either(tmp_path):
     # Live 2026-12-07: after the upload bar the wizard shows "Generating preview" at the bottom.
     page, result, _ = drive(tmp_path, publish_at=None, upload_continues=4, continues_text="Generating preview")
     assert result["mode"] == "draft" and page.polls_at_final == 0
+
+
+def test_resume_with_media_already_attached_skips_the_upload_and_fills_the_details(tmp_path):
+    # Live 2026-12-07: the aborted run's media was kept; the draft wizard opens at Details, empty title, "Preview ready!".
+    page, result, _ = drive(tmp_path, publish_at=None, resume_id=DRAFT_ID, untitled_draft=True,
+                            resume_state="attached")
+    assert result["mode"] == "draft" and page.title.value == TITLE
+    assert not any(sel == up.FILE_INPUT for sel, _ in page.uploads)
+    assert not any(sel == up.NEW_EPISODE for sel, _ in page.clicks)
+
+
+def test_resume_with_media_attached_but_a_title_already_typed_is_refused(tmp_path):
+    page, err, _ = drive(tmp_path, publish_at=None, resume_id=DRAFT_ID, untitled_draft=True,
+                         resume_state="attached", attached_title="Something else")
+    assert isinstance(err, up.Stop) and "not empty" in str(err) and page.submitted is None

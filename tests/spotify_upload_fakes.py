@@ -129,7 +129,7 @@ class FakeSpotify:
                  mangle_title=False, auto_advance=True, post_click="done", unseen_next=False, desc_ok=True,
                  delete_button=True, clock=None, drift=None, list_href=True, alert_text=None,
                  raise_after_click=False, transient_links=0, draft_on="details", art_changes=True, untitled_draft=False,
-                 resume_row_text="Untitled\nDraft", resume_has_title=False, review_summary=False, upload_continues=0, continues_text="Uploading ({pct}%) About 5 seconds remaining", row_status=None, dup_rows=False, body_extra=""):
+                 resume_row_text="Untitled\nDraft", resume_has_title=False, review_summary=False, upload_continues=0, resume_state="upload", attached_title="", continues_text="Uploading ({pct}%) About 5 seconds remaining", row_status=None, dup_rows=False, body_extra=""):
         self.logged_in, self.schedule_on, self.date_inputs = logged_in, schedule_on, date_inputs
         self.upload_error, self.browser_tz, self.cover_input = upload_error, browser_tz, cover_input
         self.crop_dialog, self.two_new_links, self.final_label = crop_dialog, two_new_links, final_label
@@ -142,6 +142,7 @@ class FakeSpotify:
         self.art_changes, self.untitled_draft, self.resume_row_text = art_changes, untitled_draft, resume_row_text
         self.resume_has_title, self.review_summary, self.upload_continues = resume_has_title, review_summary, upload_continues
         self.continues_text = continues_text
+        self.resume_state, self.attached_title = resume_state, attached_title
         self.art_src = "blob:old-art"
         self.title_text = "Episode 46 | Jenny White | Strategic Account Director at Televerde"
         self.polls_at_final = None
@@ -171,6 +172,9 @@ class FakeSpotify:
         self.screen = "episodes" if self.logged_in else "login"
         if url.endswith(f"/episode/{DRAFT_ID}/wizard"):
             self.screen = "resume_wizard"
+            if self.resume_state == "attached":  # live: media from an earlier run is attached, wizard opens at Details
+                self.screen = "details"
+                self.title.value = self.attached_title
         if not self.logged_in:
             self.url = "https://accounts.spotify.com/login"
 
@@ -320,7 +324,8 @@ class FakeSpotify:
             els = {up.ALERT: [El(self.alert_text, kind="alert")]} if self.alert_text else {}
             els |= {up.NEXT: [El("Next", on_click=self._go("details"))]} if self.unseen_next else {}
         elif s == "details":
-            self.title.value = self.title.value or "episode46_final"
+            if self.resume_state != "attached":
+                self.title.value = self.title.value or "episode46_final"
             els = {up.TITLE: [self.title], up.SEASON: [self.season], up.EPNUM: [self.epnum],
                    up.DESC_TEXTAREA: [self.desc], up.EXPLICIT: [self.explicit_cb],
                    up.EXPLICIT_LABEL: [El("No", kind="label", on_click=self._toggle_explicit)]}
