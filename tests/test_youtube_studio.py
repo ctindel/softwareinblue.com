@@ -103,6 +103,22 @@ class FakeLocator:
             raise TimeoutError(f"{self.key} never became {state} within {timeout} ms")
 
 
+class FakeComboLocator(FakeLocator):
+    """A combobox lookup. count() is how many comboboxes on the page have an accessible name the pattern matches."""
+
+    def __init__(self, page: "FakePage", key: str, name) -> None:
+        super().__init__(page, key)
+        self.name = name
+
+    def count(self) -> int:
+        if self.key in self.page.counts:
+            return self.page.counts[self.key]
+        if self.key not in self.page.present:
+            return 0
+        return sum(1 for k, n in self.page.combobox_names.items()
+                   if self.name.search(n) and (k in self.page.present or k not in SELECTORS and k.endswith("_box")))
+
+
 class FakeOption:
     """The language list's options, looked up by role and exact label. Clicking one shows its label in the box."""
 
@@ -173,6 +189,10 @@ class FakePage:
         self.hrefs: list[str] = []  # the page's links (a[href]), for the channel check
         self.rows: list[FakeRow] = []  # the Content list's rows
         self.language_options = ["English (United Kingdom)", "English (United States)", "English", "Spanish"]
+        # accessible names of the page's comboboxes: "Video language" is a different field from the one to set
+        self.combobox_names = {"language_box": "Title and description language",
+                               "video_language_box": "Video language", "schedule_time": "Time"}
+        self.values["video_language_box"] = "English (United States)"
         self.language_choices: list[str] = []  # the labels of the options that were clicked
         self.language_sticks = True  # False: a click on an option does not change what the box shows
 
@@ -183,6 +203,8 @@ class FakePage:
             return FakeRowList(self)
         if role == "link":
             raise AssertionError("the video link must be looked up inside the upload dialog, never on the page")
+        if role == "combobox":  # matched by accessible name like Playwright, so a too-wide pattern finds several
+            return FakeComboLocator(self, _key_for(role, name.pattern), name)
         if role == "option":  # the language list's entries: the label is chosen by the driver, not a SELECTORS key
             return FakeOption(self, name)
         return FakeLocator(self, _key_for(role, name.pattern))
@@ -2641,3 +2663,83 @@ def test_the_option_is_matched_by_its_whole_label_so_plain_english_is_not_every_
     _edit_page_shows(page, visibility="Public")
     ys.upload_video(_spec(paths, language="en"), launch=_launch_with(page))
     assert page.language_choices == ["English"]
+
+
+# ---- PR 21 round 1: F-2, F-6, F-8 and the no-language skip (F-4/F-7) ---------------------------------------------
+
+def test_the_driver_never_clicks_or_changes_the_video_language_box(paths):
+    """Why (F-2): Video language is a different field. Only Title and description language may be set."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert "video_language_box" not in page.clicks
+    assert not any(k == "video_language_box" for k, _ in page.fills)
+    assert page.values["video_language_box"] == "English (United States)"
+
+
+def test_a_language_box_selector_that_also_matches_video_language_is_refused(paths, monkeypatch):
+    """Why (F-2): selector drift to r'language' would match both boxes; the driver must stop, not take the first."""
+    monkeypatch.setitem(SELECTORS, "language_box", ("combobox", r"language"))
+    page = _signed_in_studio()
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language" and "language_box" not in page.clicks and page.language_choices == []
+
+
+@pytest.mark.parametrize("shown", ["English (United Kingdom)", "English (United States) beta", "Select",
+                                   "Select\nEnglish (United States)", "English (United States)\nEnglish"])
+def test_the_box_must_equal_the_label_not_merely_contain_it(paths, shown):
+    """Why (F-6): a box that still says Select but holds the label in other text would be saved without the language."""
+    page = _signed_in_studio()
+    page.language_sticks = False
+    page.values["language_box"] = shown
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "language"
+
+
+def test_extra_whitespace_around_the_displayed_label_is_fine(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.language_sticks = False
+    page.values["language_box"] = "  English   (United States)\n"
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+
+
+def test_resume_does_not_click_when_the_draft_already_shows_the_label(paths):
+    """Why (F-8): an already-correct draft needs no edit; the value is still read back."""
+    page = _draft_page()
+    page.values["language_box"] = "English (United States)"
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert "language_option" not in page.clicks and "language_box" not in page.clicks
+    assert "edit_save" in page.clicks
+
+
+def test_resume_changes_the_language_when_the_draft_shows_another_one(paths):
+    page = _draft_page()
+    page.values["language_box"] = "English (United Kingdom)"
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.language_choices == ["English (United States)"]
+
+
+def test_a_spec_without_a_language_skips_the_step_loudly_and_the_upload_goes_on(paths, capsys):
+    """Why (F-4/F-7): when no language can be resolved the run must not guess one and must not stop."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    assert ys.upload_video(_spec(paths, language=None), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert page.language_choices == [] and not {"show_more", "language_box", "language_option"} & set(page.clicks)
+    assert "language NOT set" in capsys.readouterr().err
+
+
+def test_a_resume_without_a_language_skips_the_step_loudly(paths, capsys):
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths, language=None), launch=_launch_with(page))
+    assert page.language_choices == [] and "edit_save" in page.clicks
+    assert "language NOT set" in capsys.readouterr().err
+
+
+def test_validate_accepts_no_language_but_still_refuses_an_unknown_tag(paths):
+    ys.validate(_spec(paths, language=None))
+    ys.validate_resume(_resume_spec(paths, language=None))
+    with pytest.raises(ys.SpecError):
+        ys.validate(_spec(paths, language="xx-YY"))
