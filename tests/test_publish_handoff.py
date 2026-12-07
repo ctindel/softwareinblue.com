@@ -263,3 +263,17 @@ def test_the_public_draft_steps_end_with_publish_after_the_visibility_step():
     text = _block({"visibility": "public"})
     steps = text.split("What to do:")[1].split("Checklist")[0]
     assert steps.index("Edit draft") < steps.index("Next") < steps.index("Set Visibility") < steps.index("Press Publish")
+
+
+def test_a_url_longer_than_the_width_inside_a_wrapped_line_is_never_split():
+    """Why (F-4, F-13, m3, m21): a line that holds a link is kept whole even when it is over 100 columns, so the
+    link can be copied. Only other over-long tokens are split."""
+    url = "https://example.com/" + "p" * 130
+    text = _block({"visibility": "public"}, extra={"title": f"See {url} for the notes"})
+    assert url in text
+    assert any(url in line for line in text.splitlines())
+
+
+def test_a_line_without_a_url_is_still_held_to_the_width():
+    text = _block({"visibility": "public"}, extra={"title": " ".join(["Word"] * 40)})
+    assert all(len(line) <= 100 for line in text.splitlines() if "://" not in line)
