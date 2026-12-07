@@ -74,6 +74,7 @@ Unknown keys inside `youtube:` and `social:` are an error (a typo like `comment:
 | `thumbnail` | repo-relative path | none (then `images.thumbnail_youtube`, then the generated d1 path) | Thumbnail |
 | `title` | text | none (then `episode.hugo_title`) | Title |
 | `description_extra` | list of paragraphs appended after the long description | `[]` | Description |
+| `thumbnail_badge` | optional short text, 1-12 characters, no newlines or control characters, no leading or trailing space (for example `NEW` or `EP 46`) | empty = **no badge** | none: it is drawn on the D1/D2 thumbnails by `design/gen_sib_exports.py` as a red top-left pill. Per episode only (no channel default; setting it in `_defaults.yaml` is an error). Already published thumbnails are untouched until regenerated |
 
 `episode.recorded_on` maps to Studio "Recording date" (it is under `episode:`, not `youtube:`, because it is a fact
 about the recording). Studio labels are as of writing: the follow-up that applies them must check the live UI.

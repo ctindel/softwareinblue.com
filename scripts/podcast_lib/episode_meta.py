@@ -44,6 +44,7 @@ class EpisodeMeta:
     tagline: str
     highlights: tuple[str, ...]
     guest: Guest | None
+    thumbnail_badge: str = ""   # youtube.thumbnail_badge; "" = no pill on the D1/D2 thumbnails
 
 
 def highlight_pattern(phrase: str) -> re.Pattern[str]:
@@ -85,7 +86,8 @@ def load_episode_meta(path: Path, expected_number: str | None = None) -> Episode
     tagline = _text(path, "episode.tagline", episode.get("tagline"), required=True)
     highlights = _highlights(path, episode.get("tagline_highlight"), tagline)
     return EpisodeMeta(path=path, number=number, tagline=tagline, highlights=highlights,
-                       guest=_guest(path, episode.get("guest")))
+                       guest=_guest(path, episode.get("guest")),
+                       thumbnail_badge=(data.get("youtube") or {}).get("thumbnail_badge") or "")
 
 
 def _read_mapping(path: Path) -> dict[str, Any]:

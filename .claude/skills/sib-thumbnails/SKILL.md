@@ -17,6 +17,8 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --only thumbnails --jso
 
 Runs `design/gen_sib_exports.py <N> <slug>` detached. Renders go to the gitignored `design/generated/Episode<NN>/` (not the tracked site tree). Done when `d1/thumbnail-youtube-1920x1080.png`, `d2/podcast-cover-3000x3000.png` and `w1/podcast-cover-3000x3000.png` exist there. Run `python3 design/preflight.py <N>` first if it fails; clip thumbnails are produced by `design/gen_clip_thumbnails.py` (see `podcast-postprocessing`).
 
+D1/D2 carry **no red badge by default**. To add one (for example `NEW` or `EP 46`, 1-12 characters) set `youtube.thumbnail_badge` in the episode metadata YAML before rendering (`docs/podcast-episode-metadata.md`); already published thumbnails are untouched until regenerated.
+
 ## Publish the site images
 
 The site uses only two of the renders: `w1/podcast-cover-3000x3000.png` and `w1/profilepic-instagram-320x320.png`. They are copied into the tracked `hugosite/static/img/episode/Episode<NN>/w1/` by:

@@ -111,16 +111,18 @@ def test_every_generator_size_has_no_red_pill_without_badge(exp, variant, w, h) 
     assert _red_in_corner(exp.render(variant, w, h), w, h) == 0
 
 
-def _tagline_box(exp, img: Image.Image, variant: str) -> tuple[int, int, int, int]:
-    """Bounding box of the white tagline pixels, excluding the footer (bottom 16%) and the photo side."""
+def _tagline_box(exp, img: Image.Image, variant: str, skip_top: float = 0.01) -> tuple[int, int, int, int]:
+    """Bounding box of the white tagline pixels, excluding the footer (bottom 16%) and the photo side.
+    `skip_top` hides the pill's white text when a badge is drawn."""
     w, h = img.size
     px = img.convert("RGB").load()
     x_max = round(w * 0.58) if w > h * 1.2 else w
     ys, xs = [], []
-    for y in range(round(h * 0.01), round(h * 0.84)):
+    for y in range(round(h * skip_top), round(h * 0.84)):
         for x in range(0, x_max, 2):
             if px[x, y] == (255, 255, 255):
-                ys.append(y); xs.append(x)
+                ys.append(y)
+                xs.append(x)
     return min(xs), min(ys), max(xs), max(ys)
 
 
@@ -138,14 +140,14 @@ def test_wide_no_badge_block_is_not_pushed_down_by_a_reserved_badge_gap(exp, mon
     # Why: with no pill, the 16:9 text block is centred in the space the pill used to take, so it moves up
     # (or stays) relative to the badged layout, never down.
     w, h = 1920, 1080
-    none = _tagline_box(exp, exp.render("d1", w, h), "d1")
+    none = _tagline_box(exp, exp.render("d1", w, h), "d1", skip_top=0.12)
     monkeypatch.setattr(exp, "BADGE_TEXT", "NEW")
-    badged = _tagline_box(exp, exp.render("d1", w, h), "d1")
+    badged = _tagline_box(exp, exp.render("d1", w, h), "d1", skip_top=0.12)
     assert none[1] <= badged[1] and none[3] <= badged[3] + 1
 
 
 @pytest.mark.parametrize("variant", ["d1", "d2"])
-@pytest.mark.parametrize("w,h", [(1080, 1080), (1080, 1920)])
+@pytest.mark.parametrize("w,h", [(1080, 1920)])
 def test_default_render_differs_from_badged_render_only_in_the_badge_box(exp, monkeypatch, variant, w, h) -> None:
     # Why: removing the pill must not disturb anything else on the bottom-anchored layouts.
     plain = exp.render(variant, w, h).convert("RGB")
@@ -155,3 +157,15 @@ def test_default_render_differs_from_badged_render_only_in_the_badge_box(exp, mo
     box = ImageChops.difference(plain, badged).getbbox()
     assert box is not None, "the badge must change something"
     assert box[2] < w * 0.25 and box[3] < h * 0.10, box
+
+
+@pytest.mark.parametrize("variant", ["d1", "d2"])
+def test_square_without_badge_may_use_the_freed_space_but_never_gets_smaller(exp, monkeypatch, variant) -> None:
+    # Why: on 1:1 the badge height limited the tagline size; without the pill the block may grow into that
+    # room, but must never shrink or leave the canvas.
+    w = h = 1080
+    none = _tagline_box(exp, exp.render(variant, w, h), variant, skip_top=0.12)
+    monkeypatch.setattr(exp, "BADGE_TEXT", "NEW")
+    badged = _tagline_box(exp, exp.render(variant, w, h), variant, skip_top=0.12)
+    assert (none[3] - none[1]) >= (badged[3] - badged[1]) - 1
+    assert none[3] < h * 0.84

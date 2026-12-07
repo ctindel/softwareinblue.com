@@ -45,7 +45,7 @@ def _write(tmp_path: Path, meta: dict) -> Path:
 def test_defaults_file_is_valid_and_has_every_youtube_field_but_publish_at_and_recorded_on():
     data = yaml.safe_load(DEFAULTS.read_text())
     assert validate_metadata(data, is_defaults=True) == []
-    assert set(data["youtube"]) == set(episode_schema.YOUTUBE_FIELDS) - {"publish_at", "title", "thumbnail"}
+    assert set(data["youtube"]) == set(episode_schema.YOUTUBE_FIELDS) - {"publish_at", "title", "thumbnail", "thumbnail_badge"}
     assert "recorded_on" not in (data.get("episode") or {}), "a recording date must never default"
 
 

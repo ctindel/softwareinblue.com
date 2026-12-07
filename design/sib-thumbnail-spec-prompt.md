@@ -159,14 +159,14 @@ Eight base variants plus three emblem variants (suffix `w` = whimsical balloon e
 ### D1 — Hot Take (red highlight, DOAC-style)
 - **Square + vertical (1:1, 9:16):** face-as-backdrop. The rembg'd guest photo is `cover`-fit on a navy canvas; a bottom-up navy gradient scrim covers ~65% of the canvas for text legibility.
 - **Wide + banner (16:9, banners):** split layout. Left ~58% navy text panel; right ~42% photo panel `cover`-fit on navy.
-- "NEW" red pill badge top-left.
+- **Optional** red pill badge top-left (same red as the highlight, white SF Pro Black text, sized from the text). **Off by default**: it is drawn only when the episode metadata sets `youtube.thumbnail_badge` (1-12 characters, e.g. `NEW` or `EP 46`). With no badge, no space is reserved for it: the 16:9 tagline block is centred between the top padding and the footer, and the 1:1 / 9:16 block may use the freed room.
 - Tagline auto-split into 3-5 short lines (greedy word-wrap targeting balanced length per line). Line type is huge SF Pro Black, white, left-aligned.
 - The configured `tagline_highlight` word gets a solid **red `#dc2626`** rectangle behind it (no border, no padding rounding). Same word still rendered white on top.
 - Footer pinned to bottom-left: small `Can I get that software in blue?` wordmark (cornflower on `in blue`) + `EPISODE #N` faded white.
 - Vibe: punchy, signature DOAC look. Best for shorts and per-episode promo art that has to read at thumbnail scale.
 
 ### D2 — Hot Take (cornflower highlight, on-brand)
-- Identical layout to D1, with the highlight rectangle in **cornflower (`#6495ED`)** instead of red. The "NEW" badge stays red.
+- Identical layout to D1, with the highlight rectangle in **cornflower (`#6495ED`)** instead of red. The optional badge (see D1) stays red when `youtube.thumbnail_badge` is set; there is none by default.
 - Use when the producer wants the bold-text style without departing from the brand palette.
 
 ### C1 — Magazine split, cream + cornflower accent
