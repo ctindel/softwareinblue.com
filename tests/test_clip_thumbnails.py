@@ -198,3 +198,62 @@ def test_main_legacy_keyed_format_ignores_the_reviewed_marker(tmp_path: Path, re
     assert gct.main(["gen", "46", "jennywhite", str(path), "--clip", "1"]) == 0
     assert calls == [(1, quotes)]
 
+
+
+# ---- optional badge on clip cards (same rule as the D1/D2 episode thumbnails) ----------------
+
+RED = (220, 38, 38)
+
+
+def _red_in_corner(img: Image.Image, w: int, h: int) -> int:
+    box = img.convert("RGB").crop((0, 0, round(w * 0.30), round(h * 0.12)))
+    return sum(1 for px in box.getdata() if px == RED)
+
+
+@pytest.mark.parametrize("style", ["d1", "d2"])
+@pytest.mark.parametrize("name,w,h", gct.CLIP_SIZES)
+def test_clip_card_has_no_pill_by_default_and_one_when_the_episode_sets_a_badge(
+        exp, monkeypatch, style, name, w, h) -> None:
+    # Why: the stale-label concern for episode thumbnails applies to clip cards too; the single
+    # source is the episode's youtube.thumbnail_badge, exposed as exp.BADGE_TEXT.
+    assert exp.BADGE_TEXT == ""
+    # no highlight, so any red in the corner can only be the pill
+    assert _red_in_corner(gct.render_clip_quote(exp, QUOTE, None, w, h, style), w, h) == 0
+    monkeypatch.setattr(exp, "BADGE_TEXT", "EP 46")
+    assert _red_in_corner(gct.render_clip_quote(exp, QUOTE, None, w, h, style), w, h) > 300
+
+
+def test_clip_pill_width_follows_the_configured_text(exp, monkeypatch) -> None:
+    def right_edge(text):
+        monkeypatch.setattr(exp, "BADGE_TEXT", text)
+        img = gct.render_clip_quote(exp, QUOTE, None, 1920, 1080, "d1").convert("RGB").crop((0, 0, 800, 150))
+        xs = [x for x in range(img.width) for y in range(img.height) if img.getpixel((x, y)) == RED]
+        return max(xs)
+    assert right_edge("PART 2 OF 3") > right_edge("NEW") + 40
+
+
+def test_clip_card_differs_from_the_badged_one_only_in_the_badge_box_on_vertical(exp, monkeypatch) -> None:
+    # Why: on 9:16 the text block is bottom-anchored and unconstrained, so removing the pill must not
+    # move anything else.
+    from PIL import ImageChops
+    plain = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1080, 1920, "d1")
+    monkeypatch.setattr(exp, "BADGE_TEXT", "NEW")
+    badged = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1080, 1920, "d1")
+    box = ImageChops.difference(plain, badged).getbbox()
+    assert box is not None and box[2] < 1080 * 0.30 and box[3] < 1920 * 0.10, box
+
+
+def test_wide_clip_card_without_pill_centres_the_block_in_the_freed_space(exp, monkeypatch) -> None:
+    def block_top(img):
+        px = img.convert("RGB").load()
+        bg = px[2, 540]
+        return next(y for y in range(img.height) if any(px[x, y] != bg for x in range(0, 1100, 3)))
+    none = block_top(gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1920, 1080, "d1"))
+    monkeypatch.setattr(exp, "BADGE_TEXT", "NEW")
+    badged_img = gct.render_clip_quote(exp, QUOTE, HIGHLIGHT, 1920, 1080, "d1")
+    # the pill is the first ink when drawn; compare against the first row below it
+    px = badged_img.convert("RGB").load()
+    pill_bottom = max(y for y in range(200) if px[40, y] == RED)
+    badged_top = next(y for y in range(pill_bottom + 2, 1080)
+                      if any(px[x, y] != px[2, 540] for x in range(0, 1100, 3)))
+    assert none < badged_top - 10, (none, badged_top)
