@@ -68,6 +68,9 @@ class Loc:
     def count(self):
         return len(self._els())
 
+    def all_inner_texts(self):
+        return [e.text for e in self._els()]
+
     def is_visible(self):
         return bool(self._els()) and self._els()[0].visible
 
@@ -118,13 +121,18 @@ class FakeSpotify:
                  upload_error=None, browser_tz="America/Los_Angeles", explicit=False, cover_input=True,
                  crop_dialog=True, two_new_links=False, final_label="Schedule", draft_button=True,
                  mangle_title=False, auto_advance=True, post_click="done", unseen_next=False, desc_ok=True,
-                 delete_button=True, clock=None, drift=None):
+                 delete_button=True, clock=None, drift=None, list_href=True, alert_text=None,
+                 raise_after_click=False, draft_on="details", row_status=None, dup_rows=False, body_extra=""):
         self.logged_in, self.schedule_on, self.date_inputs = logged_in, schedule_on, date_inputs
         self.upload_error, self.browser_tz, self.cover_input = upload_error, browser_tz, cover_input
         self.crop_dialog, self.two_new_links, self.final_label = crop_dialog, two_new_links, final_label
         self.draft_button, self.mangle_title, self.auto_advance = draft_button, mangle_title, auto_advance
         self.post_click, self.unseen_next, self.desc_ok = post_click, unseen_next, desc_ok
         self.delete_button, self.clock, self.drift = delete_button, clock, drift
+        self.list_href, self.alert_text, self.raise_after_click = list_href, alert_text, raise_after_click
+        self.row_status, self.dup_rows, self.body_extra = row_status, dup_rows, body_extra
+        self.final_clicked = None
+        self.draft_on = draft_on
         self.url = "about:blank"
         self.screen = "blank"
         self.focus = None
@@ -151,13 +159,27 @@ class FakeSpotify:
             self.url = "https://accounts.spotify.com/login"
 
     def evaluate(self, js, *a):
-        return self.browser_tz
+        if "Intl" in js:
+            return self.browser_tz
+        return f"/pod/show/{SHOW}/episode/{EP_ID}/details" if self.list_href and self._rows() else None
+
+    def _rows(self):
+        if self.screen != "episodes" or not self.submitted or self.post_click != "episodes":
+            return []
+        status = self.row_status or ("Scheduled" if self.submitted == "scheduled" else "Draft")
+        row = (self.title.value, status)
+        return [row, row] if self.dup_rows else [row]
 
     def locator(self, sel):
         return Loc(self, sel)
 
     def inner_text(self, sel):
         assert sel == "body"
+        if self.raise_after_click and self.final_clicked:
+            raise RuntimeError("Target page, context or browser has been closed")
+        if self.screen == "episodes":
+            rows = "".join(f"{t}\n\t\n{st}\n\t\n12/8/26\n" for t, st in self._rows())
+            return f"Episodes\n{rows}{self.body_extra}"
         if self.screen == "uploading":
             if self.upload_error:
                 return self.upload_error
@@ -166,7 +188,7 @@ class FakeSpotify:
                 self.screen = "details"
                 self.url = f"https://creators.spotify.com/pod/show/{SHOW}/episode/wizard"
             return f"Uploading your episode {max(0, 100 - self.polls_left)}%"
-        return f"screen {self.screen} {self.post_text if self.screen == 'done' else ''}"
+        return f"screen {self.screen} {self.post_text if self.screen == 'done' else ''} {self.body_extra}"
 
     @property
     def post_text(self):
@@ -202,11 +224,16 @@ class FakeSpotify:
     def _final(self, what):
         def f():
             self.submitted = what
-            if self.post_click == "done":
+            self.final_clicked = what
+            if self.post_click == "redirect":  # auth redirect: nothing was created
+                self.submitted = None
+                self.screen = "login"
+                self.url = "https://accounts.spotify.com/login"
+            elif self.post_click == "done":
                 self.screen = "done"
                 self.url = f"https://creators.spotify.com/pod/show/{SHOW}/episode/{EP_ID}/details"
             elif self.post_click == "episodes":
-                self.screen = "done"
+                self.screen = "episodes"
                 self.url = f"https://creators.spotify.com/pod/show/{SHOW}/episodes"
             else:  # nothing visible happened
                 self.submitted = None
@@ -233,7 +260,8 @@ class FakeSpotify:
         elif s == "wizard":
             els = {up.FILE_INPUT: [self.upload_in]}
         elif s == "uploading":
-            els = {up.NEXT: [El("Next", on_click=self._go("details"))]} if self.unseen_next else {}
+            els = {up.ALERT: [El(self.alert_text, kind="alert")]} if self.alert_text else {}
+            els |= {up.NEXT: [El("Next", on_click=self._go("details"))]} if self.unseen_next else {}
         elif s == "details":
             self.title.value = self.title.value or "episode46_final"
             els = {up.TITLE: [self.title], up.SEASON: [self.season], up.EPNUM: [self.epnum],
@@ -251,7 +279,7 @@ class FakeSpotify:
                     els[up.NEXT] = [El("Next", on_click=self._go("review"))]
             else:
                 els[up.NEXT] = [El("Next", on_click=self._go("review"))]
-            if self.draft_button:
+            if self.draft_button and self.draft_on == "details":
                 els[up.SAVE_DRAFT] = [El("Save as draft", on_click=self._final("saved as a draft"))]
             if self.delete_button:
                 els['button[aria-label="Delete"]'] = [El("Delete")]

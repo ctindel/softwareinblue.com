@@ -237,11 +237,6 @@ def test_unknown_schedule_control_stops_before_the_final_button(tmp_path):
     assert page.submitted is None
 
 
-def test_schedule_on_a_separate_review_screen(tmp_path):
-    page, result, _ = drive(tmp_path, schedule_on="review")
-    assert result["mode"] == "scheduled" and page.time.value == "07:00"
-
-
 def test_the_final_scheduled_time_is_displayed_for_the_owner(tmp_path):
     _, _, lines = drive(tmp_path)
     shown = [ln for ln in lines if "SCHEDULED FOR" in ln]
@@ -340,14 +335,38 @@ def test_result_carries_the_episode_url_the_release_engine_greps(tmp_path):
     assert steps.SPOTIFY_URL.search(json.dumps(result)).group(1) == result["episode_url"]
 
 
-def test_unconfirmed_submit_stops_and_says_not_to_rerun_blindly(tmp_path):
-    page, err, _ = drive(tmp_path, post_click="nothing")
-    assert isinstance(err, up.Stop) and "clicked" in str(err) and "do not re-run" in str(err).lower()
-
-
 def test_url_missing_is_reported_as_null_not_invented(tmp_path):
-    _, result, _ = drive(tmp_path, post_click="episodes")
+    # F-1: the list proves the episode exists (title row, Scheduled), but no link was readable: null, not invented
+    _, result, _ = drive(tmp_path, post_click="episodes", list_href=False)
     assert result["status"] == "success" and result["episode_url"] is None
+
+
+UNPROVEN = "final click done, result UNPROVEN: check Spotify before retrying"
+
+
+@pytest.mark.parametrize("kw", [
+    {"post_click": "nothing"},                      # still in the wizard
+    {"post_click": "redirect"},                     # F-1: auth/error redirect, navigation away is not success
+    {"post_click": "episodes", "row_status": "Published"},   # title present but not in the expected state
+    {"post_click": "episodes", "dup_rows": True},   # two rows with the title: cannot tell which is ours
+    {"raise_after_click": True},                    # F-1/F-14: any exception after the click is UNPROVEN too
+])
+def test_f1_a_click_without_positive_evidence_is_unproven_and_never_success(tmp_path, kw):
+    page, err, _ = drive(tmp_path, **kw)
+    assert isinstance(err, up.Stop) and UNPROVEN in str(err)
+    assert page.final_clicked  # the click did happen: the message must warn against a blind retry
+    saved = list((tmp_path / "stops").glob("*.txt"))
+    assert saved
+
+
+def test_f1_a_draft_is_proven_by_a_draft_row(tmp_path):
+    page, result, _ = drive(tmp_path, publish_at=None, post_click="episodes")
+    assert result["mode"] == "draft" and result["episode_url"].endswith(EP_ID)
+
+
+def test_f1_main_exits_nonzero_without_printing_an_episode_url_when_unproven(tmp_path, monkeypatch, capsys):
+    rc, out, err = run_main(tmp_path, monkeypatch, FakeSpotify(post_click="redirect"))
+    assert rc == 1 and "episode_url" not in out and "UNPROVEN" in err
 
 
 # ---- metadata, files and the command -------------------------------------------------------------
@@ -395,7 +414,7 @@ def test_main_upload_exit_codes_and_one_json_line(tmp_path, monkeypatch, capsys)
     def open_page2(headless=True):
         yield page2
     rc2 = up.main(argv, open_page=open_page2, now=clock.now, sleep=clock.sleep)
-    assert rc2 == 2 and "login" in capsys.readouterr().err
+    assert rc2 == up.EXIT_NOT_LOGGED_IN == 75 and "login" in capsys.readouterr().err
 
 
 def test_main_refuses_missing_files_before_launching_a_browser(tmp_path):
@@ -443,3 +462,231 @@ def test_the_release_step_invocation_still_matches_the_cli():
     import inspect
     src = inspect.getsource(steps.spotify_publish)
     assert '"publish-episode-spotify"' in src and "--publish-at=" in src
+
+
+# ---- review round 1 -----------------------------------------------------------------------------
+
+def make_repo(tmp_path, monkeypatch, meta=None):
+    repo = tmp_path / "repo"
+    (repo / "episodes/Episode46").mkdir(parents=True)
+    meta = meta if meta is not None else {"episode": {"number": 46, "season": 1, "hugo_title": TITLE,
+                                                      "long_description": "Hook?\n\nBio."}}
+    (repo / "episodes/Episode46/SIB_E46_metadata.yaml").write_text(yaml.safe_dump(meta))
+    monkeypatch.setattr(up, "REPO", repo)
+    monkeypatch.setattr(up, "LOCK_PATH", tmp_path / "profile.lock")
+    return repo
+
+
+def run_main(tmp_path, monkeypatch, page, *, meta=None, publish_at="2026-12-07T10:00", clock=None, opened=None):
+    import contextlib
+    make_repo(tmp_path, monkeypatch, meta)
+    clock = clock or FakeClock(START)
+    monkeypatch.setattr(up, "default_set_description", page.set_description)
+    video, cover = tmp_path / "v.mp4", tmp_path / "c.png"
+    video.write_bytes(b"v")
+    cover.write_bytes(b"c")
+
+    @contextlib.contextmanager
+    def open_page(headless=True):
+        if opened is not None:
+            opened.append(1)
+        yield page
+    argv = ["upload", "46", f"--video={video}", f"--cover={cover}", f"--stop-dir={tmp_path / 'stops'}"]
+    if publish_at:
+        argv.append(f"--publish-at={publish_at}")
+    import io as _io
+    from contextlib import redirect_stderr, redirect_stdout
+    out, err = _io.StringIO(), _io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        rc = up.main(argv, open_page=open_page, now=clock.now, sleep=clock.sleep)
+    return rc, out.getvalue(), err.getvalue()
+
+
+# F-2 / F-8: unambiguous schedule conversion ---------------------------------------------------
+
+def test_f2_a_nonexistent_dst_gap_time_is_refused():
+    with pytest.raises(ValueError, match="does not exist.*pick another time"):
+        up.parse_publish_at("2026-03-08T02:30")
+
+
+def test_f2_an_ambiguous_dst_fold_time_is_refused():
+    with pytest.raises(ValueError, match="ambiguous.*pick another time"):
+        up.parse_publish_at("2026-11-01T01:30")
+
+
+def test_f2_the_same_wall_time_with_an_offset_is_exact_and_accepted():
+    assert up.parse_publish_at("2026-11-01T01:30:00-05:00") == datetime(2026, 11, 1, 6, 30, tzinfo=ZoneInfo("UTC"))
+    assert up.parse_publish_at("2026-11-01T01:30:00-04:00") == datetime(2026, 11, 1, 5, 30, tzinfo=ZoneInfo("UTC"))
+    assert up.parse_publish_at("2026-12-07T15:00:00Z") == datetime(2026, 12, 7, 15, 0, tzinfo=ZoneInfo("UTC"))
+
+
+def test_f2_a_time_that_is_ambiguous_in_the_forms_zone_is_refused_before_any_click(tmp_path):
+    # 05:30Z on 2026-11-01 is 01:30 in a New York browser, which happens twice: typing it could mean either
+    clock = FakeClock(datetime(2026, 10, 30, tzinfo=ET))
+    when = datetime(2026, 11, 1, 5, 30, tzinfo=ZoneInfo("UTC"))
+    page, err, _ = drive(tmp_path, publish_at=when, clock=clock, browser_tz="America/New_York")
+    assert isinstance(err, up.Stop) and "ambiguous" in str(err) and "pick another time" in str(err)
+    assert page.clicks == [] and page.uploads == []
+
+
+def test_f2_a_gap_or_fold_main_exits_2_with_the_message(tmp_path, monkeypatch):
+    rc, _, err = run_main(tmp_path, monkeypatch, FakeSpotify(), publish_at="2026-03-08T02:30",
+                          clock=FakeClock(datetime(2026, 3, 1, tzinfo=ET)))
+    assert rc == 2 and "does not exist" in err
+
+
+# F-19: one parser with the engine -----------------------------------------------------------------
+
+@pytest.mark.parametrize("value", ["1796640000", "1796640000000", "2026-12-07T10:00", "2026-12-07T10:00:00+00:00",
+                                   "2026-12-07T15:00:00Z", "1796640000.5"])
+def test_f19_the_driver_reads_every_value_exactly_as_the_engine_does(value):
+    from scripts.podcast_lib.release.timeutil import parse_publish_time
+    assert up.parse_publish_at(value) == parse_publish_time(value)
+
+
+# F-3 / F-13: private stop dir, scrubbed text -------------------------------------------------------
+
+def test_f3_default_stop_dir_is_under_the_users_private_config_not_tmp(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    d = up.default_stop_dir()
+    assert d == tmp_path / ".config" / "sib-spotify" / "stops"
+    assert not str(d).startswith("/tmp")
+
+
+def test_f3_stop_dir_is_0700_and_files_are_0600(tmp_path):
+    page, err, _ = drive(tmp_path, upload_error="Upload failed")
+    d = tmp_path / "stops"
+    assert d.stat().st_mode & 0o777 == 0o700
+    assert all(f.stat().st_mode & 0o777 == 0o600 for f in d.iterdir())
+
+
+def test_f3_a_symlinked_stop_dir_is_not_written_through(tmp_path):
+    target = tmp_path / "elsewhere"
+    target.mkdir()
+    (tmp_path / "stops").symlink_to(target)
+    page, err, _ = drive(tmp_path, upload_error="Upload failed")
+    assert isinstance(err, up.Stop) and list(target.iterdir()) == []
+
+
+def test_f3_account_email_and_credentials_are_scrubbed_from_saved_text(tmp_path):
+    page, err, _ = drive(tmp_path, upload_error="Upload failed. Signed in as chad@example.com Authorization: Bearer abc123def456ghi789")
+    text = next((tmp_path / "stops").glob("*.txt")).read_text()
+    assert "chad@example.com" not in text and "abc123def456ghi789" not in text and "Upload failed" in text
+
+
+# F-5 / F-10: description length -----------------------------------------------------------------------
+
+def test_f5_an_over_long_visible_description_fails_before_any_browser_work(tmp_path):
+    long_html = "<p>" + "a" * 4001 + "</p>"
+    page = FakeSpotify()
+    video, cover = tmp_path / "v.mp4", tmp_path / "c.png"
+    video.write_bytes(b"v")
+    cover.write_bytes(b"c")
+    with pytest.raises(up.Stop, match="4001.*4000"):
+        up.upload_episode(page, title=TITLE, description_html=long_html, number=46, season=1, video=video,
+                          cover=cover, publish_at=None, now=FakeClock(START).now, sleep=lambda s: None,
+                          log=print, stop_dir=tmp_path / "stops", set_description=page.set_description)
+    assert page.gotos == []
+
+
+def test_f5_entities_count_as_one_visible_character(tmp_path):
+    page, result, _ = drive(tmp_path, publish_at=None)  # sanity: normal description passes
+    assert result["status"] == "success"
+    assert up.description_problem("<p>" + "&amp;" * 4000 + "</p>") is None
+    assert up.description_problem("<p>" + "&amp;" * 4001 + "</p>")
+
+
+# F-6: profile lock ---------------------------------------------------------------------------------
+
+def test_f6_a_second_holder_of_the_profile_lock_fails_loudly(tmp_path):
+    from scripts.podcast_lib import spotify_profile_lock as pl
+    lock = tmp_path / "p.lock"
+    with pl.profile_lock(lock):
+        with pytest.raises(pl.ProfileBusy, match="another Spotify browser"):
+            with pl.profile_lock(lock):
+                pass
+    with pl.profile_lock(lock):  # released on exit
+        pass
+
+
+def test_f6_main_does_not_launch_a_browser_while_the_profile_is_busy(tmp_path, monkeypatch):
+    from scripts.podcast_lib import spotify_profile_lock as pl
+    opened = []
+    make_repo(tmp_path, monkeypatch)
+    with pl.profile_lock(tmp_path / "profile.lock"):
+        rc, _, err = run_main(tmp_path, monkeypatch, FakeSpotify(), opened=opened)
+    assert rc == 1 and "another Spotify browser" in err and opened == []
+
+
+def test_f6_the_edit_flow_takes_the_same_lock_before_it_launches_a_browser():
+    src = (up.REPO / "scripts/podcast_lib/spotify_cloak.py").read_text()
+    main_block = src[src.index('if __name__ == "__main__":'):]
+    assert "profile_lock" in main_block
+    assert main_block.index("profile_lock") < main_block.index("launch_persistent_context")
+
+
+# F-4: no silent skip of the readback ----------------------------------------------------------------
+
+def test_f4_a_review_screen_without_readback_inputs_stops_instead_of_skipping(tmp_path):
+    # schedule on the Review screen is read back there, but title/description inputs are gone after Next
+    page, err, _ = drive(tmp_path, schedule_on="review")
+    assert isinstance(err, up.Stop) and "readback" in str(err) and page.submitted is None
+
+
+def test_f4_a_single_screen_flow_is_fully_read_back_and_proceeds(tmp_path):
+    page, result, _ = drive(tmp_path, schedule_on="details")
+    assert result["mode"] == "scheduled"
+
+
+def test_f4_draft_after_next_also_requires_the_readback(tmp_path):
+    page, err, _ = drive(tmp_path, publish_at=None, draft_on="review")
+    assert isinstance(err, up.Stop) and "readback" in str(err) and page.submitted is None
+
+
+# F-15: narrow upload error detection --------------------------------------------------------------
+
+def test_f15_benign_words_mid_upload_do_not_stop_the_run(tmp_path):
+    page, result, _ = drive(tmp_path, body_extra="Learn about error codes. If you see a problem, try again later "
+                                                 "from our help center.")
+    assert result["status"] == "success"
+
+
+def test_f15_a_structural_alert_with_an_error_stops(tmp_path):
+    page, err, _ = drive(tmp_path, alert_text="Error: this file type is not supported", upload_polls=5,
+                         unseen_next=False)
+    assert isinstance(err, up.Stop) and "upload or processing error" in str(err)
+
+
+# F-16: documented title difference -----------------------------------------------------------------
+
+def test_f16_title_without_a_hugo_page_is_hugo_title_not_a_generic_name(tmp_path):
+    # Deliberate difference from spotify_cloak.episode_title: a new episode has no Hugo page yet (the page is
+    # built after the Anchor RSS), and "Episode N" would publish an unusable title.
+    assert up.episode_title(46, {"episode": {"hugo_title": TITLE}}, repo=tmp_path) == TITLE
+
+
+# F-12: the gate runs before the browser ------------------------------------------------------------
+
+def test_f12_a_too_soon_publish_at_never_launches_the_browser(tmp_path, monkeypatch):
+    opened = []
+    rc, _, err = run_main(tmp_path, monkeypatch, FakeSpotify(), publish_at="2026-12-07T00:05", opened=opened)
+    assert rc == 1 and "10 minutes" in err and opened == []
+
+
+# F-20: no tracebacks ---------------------------------------------------------------------------------
+
+def test_f20_missing_metadata_key_exits_2_before_the_browser_opens(tmp_path, monkeypatch):
+    opened = []
+    rc, _, err = run_main(tmp_path, monkeypatch, FakeSpotify(), meta={"episode": {"number": 46}}, opened=opened)
+    assert rc == 2 and "hugo_title" in err and "Traceback" not in err and opened == []
+
+
+def test_f20_a_playwright_error_mid_run_writes_a_stop_dump_and_exits_1(tmp_path, monkeypatch):
+    class Boom(FakeSpotify):
+        def inner_text(self, sel):
+            if self.screen == "uploading":
+                raise RuntimeError("Timeout 30000ms exceeded. token=abc123def456ghi789jkl")
+            return super().inner_text(sel)
+    rc, _, err = run_main(tmp_path, monkeypatch, Boom())
+    assert rc == 1 and "Traceback" not in err and "abc123def456ghi789jkl" not in err
+    assert list((tmp_path / "stops").glob("*exception*.txt"))
