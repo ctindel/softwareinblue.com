@@ -1459,3 +1459,40 @@ def test_a_planning_only_call_copies_uploads_and_writes_nothing(io, tmp_path, sy
     assert len(plan.sources) == 4 and len(plan.copies) == 4
     assert sync.calls == [] and not (tmp_path / "archive").exists()
     assert not asset_sync.ledger_path("Episode46").exists()
+
+
+# ---- --headed never reaches the unattended engine ---------------------------------------------
+
+def test_the_engine_never_passes_headed_to_the_publish_command(io):
+    """Why: the engine runs unattended; a visible window is for a person watching, never for an engine run."""
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="now")
+    steps.youtube_publish(io.ctx, state, True)
+    assert io.spawned, "the step did not spawn anything"
+    assert not any("headed" in a for a in io.spawned[-1])
+
+
+def test_the_real_spawn_drops_the_headed_switch_from_the_child_environment(tmp_path, monkeypatch):
+    """Why: the owner's shell may export SIB_YOUTUBE_HEADED=1. The engine's child must not inherit it."""
+    from scripts.podcast_lib import youtube_studio
+    from scripts.podcast_lib.release import context as release_context
+    seen: dict = {}
+
+    class FakePopen:
+        pid = 4242
+
+        def __init__(self, argv, **kw) -> None:
+            seen.update(kw)
+    monkeypatch.setattr(release_context.subprocess, "Popen", FakePopen)
+    monkeypatch.setenv(youtube_studio.HEADED_ENV, "1")
+    ctx = release_context.real_context(46, repo=tmp_path)
+    ctx.spawn(["python3", "podcast.py", "publish-episode-youtube", "46", "--upload"],
+              tmp_path / "logs" / "youtube_publish.log", {youtube_studio.RELEASE_CHILD_ENV: "0" * 32})
+    assert youtube_studio.HEADED_ENV not in seen["env"]
+    assert seen["env"][youtube_studio.RELEASE_CHILD_ENV] == "0" * 32  # the one token still gets through
+
+
+def test_the_engine_never_uses_resume_mode(io):
+    """Why: resume edits an existing draft by hand-picked id. The unattended engine never starts it."""
+    state = new_state(io, done=("thumbnails",), youtube_visibility="public", youtube_publish_at="now")
+    steps.youtube_publish(io.ctx, state, True)
+    assert io.spawned and not any("resume" in a for a in io.spawned[-1])

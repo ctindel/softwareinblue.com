@@ -7,7 +7,7 @@ import shlex
 import subprocess
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -43,7 +43,9 @@ class Context:
     # Read-only calendar lookup (calendar_lookup.CalendarRunner). None = not configured: intake says so and asks.
     # Only real_context wires the real gws runner, so a test can never reach a real calendar by accident.
     calendar_runner: Optional[Callable[[list[str]], Any]] = None
-    calendar_cache: dict = field(default_factory=dict)  # one lookup per process, not one per checklist
+    # Where `release lookup-recorded-on` stores its result (0700 dir, 0600 file, outside the repo). None = no cache:
+    # the explicit lookup refuses. Only real_context sets the real directory, so tests never touch the home dir.
+    calendar_cache_dir: Optional[Path] = None
 
 
 MAX_HTTP_BYTES = 10 * 1024 * 1024
@@ -138,4 +140,5 @@ def real_context(episode: int, repo: Path = REPO_ROOT) -> Context:
         now=lambda: datetime.now(timezone.utc),
         http_get=_http_get, run=run, spawn=spawn, pid_alive=_pid_alive,
         calendar_runner=calendar_lookup.gws_runner(),
+        calendar_cache_dir=Path("~/.config/sib-release").expanduser(),
     )
