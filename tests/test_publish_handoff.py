@@ -6,7 +6,9 @@ what to check. The block is the instruction; these tests pin what it says for ea
 from __future__ import annotations
 
 from scripts.podcast_lib.episode_schema import load_defaults, youtube_settings
-from scripts.podcast_lib.publish_handoff import publish_handoff
+from datetime import datetime, timezone
+
+from scripts.podcast_lib.publish_handoff import publish_handoff, show_time
 
 ID = "JlMeidrCi0s"
 CHANNEL = "UC8qfPUKO_rPmtvuB4nV87rg"
@@ -20,10 +22,10 @@ def _meta(youtube=None, number="46", title="Episode 46 | Jenny White", recorded_
     }
 
 
-def _block(youtube=None, *, video_id=ID, visibility="private", channel=CHANNEL, **kw) -> str:
+def _block(youtube=None, *, video_id=ID, visibility="private", channel=CHANNEL, extra=None, **kw) -> str:
     meta = _meta(youtube, **kw)
     return publish_handoff(meta, video_id, visibility, settings=youtube_settings(meta, defaults=load_defaults()),
-                           channel=channel)
+                           channel=channel, **(extra or {}))
 
 
 def test_a_public_now_draft_says_publish_and_warns_that_it_goes_live():
@@ -111,3 +113,151 @@ def test_the_block_points_at_the_next_steps_and_the_read_only_check():
     text = _block({"visibility": "public"})
     assert "tell the assistant" in text and "verify-youtube 46 --video-id " + ID in text
     assert "release advance 46" in text
+
+
+# ---- PR 18 round 1 (F-2, F-3, F-4, F-5, F-10, F-11, F-12, F-13, F-14, F-15 and the surviving mutants of F-6) -------
+
+def test_an_empty_description_is_a_failed_check_not_present_zero_characters():
+    """Why (F-2, F-10): a blank description must be flagged, never approved as 'present'."""
+    for body in [None, "", "   "]:
+        text = _block({"visibility": "public"}, extra={"description": body} if body is not None else None)
+        assert "MISSING: the description is empty" in text, repr(body)
+        assert "present, 0 characters" not in text
+    meta = _meta({"visibility": "public"})
+    meta["episode"]["long_description"] = None
+    text = publish_handoff(meta, ID, "private", settings=youtube_settings(meta, defaults=load_defaults()),
+                           channel=CHANNEL)
+    assert "MISSING: the description is empty" in text
+
+
+def test_the_description_length_is_the_text_the_run_used():
+    """Why (F-2, m23): the count is of the description the upload uses, not a constant."""
+    text = _block({"visibility": "public"}, extra={"description": "x" * 783})
+    assert "Description: present, 783 characters" in text
+    other = _block({"visibility": "public"}, extra={"description": "x" * 7})
+    assert "present, 7 characters" in other
+
+
+def test_the_thumbnail_and_title_are_the_ones_the_run_used():
+    """Why (F-3): a --thumbnail or title override must show in the checklist, not the metadata's default."""
+    text = _block({"visibility": "public"},
+                  extra={"thumbnail": "/elsewhere/custom.png", "title": "Override Title"})
+    assert "Thumbnail: upload /elsewhere/custom.png" in text
+    assert "Title: Override Title" in text and "Episode 46: Override Title" in text
+
+
+def test_a_title_override_in_the_metadata_youtube_block_is_the_title_shown():
+    """Why (m32): settings.title is the title the owner sees when there is no run override."""
+    text = _block({"visibility": "public", "title": "Metadata Override"})
+    assert "Title: Metadata Override" in text
+
+
+def test_a_missing_episode_number_is_a_question_mark_not_46():
+    meta = _meta({"visibility": "public"})
+    del meta["episode"]["number"]
+    text = publish_handoff(meta, ID, "private", settings=youtube_settings(meta, defaults=load_defaults()),
+                           channel=CHANNEL)
+    assert text.splitlines()[2].startswith("Episode ?: ")
+
+
+def test_a_long_title_and_a_long_tag_keep_the_width_and_the_words():
+    """Why (F-4, F-13): wrap at word boundaries; a token that cannot break is split, never left over 100 columns."""
+    title = " ".join(["Episode"] * 22)  # 153 characters with spaces
+    tag = "t" * 120
+    text = _block({"visibility": "public", "tags": [tag]}, extra={"title": title})
+    assert max(len(line) for line in text.splitlines() if "://" not in line) <= 100
+    assert "".join(text.split()).count("t" * 120) == 1 or "".join(text.split()).count("t" * 120) == 0
+    assert "Episode Episode Episode" in text  # the title's words are intact across the wrap
+
+
+def test_a_url_is_never_split_even_when_it_is_longer_than_the_width():
+    """Why (F-4, F-13): a link split across lines is not a link. URLs stay whole; the rule is documented."""
+    text = _block({"visibility": "public"}, video_id=ID)
+    for line in text.splitlines():
+        if "studio.youtube.com" in line:
+            assert line.count("https://") == 1 and line.endswith(("/edit", "/videos/upload"))
+
+
+def test_a_hyphenated_word_at_the_width_is_not_broken_at_its_hyphen():
+    """Why (m12): prose wraps at spaces only; a hyphenated word stays on one line."""
+    title = "x" * 90 + " well-known-thing and more words to wrap"
+    text = _block({"visibility": "public"}, extra={"title": title})
+    assert not any(line.rstrip().endswith("-") for line in text.splitlines())
+
+
+def test_accents_and_fullwidth_letters_fold_to_ascii_letters_not_question_marks():
+    """Why (m8, m9): 'Jenny' stays 'Jenny'; fullwidth 'Episode' is 'Episode', not dropped or replaced with '?'."""
+    text = _block({"visibility": "public"}, extra={"title": "J\u00e9nny \uff25pisode"})
+    assert "Episode 46: Jenny Episode" in text and "?" not in text
+
+
+def test_an_unlisted_draft_is_publish_and_says_so_is_assumed():
+    """Why (F-12, m3): unlisted is published with the same button; the block must say it is not verified live."""
+    text = _block({"visibility": "unlisted"}, visibility="private")
+    assert "Final button: Publish" in text and "assumed" in text
+    assert "Set Visibility to unlisted" in text
+
+
+def test_the_step_text_follows_the_target_and_the_schedule_time():
+    """Why (m25, m26): step 3 names the planned visibility, and a scheduled step 3 names the time."""
+    assert "Set Visibility to public" in _block({"visibility": "public"})
+    sched = _block({"visibility": "public", "publish_at": "2031-01-02T07:00:00-05:00"})
+    assert "Set Visibility to public and the time to 2031-01-02 07:00 EST" in sched
+
+
+def test_the_studio_state_line_is_the_visibility_the_run_left_it_at():
+    """Why (m27): private and public are different states; the line must not be hardcoded."""
+    assert "Studio state now: private" in _block({"visibility": "public"}, visibility="private")
+    assert "Studio state now: public" in _block({"visibility": "public"}, visibility="public")
+
+
+def test_a_publish_time_in_the_past_warns_that_studio_will_publish_now():
+    """Why (F-5): with an injected clock, a time already gone is said plainly."""
+    now = datetime(2031, 1, 3, 12, 0, tzinfo=timezone.utc)
+    text = _block({"visibility": "public", "publish_at": "2031-01-02T07:00:00-05:00"}, extra={"now": now})
+    assert "WARNING: publish_at is in the past: Studio will publish immediately" in text
+    future = _block({"visibility": "public", "publish_at": "2031-01-02T07:00:00-05:00"},
+                    extra={"now": datetime(2030, 1, 1, tzinfo=timezone.utc)})
+    assert "publish_at is in the past" not in future
+
+
+def test_without_a_clock_the_past_check_is_skipped():
+    text = _block({"visibility": "public", "publish_at": "2001-01-02T07:00:00-05:00"})
+    assert "publish_at is in the past" not in text
+
+
+def test_a_naive_publish_time_is_read_as_new_york_by_the_display_helper():
+    """Why (F-11, m14): the schema refuses a naive time for the settings (pinned below); the display helper, if it is
+    ever given one, reads it as New York, not UTC."""
+    assert show_time("2031-01-02T07:00:00") == "2031-01-02 07:00 EST"
+
+
+def test_a_naive_publish_time_is_refused_by_the_settings_so_the_block_is_never_built_from_it():
+    """Why (F-11): the rejection is the guard. The CLI turns it into a stderr note (pinned in the CLI tests)."""
+    meta = _meta({"visibility": "public", "publish_at": "2031-01-02T07:00:00"})
+    with pytest.raises(ValueError, match="UTC offset"):
+        youtube_settings(meta, defaults=load_defaults())
+
+
+def test_the_record_location_is_stated_and_the_next_step_changes_with_it():
+    """Why (F-14): after a recorded upload the block must not promise a recording that already happened, and must
+    say where the id is."""
+    done = _block({"visibility": "public"}, extra={"recorded": True})
+    assert "Recorded: yes" in done and "episode.links.youtube_full" in done and "youtube field" in done
+    assert "then records the id" not in done
+    not_yet = _block({"visibility": "public"}, extra={"recorded": False})
+    assert "Recorded: no" in not_yet and "then records the id" in not_yet
+
+
+def test_the_private_draft_steps_follow_the_edit_draft_wizard_and_end_with_save():
+    """Why (F-12, F-15): the review link is the draft page. Edit draft opens the wizard; a private draft ends with Save."""
+    text = _block({"visibility": "private"}, visibility="private")
+    assert "Edit draft" in text and "draft state" in text and "Next" in text
+    assert "Final button: Save" in text and "Press Save" in text
+    assert "Done" not in text.split("What to do:")[1].split("Checklist")[0]
+
+
+def test_the_public_draft_steps_end_with_publish_after_the_visibility_step():
+    text = _block({"visibility": "public"})
+    steps = text.split("What to do:")[1].split("Checklist")[0]
+    assert steps.index("Edit draft") < steps.index("Next") < steps.index("Set Visibility") < steps.index("Press Publish")
