@@ -129,7 +129,7 @@ class FakeSpotify:
                  mangle_title=False, auto_advance=True, post_click="done", unseen_next=False, desc_ok=True,
                  delete_button=True, clock=None, drift=None, list_href=True, alert_text=None,
                  raise_after_click=False, transient_links=0, draft_on="details", art_changes=True, untitled_draft=False,
-                 resume_row_text="Untitled\nDraft", resume_has_title=False, review_summary=False, upload_continues=0, row_status=None, dup_rows=False, body_extra=""):
+                 resume_row_text="Untitled\nDraft", resume_has_title=False, review_summary=False, upload_continues=0, continues_text="Uploading ({pct}%) About 5 seconds remaining", row_status=None, dup_rows=False, body_extra=""):
         self.logged_in, self.schedule_on, self.date_inputs = logged_in, schedule_on, date_inputs
         self.upload_error, self.browser_tz, self.cover_input = upload_error, browser_tz, cover_input
         self.crop_dialog, self.two_new_links, self.final_label = crop_dialog, two_new_links, final_label
@@ -232,7 +232,7 @@ class FakeSpotify:
             return f"Uploading your episode {max(0, 100 - self.polls_left)}% {self.body_extra}"
         if self.screen == "details" and self.upload_continues > 0:
             self.upload_continues -= 1
-            return f"Details Uploading ({100 - self.upload_continues}%) About 5 seconds remaining {self.body_extra}"
+            return f"Details {self.continues_text.format(pct=100 - self.upload_continues)} {self.body_extra}"
         summary = f" {self.title.value} {self.desc.value} " if self.screen == "review" and self.review_summary else ""
         return f"screen {self.screen}{summary} {self.post_text if self.screen == 'done' else ''} {self.body_extra}"
 
@@ -326,7 +326,7 @@ class FakeSpotify:
             if self.cover_input:
                 els[up.COVER_CHANGE] = [El("Change")]
             if self.crop_open:
-                els[up.CROP_FINISH] = [El("Finish", on_click=lambda: setattr(self, "crop_open", False))]
+                els[up.CROP_FINISH] = [El("Save", on_click=lambda: setattr(self, "crop_open", False))]
             if self.schedule_on == "details":
                 els.update(self._schedule_block())
                 if self.schedule_mode:

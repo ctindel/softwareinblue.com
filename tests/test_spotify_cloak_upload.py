@@ -164,7 +164,7 @@ def test_cover_is_set_through_the_change_button_file_chooser_and_read_back(tmp_p
     # Live 2026-12-07: the wizard has no input#show-art-upload; the art has a Change button.
     page, _, _ = drive(tmp_path)
     assert ("filechooser", str(tmp_path / "c.png")) in page.uploads
-    assert clicked(page, "Change") and clicked(page, "Finish")
+    assert clicked(page, "Change") and clicked(page, "Save")  # live: the crop dialog says Save, not Finish
     assert page.crop_open is False and page.art_src == "blob:new-art"
 
 
@@ -811,3 +811,9 @@ def test_the_command_passes_the_new_flags_through(monkeypatch):
     app.command()(cmd.run)
     CliRunner().invoke(app, ["46", "--video", "/v.mp4", "--resume-draft", DRAFT_ID, "--allow-no-cover"])
     assert f"--resume-draft={DRAFT_ID}" in seen["argv"] and "--allow-no-cover" in seen["argv"]
+
+
+def test_generating_preview_is_not_done_either(tmp_path):
+    # Live 2026-12-07: after the upload bar the wizard shows "Generating preview" at the bottom.
+    page, result, _ = drive(tmp_path, publish_at=None, upload_continues=4, continues_text="Generating preview")
+    assert result["mode"] == "draft" and page.polls_at_final == 0
