@@ -2456,3 +2456,17 @@ def test_a_list_that_never_loads_refuses_with_a_clear_message(paths, monkeypatch
     with pytest.raises(StudioError) as exc:
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
     assert exc.value.step == "prove-draft" and "did not load" in exc.value.detail and page.fills == []
+
+
+@pytest.mark.parametrize("cells, message", [
+    (["Episode 46", "Draft", "Private"], "published-like word"),
+    (["Episode 46", "Draft", "1,234 subscribers"], "published-like word"),
+    (["Episode 46", "Draft", "25 views"], "published-like word"),
+    (["Episode 46", "Draft saved", ""], "exactly 'Draft'"),
+], ids=["private-word", "subscribers-word", "views-word", "draft-saved"])
+def test_the_named_reason_for_each_refusal_is_pinned(paths, cells, message):
+    """Why (F-32): each refusal names its own rule, so a relaxed rule changes the message the owner reads."""
+    page = _draft_page(rows=[_row(cells)])
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert message in exc.value.detail and page.fills == []
