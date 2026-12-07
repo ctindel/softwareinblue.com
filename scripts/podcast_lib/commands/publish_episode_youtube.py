@@ -42,6 +42,8 @@ import typer
 import yaml
 
 from scripts.podcast_lib import config, human_gate, outbound, youtube_studio
+from scripts.podcast_lib.episode_schema import youtube_settings
+from scripts.podcast_lib.publish_handoff import publish_handoff
 from scripts.podcast_lib.release import pages
 from scripts.podcast_lib.release.redact import redact
 from scripts.podcast_lib.yaml_io import atomic_write_text, update_yaml
@@ -251,6 +253,22 @@ def record_video(repo: Path, episode: int, video_id: str) -> list[Path]:
     return changed
 
 
+def _print_handoff(episode: int, video_id: str, visibility: str) -> None:
+    """The DRAFT READY block for a draft the owner must finish by hand. A metadata problem is said, not hidden."""
+    meta = _load_metadata(episode)
+    try:
+        settings = youtube_settings(meta)
+    except ValueError as e:
+        typer.echo(f"DRAFT READY block not shown: the YouTube settings do not validate ({e}). Fix the metadata "
+                   "before you click anything in Studio.", err=True)
+        return
+    try:
+        channel = youtube_studio.configured_channel()
+    except youtube_studio.SpecError:
+        channel = None
+    typer.echo(publish_handoff(meta, video_id, visibility, settings=settings, channel=channel))
+
+
 def print_resume_plan(spec: youtube_studio.ResumeSpec) -> None:
     typer.echo("YouTube RESUME plan: RESUME existing draft (no upload). No file is chosen and nothing is uploaded.")
     typer.echo(f"  video:       {spec.video_id}  ({youtube_studio.STUDIO_URL}/video/{spec.video_id}/edit)")
@@ -324,6 +342,8 @@ def _resume(episode: int, video_id: str, video: Optional[Path], video_root: Opti
     if spec.visibility != "public" and spec.publish_at is None:  # private or unlisted: saved, nothing recorded
         typer.echo(f"saved and read back as {spec.visibility}; nothing recorded (the id is recorded only when the "
                    "result is public or scheduled)")
+        if spec.visibility == "private":
+            _print_handoff(episode, video_id, "private")
         return
     try:
         changed = record_video(REPO_ROOT, episode, video_id)
@@ -433,3 +453,8 @@ def run(
     typer.echo(f"recorded {video_id}")
     for path in changed:
         typer.echo(f"  wrote {path.relative_to(REPO_ROOT)}")
+    if spec.visibility == "private":
+        _print_handoff(episode, video_id, "private")
+    else:
+        typer.echo(f"{spec.visibility}: the video is live as {spec.visibility}; no click is needed. Tell the "
+                   "assistant and it verifies the video read-only.")
