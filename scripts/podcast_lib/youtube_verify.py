@@ -38,9 +38,8 @@ THUMB_HOST = "i.ytimg.com"
 DEFAULT_CHANNEL_ID = "UC8qfPUKO_rPmtvuB4nV87rg"
 
 DURATION_SLACK_S = 3
-# dHash is 64 bits. Re-encoding (PNG -> YouTube's JPEG, resizing) moves a few bits; a different picture
-# (YouTube's auto-picked frame) differs in about half. 10 of 64 separates the two with wide margin.
-THUMB_HAMMING_MAX = 10
+# dHash is 64 bits; 6 of 64 is the last sub-check of the thumbnail comparison (see THUMB_* below).
+THUMB_HAMMING_MAX = 6
 MAX_THUMB_BYTES = 10 * 1024 * 1024
 
 # Studio category name (lower case) -> videos.list snippet.categoryId
@@ -346,22 +345,32 @@ def _bool_flag(f, exp: bool, value, label: str, absent_means: Optional[bool] = N
 
 
 def _check_paid(exp: Expected, v: dict) -> Check:
-    """videos.list returns the paid-placement flag in its own part: `paidProductPlacementDetails.hasPaidProductPlacement`
-    (top level, not under status). A missing key means false only when the other requested parts came back (the
-    part was asked for and the response is complete); otherwise the absence cannot be trusted: UNCHECKED."""
-    if "paidProductPlacementDetails" in (v.get("status") or {}):
+    """videos.list returns the paid-placement flag in its own top-level part:
+    `paidProductPlacementDetails: {"hasPaidProductPlacement": <bool>}`. Accepted shapes, nothing else:
+    - the part is a dict holding a real boolean: compared with the expectation;
+    - the key is missing: false, but only when snippet, status and contentDetails came back (the part was asked
+      for and the response is complete).
+    Everything else (a flag under status or at the top level, a part that is not an object, a missing or null or
+    non-boolean flag, an incomplete response without the key) is UNCHECKED, which blocks READY."""
+    label = "paidProductPlacementDetails.hasPaidProductPlacement"
+    if "paidProductPlacementDetails" in (v.get("status") or {}) or "hasPaidProductPlacement" in (v.get("status") or {}) \
+            or "hasPaidProductPlacement" in v:
         return _unchecked("paid_promotion", exp.paid_promotion,
-                          "paid-placement flag found in an unexpected place (under status); the API documents it as the top-level "
+                          "paid-placement flag found in an unexpected place; the API documents it as the top-level "
                           "paidProductPlacementDetails part: check Paid promotion in Studio")
-    value = _dig(v, "paidProductPlacementDetails", "hasPaidProductPlacement")
-    if value is None:
-        if all(isinstance(v.get(k), dict) for k in ("snippet", "status", "contentDetails")):
-            value = False
-        else:
+    if "paidProductPlacementDetails" in v:
+        part = v["paidProductPlacementDetails"]
+        flag = part.get("hasPaidProductPlacement") if isinstance(part, dict) else None
+        if not isinstance(flag, bool):
             return _unchecked("paid_promotion", exp.paid_promotion,
-                              "paidProductPlacementDetails is not in the response and the response is incomplete, so absence "
-                              "cannot be read as false; check Paid promotion in Studio")
-    return _eq("paid_promotion", exp.paid_promotion, value, "paidProductPlacementDetails.hasPaidProductPlacement")
+                              f"paidProductPlacementDetails has an unexpected shape ({type(part).__name__} without a boolean "
+                              "hasPaidProductPlacement); check Paid promotion in Studio")
+        return _eq("paid_promotion", exp.paid_promotion, flag, label)
+    if all(isinstance(v.get(k), dict) for k in ("snippet", "status", "contentDetails")):
+        return _eq("paid_promotion", exp.paid_promotion, False, label + " (absent = false)")
+    return _unchecked("paid_promotion", exp.paid_promotion,
+                      "paidProductPlacementDetails is not in the response and the response is incomplete, so absence "
+                      "cannot be read as false; check Paid promotion in Studio")
 
 
 def _check_language(exp: Expected, snippet: dict) -> Check:
@@ -452,33 +461,101 @@ def _check_duration(exp: Expected, iso: Optional[str]) -> Check:
     return _fail("duration", exp.duration_s, got, f"{iso} = {got}s but expected {exp.duration_s}s (+/-{DURATION_SLACK_S}s)")
 
 
-THUMB_MAD_MAX = 20      # mean absolute difference of 16x16 grayscale pictures, 0-255 scale
-THUMB_COLOR_MAX = 20    # per-channel difference of the mean colors, 0-255 scale
-THUMB_FLAT_STD = 8      # below this grayscale spread a picture is "flat": the dHash bits are noise, skip them
+# Thumbnail comparison. YouTube re-encodes an uploaded thumbnail (JPEG, resized to 1280x720), so the SAME file
+# differs from the local PNG by a few levels at most; a thumbnail of another episode built from the same template
+# (same navy background, text blocks and face position) differs by whole blocks. Both images are reduced to 64x36
+# with the same filter and compared at pixel level; a perceptual hash alone cannot tell same-template episodes
+# apart and is only the last of the four sub-checks. NO sub-check is skipped for flat pictures.
+THUMB_SIZE = (64, 36)
+THUMB_MAD_MAX = 6        # mean absolute difference, grayscale, 0-255
+THUMB_CHAN_MAX = 8       # mean absolute difference, each of R, G, B
+THUMB_BLOCK_MAX = 24     # largest difference of any block mean on an 8x8 grid (grayscale)
+THUMB_DHASH_MARGIN = 2   # a dHash bit is 1 only when the left/upper pixel is brighter by MORE than this (JPEG noise)
+THUMB_BAR_LUMA = 6       # a border row/column whose brightest pixel is at or below this is a black bar (YouTube's are 0)
+THUMB_BAR_MAX = 0.05     # the YouTube image may not differ from the local one by more than 5% of height/width in bars
+THUMB_EYE = "Thumbnail: the automatic comparison is approximate; confirm the thumbnail by eye in Studio"
 
 
 def _dhash_pair(img) -> tuple:
     """(horizontal, vertical) 64-bit difference hashes of an image (PIL, any mode)."""
     from PIL import Image
-    h = list(img.convert("L").resize((9, 8), Image.LANCZOS).tobytes())
+    g = img.convert("L")
+    h = list(g.resize((9, 8), Image.LANCZOS).tobytes())
     hbits = 0
     for y in range(8):
         for x in range(8):
-            hbits = (hbits << 1) | (1 if h[y * 9 + x] > h[y * 9 + x + 1] else 0)
-    v = list(img.convert("L").resize((8, 9), Image.LANCZOS).tobytes())
+            hbits = (hbits << 1) | (1 if h[y * 9 + x] > h[y * 9 + x + 1] + THUMB_DHASH_MARGIN else 0)
+    v = list(g.resize((8, 9), Image.LANCZOS).tobytes())
     vbits = 0
     for y in range(8):
         for x in range(8):
-            vbits = (vbits << 1) | (1 if v[y * 8 + x] > v[(y + 1) * 8 + x] else 0)
+            vbits = (vbits << 1) | (1 if v[y * 8 + x] > v[(y + 1) * 8 + x] + THUMB_DHASH_MARGIN else 0)
     return hbits, vbits
 
 
+def _bars(img) -> tuple:
+    """Fractions (top, bottom, left, right) of the picture taken by near-black border rows/columns."""
+    from PIL import Image
+    g = img.convert("L").resize((320, 180), Image.BOX)
+    px = g.load()
+    w, h = g.size
+
+    def run(lines):
+        lines = list(lines)
+        n = 0
+        for line in lines:
+            if max(line) > THUMB_BAR_LUMA:
+                break
+            n += 1
+        return 0 if n == len(lines) else n  # an all-black picture has no bars, it is just black
+
+    rows = [[px[x, y] for x in range(w)] for y in range(h)]
+    cols = [[px[x, y] for y in range(h)] for x in range(w)]
+    return (run(rows) / h, run(reversed(rows)) / h, run(cols) / w, run(reversed(cols)) / w)
+
+
+def thumbnail_metrics(a, b) -> dict:
+    """The four measurements for two RGB 16:9 PIL images."""
+    from PIL import Image
+    ga, gb = a.convert("L").resize(THUMB_SIZE, Image.LANCZOS), b.convert("L").resize(THUMB_SIZE, Image.LANCZOS)
+    ra, rb = a.resize(THUMB_SIZE, Image.LANCZOS), b.resize(THUMB_SIZE, Image.LANCZOS)
+    n = THUMB_SIZE[0] * THUMB_SIZE[1]
+    gray = sum(abs(x - y) for x, y in zip(ga.tobytes(), gb.tobytes())) / n
+    pa, pb = ra.tobytes(), rb.tobytes()
+    chan = max(sum(abs(pa[i] - pb[i]) for i in range(c, len(pa), 3)) / n for c in range(3))
+    ba = list(ga.resize((8, 8), Image.BOX).tobytes())
+    bb = list(gb.resize((8, 8), Image.BOX).tobytes())
+    block = max(abs(x - y) for x, y in zip(ba, bb))
+    (h1, v1), (h2, v2) = _dhash_pair(a), _dhash_pair(b)
+    return {"gray": gray, "chan": chan, "block": block,
+            "dh": bin(h1 ^ h2).count("1"), "dv": bin(v1 ^ v2).count("1")}
+
+
+def thumbnail_failures(m: dict) -> list:
+    """Names of the sub-checks that fail for these measurements (at the maximum is still a pass)."""
+    out = []
+    if m["gray"] > THUMB_MAD_MAX:
+        out.append("gray")
+    if m["chan"] > THUMB_CHAN_MAX:
+        out.append("channel")
+    if m["block"] > THUMB_BLOCK_MAX:
+        out.append("block")
+    if m["dh"] > THUMB_HAMMING_MAX or m["dv"] > THUMB_HAMMING_MAX:
+        out.append("dHash")
+    return out
+
+
+def _thumb_detail(m: dict) -> str:
+    return (f"gray mean diff {m['gray']:.1f} (max {THUMB_MAD_MAX}); channel mean diff {m['chan']:.1f} (max {THUMB_CHAN_MAX}); "
+            f"block diff {m['block']:.0f} (max {THUMB_BLOCK_MAX}); "
+            f"dHash distance horizontal {m['dh']}, vertical {m['dv']} of 64 (max {THUMB_HAMMING_MAX})")
+
+
 def compare_thumbnails(local: bytes, remote: bytes) -> tuple:
-    """(verdict, detail), verdict PASS | FAIL | UNCHECKED. PASS only when every sub-check passes:
-    mean color per channel (catches flat pictures that hash alike), 16x16 grayscale mean absolute difference, and,
-    for pictures with real structure, horizontal and vertical dHash distance <= THUMB_HAMMING_MAX.
-    Only 16:9 pictures are compared: a 4:3 hqdefault/default thumbnail carries letterbox bars, which would
-    skew every metric, so it is UNCHECKED (YouTube serves maxresdefault for a 1920x1080 upload)."""
+    """(verdict, detail), verdict PASS | FAIL | UNCHECKED. APPROXIMATE same-image detection: PASS only when all four
+    sub-checks pass (see thumbnail_failures); it tolerates YouTube's re-encoding, not a different design.
+    UNCHECKED when an image is not 16:9 (a 4:3 hqdefault carries letterbox bars) or when the YouTube image has
+    black bars the local one lacks (more than 5% of height or width): the bars would skew every metric."""
     from PIL import Image
     a = Image.open(io.BytesIO(local))
     b = Image.open(io.BytesIO(remote))
@@ -488,28 +565,17 @@ def compare_thumbnails(local: bytes, remote: bytes) -> tuple:
         if abs(im.width / im.height - 16 / 9) > 0.03:
             return "UNCHECKED", f"the {name} image is {im.width}x{im.height}, not 16:9 (letterboxed 4:3 thumbnail?)"
     a, b = a.convert("RGB"), b.convert("RGB")
-    ga = list(a.convert("L").resize((16, 16), Image.LANCZOS).tobytes())
-    gb = list(b.convert("L").resize((16, 16), Image.LANCZOS).tobytes()
-              )
-    mad = sum(abs(x - y) for x, y in zip(ga, gb)) / 256
-    ma = a.resize((1, 1), Image.BOX).getpixel((0, 0))
-    mb = b.resize((1, 1), Image.BOX).getpixel((0, 0))
-    color = max(abs(x - y) for x, y in zip(ma, mb))
+    if any(abs(x - y) > THUMB_BAR_MAX for x, y in zip(_bars(a), _bars(b))):
+        return "UNCHECKED", "the YouTube image has black letterbox bars the local thumbnail does not (or the reverse)"
+    m = thumbnail_metrics(a, b)
+    failed = thumbnail_failures(m)
+    return ("FAIL" if failed else "PASS"), _thumb_detail(m)
 
-    def std(g):
-        m = sum(g) / len(g)
-        return (sum((x - m) ** 2 for x in g) / len(g)) ** 0.5
 
-    parts = [f"mean-color diff {color} (max {THUMB_COLOR_MAX})", f"16x16 mean abs diff {mad:.1f} (max {THUMB_MAD_MAX})"]
-    ok = color <= THUMB_COLOR_MAX and mad <= THUMB_MAD_MAX
-    if std(ga) >= THUMB_FLAT_STD and std(gb) >= THUMB_FLAT_STD:
-        (h1, v1), (h2, v2) = _dhash_pair(a), _dhash_pair(b)
-        dh, dv = bin(h1 ^ h2).count("1"), bin(v1 ^ v2).count("1")
-        parts.append(f"dHash distance horizontal {dh}, vertical {dv} of 64 (max {THUMB_HAMMING_MAX})")
-        ok = ok and dh <= THUMB_HAMMING_MAX and dv <= THUMB_HAMMING_MAX
-    else:
-        parts.append("a picture is flat: dHash skipped, judged by color and difference only")
-    return ("PASS" if ok else "FAIL"), "; ".join(parts)
+def _dim(t: dict) -> int:
+    w, h = t.get("width"), t.get("height")
+    ok = all(isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in (w, h))
+    return w * h if ok else 0
 
 
 def _check_thumbnail(exp: Expected, snippet: dict, http: HttpClient) -> Check:
@@ -517,10 +583,11 @@ def _check_thumbnail(exp: Expected, snippet: dict, http: HttpClient) -> Check:
               f"{exp.thumbnail}")
     if exp.thumbnail is None:
         return _unchecked("thumbnail", None, "no local thumbnail path to compare with; " + by_eye)
-    thumbs = [t for t in (snippet.get("thumbnails") or {}).values() if isinstance(t, dict) and t.get("url")]
+    thumbs = [t for t in (snippet.get("thumbnails") or {}).values()
+              if isinstance(t, dict) and isinstance(t.get("url"), str) and t.get("url")]
     if not thumbs:
         return _unchecked("thumbnail", str(exp.thumbnail), "the API lists no thumbnail URL; " + by_eye)
-    best = max(thumbs, key=lambda t: (t.get("width") or 0) * (t.get("height") or 0))
+    best = max(thumbs, key=_dim)
     try:
         resp = http("GET", best["url"], {})
     except GuardError:
@@ -612,74 +679,112 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
     cd = v.get("contentDetails") or {}
     rec = (v.get("recordingDetails") or {}).get("recordingDate")
     checks: list = []
-    add = checks.append
 
-    # channel
-    if exp.channel_id:
-        add(_eq("channel", exp.channel_id, sn.get("channelId"), "snippet.channelId"))
-    else:
-        add(_unchecked("channel", None, "no channel id configured (set SIB_YOUTUBE_CHANNEL)"))
-    # text
-    if exp.title is None:
-        add(_unchecked("title", None, "metadata has no title"))
-    elif norm_title(sn.get("title") or "") == norm_title(exp.title):
-        add(_pass("title", exp.title, sn.get("title"), f"title matches ({len(exp.title)} chars)"))
-    else:
-        add(_fail("title", exp.title, sn.get("title"), f"title is {sn.get('title')!r}, expected {exp.title!r}"))
-    if exp.description is None:
-        add(_unchecked("description", None, "metadata has no description"))
-    else:
-        a, b = norm_description(exp.description), norm_description(sn.get("description") or "")
-        add(_pass("description", None, None, f"description matches ({len(a)} chars)") if a == b
-            else _fail("description", None, None, _first_diff(a, b)))
-    add(_check_category(exp, sn))
-    add(_check_language(exp, sn))
-    add(_check_tags(exp, sn))
-    add(_check_recording(exp, rec))
-    # audience and disclosure
-    sd, mk = st.get("selfDeclaredMadeForKids"), st.get("madeForKids")
-    if sd is None or mk is None:
-        missing = "selfDeclaredMadeForKids" if sd is None else "madeForKids"
-        add(_unchecked("made_for_kids", exp.made_for_kids, f"{missing} is not in the API response; check Audience in Studio"))
-    elif sd is exp.made_for_kids and mk is exp.made_for_kids:
-        add(_pass("made_for_kids", exp.made_for_kids, [sd, mk], f"selfDeclaredMadeForKids={sd} madeForKids={mk}"))
-    else:
-        add(_fail("made_for_kids", exp.made_for_kids, [sd, mk],
-                  f"selfDeclaredMadeForKids={sd} madeForKids={mk}, expected both {exp.made_for_kids}"))
-    rating = _dig(cd, "contentRating", "ytRating")
-    restricted = rating == "ytAgeRestricted"
-    add(_pass("age_restriction", exp.age_restricted, restricted, f"ytRating={rating!r}") if restricted == exp.age_restricted
-        else _fail("age_restriction", exp.age_restricted, restricted, f"ytRating={rating!r}, expected age_restricted={exp.age_restricted}"))
-    add(_bool_flag("ai_disclosure", exp.altered_content, st.get("containsSyntheticMedia"), "containsSyntheticMedia"))
-    add(_check_paid(exp, v))
+    def g(field: str, fn: Callable[[], Check], required: bool = True) -> None:
+        """Run one check. A value of an unexpected type (a number where text belongs, a list for an object, ...)
+        becomes UNCHECKED, never a traceback and never PASS."""
+        try:
+            checks.append(fn())
+        except (TypeError, AttributeError, ValueError, KeyError, IndexError) as e:
+            checks.append(_unchecked(field, None, f"unexpected response shape ({type(e).__name__}); check it in Studio", required))
+
+    def channel() -> Check:
+        if not exp.channel_id:
+            return _unchecked("channel", None, "no channel id configured (set SIB_YOUTUBE_CHANNEL)")
+        return _eq("channel", exp.channel_id, sn.get("channelId"), "snippet.channelId")
+
+    def title() -> Check:
+        if exp.title is None:
+            return _unchecked("title", None, "metadata has no title")
+        have = sn.get("title")
+        if not isinstance(have, str):
+            return _fail("title", exp.title, have, f"snippet.title is not text ({type(have).__name__})")
+        if norm_title(have) == norm_title(exp.title):
+            return _pass("title", exp.title, have, f"title matches ({len(exp.title)} chars)")
+        return _fail("title", exp.title, have, f"title is {have!r}, expected {exp.title!r}")
+
+    def description() -> Check:
+        if exp.description is None:
+            return _unchecked("description", None, "metadata has no description")
+        have = sn.get("description")
+        if have is not None and not isinstance(have, str):
+            return _fail("description", None, None, f"snippet.description is not text ({type(have).__name__})")
+        a, b = norm_description(exp.description), norm_description(have or "")
+        return _pass("description", None, None, f"description matches ({len(a)} chars)") if a == b \
+            else _fail("description", None, None, _first_diff(a, b))
+
+    def made_for_kids() -> Check:
+        sd, mk = st.get("selfDeclaredMadeForKids"), st.get("madeForKids")
+        if sd is None or mk is None:
+            missing = "selfDeclaredMadeForKids" if sd is None else "madeForKids"
+            return _unchecked("made_for_kids", exp.made_for_kids, f"{missing} is not in the API response; check Audience in Studio")
+        if sd is exp.made_for_kids and mk is exp.made_for_kids:
+            return _pass("made_for_kids", exp.made_for_kids, [sd, mk], f"selfDeclaredMadeForKids={sd} madeForKids={mk}")
+        return _fail("made_for_kids", exp.made_for_kids, [sd, mk],
+                     f"selfDeclaredMadeForKids={sd} madeForKids={mk}, expected both {exp.made_for_kids}")
+
+    def age() -> Check:
+        cr = cd.get("contentRating")
+        if cr is not None and not isinstance(cr, dict):
+            return _unchecked("age_restriction", exp.age_restricted, "contentDetails.contentRating is not an object; check Audience in Studio")
+        rating = (cr or {}).get("ytRating")
+        restricted = rating == "ytAgeRestricted"
+        if restricted == exp.age_restricted:
+            return _pass("age_restriction", exp.age_restricted, restricted, f"ytRating={rating!r}")
+        return _fail("age_restriction", exp.age_restricted, restricted, f"ytRating={rating!r}, expected age_restricted={exp.age_restricted}")
+
     want_license = {"youtube": "youtube", "creative_commons": "creativeCommon"}.get(exp.license, exp.license)
-    if st.get("license") is None:
-        add(_unchecked("license", want_license, "status.license is not in the API response; check License in Studio"))
-    else:
-        add(_eq("license", want_license, st.get("license"), "status.license"))
-    add(_bool_flag("embeddable", exp.allow_embedding, st.get("embeddable"), "status.embeddable"))
-    add(_bool_flag("public_stats", True, st.get("publicStatsViewable"), "status.publicStatsViewable"))
-    # visibility, state
-    add(_eq("privacy", exp.visibility, st.get("privacyStatus"), "status.privacyStatus"))
-    add(_check_publish_at(exp, st))
-    add(_eq("upload_status", "processed", st.get("uploadStatus"), "status.uploadStatus"))
-    bad = {k: st[k] for k in ("failureReason", "rejectionReason") if st.get(k)}
-    add(_fail("processing_errors", None, bad, "; ".join(f"{k}={val}" for k, val in bad.items())) if bad
-        else _pass("processing_errors", None, None, "no failureReason or rejectionReason"))
-    deff = cd.get("definition")
-    if deff is None:
-        add(_unchecked("definition", "hd", "contentDetails.definition not reported yet (still processing?)", required=False))
-    elif deff == "hd":
-        add(_pass("definition", "hd", deff, "definition=hd", required=False))
-    else:
-        add(_fail("definition", "hd", deff, f"definition={deff!r}, expected 'hd' (HD may still be processing)", required=False))
-    add(_check_duration(exp, cd.get("duration")))
-    live = sn.get("liveBroadcastContent")
-    add(_unchecked("live_broadcast", "none", "snippet.liveBroadcastContent is missing") if live is None
-        else _eq("live_broadcast", "none", live, "liveBroadcastContent"))
-    add(_check_thumbnail(exp, sn, guarded))
-    add(_check_comments(exp, video_id, guarded, headers))
-    return Report(checks, tuple(allow_unchecked))
+
+    def licence() -> Check:
+        if st.get("license") is None:
+            return _unchecked("license", want_license, "status.license is not in the API response; check License in Studio")
+        return _eq("license", want_license, st.get("license"), "status.license")
+
+    def processing() -> Check:
+        bad = {k: st[k] for k in ("failureReason", "rejectionReason") if st.get(k)}
+        if bad:
+            return _fail("processing_errors", None, bad, "; ".join(f"{k}={val}" for k, val in bad.items()))
+        return _pass("processing_errors", None, None, "no failureReason or rejectionReason")
+
+    def definition() -> Check:
+        deff = cd.get("definition")
+        if deff is None:
+            return _unchecked("definition", "hd", "contentDetails.definition not reported yet (still processing?)", required=False)
+        if deff == "hd":
+            return _pass("definition", "hd", deff, "definition=hd", required=False)
+        return _fail("definition", "hd", deff, f"definition={deff!r}, expected 'hd' (HD may still be processing)", required=False)
+
+    def live() -> Check:
+        lv = sn.get("liveBroadcastContent")
+        return _unchecked("live_broadcast", "none", "snippet.liveBroadcastContent is missing") if lv is None \
+            else _eq("live_broadcast", "none", lv, "liveBroadcastContent")
+
+    g("channel", channel)
+    g("title", title)
+    g("description", description)
+    g("category", lambda: _check_category(exp, sn))
+    g("language", lambda: _check_language(exp, sn))
+    g("tags", lambda: _check_tags(exp, sn))
+    g("recording_date", lambda: _check_recording(exp, rec))
+    g("made_for_kids", made_for_kids)
+    g("age_restriction", age)
+    g("ai_disclosure", lambda: _bool_flag("ai_disclosure", exp.altered_content, st.get("containsSyntheticMedia"), "containsSyntheticMedia"))
+    g("paid_promotion", lambda: _check_paid(exp, v))
+    g("license", licence)
+    g("embeddable", lambda: _bool_flag("embeddable", exp.allow_embedding, st.get("embeddable"), "status.embeddable"))
+    g("public_stats", lambda: _bool_flag("public_stats", True, st.get("publicStatsViewable"), "status.publicStatsViewable"))
+    g("privacy", lambda: _eq("privacy", exp.visibility, st.get("privacyStatus"), "status.privacyStatus"))
+    g("publish_at", lambda: _check_publish_at(exp, st))
+    g("upload_status", lambda: _eq("upload_status", "processed", st.get("uploadStatus"), "status.uploadStatus"))
+    g("processing_errors", processing)
+    g("definition", definition, required=False)
+    g("duration", lambda: _check_duration(exp, cd.get("duration")))
+    g("live_broadcast", live)
+    g("thumbnail", lambda: _check_thumbnail(exp, sn, guarded))
+    g("comments", lambda: _check_comments(exp, video_id, guarded, headers))
+    thumb = next((c for c in checks if c.field == "thumbnail"), None)
+    ui_only = UI_ONLY + ((THUMB_EYE,) if thumb is not None and thumb.status == "PASS" else ())
+    return Report(checks, tuple(allow_unchecked), ui_only)
 
 
 # ---- auth: OAuth 2.0 installed-app flow, read-only scope ---------------------------------------------

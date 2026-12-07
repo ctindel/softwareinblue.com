@@ -56,7 +56,7 @@ the read-only scope, so the upload risk that motivated the browser route (write 
 | `made_for_kids` | `status.selfDeclaredMadeForKids` and `status.madeForKids` | `youtube.made_for_kids` | both must equal; either missing is UNCHECKED |
 | `age_restriction` | `contentDetails.contentRating.ytRating` | `youtube.age_restricted` | restricted iff `ytAgeRestricted` |
 | `ai_disclosure` | `status.containsSyntheticMedia` | `youtube.altered_content` | missing is UNCHECKED |
-| `paid_promotion` | top-level part `paidProductPlacementDetails.hasPaidProductPlacement` (requested as its own `part=`) | `youtube.paid_promotion` | a missing key means false only when `snippet`, `status` and `contentDetails` came back; otherwise UNCHECKED. The flag found under `status` is UNCHECKED (unexpected place) |
+| `paid_promotion` | top-level part `paidProductPlacementDetails.hasPaidProductPlacement` (requested as its own `part=`) | `youtube.paid_promotion` | the part is either absent (false, only when `snippet`, `status` and `contentDetails` came back) or an object with a real boolean. Any other shape (list, string, `true`, `{}`, a null or non-boolean flag, a flag under `status`) is UNCHECKED |
 | `license` | `status.license` | `youtube.license` | `youtube` / `creativeCommon` |
 | `embeddable` | `status.embeddable` | `youtube.allow_embedding` | exact |
 | `public_stats` | `status.publicStatsViewable` | true | exact |
@@ -67,7 +67,7 @@ the read-only scope, so the upload risk that motivated the browser route (write 
 | `definition` (info) | `contentDetails.definition` | `hd` | informational, never blocks |
 | `duration` | `contentDetails.duration` | `episode.duration` | within +/- 3 s |
 | `live_broadcast` | `snippet.liveBroadcastContent` | `none` | exact |
-| `thumbnail` | largest URL in `snippet.thumbnails`, fetched from `i.ytimg.com` | the d1 thumbnail file | all must hold: mean-color difference per channel <= 20, 16x16 grayscale mean absolute difference <= 20, and (for pictures with real structure) horizontal and vertical 64-bit dHash distance <= 10. Flat pictures are judged by color/difference only. Only 16:9 images are compared: a letterboxed 4:3 (`hqdefault`) thumbnail, an undecodable image or an unfetchable URL is **UNCHECKED**, never PASS: open Studio > Details > Thumbnail and compare by eye |
+| `thumbnail` | largest URL in `snippet.thumbnails`, fetched from `i.ytimg.com` | the d1 thumbnail file | **approximate same-image check**, see below. UNCHECKED when the image is not 16:9 (a 4:3 `hqdefault` has letterbox bars), when the YouTube image has black bars (more than 5% of height or width) the local one lacks, when it cannot be fetched or decoded |
 | `comments` | `commentThreads.list?part=id&videoId=ID&maxResults=1` | `youtube.comments` | `off`: HTTP 403 `commentsDisabled` is PASS, HTTP 200 (items or not) is FAIL; `on`: the reverse; `hold` and any other error are UNCHECKED |
 
 UNCHECKED on a required field means "could not read it" and blocks READY unless you pass `--allow-unchecked FIELD`
@@ -75,6 +75,29 @@ UNCHECKED on a required field means "could not read it" and blocks READY unless 
 
 Known data note: the Studio upload does not set tags yet (the upload plan says so), so `tags` will FAIL on a video
 uploaded that way until the follow-up applies them, or until you add the tags in Studio.
+
+## How the thumbnail check works, and its limit
+
+It detects **the same image**, tolerant of YouTube's re-encoding; it does not judge design. YouTube stores the uploaded
+thumbnail as a JPEG at 1280x720 (or smaller), so the same file differs from the local PNG by a few levels. Both images
+are reduced to 64x36 with the same filter and ALL of these must hold (nothing is skipped for flat images):
+
+| Sub-check | Max |
+|---|---|
+| mean absolute difference, grayscale (of 255) | 6 |
+| mean absolute difference, each of R, G, B | 8 |
+| largest difference of any block mean on an 8x8 grid | 24 |
+| horizontal dHash distance and vertical dHash distance (of 64; a bit needs a brightness step of more than 2) | 6 each |
+
+A thumbnail of another episode built from the same template (text blocks moved 100 px, another face tone, an extra text
+line, the head moved 80 px) fails; a flat picture against a structured one fails. Measured with a synthetic stand-in for
+the d1 thumbnail (the real PNGs are gitignored): the same image re-encoded as JPEG at quality 70, 80, 95 and sized 1280x720
+or 640x360 differs by at most gray 0.1, channel 2.1, block 1, dHash 0; the sibling pairs differ by block 38 to 86. The real
+Episode 46 d1 PNG re-encoded the same way measured gray at most 0.5, channel at most 1.2, block at most 2, dHash at most 3.
+
+**Limit:** a small change (a word or a logo, about 20 px of a text bar) moves the pixels less than the thresholds and is
+not detected. Hence the READY text always adds "confirm the thumbnail by eye in Studio" when this check passes, and an
+incomplete check (bars, 4:3, not fetchable, not decodable) is UNCHECKED, never PASS.
 
 ## Assumed field locations
 
