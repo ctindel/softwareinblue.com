@@ -183,7 +183,7 @@ def test_description_failure_names_the_first_differing_index_with_context():
     video["snippet"]["description"] = "How did a sales career begin?\n\nSubscribe to us!"
     _, by, _ = check(fake=Fake(video=video))
     assert by["description"].status == "FAIL"
-    assert "index 24" in by["description"].detail
+    assert "index 23" in by["description"].detail
     assert "start" in by["description"].detail and "begin" in by["description"].detail
 
 
@@ -241,11 +241,11 @@ def test_recording_date_compares_the_utc_date_exactly(stamp, ok):
         assert "2026-11-20" in by["recording_date"].detail  # shows both values
 
 
-def test_unchecked_required_field_blocks_ready_unless_explicitly_allowed():
-    report, by, _ = check(expected(recorded_on=None))
+def test_unchecked_required_field_blocks_ready_unless_explicitly_allowed(local_thumb):
+    report, by, _ = check(expected(recorded_on=None, thumbnail=local_thumb))
     assert by["recording_date"].status == "UNCHECKED"
     assert not report.ready
-    report, by, _ = check(expected(recorded_on=None), allow=("recording_date",))
+    report, by, _ = check(expected(recorded_on=None, thumbnail=local_thumb), allow=("recording_date",))
     assert by["recording_date"].status == "UNCHECKED"  # still shown loudly
     assert report.ready
 
@@ -260,10 +260,10 @@ def test_unreadable_flags_are_unchecked_not_pass():
     assert not report.ready
 
 
-def test_definition_is_informational_and_never_blocks():
+def test_definition_is_informational_and_never_blocks(local_thumb):
     video = good_video()
     video["contentDetails"]["definition"] = "sd"
-    report, by, _ = check(fake=Fake(video=video))
+    report, by, _ = check(expected(thumbnail=local_thumb), Fake(video=video))
     assert by["definition"].status == "FAIL" and not by["definition"].required
     assert report.ready
 
