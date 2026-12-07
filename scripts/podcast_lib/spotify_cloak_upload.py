@@ -268,7 +268,18 @@ class Driver:
             f"(or python3 -m scripts.podcast_lib.spotify_cloak_upload login; profile {PROFILE}), log in, then run "
             "the upload again")
 
+    def settled_new_episode_link(self) -> None:
+        """The link count can briefly read 2 while the page renders (seen live); require exactly one, twice in a row."""
+        stable = 0
+        for _ in range(15):
+            stable = stable + 1 if self.count(NEW_EPISODE) == 1 else 0
+            if stable >= 2:
+                return
+            self.sleep(2)
+        self.one(NEW_EPISODE, "New episode link")  # stops loudly with the count and the page text
+
     def start_upload(self, video: Path) -> None:
+        self.settled_new_episode_link()
         self.click(NEW_EPISODE, "New episode link")
         for _ in range(20):
             self.sleep(3)
