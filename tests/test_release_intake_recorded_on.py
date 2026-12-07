@@ -610,16 +610,18 @@ def _hostile_cache(kind, path):
     path.unlink()
     if kind == "valid but oversized":
         path.write_text(valid + " " * (64 * 1024))
-    elif kind == "deep json":
-        path.write_text("[" * 200000)
+    elif kind == "deep json":  # under the size cap, so the parser itself is reached: RecursionError
+        path.write_text("[" * 60000)
     elif kind == "deep objects":
-        path.write_text('{"a":' * 200000)
+        path.write_text('{"a":' * 12000)
+    elif kind == "huge deep json":
+        path.write_text("[" * 200000)
     elif kind == "10 MB file":
         path.write_text('{"x": "' + "a" * (10 * 1024 * 1024) + '"}')
     elif kind == "just over the cap":
         path.write_text(" " * (64 * 1024 + 1))
     elif kind == "directory":
-        path.mkdir()
+        path.mkdir(mode=0o700)
     elif kind == "fifo":
         os.mkfifo(path, 0o600)
     elif kind == "invalid utf-8":
@@ -628,7 +630,7 @@ def _hostile_cache(kind, path):
         path.chmod(0o600)
 
 
-HOSTILE = ["valid but oversized", "deep json", "deep objects", "10 MB file", "just over the cap", "directory", "fifo", "invalid utf-8"]
+HOSTILE = ["valid but oversized", "deep json", "deep objects", "huge deep json", "10 MB file", "just over the cap", "directory", "fifo", "invalid utf-8"]
 
 
 def _with_timeout(fn, seconds=5):
