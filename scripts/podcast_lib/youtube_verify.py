@@ -192,9 +192,14 @@ class Report:
     ui_only: tuple = UI_ONLY
 
     @property
+    def skipped(self) -> list:
+        """Fields the owner chose to skip (only the thumbnail can be): shown loudly, never a silent pass."""
+        return [c.field for c in self.checks if c.status == "SKIPPED"]
+
+    @property
     def ready(self) -> bool:
         for c in self.checks:
-            if not c.required or c.status == "PASS":
+            if not c.required or c.status in ("PASS", "SKIPPED"):
                 continue
             if c.status == "UNCHECKED" and c.field in self.allow_unchecked:
                 continue
@@ -202,7 +207,7 @@ class Report:
         return True
 
     def blocking(self) -> list:
-        return [c for c in self.checks if c.required and c.status != "PASS"
+        return [c for c in self.checks if c.required and c.status not in ("PASS", "SKIPPED")
                 and not (c.status == "UNCHECKED" and c.field in self.allow_unchecked)]
 
     def to_json(self, *, episode: Any, video_id: str) -> dict:
@@ -211,6 +216,7 @@ class Report:
             "checks": [{"field": c.field, "status": c.status, "required": c.required,
                         "expected": _jsonable(c.expected), "actual": _jsonable(c.actual), "detail": c.detail}
                        for c in self.checks],
+            "skipped": self.skipped,
             "ui_only": list(self.ui_only),
         }
 
@@ -225,7 +231,8 @@ class Report:
         lines += [f"  - {u}" for u in self.ui_only]
         lines.append("")
         if self.ready:
-            lines.append("READY TO PUBLISH (every required API check passed; still read the Studio-only list above)")
+            note = " (thumbnail skipped by owner)" if self.skipped else ""
+            lines.append(f"READY TO PUBLISH{note} (every required API check passed; still read the Studio-only list above)")
         else:
             names = ", ".join(f"{c.field} {c.status}" for c in self.blocking())
             lines.append(f"NOT READY: {names}")
@@ -328,6 +335,38 @@ def _eq(f, exp, act, label: str):
     return _fail(f, exp, act, f"{label}={act!r}, expected {exp!r}")
 
 
+class _Invalid:
+    def __repr__(self) -> str:
+        return "INVALID"
+
+
+INVALID = _Invalid()  # a value that is present but has the wrong type; every check maps it to UNCHECKED
+
+_KINDS = {
+    "str": lambda x: isinstance(x, str),
+    "digits": lambda x: isinstance(x, str) and x.isascii() and x.isdigit(),
+    "bool": lambda x: isinstance(x, bool),
+    "strs": lambda x: isinstance(x, list) and all(isinstance(i, str) for i in x),
+    "dict": lambda x: isinstance(x, dict),
+}
+
+
+def _get(d: Any, key: str, kind: str):
+    """The one typed accessor every check reads through: the value when it has the exact type `kind`
+    (str, digits, bool, strs = list of str, dict), None when the key is missing or JSON null, INVALID when it is
+    present with any other type. A check may only PASS on a value that is not INVALID."""
+    if not isinstance(d, dict):
+        return None
+    v = d.get(key)
+    if v is None:
+        return None
+    return v if _KINDS[kind](v) else INVALID
+
+
+def _bad(field: str, exp: Any, path: str, required: bool = True) -> Check:
+    return _unchecked(field, exp, f"{path} has an unexpected type in the API response; check it in Studio", required)
+
+
 def _dig(d: dict, *path):
     for k in path:
         if not isinstance(d, dict) or k not in d:
@@ -337,6 +376,8 @@ def _dig(d: dict, *path):
 
 
 def _bool_flag(f, exp: bool, value, label: str, absent_means: Optional[bool] = None):
+    if value is INVALID:
+        return _bad(f, exp, label)
     if value is None:
         if absent_means is None:
             return _unchecked(f, exp, f"{label} is not in the API response, so it cannot be confirmed; check it in Studio")
@@ -378,7 +419,9 @@ def _check_language(exp: Expected, snippet: dict) -> Check:
         return _unchecked("language", None, "metadata has no youtube.language")
     problems, shown = [], []
     for key in ("defaultLanguage", "defaultAudioLanguage"):
-        have = snippet.get(key)
+        have = _get(snippet, key, "str")
+        if have is INVALID:
+            return _bad("language", exp.language, f"snippet.{key}")
         shown.append(f"{key}={have!r}")
         if not have:
             problems.append(f"{key} is not set")
@@ -392,6 +435,8 @@ def _check_language(exp: Expected, snippet: dict) -> Check:
 def _check_recording(exp: Expected, rec: Optional[str]) -> Check:
     if not exp.recorded_on:
         return _unchecked("recording_date", None, "metadata has no episode.recorded_on (intake asks for it)")
+    if rec is INVALID:
+        return _bad("recording_date", exp.recorded_on, "recordingDetails.recordingDate")
     if not rec:
         return _fail("recording_date", exp.recorded_on, None, f"no recording date set on the video, expected {exp.recorded_on}")
     try:
@@ -407,7 +452,9 @@ def _check_recording(exp: Expected, rec: Optional[str]) -> Check:
 
 
 def _check_publish_at(exp: Expected, status: dict) -> Check:
-    have = status.get("publishAt")
+    have = _get(status, "publishAt", "str")
+    if have is INVALID or have == "":  # present but empty is not "no schedule"
+        return _bad("publish_at", exp.publish_at, "status.publishAt")
     if exp.publish_at is None:
         if have:
             return _fail("publish_at", None, have, f"video is scheduled (publishAt={have}) but the metadata expects no schedule")
@@ -424,8 +471,11 @@ def _check_publish_at(exp: Expected, status: dict) -> Check:
 
 
 def _check_tags(exp: Expected, snippet: dict) -> Check:
+    got_list = _get(snippet, "tags", "strs")
+    if got_list is INVALID:
+        return _bad("tags", list(exp.tags), "snippet.tags (a list of text)")
+    got_list = got_list or []  # absent means no tags
     want = {_nfkc(t).strip().lower() for t in exp.tags}
-    got_list = snippet.get("tags") or []
     got = {_nfkc(t).strip().lower() for t in got_list}
     if want == got:
         return _pass("tags", list(exp.tags), got_list, f"{len(got)} tags match")
@@ -443,16 +493,20 @@ def _check_category(exp: Expected, snippet: dict) -> Check:
     want_id = CATEGORY_IDS.get(norm_title(exp.category).lower())
     if want_id is None:
         return _unchecked("category", exp.category, f"category {exp.category!r} is not in the known category table")
-    have = snippet.get("categoryId")
+    have = _get(snippet, "categoryId", "digits")
+    if have is INVALID:
+        return _bad("category", exp.category, "snippet.categoryId (digits)")
     shown = f"{have} ({_CATEGORY_NAMES.get(have, 'unknown category')})"
     if have == want_id:
         return _pass("category", exp.category, shown, f"categoryId={shown}")
     return _fail("category", exp.category, shown, f"categoryId={shown}, expected {want_id} ({exp.category})")
 
 
-def _check_duration(exp: Expected, iso: Optional[str]) -> Check:
+def _check_duration(exp: Expected, iso: Any) -> Check:
     if exp.duration_s is None:
         return _unchecked("duration", None, "metadata has no episode.duration")
+    if iso is INVALID:
+        return _bad("duration", exp.duration_s, "contentDetails.duration")
     got = parse_iso_duration(iso or "")
     if got is None:
         return _fail("duration", exp.duration_s, iso, f"unreadable duration {iso!r}")
@@ -578,16 +632,38 @@ def _dim(t: dict) -> int:
     return w * h if ok else 0
 
 
+def _thumbnail_entries_ok(thumbs: dict) -> bool:
+    """thumbnails must be an object of objects whose url is text and whose width/height, when given, are integers."""
+    for t in thumbs.values():
+        if not isinstance(t, dict):
+            return False
+        if t.get("url") is not None and not isinstance(t.get("url"), str):
+            return False
+        for k in ("width", "height"):
+            x = t.get(k)
+            if x is not None and (not isinstance(x, int) or isinstance(x, bool)):
+                return False
+    return True
+
+
 def _check_thumbnail(exp: Expected, snippet: dict, http: HttpClient) -> Check:
     by_eye = ("verify by eye: open the video in Studio (Details > Thumbnail) and compare it with "
               f"{exp.thumbnail}")
     if exp.thumbnail is None:
         return _unchecked("thumbnail", None, "no local thumbnail path to compare with; " + by_eye)
-    thumbs = [t for t in (snippet.get("thumbnails") or {}).values()
-              if isinstance(t, dict) and isinstance(t.get("url"), str) and t.get("url")]
+    raw = snippet.get("thumbnails")
+    if raw is not None and not isinstance(raw, dict):
+        return _bad("thumbnail", str(exp.thumbnail), "snippet.thumbnails")
+    if not _thumbnail_entries_ok(raw or {}):
+        return _unchecked("thumbnail", str(exp.thumbnail), "snippet.thumbnails has an unexpected shape; " + by_eye)
+    thumbs = [t for t in (raw or {}).values() if t.get("url")]
     if not thumbs:
         return _unchecked("thumbnail", str(exp.thumbnail), "the API lists no thumbnail URL; " + by_eye)
     best = max(thumbs, key=_dim)
+    u = urlsplit(best["url"])
+    if u.scheme != "https" or u.netloc != THUMB_HOST:
+        return _unchecked("thumbnail", str(exp.thumbnail), f"unexpected thumbnail host {u.netloc[:60]!r} (only https://{THUMB_HOST} "
+                          "is fetched); " + by_eye)
     try:
         resp = http("GET", best["url"], {})
     except GuardError:
@@ -605,7 +681,8 @@ def _check_thumbnail(exp: Expected, snippet: dict, http: HttpClient) -> Check:
     if verdict == "PASS":
         return _pass("thumbnail", str(exp.thumbnail), detail, detail)
     return _fail("thumbnail", str(exp.thumbnail), detail,
-                 f"{detail}: the custom thumbnail is not the one on the video")
+                 f"{detail}: the thumbnail on the video does not match the local file. The check is approximate: compare "
+                 "the thumbnail by eye in Studio; if it looks right, re-run with --skip-thumbnail")
 
 
 def _api_reasons(body: bytes) -> list:
@@ -642,7 +719,7 @@ def _check_comments(exp: Expected, video_id: str, http: HttpClient, headers: dic
 
 
 def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: str,
-                allow_unchecked: Iterable[str] = ()) -> Report:
+                allow_unchecked: Iterable[str] = (), skip_thumbnail: bool = False) -> Report:
     """Fetch the video and compare it with `exp`. Raises VerifyError when the video cannot be fetched."""
     guarded = http if isinstance(http, GuardedHttp) else GuardedHttp(http)
     headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
@@ -677,28 +754,38 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
         raise VerifyError("videos.list answered with an unexpected shape (thumbnails is not an object)")
     sn, st = v.get("snippet") or {}, v.get("status") or {}
     cd = v.get("contentDetails") or {}
-    rec = (v.get("recordingDetails") or {}).get("recordingDate")
     checks: list = []
 
     def g(field: str, fn: Callable[[], Check], required: bool = True) -> None:
-        """Run one check. A value of an unexpected type (a number where text belongs, a list for an object, ...)
-        becomes UNCHECKED, never a traceback and never PASS."""
+        """Run one check. Every read goes through `_get` (exact type or INVALID); anything unforeseen that still
+        raises becomes UNCHECKED too, never a traceback and never PASS."""
         try:
             checks.append(fn())
         except (TypeError, AttributeError, ValueError, KeyError, IndexError) as e:
             checks.append(_unchecked(field, None, f"unexpected response shape ({type(e).__name__}); check it in Studio", required))
 
+    def need(part: str, field: str, exp_value: Any) -> Optional[Check]:
+        """UNCHECKED when a part this check reads did not come back at all."""
+        if not isinstance(v.get(part), dict):
+            return _unchecked(field, exp_value, f"the {part} part is not in the API response; check it in Studio")
+        return None
+
     def channel() -> Check:
         if not exp.channel_id:
             return _unchecked("channel", None, "no channel id configured (set SIB_YOUTUBE_CHANNEL)")
-        return _eq("channel", exp.channel_id, sn.get("channelId"), "snippet.channelId")
+        have = _get(sn, "channelId", "str")
+        if have is INVALID:
+            return _bad("channel", exp.channel_id, "snippet.channelId")
+        return _eq("channel", exp.channel_id, have, "snippet.channelId")
 
     def title() -> Check:
         if exp.title is None:
             return _unchecked("title", None, "metadata has no title")
-        have = sn.get("title")
-        if not isinstance(have, str):
-            return _fail("title", exp.title, have, f"snippet.title is not text ({type(have).__name__})")
+        have = _get(sn, "title", "str")
+        if have is INVALID:
+            return _bad("title", exp.title, "snippet.title")
+        if have is None:
+            return _fail("title", exp.title, None, "snippet.title is missing")
         if norm_title(have) == norm_title(exp.title):
             return _pass("title", exp.title, have, f"title matches ({len(exp.title)} chars)")
         return _fail("title", exp.title, have, f"title is {have!r}, expected {exp.title!r}")
@@ -706,15 +793,17 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
     def description() -> Check:
         if exp.description is None:
             return _unchecked("description", None, "metadata has no description")
-        have = sn.get("description")
-        if have is not None and not isinstance(have, str):
-            return _fail("description", None, None, f"snippet.description is not text ({type(have).__name__})")
+        have = _get(sn, "description", "str")
+        if have is INVALID:
+            return _bad("description", None, "snippet.description")
         a, b = norm_description(exp.description), norm_description(have or "")
         return _pass("description", None, None, f"description matches ({len(a)} chars)") if a == b \
             else _fail("description", None, None, _first_diff(a, b))
 
     def made_for_kids() -> Check:
-        sd, mk = st.get("selfDeclaredMadeForKids"), st.get("madeForKids")
+        sd, mk = _get(st, "selfDeclaredMadeForKids", "bool"), _get(st, "madeForKids", "bool")
+        if sd is INVALID or mk is INVALID:
+            return _bad("made_for_kids", exp.made_for_kids, "status.selfDeclaredMadeForKids / status.madeForKids")
         if sd is None or mk is None:
             missing = "selfDeclaredMadeForKids" if sd is None else "madeForKids"
             return _unchecked("made_for_kids", exp.made_for_kids, f"{missing} is not in the API response; check Audience in Studio")
@@ -724,10 +813,15 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
                      f"selfDeclaredMadeForKids={sd} madeForKids={mk}, expected both {exp.made_for_kids}")
 
     def age() -> Check:
-        cr = cd.get("contentRating")
-        if cr is not None and not isinstance(cr, dict):
-            return _unchecked("age_restriction", exp.age_restricted, "contentDetails.contentRating is not an object; check Audience in Studio")
-        rating = (cr or {}).get("ytRating")
+        missing = need("contentDetails", "age_restriction", exp.age_restricted)
+        if missing:
+            return missing
+        cr = _get(cd, "contentRating", "dict")
+        if cr is INVALID:
+            return _bad("age_restriction", exp.age_restricted, "contentDetails.contentRating")
+        rating = _get(cr, "ytRating", "str")
+        if rating is INVALID:
+            return _bad("age_restriction", exp.age_restricted, "contentDetails.contentRating.ytRating")
         restricted = rating == "ytAgeRestricted"
         if restricted == exp.age_restricted:
             return _pass("age_restriction", exp.age_restricted, restricted, f"ytRating={rating!r}")
@@ -736,18 +830,39 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
     want_license = {"youtube": "youtube", "creative_commons": "creativeCommon"}.get(exp.license, exp.license)
 
     def licence() -> Check:
-        if st.get("license") is None:
+        have = _get(st, "license", "str")
+        if have is INVALID:
+            return _bad("license", want_license, "status.license")
+        if have is None:
             return _unchecked("license", want_license, "status.license is not in the API response; check License in Studio")
-        return _eq("license", want_license, st.get("license"), "status.license")
+        return _eq("license", want_license, have, "status.license")
+
+    def str_eq(field: str, want: str, key: str) -> Check:
+        have = _get(st, key, "str")
+        if have is INVALID:
+            return _bad(field, want, f"status.{key}")
+        return _eq(field, want, have, f"status.{key}")
 
     def processing() -> Check:
-        bad = {k: st[k] for k in ("failureReason", "rejectionReason") if st.get(k)}
-        if bad:
-            return _fail("processing_errors", None, bad, "; ".join(f"{k}={val}" for k, val in bad.items()))
+        missing = need("status", "processing_errors", None)
+        if missing:
+            return missing
+        found = {}
+        for k in ("failureReason", "rejectionReason"):
+            raw = st.get(k)
+            if raw is None:
+                continue
+            if not isinstance(raw, str) or not raw:
+                return _bad("processing_errors", None, f"status.{k} (non-empty text or absent)")
+            found[k] = raw
+        if found:
+            return _fail("processing_errors", None, found, "; ".join(f"{k}={val}" for k, val in found.items()))
         return _pass("processing_errors", None, None, "no failureReason or rejectionReason")
 
     def definition() -> Check:
-        deff = cd.get("definition")
+        deff = _get(cd, "definition", "str")
+        if deff is INVALID:
+            return _bad("definition", "hd", "contentDetails.definition", required=False)
         if deff is None:
             return _unchecked("definition", "hd", "contentDetails.definition not reported yet (still processing?)", required=False)
         if deff == "hd":
@@ -755,9 +870,17 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
         return _fail("definition", "hd", deff, f"definition={deff!r}, expected 'hd' (HD may still be processing)", required=False)
 
     def live() -> Check:
-        lv = sn.get("liveBroadcastContent")
+        lv = _get(sn, "liveBroadcastContent", "str")
+        if lv is INVALID:
+            return _bad("live_broadcast", "none", "snippet.liveBroadcastContent")
         return _unchecked("live_broadcast", "none", "snippet.liveBroadcastContent is missing") if lv is None \
             else _eq("live_broadcast", "none", lv, "liveBroadcastContent")
+
+    def thumbnail() -> Check:
+        if skip_thumbnail:
+            return Check("thumbnail", "SKIPPED", str(exp.thumbnail), None,
+                         "SKIPPED by owner (--skip-thumbnail): confirm the thumbnail by eye in Studio")
+        return _check_thumbnail(exp, sn, guarded)
 
     g("channel", channel)
     g("title", title)
@@ -765,22 +888,22 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
     g("category", lambda: _check_category(exp, sn))
     g("language", lambda: _check_language(exp, sn))
     g("tags", lambda: _check_tags(exp, sn))
-    g("recording_date", lambda: _check_recording(exp, rec))
+    g("recording_date", lambda: _check_recording(exp, _get(v.get("recordingDetails"), "recordingDate", "str")))
     g("made_for_kids", made_for_kids)
     g("age_restriction", age)
-    g("ai_disclosure", lambda: _bool_flag("ai_disclosure", exp.altered_content, st.get("containsSyntheticMedia"), "containsSyntheticMedia"))
+    g("ai_disclosure", lambda: _bool_flag("ai_disclosure", exp.altered_content, _get(st, "containsSyntheticMedia", "bool"), "containsSyntheticMedia"))
     g("paid_promotion", lambda: _check_paid(exp, v))
     g("license", licence)
-    g("embeddable", lambda: _bool_flag("embeddable", exp.allow_embedding, st.get("embeddable"), "status.embeddable"))
-    g("public_stats", lambda: _bool_flag("public_stats", True, st.get("publicStatsViewable"), "status.publicStatsViewable"))
-    g("privacy", lambda: _eq("privacy", exp.visibility, st.get("privacyStatus"), "status.privacyStatus"))
+    g("embeddable", lambda: _bool_flag("embeddable", exp.allow_embedding, _get(st, "embeddable", "bool"), "status.embeddable"))
+    g("public_stats", lambda: _bool_flag("public_stats", True, _get(st, "publicStatsViewable", "bool"), "status.publicStatsViewable"))
+    g("privacy", lambda: str_eq("privacy", exp.visibility, "privacyStatus"))
     g("publish_at", lambda: _check_publish_at(exp, st))
-    g("upload_status", lambda: _eq("upload_status", "processed", st.get("uploadStatus"), "status.uploadStatus"))
+    g("upload_status", lambda: str_eq("upload_status", "processed", "uploadStatus"))
     g("processing_errors", processing)
     g("definition", definition, required=False)
-    g("duration", lambda: _check_duration(exp, cd.get("duration")))
+    g("duration", lambda: _check_duration(exp, _get(cd, "duration", "str")))
     g("live_broadcast", live)
-    g("thumbnail", lambda: _check_thumbnail(exp, sn, guarded))
+    g("thumbnail", thumbnail)
     g("comments", lambda: _check_comments(exp, video_id, guarded, headers))
     thumb = next((c for c in checks if c.field == "thumbnail"), None)
     ui_only = UI_ONLY + ((THUMB_EYE,) if thumb is not None and thumb.status == "PASS" else ())

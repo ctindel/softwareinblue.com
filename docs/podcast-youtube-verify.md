@@ -73,6 +73,17 @@ the read-only scope, so the upload risk that motivated the browser route (write 
 UNCHECKED on a required field means "could not read it" and blocks READY unless you pass `--allow-unchecked FIELD`
 (the line is still printed). `--allow-unchecked` never forgives a FAIL.
 
+`--skip-thumbnail` is the one owner override for a FAIL: the thumbnail comparison is approximate, so when it FAILs, compare
+the thumbnail by eye in Studio and, if it looks right, re-run with `--skip-thumbnail`. The check is then shown as
+`SKIPPED by owner` and the banner reads `READY TO PUBLISH (thumbnail skipped by owner)`. A FAIL on any other field can
+never be skipped or allowed.
+
+**Type strictness.** Every field is read through one typed accessor (exact type or INVALID). A value of the wrong type
+(tags as an object, `ytRating` as a list, a number for a boolean, a falsey `failureReason`) is UNCHECKED, never PASS;
+absent or null passes only where absence means "no problem" (no failure reason, no schedule, no age rating, no tags).
+`failureReason`/`rejectionReason` must be absent or non-empty text. A thumbnail URL on any host other than exactly
+`https://i.ytimg.com` makes only the thumbnail check UNCHECKED.
+
 Known data note: the Studio upload does not set tags yet (the upload plan says so), so `tags` will FAIL on a video
 uploaded that way until the follow-up applies them, or until you add the tags in Studio.
 

@@ -85,6 +85,10 @@ def run(
         None, "--allow-unchecked",
         help="Field whose UNCHECKED result you accept (repeatable). It is still printed. Never forgives a FAIL."),
     thumbnail: Path = typer.Option(None, help="Local thumbnail to compare with (default: the metadata's d1 YouTube thumbnail)."),
+    skip_thumbnail: bool = typer.Option(
+        False, "--skip-thumbnail",
+        help="Owner override for the approximate thumbnail comparison: marks it SKIPPED (shown loudly, banner says "
+             "'thumbnail skipped by owner'). Use after checking the thumbnail by eye in Studio. Never forgives another field."),
     json_output: bool = typer.Option(False, "--json", help="Print one JSON document instead of the table."),
 ) -> None:
     """Read-only pre-publish sanity check of a drafted video. Needs the one-time OAuth setup (docs/podcast-youtube-verify.md):
@@ -117,7 +121,8 @@ def run(
         typer.echo(yv.scrub(str(e)), err=True)
         raise typer.Exit(75)
     try:
-        report = yv.check_video(expected, video_id, http, token, allow_unchecked=tuple(allow_unchecked or ()))
+        report = yv.check_video(expected, video_id, http, token, allow_unchecked=tuple(allow_unchecked or ()),
+                                  skip_thumbnail=skip_thumbnail)
     except (yv.VerifyError, yv.GuardError) as e:
         typer.echo(yv.scrub(f"could not verify: {e}", [token]), err=True)
         raise typer.Exit(1)

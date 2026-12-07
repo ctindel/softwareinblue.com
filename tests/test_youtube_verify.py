@@ -600,7 +600,7 @@ def test_recording_date_converts_offsets_to_utc_before_comparing(stamp, ok):
 def test_integer_one_is_not_the_boolean_true(field, path):
     video = good_video()
     set_(path, 1)(video)
-    assert check(fake=Fake(video=video))[1][field].status == "FAIL"
+    assert check(fake=Fake(video=video))[1][field].status == "UNCHECKED"  # a number is not a boolean: unreadable
 
 
 # ---- round 2 --------------------------------------------------------------------------------------------
@@ -836,13 +836,13 @@ def test_content_rating_that_is_not_an_object_is_unchecked(junk):
     assert by["age_restriction"].status == "UNCHECKED" and not report.ready
 
 
-def test_non_text_title_and_tags_are_clean_failures():
+def test_non_text_title_and_tags_are_unchecked():
     video = good_video()
     video["snippet"]["title"] = 5
     video["snippet"]["tags"] = [1, 2]
     _, by, _ = check(fake=Fake(video=video))
-    assert by["title"].status == "FAIL" and "not text" in by["title"].detail
-    assert by["tags"].status in ("FAIL", "UNCHECKED")
+    assert by["title"].status == "UNCHECKED" and "unexpected type" in by["title"].detail
+    assert by["tags"].status == "UNCHECKED"
 
 
 def test_a_43_image_without_bars_is_still_unchecked_for_its_shape(tmp_path):
