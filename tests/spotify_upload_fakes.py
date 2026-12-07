@@ -7,8 +7,7 @@ DOM; the Next / Save as draft / Schedule buttons and the date and time inputs ar
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta
 
 from scripts.podcast_lib import spotify_cloak_upload as up
 
@@ -119,13 +118,13 @@ class FakeSpotify:
                  upload_error=None, browser_tz="America/Los_Angeles", explicit=False, cover_input=True,
                  crop_dialog=True, two_new_links=False, final_label="Schedule", draft_button=True,
                  mangle_title=False, auto_advance=True, post_click="done", unseen_next=False, desc_ok=True,
-                 delete_button=True, clock=None):
+                 delete_button=True, clock=None, drift=None):
         self.logged_in, self.schedule_on, self.date_inputs = logged_in, schedule_on, date_inputs
         self.upload_error, self.browser_tz, self.cover_input = upload_error, browser_tz, cover_input
         self.crop_dialog, self.two_new_links, self.final_label = crop_dialog, two_new_links, final_label
         self.draft_button, self.mangle_title, self.auto_advance = draft_button, mangle_title, auto_advance
         self.post_click, self.unseen_next, self.desc_ok = post_click, unseen_next, desc_ok
-        self.delete_button, self.clock = delete_button, clock
+        self.delete_button, self.clock, self.drift = delete_button, clock, drift
         self.url = "about:blank"
         self.screen = "blank"
         self.focus = None
@@ -192,6 +191,10 @@ class FakeSpotify:
 
     def _toggle_schedule(self):
         self.schedule_mode = True
+        if self.drift == "title":  # the page rewrites a field after the driver verified it
+            self.title.value += "x"
+        if self.drift == "desc":
+            self.desc.value += "x"
 
     def _toggle_explicit(self):
         self.explicit_cb.checked = not self.explicit_cb.checked
@@ -224,7 +227,8 @@ class FakeSpotify:
     def elements(self):
         s = self.screen
         if s == "episodes":
-            link = lambda: El("New episode", kind="a", on_click=self._go("wizard"))
+            def link():
+                return El("New episode", kind="a", on_click=self._go("wizard"))
             els = {up.NEW_EPISODE: [link(), link()] if self.two_new_links else [link()]}
         elif s == "wizard":
             els = {up.FILE_INPUT: [self.upload_in]}

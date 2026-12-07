@@ -1,24 +1,23 @@
-"""`podcast publish-spotify EPISODE` — drives Spotify for Creators dashboard.
+"""`podcast publish-episode-spotify EPISODE` — drives Spotify for Creators dashboard.
 
-Spotify has no upload API. This command shells out to
-`scripts/podcast_lib/spotify_browser.py`, which uses agent-browser to
-fill the dashboard form. See that script for the full flow.
+Spotify has no upload API. This command runs `scripts/podcast_lib/spotify_cloak_upload.py`, which drives the
+dashboard with cloakbrowser and the saved login profile (~/.cloak-profiles/spotify-creators).
 
-Prereq: `agent-browser` CLI installed (`npm i -g agent-browser`); a
-working browser session (run with `--test-login` once to seed it); and
-SPOTIFY_EMAIL + SPOTIFY_PASSWORD set in `scripts/podcast_lib/.env`.
+Prereq: the profile is logged in. Run `publish-episode-spotify EPISODE --login` once in a terminal with a
+display; `--test-login` checks it headlessly. Without --publish-at the episode is saved as a draft.
 """
 from __future__ import annotations
 
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import typer
 from rich.console import Console
 
 from scripts.podcast_lib.secrets_env import subprocess_env
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 
 def run(
@@ -32,24 +31,29 @@ def run(
     ),
     test_login: bool = typer.Option(
         False, "--test-login",
-        help="Skip upload — just verify the browser can log in.",
+        help="Skip upload — just verify (headless) that the saved profile is logged in.",
+    ),
+    login: bool = typer.Option(
+        False, "--login",
+        help="Skip upload — open a visible browser on the saved profile so the owner can log in.",
     ),
 ) -> None:
     console = Console()
-    script = Path(__file__).resolve().parent.parent / "spotify_browser.py"
-    cmd: list[str] = ["python3", str(script)]
-    if test_login:
-        cmd.append("--test-login")
+    cmd: list[str] = ["python3", "-m", "scripts.podcast_lib.spotify_cloak_upload"]
+    if login:
+        cmd.append("login")
+    elif test_login:
+        cmd.append("check")
     else:
-        cmd += ["--upload", str(episode)]
+        cmd += ["upload", str(episode)]
         if video:
-            cmd += ["--video", str(video)]
+            cmd.append(f"--video={video}")
         if cover:
-            cmd += ["--cover", str(cover)]
+            cmd.append(f"--cover={cover}")
         if publish_at:
-            cmd += ["--publish-at", publish_at]
+            cmd.append(f"--publish-at={publish_at}")
     console.print(f"[dim]$ {' '.join(cmd)}[/dim]")
     # The Spotify child gets its own credentials: the 2FA code the release engine passed in, nothing else.
     child_env = subprocess_env({k: os.environ[k] for k in ("SPOTIFY_2FA_CODE",) if k in os.environ})
-    proc = subprocess.run(cmd, env=child_env)
+    proc = subprocess.run(cmd, env=child_env, cwd=str(REPO_ROOT))
     raise typer.Exit(proc.returncode)

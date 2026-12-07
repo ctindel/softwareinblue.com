@@ -7,7 +7,6 @@ The page is a fake (tests/spotify_upload_fakes.py); nothing here touches a brows
 from __future__ import annotations
 
 import json
-import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -83,8 +82,7 @@ def test_gate_is_computed_at_the_final_click_not_at_start(tmp_path):
     # 40 polls x 15 s = 10 min of upload; a time 15 min out is fine at start and too soon at the click.
     page, err, _ = drive(tmp_path, publish_at=START + timedelta(minutes=15), upload_polls=40)
     assert isinstance(err, up.Stop) and "10 minutes" in str(err)
-    assert clicked(page, "Schedule") == [("label[for=\"publish-date-schedule\"]", "Schedule")] or not any(
-        sel == up.FINAL_SCHEDULE for sel, _ in page.clicks)
+    assert not any(sel == up.FINAL_SCHEDULE for sel, _ in page.clicks)
     assert page.submitted is None
 
 
@@ -233,7 +231,7 @@ def test_combined_datetime_input_is_supported(tmp_path):
     assert page.dtl.value == "2026-12-07T10:00"
 
 
-def test_unknown_schedule_control_stops_without_clicking_schedule(tmp_path):
+def test_unknown_schedule_control_stops_before_the_final_button(tmp_path):
     page, err, _ = drive(tmp_path, date_inputs="custom")
     assert isinstance(err, up.Stop) and "schedule" in str(err).lower()
     assert page.submitted is None
@@ -263,6 +261,32 @@ def test_a_publish_button_is_never_clicked_even_when_it_is_the_only_final_button
     page, err, _ = drive(tmp_path, final_label="Publish now")
     assert isinstance(err, up.Stop)
     assert page.submitted is None and clicked(page, "Publish now") == []
+
+
+def test_a_final_label_that_is_not_exactly_schedule_is_refused(tmp_path):
+    # "Schedule now" passes the destructive-word filter, so only the exact-label check stops it.
+    page, err, _ = drive(tmp_path, final_label="Schedule now")
+    assert isinstance(err, up.Stop) and "refusing" in str(err) and page.submitted is None
+
+
+def test_the_destructive_word_filter_alone_refuses_a_publish_label():
+    class L:
+        def count(self): return 1
+        def inner_text(self, timeout=None): return "Publish"
+        def get_attribute(self, n): return None
+        def click(self): raise AssertionError("clicked")
+
+    class P:
+        def locator(self, sel): return L()
+    d = up.Driver(P(), now=lambda: START, sleep=lambda s: None, log=print, stop_dir=Path("/nonexistent-x"))
+    with pytest.raises(up.Stop):
+        d.click("button", "final")
+
+
+@pytest.mark.parametrize("drift", ["title", "desc"])
+def test_a_field_rewritten_after_filling_is_caught_by_the_final_readback(tmp_path, drift):
+    page, err, _ = drive(tmp_path, drift=drift)
+    assert isinstance(err, up.Stop) and "before the final click" in str(err) and page.submitted is None
 
 
 def test_no_publish_now_without_publish_at(tmp_path):
@@ -350,7 +374,6 @@ def test_main_upload_exit_codes_and_one_json_line(tmp_path, monkeypatch, capsys)
     monkeypatch.setattr(up, "REPO", repo)
     clock = FakeClock(START)
     page = FakeSpotify()
-    page.set_description  # the real helper needs a browser; the fake stands in
     monkeypatch.setattr(up, "default_set_description", page.set_description)
     video, cover = tmp_path / "v.mp4", tmp_path / "c.png"
     video.write_bytes(b"v")

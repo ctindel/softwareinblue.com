@@ -331,11 +331,11 @@ Before any `publish-*` command will work:
    folder, owned by ctindel@elastic.co, under `Episode<NN>/`. Sharing makes a file public for good.
 3. **`.env` populated**: copy `scripts/podcast_lib/.env.example` →
    `scripts/podcast_lib/.env` and fill `BUFFER_API_KEY`, `SPOTIFY_EMAIL`, `SPOTIFY_PASSWORD`.
-4. **`agent-browser` installed** (Spotify only): `npm i -g agent-browser`
-   then `agent-browser install --with-deps`. First run, do
-   `python3 podcast.py publish-spotify <N> --test-login` to seed a
-   logged-in browser session and clear any 2FA prompts before the real
-   upload.
+4. **Spotify profile logged in** (Spotify only): the uploader uses cloakbrowser and the saved profile
+   `~/.cloak-profiles/spotify-creators`. Check with
+   `python3 podcast.py publish-episode-spotify <N> --test-login` (headless); if it says the profile is not
+   logged in, the owner runs `python3 podcast.py publish-episode-spotify <N> --login` in a terminal with a
+   display, logs in (2FA included) and presses Enter.
 5. **Per-episode metadata YAML** exists at
    `episodes/Episode<NN>/SIB_E<NN>_metadata.yaml` and is filled out (see
    ep45 for the canonical shape — `posting.py` reads from there).
@@ -396,32 +396,25 @@ Real gws upload, update and md5 behaviour is unverified until the first `--go` r
 
 ### Spotify for Creators upload (browser automation)
 
-`scripts/podcast_lib/spotify_browser.py` drives
-`https://creators.spotify.com` via `agent-browser`. There is no Spotify
-upload API — automation is the only programmatic path. **Spotify ToS
-prohibits automated access**; use at your own risk and don't fan out
-this script to multiple shows or you'll get account-flagged.
+`scripts/podcast_lib/spotify_cloak_upload.py` drives `https://creators.spotify.com` with cloakbrowser and the
+saved login profile (the old agent-browser uploader `spotify_browser.py` is stale; only its description renderer
+is still used). There is no Spotify upload API. **Spotify ToS prohibits automated access**; do not fan this out.
 
-The script:
-1. Navigates to the dashboard and detects login state from the snapshot.
-2. If logged out, fills email + password on accounts.spotify.com and
-   handles 2FA via `SPOTIFY_2FA_CODE` env-var or stdin prompt.
-3. Clicks "New episode" → uploads the master video file via
-   `agent-browser upload` to the (hidden) `<input type=file>`.
-4. Waits up to 10 minutes for Spotify's transcode to finish (form
-   fields appearing in the snapshot is the readiness signal).
-5. Fills title (from `episode.hugo_title` in the metadata YAML),
-   description (rich-text editor — uses `innerHTML` + dispatched
-   `input` event so React picks the value up), episode#, season
-   (if present), explicit toggle.
-6. Either schedules at `--publish-at` or saves as draft.
+`python3 podcast.py publish-episode-spotify <N> --video V --cover C [--publish-at ISO]` runs:
+1. Open the show's Episodes page with the profile; not logged in: exit 2 with the `--login` instruction.
+2. Click New episode, upload the master video through `#uploadAreaInput`, wait for upload and transcode (polls
+   every 15 s, progress at most once a minute, gives up after 90 minutes).
+3. Fill title (Hugo page title, else `episode.hugo_title`), description (HTML editor, same renderer as before),
+   episode number, season (if present), explicit off, cover (D2).
+4. With `--publish-at` (Eastern wall time; an offset in the value is honored) set Schedule, filled in the
+   zone the form reports (it says "All times are local") and print `SCHEDULED FOR: ...`; without it, Save as draft.
+5. Read back title, description and schedule, re-check that the time is at least 10 minutes ahead right now,
+   click the final button, print one JSON line with `episode_url`.
 
-The selectors are fragile. On first run, expect to refine the
-`js_click_button("…")` text matchers and field names — Spotify ships UI
-revisions silently. The script always calls `snapshot()` before each
-step so the operator (or a Hermes agent) can read the current page and
-adjust the next selector. **Do not silently retry with different
-selectors** — surface the snapshot to the user and ask.
+Never clicked: anything that deletes or publishes (the final button must read exactly `Schedule` or
+`Save as draft`). Any unexpected screen stops the run (exit 1) with the page text and a screenshot in
+`--stop-dir` (default `/tmp/spotify_upload_stops`). If the final click happened but was not confirmed, the
+message says so: check Spotify for Creators before re-running.
 
 ## How to invoke
 
