@@ -1031,7 +1031,7 @@ def test_an_unknown_language_tag_refuses_the_upload_before_the_browser_and_names
 
 # ---- PR 21 round 1: the language ladder is total (F-1, F-3, F-4/F-7) --------------------------------------------
 
-def _boom(meta):
+def _settings_broken(meta):
     raise RuntimeError("settings broken")
 
 
@@ -1047,13 +1047,13 @@ def test_the_ladder_uses_the_resolved_settings_first():
 
 def test_when_settings_fail_the_episodes_own_language_is_used_and_said(monkeypatch, capsys):
     """Why (F-3): an en-GB episode must not silently become en-US because an unrelated setting is broken."""
-    monkeypatch.setattr(pub, "youtube_settings", _boom)
+    monkeypatch.setattr(pub, "youtube_settings", _settings_broken)
     assert pub._studio_language({"youtube": {"language": "en-GB"}}) == "en-GB"
     assert "en-GB" in capsys.readouterr().err
 
 
 def test_when_settings_fail_and_the_episode_has_none_the_show_default_is_used(monkeypatch, capsys):
-    monkeypatch.setattr(pub, "youtube_settings", _boom)
+    monkeypatch.setattr(pub, "youtube_settings", _settings_broken)
     monkeypatch.setattr(pub, "load_defaults", lambda: {"youtube": {"language": "en-US"}})
     assert pub._studio_language({"youtube": "private"}) == "en-US"
     assert "en-US" in capsys.readouterr().err
@@ -1062,7 +1062,7 @@ def test_when_settings_fail_and_the_episode_has_none_the_show_default_is_used(mo
 @pytest.mark.parametrize("defaults", ["raises", "missing-file", "no-language", "not-a-mapping"])
 def test_when_nothing_yields_a_language_there_is_none_and_it_is_loud(monkeypatch, capsys, defaults):
     """Why (F-4/F-7): never crash and never guess: None, and a stderr line telling the owner to set it by hand."""
-    monkeypatch.setattr(pub, "youtube_settings", _boom)
+    monkeypatch.setattr(pub, "youtube_settings", _settings_broken)
 
     def load():
         if defaults == "raises":
@@ -1077,7 +1077,7 @@ def test_when_nothing_yields_a_language_there_is_none_and_it_is_loud(monkeypatch
 
 
 def test_the_upload_still_goes_ahead_without_a_language(repo, monkeypatch):
-    monkeypatch.setattr(pub, "youtube_settings", _boom)
+    monkeypatch.setattr(pub, "youtube_settings", _settings_broken)
     monkeypatch.setattr(pub, "load_defaults", lambda: (_ for _ in ()).throw(ValueError("defaults invalid")))
     up = _stub_upload(monkeypatch, Upload())
     r = runner.invoke(app, _args(repo, "--upload"))
