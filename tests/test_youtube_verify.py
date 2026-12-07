@@ -1073,3 +1073,9 @@ def test_json_marks_a_skipped_thumbnail(local_thumb):
     doc = report.to_json(episode=1, video_id=VID)
     assert doc["ready"] is True and doc["skipped"] == ["thumbnail"]
     assert [c["status"] for c in doc["checks"] if c["field"] == "thumbnail"] == ["SKIPPED"]
+
+
+def test_processing_errors_need_the_status_part():
+    video = good_video()
+    del video["status"]
+    assert check(fake=Fake(video=video))[1]["processing_errors"].status == "UNCHECKED"
