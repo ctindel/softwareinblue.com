@@ -81,9 +81,10 @@ def test_symlinked_token_is_refused(token_path, tmp_path):
     write_token(real, expires_at=1.0)
     token_path.parent.mkdir(parents=True, exist_ok=True)
     token_path.symlink_to(real)
-    with pytest.raises(yv.AuthSetupError, match="symlink"):
+    # match the message text, not the word: pytest's tmp_path for this test already contains "symlink"
+    with pytest.raises(yv.AuthSetupError, match="is a symlink; refusing to read a token through it"):
         yv.load_token(token_path)
-    with pytest.raises(yv.AuthSetupError, match="symlink"):
+    with pytest.raises(yv.AuthSetupError, match="is a symlink; refusing to write a token through it"):
         yv.save_token(token_path, {"access_token": "x"})
 
 
