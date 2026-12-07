@@ -257,3 +257,14 @@ def test_wide_clip_card_without_pill_centres_the_block_in_the_freed_space(exp, m
     badged_top = next(y for y in range(pill_bottom + 2, 1080)
                       if any(px[x, y] != px[2, 540] for x in range(0, 1100, 3)))
     assert none < badged_top - 10, (none, badged_top)
+
+
+@pytest.mark.parametrize("style", ["d1", "d2"])
+def test_square_clip_card_without_pill_uses_the_room_the_pill_would_take(exp, style) -> None:
+    # Why: on 1:1 the pill's height and 16*s margin limit the tagline size; with no pill the block
+    # grows into that room (measured 671 px against 568 px with the pill). A layout that still
+    # reserved the margin would be smaller.
+    img = gct.render_clip_quote(exp, QUOTE, None, 1080, 1080, style).convert("RGB")
+    px = img.load()
+    ys = [y for y in range(130, 900) for x in range(0, 1080, 3) if px[x, y] == (255, 255, 255)]
+    assert max(ys) - min(ys) >= 640, (min(ys), max(ys))

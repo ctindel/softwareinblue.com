@@ -39,7 +39,7 @@ def test_schema_accepts_short_badge_text_or_empty(ok) -> None:
     assert validate_metadata(_with_badge(ok)) == []
 
 
-@pytest.mark.parametrize("bad", ["x" * 13, "y" * 40, "A\nB", "A\tB", "A\x00B", "  ", " NEW", "NEW ", 7, True, ["NEW"]])
+@pytest.mark.parametrize("bad", ["x" * 13, "y" * 40, "A\nB", "A\tB", "A\x00B", "  ", " NEW", "NEW ", "A\x7fB", 7, True, ["NEW"]])
 def test_schema_rejects_bad_badge(bad) -> None:
     errs = validate_metadata(_with_badge(bad))
     assert errs and all(e.startswith("youtube.thumbnail_badge:") for e in errs), errs
