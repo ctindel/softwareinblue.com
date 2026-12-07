@@ -204,3 +204,15 @@ def test_e46_tracked_file_carries_the_owner_choices_and_no_invented_recording_da
     assert (s.comments, s.made_for_kids, s.age_restricted, s.category, s.language) == \
         ("off", False, False, "Science & Technology", "en-US")
     assert (s.altered_content, s.paid_promotion, s.notify_subscribers, s.visibility) == (False, False, True, "public")
+
+
+def test_unknown_top_level_and_episode_keys_are_allowed_but_unknown_youtube_and_social_keys_are_not():
+    """Pinned on purpose (documented): the file carries pipeline-private keys, so only the two blocks the
+    schema owns are closed to typos."""
+    m = _meta()
+    m["youtub"] = {"comments": "on"}
+    m["episode"]["recorded_onn"] = "x"
+    assert validate_metadata(m) == []
+    assert validate_metadata(_meta(youtube={"commentz": "on"}))
+    assert validate_metadata(_meta(social={"episod": {}}))
+    assert validate_metadata(_meta(social={"episode": {"tiktok": "x"}}))
