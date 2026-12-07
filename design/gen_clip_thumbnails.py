@@ -72,16 +72,19 @@ def _fit_big_lines(exp: ModuleType, draw: ImageDraw.ImageDraw, lines: list[str],
 
 
 def _badge_and_footer(exp, draw, canvas, s: float, pad_h: int, pad_v: int, max_w: int):
-    """NEW badge (top-left) and the wordmark + EPISODE # footer (bottom-left).
-    Returns (badge_bottom_y, footer_top_y)."""
-    badge_size = max(round(11 * s), 9)
-    f_badge = exp.font(exp.HN_BLACK, badge_size)
-    b_w, b_h = exp.text_size(draw, "NEW", f_badge)
-    bpx, bpy = max(round(7 * s), 4), max(round(4 * s), 3)
-    exp.rounded_rect_fill(canvas, (pad_h, pad_v, pad_h + b_w + 2 * bpx, pad_v + b_h + 2 * bpy),
-                          radius=max(round(4 * s), 3), fill=exp.DIARY_RED)
-    draw.text((pad_h + bpx, pad_v + bpy), "NEW", font=f_badge, fill=exp.WHITE, anchor="lt")
-    badge_bottom = pad_v + b_h + 2 * bpy
+    """Optional badge (top-left; only when the episode sets youtube.thumbnail_badge, exp.BADGE_TEXT)
+    and the wordmark + EPISODE # footer (bottom-left). Returns (badge_bottom_y, footer_top_y);
+    badge_bottom_y is pad_v when there is no badge, so no space is reserved for it."""
+    badge_bottom = pad_v
+    if exp.BADGE_TEXT:
+        badge_size = max(round(11 * s), 9)
+        f_badge = exp.font(exp.HN_BLACK, badge_size)
+        b_w, b_h = exp.text_size(draw, exp.BADGE_TEXT, f_badge)
+        bpx, bpy = max(round(7 * s), 4), max(round(4 * s), 3)
+        exp.rounded_rect_fill(canvas, (pad_h, pad_v, pad_h + b_w + 2 * bpx, pad_v + b_h + 2 * bpy),
+                              radius=max(round(4 * s), 3), fill=exp.DIARY_RED)
+        draw.text((pad_h + bpx, pad_v + bpy), exp.BADGE_TEXT, font=f_badge, fill=exp.WHITE, anchor="lt")
+        badge_bottom = pad_v + b_h + 2 * bpy
 
     title_size = max(round(11 * s), 9)
     f_title = exp.font(exp.HN_BOLD, title_size)
@@ -135,7 +138,7 @@ def render_clip_quote(exp: ModuleType, quote: str, highlight: Optional[str],
         badge_bottom, foot_y = _badge_and_footer(exp, ImageDraw.Draw(layer), layer, s, pad, pad, w - 2 * pad)
         gap_to_footer = max(round(20 * s), 14)
         avail_w = w - 2 * pad
-        avail_v = foot_y - gap_to_footer - (badge_bottom + max(round(16 * s), 10))
+        avail_v = foot_y - gap_to_footer - (badge_bottom + (max(round(16 * s), 10) if exp.BADGE_TEXT else 0))
         f, font_h, gap, pad_y, block_h = _fit_big_lines(
             exp, ImageDraw.Draw(layer), lines, avail_w, avail_v,
             start=max(round((72 if kind == "vertical" else 58) * s), 24))
