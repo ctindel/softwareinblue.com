@@ -66,13 +66,26 @@ _SECRET_PATTERNS = (
 MAX_ERROR_CHARS = 200
 
 
-def scrub_error(text: str) -> str:
-    """Make gws failure text safe to print: no tokens, config paths, home directory or emails; capped."""
+_PATH_TAIL = r"[^\s'\",;)]*"
+_ABS_PATHS = re.compile(r"(?<![\w.])(?:/Users|/private|/tmp|/home|/var)(?:/" + _PATH_TAIL + ")?")
+
+
+def scrub_error(text: str, *config_dirs: Path) -> str:
+    """Make gws failure text safe to print: no tokens, config or home paths, emails; capped.
+
+    The configured config dir (SIB_CALENDAR_GWS_CONFIG or the default, its realpath, and any `config_dirs`
+    given) is replaced wherever it lives, not only under ~/.config.
+    """
     text = str(text)[:4096]
     for rx, rep in _SECRET_PATTERNS:
         text = rx.sub(rep, text)
+    known = {str(d) for d in (config_dir(), *config_dirs)}
+    known |= {os.path.realpath(k) for k in known}
+    for path in sorted(known - {"", "/"}, key=len, reverse=True):
+        text = re.sub(re.escape(path) + _PATH_TAIL, "<gws-config>", text)
     for home in {os.environ.get("HOME", ""), str(Path.home())} - {"", "/"}:
-        text = text.replace(home, "~")
+        text = re.sub(re.escape(home) + _PATH_TAIL, "<path>", text)
+    text = _ABS_PATHS.sub("<path>", text)
     text = _EMAIL.sub("[link]", text)
     return " ".join(redact(text).split())[:MAX_ERROR_CHARS]
 
@@ -119,7 +132,7 @@ def gws_runner(config: Optional[Path] = None) -> CalendarRunner:
         except OSError as e:
             raise CalendarLookupError(f"cannot run gws: {type(e).__name__}") from e
         if proc.returncode != 0:
-            raise CalendarLookupError(f"gws calendar events list failed: {scrub_error((proc.stderr or proc.stdout).strip())}")
+            raise CalendarLookupError(f"gws calendar events list failed: {scrub_error((proc.stderr or proc.stdout).strip(), cfg)}")
         text = proc.stdout.strip()
         if not text:
             return {}
@@ -279,5 +292,5 @@ def find_recording_candidates(*, guest_name: Optional[str], company: Optional[st
     if failures:
         shown = "; ".join(failures[:3])
         error = (f"calendar lookup failed ({shown})" if len(failures) == len(queries)
-                 else f"calendar lookup partly failed ({shown})")
+                 else f"calendar lookup partly failed ({shown})")[:MAX_ERROR_CHARS]
     return LookupResult(candidates, error, (lo, hi))

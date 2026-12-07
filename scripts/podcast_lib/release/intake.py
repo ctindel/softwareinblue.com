@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -26,7 +27,7 @@ from ..clip_files import ClipFileError
 from ..episode import EpisodeError, discover_master_video
 from ..yaml_io import update_yaml, write_yaml_atomic
 from .context import Context, secret_path, write_secret
-from .private import open_private, private_dir
+from .private import PrivateFileError, open_private, private_dir
 from .state import ReleaseState
 from .timeutil import parse_publish_time
 
@@ -209,6 +210,8 @@ def _date(value: str, env: Env) -> str:
 
 def _recorded_on(value: str, env: Env) -> str:
     """The recording date: a real past date, not after the posting date. Only an explicit answer reaches here."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value.strip()):
+        raise IntakeError("expected YYYY-MM-DD")  # also refuses 20261120 and 2026-W47-5, which fromisoformat accepts
     day = date.fromisoformat(_date(value, env))
     today = env.ctx.now().astimezone(calendar_lookup.TZ).date()
     if day > today:
@@ -234,7 +237,7 @@ def _recorded_on_problem(env: Env) -> Optional[str]:
     """A STORED recording date is held to the same rules as an answer (hand edits included)."""
     current = yget(env.meta, "episode.recorded_on")
     try:
-        _recorded_on(str(current), env)
+        _recorded_on(current, env)
     except IntakeError as e:
         return f"stored value {current!r} is not usable: {e}; answer a new date"
     return None
@@ -255,31 +258,63 @@ def _lookup_key(meta: dict[str, Any]) -> dict[str, Any]:
             "posting_date": str(yget(meta, "episode.posting_date"))}
 
 
+CACHE_SKEW = timedelta(minutes=5)  # a fetched_at this far ahead of the clock is tolerated; further is damage
+
+
+def _valid_candidate(c: Any) -> bool:
+    try:
+        date.fromisoformat(c["date"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return (all(isinstance(c.get(k), str) for k in ("title", "start", "reason"))
+            and isinstance(c.get("mentions_guest"), bool))
+
+
 def _read_cache(ctx: Context, meta: dict[str, Any]) -> Optional[dict[str, Any]]:
-    """The cached lookup for THIS guest and posting date, or None (absent, unreadable, loose permissions, other key)."""
+    """The cached lookup for THIS guest and posting date, or None. ANY damage (loose or symlinked location,
+    bad JSON, wrong types, missing keys, naive/unparseable/future `fetched_at`) means "no cache": never raises."""
     path = _cache_file(ctx)
     if path is None:
         return None
     try:
+        if path.parent.is_symlink():
+            return None
         private_dir(path.parent, create=False)
         with os.fdopen(open_private(path, os.O_RDONLY)) as f:
             rec = json.load(f)
-        datetime.fromisoformat(rec["fetched_at"])
-        if rec["key"] != _lookup_key(meta) or not isinstance(rec["candidates"], list):
+        if not isinstance(rec, dict) or rec["key"] != _lookup_key(meta):
             return None
-    except (OSError, ValueError, KeyError, TypeError):
+        fetched = datetime.fromisoformat(rec["fetched_at"])
+        if fetched.tzinfo is None or fetched - ctx.now() > CACHE_SKEW:
+            return None
+        if not (isinstance(rec["candidates"], list) and all(_valid_candidate(c) for c in rec["candidates"])):
+            return None
+        window = rec["window"]
+        if not (isinstance(window, list) and len(window) == 2):
+            return None
+        for d in window:
+            date.fromisoformat(d)
+        if rec.get("error") is not None and not isinstance(rec["error"], str):
+            return None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
     return rec
 
 
 def _write_cache(ctx: Context, rec: dict[str, Any]) -> None:
+    """Atomic and private: a unique 0600 temp file in the (0700) cache dir, then rename over the cache."""
     path = _cache_file(ctx)
+    if path.parent.is_symlink():
+        raise PrivateFileError(f"{path.parent} is a symlink; refusing to write the calendar cache through it")
     private_dir(path.parent)
-    tmp = path.with_name(path.name + ".tmp")
-    fd = open_private(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
-    with os.fdopen(fd, "w") as f:
-        json.dump(rec, f)
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(rec, f)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def lookup_recorded_on(ctx: Context, state: ReleaseState) -> dict[str, Any]:
