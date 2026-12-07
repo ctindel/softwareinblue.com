@@ -28,6 +28,7 @@ or multiple matches) — same convention as `podcast.py`.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import re
@@ -38,6 +39,8 @@ from pathlib import Path
 
 import yaml
 from dotenv import load_dotenv
+
+from scripts.podcast_lib import youtube_description
 
 
 # ---------------------------------------------------------------------------
@@ -324,11 +327,29 @@ def _episode_description_html(meta: dict) -> str:
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", desc) if p.strip()]
     body = "".join(f"<p>{_html_escape(p)}</p>" for p in paragraphs)
     # Append "Links mentioned" if present.
-    links = meta["episode"].get("links_mentioned") or []
+    links, _ = youtube_description.link_lines(meta)  # youtube.links_mentioned, else episode.links_mentioned
     if links:
-        items = "".join(f'<li><a href="{url}">{url}</a></li>' for url in links)
+        items = "".join(_link_item(str(x)) for x in links)
         body += f"<p><b>Links mentioned</b></p><ul>{items}</ul>"
     return body
+
+
+SPOTIFY_WARN_CHARS = 4000  # Spotify's description editor is limited (about 4000 characters); warn before it bites
+
+
+def _description_warning(description_html: str) -> str | None:
+    n = len(html.unescape(re.sub(r"<[^>]+>", "", description_html)))  # visible characters, entities decoded
+    if n > SPOTIFY_WARN_CHARS:
+        return (f"the Spotify description is {n} characters, above {SPOTIFY_WARN_CHARS}; Spotify may refuse or "
+                "cut it. Shorten the long_description or the links")
+    return None
+
+
+def _link_item(entry: str) -> str:
+    """One <li>: a bare URL, or 'Label: URL' with only the URL linked."""
+    m = re.fullmatch(r"(.*?):\s*(https?://\S+)", entry.strip())
+    label, url = (f"{_html_escape(m.group(1))}: ", m.group(2)) if m else ("", entry.strip())
+    return f'<li>{label}<a href="{url}">{url}</a></li>'
 
 
 def _html_escape(s: str) -> str:
@@ -352,6 +373,8 @@ def upload_episode(episode_num: int, video: Path,
     meta = _load_metadata(episode_num)
     title = _episode_title(meta)
     description_html = _episode_description_html(meta)
+    if (warning := _description_warning(description_html)):
+        print(f"[spotify] WARNING: {warning}", file=sys.stderr)
 
     # Spotify supports 2 entry points: the "Create" button on the
     # left rail, or "New episode" in the episodes table. The rail

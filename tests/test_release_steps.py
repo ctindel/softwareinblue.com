@@ -265,13 +265,76 @@ def test_episode_page_is_written_once_and_never_overwritten_with_another_id(io):
     assert out.status == "failed" and "different youtube id" in out.message
 
 
+def _page_path(io):
+    return io.repo / "hugosite/content/episode/episode46.md"
+
+
+def _prepared_page(io, body_edit=None):
+    """A page written before the video existed: the rendered page with an empty youtube id."""
+    from scripts.podcast_lib.release import pages
+    meta = steps.load_meta(io.ctx)
+    text = pages.render_episode_page(meta, "AAAAAAAAAAA").replace('\nyoutube = "AAAAAAAAAAA"\n', '\nyoutube = ""\n')
+    if body_edit:
+        text = body_edit(text)
+    _page_path(io).parent.mkdir(parents=True, exist_ok=True)
+    _page_path(io).write_text(text)
+    return text
+
+
 def test_episode_page_prepared_without_video_gets_only_its_id_filled_in(io):
-    page = io.repo / "hugosite/content/episode/episode46.md"
-    page.parent.mkdir(parents=True)
-    page.write_text('+++\ntitle = "hand written"\nyoutube = ""\n+++\nbody\n')
+    text = _prepared_page(io)
     out = steps.episode_page(io.ctx, new_state(io, youtube_id="FULL46_abcd"), True)
     assert out.status == "done"
-    assert page.read_text() == '+++\ntitle = "hand written"\nyoutube = "FULL46_abcd"\n+++\nbody\n'
+    assert _page_path(io).read_text() == text.replace('\nyoutube = ""\n', '\nyoutube = "FULL46_abcd"\n', 1)
+
+
+def test_a_stale_page_body_is_refused_naming_the_file_and_the_first_differing_line(io):
+    """F-16: the site step only fills in the id, so an older hand-written body would go live unnoticed."""
+    text = _prepared_page(io, lambda t: t.replace("Second paragraph.", "An older body."))
+    out = steps.episode_page(io.ctx, new_state(io, youtube_id="FULL46_abcd"), True)
+    assert out.status == "failed"
+    assert "hugosite/content/episode/episode46.md" in out.message and "line 3 of the body" in out.message
+    assert "An older body." in out.message and "Second paragraph." in out.message and "--keep-page-body" in out.message
+    assert _page_path(io).read_text() == text  # nothing was written
+
+
+def test_a_stale_body_is_also_refused_when_the_page_already_has_the_id(io):
+    text = _prepared_page(io, lambda t: t.replace("Second paragraph.", "An older body.")
+                          .replace('\nyoutube = ""\n', '\nyoutube = "FULL46_abcd"\n'))
+    out = steps.episode_page(io.ctx, new_state(io, youtube_id="FULL46_abcd"), True)
+    assert out.status == "failed" and "An older body." in out.message
+    assert _page_path(io).read_text() == text
+
+
+def test_keep_page_body_keeps_the_existing_body_and_fills_the_id(io):
+    text = _prepared_page(io, lambda t: t.replace("Second paragraph.", "An older body."))
+    io.ctx.keep_page_body = True
+    out = steps.episode_page(io.ctx, new_state(io, youtube_id="FULL46_abcd"), True)
+    assert out.status == "done"
+    assert _page_path(io).read_text() == text.replace('\nyoutube = ""\n', '\nyoutube = "FULL46_abcd"\n', 1)
+
+
+def test_trailing_whitespace_and_blank_edges_do_not_count_as_a_stale_body(io):
+    _prepared_page(io, lambda t: t.replace("Second paragraph.", "Second paragraph.  ") + "\n\n")
+    assert steps.episode_page(io.ctx, new_state(io, youtube_id="FULL46_abcd"), True).status == "done"
+
+
+def test_the_advance_flag_keep_page_body_reaches_the_step_context(io, monkeypatch):
+    from typer.testing import CliRunner
+
+    from scripts.podcast_lib.release import cli
+    seen = []
+
+    def spy(state, steps_, ctx, **kw):
+        seen.append(ctx.keep_page_body)
+        raise ValueError("stop here")
+    monkeypatch.setattr(cli, "run_advance", spy)
+    monkeypatch.setattr(cli, "_locked", lambda *a, **k: __import__("contextlib").nullcontext((io.ctx, new_state(io), [])))
+    runner = CliRunner()
+    runner.invoke(cli.app, ["advance", "46", "--keep-page-body"])
+    runner.invoke(cli.app, ["advance", "46"])
+    assert seen == [True, False]
+    assert "--keep-page-body" in runner.invoke(cli.app, ["advance", "--help"]).output
 
 
 def _deploy_state(io, **facts):

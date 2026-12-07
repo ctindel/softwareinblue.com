@@ -64,6 +64,7 @@ from typing import Any, Callable, Mapping, Optional
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from scripts.podcast_lib import text_limits
 from scripts.podcast_lib.secrets_env import load_nonsecret_env
 
 from scripts.podcast_lib.release.private import open_private, private_dir
@@ -91,7 +92,7 @@ BROWSER_LOCALE = "en-US"
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 TITLE_MAX = 100
-DESCRIPTION_MAX = 5000
+DESCRIPTION_MAX = text_limits.YOUTUBE_DESCRIPTION_MAX
 THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024
 THUMBNAIL_SUFFIXES = (".png", ".jpg")
 # --video-root (or SIB_VIDEO_ROOT): one extra folder the master video may come from, outside the repo.
@@ -446,8 +447,8 @@ def _check_plan(title: str, description: str, thumbnail: Path, visibility: str,
         raise SpecError(f"thumbnail is {size:,} bytes; YouTube allows 2 MB at most")
     if not title.strip() or len(title) > TITLE_MAX:
         raise SpecError(f"title must be 1 to {TITLE_MAX} characters (got {len(title)})")
-    if len(description) > DESCRIPTION_MAX:
-        raise SpecError(f"description is {len(description)} characters; Studio allows {DESCRIPTION_MAX}")
+    if (problem := text_limits.description_problem(description)):  # UTF-16 units and UTF-8 bytes, as the renderer
+        raise SpecError(problem)
     if visibility not in VISIBILITIES:
         raise SpecError(f"visibility {visibility!r} must be one of {', '.join(VISIBILITIES)}")
     if publish_at is not None:

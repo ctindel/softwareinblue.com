@@ -20,3 +20,44 @@ youtube:
   shorts_remixing: allow     # allow | audio_only | 'off'
   tags: []
   description_extra: []
+
+# YouTube description: the show template as published on Ep41-45 (docs/podcast-episode-metadata.md).
+# Show-wide text is edited HERE, once. Episode-specific parts (hook, guest bio, links) come from each episode's
+# `youtube:` block. Placeholders: {intro_hook} {guest_bio} {episode_number} {boilerplate_intro} {social_block}
+# {chapters_block} {links_mentioned_block}. Empty blocks are skipped; an unknown placeholder is an error.
+# social_block may use {youtube_url}, chosen by the target (youtube | hugo).
+youtube_description:
+  template: |-
+    {intro_hook}
+
+    {guest_bio}
+
+    {boilerplate_intro}
+
+    {social_block}
+
+    {chapters_block}
+
+    {links_mentioned_block}
+  boilerplate_intro: |-
+    Episode #{episode_number} of “Can I get that software in blue?”, a podcast by and for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
+  social_block: |-
+    Our website: https://softwareinblue.com
+
+    Twitter: https://twitter.com/softwareinblue
+
+    LinkedIn: https://www.linkedin.com/showcase/softwareinblue
+
+    Make sure to subscribe or follow us to get notified about our upcoming episodes:
+
+    Youtube: {youtube_url}
+
+    Apple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125
+
+    Spotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2
+  # The one line that differs per target: published YouTube descriptions use the channel URL; the Hugo pages
+  # (Ep40-45) use the @softwareinblue URL.
+  youtube_url:
+    youtube: https://www.youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg
+    hugo: https://www.youtube.com/@softwareinblue
+  links_mentioned_header: 'Links mentioned in the episode:'

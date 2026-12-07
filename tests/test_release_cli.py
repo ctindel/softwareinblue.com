@@ -443,7 +443,7 @@ def test_an_unusable_grants_file_stops_the_command_and_is_never_a_failed_step(io
 def _ready_for_youtube(io, monkeypatch):
     write_meta(io)
     new_state(io, done=("thumbnails",), youtube_visibility="unlisted", youtube_route="postiz",
-              youtube_publish_at="now", youtube_made_for_kids="no")
+              youtube_publish_at="now", youtube_made_for_kids="no", youtube_links_confirmed="yes")
     io.urls[feed.YOUTUBE_CHANNEL_FEED_URL] = (200, "<feed xmlns='http://www.w3.org/2005/Atom'/>")
     _human(monkeypatch)
 

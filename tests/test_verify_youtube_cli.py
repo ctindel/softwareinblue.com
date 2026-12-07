@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from podcast import app
@@ -47,7 +48,7 @@ def env(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(cmd, "token_path", lambda: token)
     monkeypatch.delenv("SIB_YOUTUBE_CHANNEL", raising=False)
     video = good_video()
-    video["snippet"].update({"title": "Episode 99 | Test Guest", "description": "Body text.\n\nSubscribe!",
+    video["snippet"].update({"title": "Episode 99 | Test Guest", "description": pey._build_description(yaml.safe_load(META)),
                              "tags": ["sales", "presales"]})
     fake = Fake(video=video)
     monkeypatch.setattr(cmd, "http_client", lambda: fake)

@@ -558,12 +558,39 @@ def wait_anchor_feed(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
 
 # ---- publish-site ------------------------------------------------------------------
 
+def _body(page_text: str) -> list[str]:
+    """The page body (after the front matter) as lines without trailing spaces and without blank edges."""
+    body = page_text.split("\n+++\n", 1)[-1]
+    return [ln.rstrip() for ln in body.strip().split("\n")]
+
+
+def _stale_body(ctx: Context, text: str, vid: str, rel: str) -> Optional[str]:
+    """Why an existing page body is not the template render (naming the first differing line), or None."""
+    try:
+        want = _body(pages.render_episode_page(load_meta(ctx), vid))
+    except (pages.PageError, ValueError) as e:
+        return (f"episode page: {rel} exists and its body cannot be checked against the template ({e}); fix the "
+                "metadata, or pass --keep-page-body to keep the existing body")
+    have = _body(text)
+    for i in range(max(len(want), len(have))):
+        a = have[i] if i < len(have) else "<end of page>"
+        b = want[i] if i < len(want) else "<end of render>"
+        if a != b:
+            return (f"episode page: the body of {rel} differs from the template render at line {i + 1} of the body: "
+                    f"page has {a!r}, render has {b!r}. Delete the file to regenerate it, fix it by hand, or pass "
+                    "--keep-page-body to keep the existing body")
+    return None
+
+
 def episode_page(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     vid = _checked_id(state.facts["youtube_id"], "fact youtube_id")
     rel = pages.episode_page_path(ctx.episode)
     path = ctx.repo / rel
     if path.exists():
         text = path.read_text()
+        stale = None if ctx.keep_page_body else _stale_body(ctx, text, vid, rel)
+        if stale:
+            return Outcome("failed", stale)
         if f'youtube = "{vid}"' in text:
             return Outcome("done", f"{rel} already has youtube id {vid}")
         if '\nyoutube = ""\n' in text:  # page prepared before the video existed

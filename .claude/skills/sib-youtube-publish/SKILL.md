@@ -110,6 +110,26 @@ python3 podcast.py publish-episode-youtube <EPISODE> --resume-video-id <VIDEO_ID
 - The release engine never uses this mode (a test asserts it), and a run started by the engine refuses it.
 - Unverified until the first live run, and each one refuses safely if it is not as assumed: that the Content list shows its rows within 60 s; the cells are `role=cell`, a date reads like `Dec 6, 2026`, a duration like `0:09`, and an empty cell is empty or `-`; a count such as `0` is unknown text and refuses; that the Content list at `/channel/<id>/videos/upload` keeps the channel id as its path; that each video is a `role=row` element with an `a[href]` anchor to `/video/<ID>/edit` (not text); that the status is a `role=cell` whose text is exactly `Draft` (the case and spelling are assumed); that the title is in the first cell; that Save, Done and the radios are role-named buttons and radios, each unique; that the edit page keeps its path `/video/<ID>/edit`.
 
+## YouTube description (published show template)
+
+The description is the template the channel already shows on Ep41-45, rendered by `scripts/podcast_lib/youtube_description.py` (the Hugo episode page body is the same text from the same renderer, so the page and YouTube cannot drift). Block order, a blank line between blocks, empty blocks skipped:
+
+1. `intro_hook`: one teaser question (optional). Episode-specific.
+2. `guest_bio`: 1-3 paragraphs, plus an optional plug (book, donate link). Episode-specific; required.
+3. `boilerplate_intro`: `Episode #N of “Can I get that software in blue?”, ...`. Show-wide.
+4. `social_block`: website, Twitter, LinkedIn showcase, subscribe line, YouTube, Apple Podcasts, Spotify. Show-wide.
+5. `links_mentioned_block`: `Links mentioned in the episode:` then one `Label: URL` (or bare URL) per paragraph. Episode-specific; omitted when there are none. Always last.
+
+No chapters, TikTok line or sponsor text in a published description (`youtube.include_chapters` is false unless set).
+
+Show-wide text (template, boilerplate, social block, links header, and the two `youtube_url` values) is edited ONCE, in the `youtube_description:` block of `episodes/_defaults.yaml`; never in an episode file or a skill. The one line that differs per target is `Youtube:`: the YouTube description uses the channel URL, the Hugo page body the `@softwareinblue` URL (both stored under `youtube_url`). Episode-specific parts come from the episode's metadata: `youtube.intro_hook` / `youtube.guest_bio` (else the paragraphs of `episode.long_description`; its first paragraph is the hook when it is a question) and `youtube.links_mentioned` (else `episode.links_mentioned`). `youtube.description_override` is the full-text escape hatch. Fields: `docs/podcast-episode-metadata.md`.
+
+Copy the previous published episode's description as the structural reference and change only the episode-specific parts.
+
+Ask the owner for missing episode-specific inputs (links mentioned, guest plug, confirmation of bio facts); never invent them. A missing `youtube.guest_bio` makes the build fail naming the key; intake asks `youtube_links_confirmed` (`yes`, or `none` for an episode with no links).
+
+The dry-run plan prints the full rendered description and, above it, `description blocks (block: where it came from)` (show-wide vs which episode key). Review that text before any go. A description over 5000 UTF-16 units (an emoji counts as 2) or over 5000 UTF-8 bytes (the Data API limit) is refused at render and again at the upload check, with the count and which limit.
+
 ## Next step
 
 `sib-youtube-wait-public`

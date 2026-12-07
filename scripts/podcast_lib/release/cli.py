@@ -237,6 +237,8 @@ def advance(
     as_json: bool = typer.Option(False, "--json"),
     confirm_token: Optional[str] = typer.Option(None, "--confirm-token", help="One-time token (discouraged on argv; prefer SIB_CONFIRM_TOKEN)."),
     confirm_token_stdin: bool = typer.Option(False, "--confirm-token-stdin", help="Read the one-time token from stdin."),
+    keep_page_body: bool = typer.Option(False, "--keep-page-body", help="episode_page: keep an existing page body "
+                                        "that differs from the template render (default: refuse)."),
 ) -> None:
     """Run one tick: do everything that can be done now, then report."""
     def busy(msg: str) -> None:
@@ -245,6 +247,7 @@ def advance(
             typer.echo(json.dumps(busy_report, indent=2))
 
     with _locked(episode, on_busy=busy) as (ctx, state, steps):
+        ctx.keep_page_body = keep_page_body
         commit = None
         problems: dict[str, str] = {}
         try:

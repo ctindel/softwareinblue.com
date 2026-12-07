@@ -42,7 +42,7 @@ from typing import Callable, Optional
 import typer
 import yaml
 
-from scripts.podcast_lib import config, human_gate, outbound, youtube_studio
+from scripts.podcast_lib import config, human_gate, outbound, youtube_description, youtube_studio
 from scripts.podcast_lib.episode_schema import load_defaults, youtube_settings
 from scripts.podcast_lib.publish_handoff import publish_handoff, show_time
 from scripts.podcast_lib.release import pages
@@ -99,24 +99,11 @@ def _default_thumbnail(episode_num: int) -> Path:
 
 
 def _build_description(meta: dict) -> str:
-    """YouTube description = long_description + chapters + links + footer."""
-    ep = meta["episode"]
-    parts: list[str] = []
-    if ep.get("long_description"):
-        parts.append(ep["long_description"].strip())
-    chapters = meta.get("chapters") or []
-    if chapters:
-        parts.append("Chapters:")
-        for c in chapters:
-            parts.append(f"{c['timestamp']} - {c['title']}")
-    links = ep.get("links_mentioned") or []
-    if links:
-        parts.append("Links mentioned:")
-        parts.extend(links)
-    footer = (meta.get("templates") or {}).get("footer", "").strip()
-    if footer:
-        parts.append(footer)
-    return "\n\n".join(parts)
+    """The published show template filled with the episode's parts (youtube_description.render).
+
+    Raises DescriptionError (a ValueError) naming the key when a required part is missing.
+    """
+    return youtube_description.render(meta).text
 
 
 def _build_tags(meta: dict) -> list[str]:
@@ -196,6 +183,9 @@ def print_plan(spec: youtube_studio.UploadSpec) -> None:
     typer.echo(f"  chapters:    {len(meta.get('chapters') or [])}")
     typer.echo(f"  tags:        {', '.join(_build_tags(meta))}  (NOT applied: the Studio upload does not set tags yet)")
     typer.echo(f"  profile:     {youtube_studio.PROFILE_DIR}")
+    typer.echo("  description blocks (block: where it came from):")
+    for block, source in youtube_description.render(meta).sources:
+        typer.echo(f"    {block}: {source}")
     typer.echo(f"  description ({len(spec.description)} chars):")
     typer.echo(spec.description)
 
