@@ -88,12 +88,13 @@ def _final_note(final: str, target: str) -> str:
 def publish_handoff(meta: Mapping[str, Any], video_id: Optional[str], visibility: str, *,
                     settings: YoutubeSettings, channel: Optional[str], title: Optional[str] = None,
                     thumbnail: Any = None, description: Optional[str] = None, recorded: bool = False,
-                    now: Optional[datetime] = None) -> str:
+                    now: Optional[datetime] = None, language_set: bool = True) -> str:
     """The block for one draft.
 
     `visibility` is what the run left the video at. `settings` is the metadata's resolved target. `title`, `thumbnail`
     and `description` are the values the run used (an override wins over the metadata). `recorded` says whether the
-    run already wrote the id. `now` (aware) enables the past-publish-time check; None skips it.
+    run already wrote the id. `now` (aware) enables the past-publish-time check; None skips it. `language_set` is
+    False when the run had no language to set (the Studio step was skipped).
     """
     episode = meta.get("episode") or {}
     number = str(episode.get("number") or "?")
@@ -158,6 +159,8 @@ def publish_handoff(meta: Mapping[str, Any], video_id: Optional[str], visibility
         out += _lines(f"{i}. {step}", indent="  ", hang="     ")
     out.append("")
     out.append("Checklist (each value is what the metadata says, or what the run used):")
+    language_line = (f"{settings.language} (set by this run; check it)" if language_set
+                     else "NOT set by this run: set it by hand")
     checks = [
         f"Title: {shown_title}",
         f"Thumbnail: upload {shown_thumbnail}",
@@ -166,7 +169,7 @@ def publish_handoff(meta: Mapping[str, Any], video_id: Optional[str], visibility
         f"Age restriction: {'on' if settings.age_restricted else 'off'}",
         f"Comments: {settings.comments}",
         f"Recording date: {settings.recorded_on or 'NOT SET: answer it in the metadata before publishing'}",
-        f"Language: {settings.language}; Category: {settings.category}",
+        f"Language: {language_line}; Category: {settings.category}",
         f"Paid promotion: {'on' if settings.paid_promotion else 'off'}; "
         f"AI disclosure (altered content): {'on' if settings.altered_content else 'off'}",
         f"License: {settings.license}; embedding: {'on' if settings.allow_embedding else 'off'}; "

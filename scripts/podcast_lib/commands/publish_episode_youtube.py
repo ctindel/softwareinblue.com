@@ -43,7 +43,7 @@ import typer
 import yaml
 
 from scripts.podcast_lib import config, human_gate, outbound, youtube_description, youtube_studio
-from scripts.podcast_lib.episode_schema import youtube_settings
+from scripts.podcast_lib.episode_schema import load_defaults, youtube_settings
 from scripts.podcast_lib.publish_handoff import publish_handoff, show_time
 from scripts.podcast_lib.release import pages
 from scripts.podcast_lib.release.redact import redact
@@ -113,6 +113,34 @@ def _build_tags(meta: dict) -> list[str]:
     return base + [str(t) for t in topics]
 
 
+def _studio_language(meta: dict) -> Optional[str]:
+    """The language tag for Studio's "Title and description language", or None. Total: it never raises and never
+    guesses. The handoff block is advisory, so a settings problem must not stop an upload; the tag then comes from
+    the episode's own `youtube.language`, else the show default in episodes/_defaults.yaml. If neither yields one,
+    the result is None (the Studio step is skipped) and stderr says to set it by hand."""
+    try:
+        return youtube_settings(meta).language
+    except Exception as e:
+        problem = e
+    own = meta.get("youtube") if isinstance(meta, dict) else None
+    tag = own.get("language") if isinstance(own, dict) else None
+    source = "the episode's youtube.language"
+    if not (isinstance(tag, str) and tag):
+        try:
+            tag = load_defaults()["youtube"]["language"]
+            if not (isinstance(tag, str) and tag):
+                raise ValueError("episodes/_defaults.yaml has no youtube.language")
+            source = "the show default"
+        except Exception as e:
+            reason = " ".join(redact(f"{type(e).__name__}: {e}").split())[:200]
+            typer.echo(f"language NOT set: {reason}; set Title and description language by hand", err=True)
+            return None
+    reason = " ".join(redact(f"{type(problem).__name__}: {problem}").split())[:120]
+    typer.echo(f"note: youtube settings did not resolve ({reason}); the Studio language is {tag} from {source}",
+               err=True)
+    return tag
+
+
 def build_spec(episode: int, video: Optional[Path], thumbnail: Optional[Path], publish_at: Optional[str],
                visibility: str, video_root: Optional[Path] = None) -> youtube_studio.UploadSpec:
     """Everything the upload needs, from the metadata YAML and the arguments. Raises SpecError for a bad plan."""
@@ -127,6 +155,7 @@ def build_spec(episode: int, video: Optional[Path], thumbnail: Optional[Path], p
         publish_at=youtube_studio.parse_publish_at(publish_at) if publish_at else None,
         channel=youtube_studio.channel_from_env(),
         video_root=video_root,
+        language=_studio_language(meta),
     )
     youtube_studio.validate(spec)
     return spec
@@ -260,7 +289,7 @@ def _advisory(e: BaseException, state: str) -> str:
 
 
 def _print_handoff(episode: int, video_id: str, visibility: str, *, title: str, thumbnail: Path,
-                   description: str) -> None:
+                   description: str, language_set: bool = True) -> None:
     """The DRAFT READY block. It is advisory: it runs after the id is settled, and any failure is one stderr line.
     It never changes the exit code and never hides the id. Whether the id is recorded is read from the metadata."""
     recorded: Optional[bool] = None  # None: the metadata could not be read, so it is not known
@@ -274,6 +303,7 @@ def _print_handoff(episode: int, video_id: str, visibility: str, *, title: str, 
             channel = None
         text = publish_handoff(meta, video_id, visibility, settings=settings, channel=channel, title=title,
                                thumbnail=thumbnail, description=description, recorded=recorded,
+                               language_set=language_set,
                                now=datetime.now(timezone.utc))
     except Exception as e:  # advisory: every failure is said, none is raised
         state = {True: "recorded", False: "not recorded", None: "not checkable (the metadata did not load)"}[recorded]
@@ -311,7 +341,7 @@ def _resume(episode: int, video_id: str, video: Optional[Path], video_root: Opti
             video_id=video_id, episode=episode, thumbnail=thumbnail or _default_thumbnail(episode),
             title=meta["episode"]["hugo_title"], description=_build_description(meta), visibility=visibility,
             publish_at=youtube_studio.parse_publish_at(publish_at) if publish_at else None,
-            channel=youtube_studio.channel_from_env())
+            channel=youtube_studio.channel_from_env(), language=_studio_language(meta))
         youtube_studio.validate_resume(spec)
     except (FileNotFoundError, ValueError, youtube_studio.SpecError) as e:
         typer.echo(f"refused: {e}", err=True)
@@ -357,7 +387,7 @@ def _resume(episode: int, video_id: str, video: Optional[Path], video_root: Opti
                    "result is public or scheduled)")
         if spec.visibility == "private":
             _print_handoff(episode, video_id, "private", title=spec.title, thumbnail=spec.thumbnail,
-                           description=spec.description)
+                           description=spec.description, language_set=spec.language is not None)
         return
     try:
         changed = record_video(REPO_ROOT, episode, video_id)
@@ -469,7 +499,7 @@ def run(
         typer.echo(f"  wrote {path.relative_to(REPO_ROOT)}")
     if spec.visibility == "private":
         _print_handoff(episode, video_id, "private", title=spec.title, thumbnail=spec.thumbnail,
-                       description=spec.description)
+                       description=spec.description, language_set=spec.language is not None)
     elif spec.publish_at is not None:
         typer.echo(f"scheduled for {show_time(spec.publish_at.isoformat())}: the video goes live then, not now. "
                    "Verify it in Studio, and tell the assistant.")
