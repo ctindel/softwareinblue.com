@@ -138,12 +138,12 @@ def test_no_badge_tagline_block_is_inside_canvas_and_clear_of_footer(exp, varian
 
 def test_wide_no_badge_block_is_not_pushed_down_by_a_reserved_badge_gap(exp, monkeypatch) -> None:
     # Why: with no pill, the 16:9 text block is centred in the space the pill used to take, so it moves up
-    # (or stays) relative to the badged layout, never down.
+    # by about half the pill's height relative to the badged layout, never down.
     w, h = 1920, 1080
     none = _tagline_box(exp, exp.render("d1", w, h), "d1", skip_top=0.12)
     monkeypatch.setattr(exp, "BADGE_TEXT", "NEW")
     badged = _tagline_box(exp, exp.render("d1", w, h), "d1", skip_top=0.12)
-    assert none[1] <= badged[1] and none[3] <= badged[3] + 1
+    assert none[1] <= badged[1] - 10 and none[3] <= badged[3] - 10, (none, badged)
 
 
 @pytest.mark.parametrize("variant", ["d1", "d2"])
@@ -160,12 +160,12 @@ def test_default_render_differs_from_badged_render_only_in_the_badge_box(exp, mo
 
 
 @pytest.mark.parametrize("variant", ["d1", "d2"])
-def test_square_without_badge_may_use_the_freed_space_but_never_gets_smaller(exp, monkeypatch, variant) -> None:
-    # Why: on 1:1 the badge height limited the tagline size; without the pill the block may grow into that
-    # room, but must never shrink or leave the canvas.
+def test_square_without_badge_uses_the_room_the_pill_reserved(exp, monkeypatch, variant) -> None:
+    # Why: on 1:1 the pill's reserved height limited the tagline size; with no pill the block grows into that
+    # room (a layout that still reserved it would not), and must stay inside the canvas.
     w = h = 1080
     none = _tagline_box(exp, exp.render(variant, w, h), variant, skip_top=0.12)
     monkeypatch.setattr(exp, "BADGE_TEXT", "NEW")
     badged = _tagline_box(exp, exp.render(variant, w, h), variant, skip_top=0.12)
-    assert (none[3] - none[1]) >= (badged[3] - badged[1]) - 1
+    assert (none[3] - none[1]) >= (badged[3] - badged[1]) + 50, (none, badged)
     assert none[3] < h * 0.84
