@@ -100,9 +100,9 @@ def local_thumb(tmp_path: Path) -> Path:
     return p
 
 
-def check(exp=None, fake=None, allow=()):
+def check(exp=None, fake=None, allow=(), **kw):
     fake = fake or Fake()
-    report = yv.check_video(exp or expected(), VID, fake, "ACCESS-TOKEN-123456", allow_unchecked=allow)
+    report = yv.check_video(exp or expected(), VID, fake, "ACCESS-TOKEN-123456", allow_unchecked=allow, **kw)
     return report, {c.field: c for c in report.checks}, fake
 
 
@@ -869,3 +869,207 @@ def test_a_one_level_step_is_not_structure_for_dhash(tmp_path):
     r = thumb_check(tmp_path, flat((128, 128, 128)), png(big))
     assert r.status == "PASS", r.detail
     assert yv.thumbnail_metrics(Image.new("RGB", (160, 90), (128,) * 3), big)["dh"] == 0
+
+
+# ---- round 3: every field is read type-strict before it is compared ----------------------------------------
+# A wrong-typed value must never PASS: tags as an object whose keys match, a list for ytRating, a falsey
+# failureReason. Absent (or JSON null) is the only "empty" that may pass, and only where absence means "no".
+
+def test_tags_as_an_object_with_the_expected_keys_is_unchecked_not_pass():
+    video = good_video()
+    video["snippet"]["tags"] = {"sales": 1, "presales": 2}
+    report, by, _ = check(fake=Fake(video=video))
+    assert by["tags"].status == "UNCHECKED" and not report.ready
+
+
+@pytest.mark.parametrize("tags", [["sales", 5], "sales,presales", 5, [["sales"], "presales"]])
+def test_tags_must_be_a_list_of_text(tags):
+    video = good_video()
+    video["snippet"]["tags"] = tags
+    assert check(fake=Fake(video=video))[1]["tags"].status == "UNCHECKED"
+
+
+def test_absent_tags_mean_an_empty_list():
+    video = good_video()
+    del video["snippet"]["tags"]
+    assert check(expected(tags=()), Fake(video=video))[1]["tags"].status == "PASS"
+    assert check(expected(), Fake(video=video))[1]["tags"].status == "FAIL"
+
+
+@pytest.mark.parametrize("rating", [["ytAgeRestricted"], 5, True, {"x": 1}, []])
+def test_a_non_text_yt_rating_is_unchecked(rating):
+    video = good_video()
+    video["contentDetails"]["contentRating"] = {"ytRating": rating}
+    report, by, _ = check(fake=Fake(video=video))
+    assert by["age_restriction"].status == "UNCHECKED" and not report.ready
+
+
+def test_age_restriction_needs_the_content_details_part():
+    video = good_video()
+    del video["contentDetails"]
+    assert check(fake=Fake(video=video))[1]["age_restriction"].status == "UNCHECKED"
+
+
+@pytest.mark.parametrize("reason", [0, {}, [], "", False, 5, ["x"], {"a": 1}])
+@pytest.mark.parametrize("key", ["failureReason", "rejectionReason"])
+def test_a_present_reason_that_is_not_non_empty_text_never_passes(key, reason):
+    video = good_video()
+    video["status"][key] = reason
+    report, by, _ = check(fake=Fake(video=video))
+    assert by["processing_errors"].status in ("FAIL", "UNCHECKED") and not report.ready
+
+
+def test_a_text_reason_is_a_fail_and_a_null_reason_is_absent():
+    video = good_video()
+    video["status"]["failureReason"] = "codec"
+    assert check(fake=Fake(video=video))[1]["processing_errors"].status == "FAIL"
+    video["status"]["failureReason"] = None
+    assert check(fake=Fake(video=video))[1]["processing_errors"].status == "PASS"
+
+
+@pytest.mark.parametrize("junk", [5, ["2026-12-08T15:00:00Z"], {"a": 1}, True])
+def test_a_non_text_publish_at_is_unchecked(junk):
+    video = good_video()
+    video["status"]["publishAt"] = junk
+    assert check(fake=Fake(video=video))[1]["publish_at"].status == "UNCHECKED"
+    assert check(expected(publish_at="2026-12-08T10:00:00-05:00"), Fake(video=video))[1]["publish_at"].status == "UNCHECKED"
+
+
+@pytest.mark.parametrize("cat", ["abc", "28.0", "", 28, ["28"]])
+def test_category_id_must_be_a_string_of_digits(cat):
+    video = good_video()
+    video["snippet"]["categoryId"] = cat
+    assert check(fake=Fake(video=video))[1]["category"].status in ("UNCHECKED", "FAIL")
+    assert check(fake=Fake(video=video))[1]["category"].status != "PASS"
+
+
+FIELDS = [
+    ("snippet", "channelId", "channel"), ("snippet", "title", "title"), ("snippet", "description", "description"),
+    ("snippet", "categoryId", "category"), ("snippet", "defaultLanguage", "language"),
+    ("snippet", "defaultAudioLanguage", "language"), ("snippet", "tags", "tags"),
+    ("snippet", "liveBroadcastContent", "live_broadcast"), ("snippet", "thumbnails", "thumbnail"),
+    ("status", "uploadStatus", "upload_status"), ("status", "privacyStatus", "privacy"),
+    ("status", "license", "license"), ("status", "embeddable", "embeddable"),
+    ("status", "publicStatsViewable", "public_stats"), ("status", "madeForKids", "made_for_kids"),
+    ("status", "selfDeclaredMadeForKids", "made_for_kids"), ("status", "containsSyntheticMedia", "ai_disclosure"),
+    ("status", "failureReason", "processing_errors"), ("status", "rejectionReason", "processing_errors"),
+    ("status", "publishAt", "publish_at"), ("recordingDetails", "recordingDate", "recording_date"),
+    ("contentDetails", "duration", "duration"), ("contentDetails", "definition", "definition"),
+    ("contentDetails", "contentRating", "age_restriction"), ("rating", "ytRating", "age_restriction"),
+    ("top", "paidProductPlacementDetails", "paid_promotion"),
+]
+VALUES = [5, 0, 1.5, True, False, [], [1], ["sales", "presales"], {}, {"sales": 1, "presales": 2}, None, "x", "",
+          "PT1H0M8S", "hd", "en-US", "en", "processed", "private", "none", "youtube", "28", "2026-11-20T00:00:00Z",
+          "Episode 46 | Jenny White", DESC, CHANNEL, "ytAgeRestricted"]
+
+
+def _original(container, key):
+    video = good_video()
+    return video.get(container, {}).get(key) if container in video else None
+
+
+def _legit_pass(container, key, junk, original) -> bool:
+    """True when a PASS is the right answer for this value: it has the exact expected type and matches, or it is
+    an absent/null value where absence genuinely means "no problem"."""
+    if key in ("failureReason", "rejectionReason", "publishAt"):
+        return junk is None
+    if key == "contentRating":
+        return junk is None or (isinstance(junk, dict) and (junk.get("ytRating") is None or
+                                isinstance(junk.get("ytRating"), str) and junk["ytRating"] != "ytAgeRestricted"))
+    if key == "ytRating":
+        return junk is None or (isinstance(junk, str) and junk != "ytAgeRestricted")
+    if key == "paidProductPlacementDetails":
+        return False
+    if key in ("defaultLanguage", "defaultAudioLanguage"):
+        return isinstance(junk, str) and yv.language_equivalent("en-US", junk)
+    return type(junk) is type(original) and junk == original
+
+
+@pytest.mark.parametrize("container,key,field", FIELDS, ids=lambda x: x if isinstance(x, str) else None)
+def test_a_check_passes_only_for_the_exact_type_and_a_matching_value(container, key, field, local_thumb):
+    import copy
+    original = _original(container, key)
+    for junk in VALUES:
+        video = copy.deepcopy(good_video())
+        if container == "top":
+            video[key] = junk
+        elif container == "rating":
+            video["contentDetails"]["contentRating"] = {key: junk}
+        else:
+            video[container][key] = junk
+        try:
+            report = yv.check_video(expected(thumbnail=local_thumb), VID, Fake(video=video), "tok")
+        except yv.VerifyError:
+            assert key == "thumbnails", f"{container}.{key}={junk!r} refused the whole report"
+            continue
+        by = {c.field: c for c in report.checks}
+        if by[field].status == "PASS":
+            assert _legit_pass(container, key, junk, original), f"{container}.{key}={junk!r} gave PASS on {field}"
+        if field != "definition" and by[field].status != "PASS":
+            assert not report.ready
+
+
+# F-25: a thumbnail URL on another host only makes the thumbnail UNCHECKED.
+
+@pytest.mark.parametrize("url", ["https://i9.ytimg.com/vi/x/maxresdefault.jpg", "http://i.ytimg.com/vi/x/a.jpg",
+                                 "https://evil.example/x.png", "https://i.ytimg.com.evil.example/x.png"])
+def test_a_thumbnail_url_on_another_host_is_unchecked_and_keeps_the_rest_of_the_report(local_thumb, url):
+    video = good_video()
+    video["snippet"]["thumbnails"] = {"maxres": {"url": url, "width": 1280, "height": 720}}
+    fake = Fake(video=video)
+    report, by, _ = check(expected(thumbnail=local_thumb), fake)
+    assert by["thumbnail"].status == "UNCHECKED" and "unexpected thumbnail host" in by["thumbnail"].detail
+    assert by["title"].status == "PASS" and by["comments"].status == "PASS"
+    assert not any(u.startswith(url[:12]) and "ytimg" not in u for _, u, _ in fake.calls)
+
+
+# F-23: the per-channel rule on its own.
+
+def test_a_one_channel_shift_of_nine_trips_only_the_channel_rule(tmp_path):
+    local = flat((100, 100, 100))
+    m = yv.thumbnail_metrics(Image.open(io.BytesIO(local)).convert("RGB"), Image.new("RGB", (160, 90), (100, 100, 109)))
+    assert yv.thumbnail_failures(m) == ["channel"], m
+    assert thumb_check(tmp_path, local, flat((100, 100, 109))).status == "FAIL"
+    assert thumb_check(tmp_path, local, flat((100, 100, 108))).status == "PASS"
+    assert thumb_check(tmp_path, local, flat((109, 100, 100))).status == "FAIL"
+    assert thumb_check(tmp_path, local, flat((100, 109, 100))).status == "FAIL"
+
+
+# F-24, F-27: a thumbnail FAIL has a way forward; a skip is loud and only for the thumbnail.
+
+def test_a_thumbnail_fail_tells_the_owner_how_to_proceed(local_thumb):
+    fake = Fake()
+    fake.thumb_bytes = gradient(invert=True)
+    _, by, _ = check(expected(thumbnail=local_thumb), fake)
+    d = by["thumbnail"].detail
+    assert by["thumbnail"].status == "FAIL" and "by eye" in d and "--skip-thumbnail" in d
+
+
+def test_skip_thumbnail_is_skipped_loudly_fetches_nothing_and_is_ready(local_thumb):
+    fake = Fake()
+    fake.thumb_bytes = gradient(invert=True)
+    report, by, _ = check(expected(thumbnail=local_thumb), fake, skip_thumbnail=True)
+    assert by["thumbnail"].status == "SKIPPED" and "SKIPPED by owner" in by["thumbnail"].detail
+    assert not any("ytimg" in c[1] for c in fake.calls)
+    assert report.ready and report.skipped == ["thumbnail"]
+    assert "READY TO PUBLISH (thumbnail skipped by owner)" in report.render()
+
+
+def test_skip_thumbnail_never_forgives_another_field(local_thumb):
+    video = good_video()
+    video["status"]["embeddable"] = False
+    report, by, _ = check(expected(thumbnail=local_thumb), Fake(video=video), skip_thumbnail=True)
+    assert by["embeddable"].status == "FAIL" and not report.ready
+    assert "NOT READY" in report.render()
+
+
+def test_a_plain_ready_banner_has_no_skip_note(local_thumb):
+    report, _, _ = check(expected(thumbnail=local_thumb))
+    assert "thumbnail skipped" not in report.render() and "READY TO PUBLISH" in report.render()
+
+
+def test_json_marks_a_skipped_thumbnail(local_thumb):
+    report, _, _ = check(expected(thumbnail=local_thumb), skip_thumbnail=True)
+    doc = report.to_json(episode=1, video_id=VID)
+    assert doc["ready"] is True and doc["skipped"] == ["thumbnail"]
+    assert [c["status"] for c in doc["checks"] if c["field"] == "thumbnail"] == ["SKIPPED"]

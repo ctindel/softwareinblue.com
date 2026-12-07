@@ -188,3 +188,25 @@ def test_response_for_another_video_is_not_ready(env):
     env.video["id"] = "zzzzzzzzzzz"
     r = invoke()
     assert r.exit_code == 1 and "zzzzzzzzzzz" in r.output
+
+
+def test_thumbnail_fail_prints_the_way_forward_and_skip_thumbnail_accepts_it(env):
+    env.fake.thumb_bytes = gradient(invert=True)
+    r = invoke()
+    assert r.exit_code == 1 and "--skip-thumbnail" in r.stdout
+    r = invoke("--skip-thumbnail")
+    assert r.exit_code == 0
+    assert "SKIPPED" in r.stdout and "READY TO PUBLISH (thumbnail skipped by owner)" in r.stdout
+
+
+def test_skip_thumbnail_does_not_forgive_other_fields(env):
+    env.fake.thumb_bytes = gradient(invert=True)
+    env.video["status"]["selfDeclaredMadeForKids"] = True
+    r = invoke("--skip-thumbnail")
+    assert r.exit_code == 1 and "NOT READY" in r.stdout and "made_for_kids" in r.stdout
+
+
+def test_skip_thumbnail_json(env):
+    env.fake.thumb_bytes = gradient(invert=True)
+    doc = json.loads(invoke("--skip-thumbnail", "--json").stdout)
+    assert doc["ready"] is True and doc["skipped"] == ["thumbnail"]

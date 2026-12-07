@@ -263,13 +263,16 @@ def test_a_full_run_only_sends_allowed_read_requests_and_the_bearer_only_to_the_
     assert paths == ["/youtube/v3/commentThreads", "/youtube/v3/videos"]
 
 
-def test_check_video_cannot_be_talked_into_a_write_through_a_thumbnail_url(tmp_path):
+def test_a_thumbnail_url_on_a_foreign_host_is_never_requested(tmp_path):
+    """The guard is defence in depth; the check itself refuses a foreign thumbnail host first (UNCHECKED)."""
     thumb = tmp_path / "t.png"
     thumb.write_bytes(gradient())
     video = Fake().video
     video["snippet"]["thumbnails"] = {"maxres": {"url": "https://evil.example/x.png", "width": 9, "height": 9}}
-    with pytest.raises(yv.GuardError):
-        yv.check_video(expected(thumbnail=thumb), VID, Fake(video=video), ACCESS)
+    fake = Fake(video=video)
+    report = yv.check_video(expected(thumbnail=thumb), VID, fake, ACCESS)
+    assert {c.field: c.status for c in report.checks}["thumbnail"] == "UNCHECKED"
+    assert not any("evil.example" in c[1] for c in fake.calls)
 
 
 # ---- scrubber ---------------------------------------------------------------------------------
