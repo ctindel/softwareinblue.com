@@ -27,6 +27,12 @@ HTML = "<p>Hook?</p><p>Bio.</p>"
 TITLE = "Episode 46 | Jenny White | Strategic Account Director at Televerde"
 
 
+@pytest.fixture(autouse=True)
+def _private_lock(tmp_path, monkeypatch):
+    """Never take the real ~/.cloak-profiles lock in tests (another run or a real upload may hold it)."""
+    monkeypatch.setattr(up, "LOCK_PATH", tmp_path / "profile.lock")
+
+
 def drive(tmp_path, page=None, *, publish_at="default", clock=None, season=1, **page_kw):
     clock = clock or FakeClock(START)
     page = page or FakeSpotify(**page_kw)
