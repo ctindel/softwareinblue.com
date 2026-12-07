@@ -7,6 +7,10 @@ description: SIB atomic step: upload and publish the episode's master video to Y
 
 All logic lives in `scripts/podcast_lib/release/` and `scripts/podcast_lib/youtube_studio.py`. This skill never reimplements it, never edits the metadata YAML or the state file by hand, and relays command output verbatim. The video's settings come from the episode's `youtube:` block merged over `episodes/_defaults.yaml` and its `episode.recorded_on` (`episode_meta.youtube_settings`; see `docs/podcast-episode-metadata.md`); `recorded_on` is asked at intake, never defaulted.
 
+## Mandatory: the DRAFT READY block
+
+MANDATORY: whenever a draft is ready for the owner's click, the assistant MUST print the DRAFT READY block (the review URL, the checklist, what to click, and what happens next) and must not ask the owner to find the link. Copy the block from the command's output as it is. `publish-episode-youtube` prints it after a private upload or a private resume; the same text comes from `scripts/podcast_lib/publish_handoff.py`.
+
 ## Command
 
 ```bash
