@@ -16,6 +16,8 @@ from typing import Any
 
 import yaml
 
+from .episode_schema import validate_metadata, youtube_settings  # noqa: F401  (youtube_settings re-exported)
+
 log = logging.getLogger(__name__)
 
 # Real metadata files are a few KB. Refusing anything larger before parsing bounds the cost of a
@@ -74,6 +76,9 @@ def load_episode_meta(path: Path, expected_number: str | None = None) -> Episode
     if not isinstance(episode, dict):
         raise EpisodeMetaError(f"{path}: missing top-level 'episode' mapping")
 
+    problems = validate_metadata(data)
+    if problems:
+        raise EpisodeMetaError(f"{path}: breaks the metadata schema (docs/podcast-episode-metadata.md): " + "; ".join(problems))
     number = _number(path, episode.get("number"))
     if expected_number is not None and number != expected_number:
         raise EpisodeMetaError(f"{path}: episode.number is {number!r} but episode {expected_number!r} was requested")

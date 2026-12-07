@@ -43,7 +43,7 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --json
 - `init` exit 1 means the Anchor feed could not be read, so no baseline was recorded. That is not a step: wait a few minutes and run `init` again; do not use `retry`.
 - A scoped run (`--only publish-site`) queued behind a wait outside its selection exits 3, not 4; keep waiting.
 - Nothing is lost if the session ends: the state is in `episodes/Episode<NN>/SIB_E<NN>_release_state.json`. Starting this skill again resumes; every step checks the outside world before acting.
-- Status only: `python3 -m scripts.podcast_lib.release status <EPISODE>`.
+- Status only: `python3 -m scripts.podcast_lib.release status <EPISODE>` (first line, and `recorded_on` in `--json`, shows the stored recording date or that it is not set; `intake` asks for or confirms it).
 
 ## Exit codes
 

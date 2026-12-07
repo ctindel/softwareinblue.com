@@ -122,7 +122,7 @@ class FakeIO:
 META = {
     "schema_version": 1,
     "episode": {
-        "number": 46, "posting_date": "2026-12-08", "duration": "1:00:08",
+        "number": 46, "posting_date": "2026-12-08", "recorded_on": "2026-11-20", "duration": "1:00:08",
         "hugo_title": "Episode 46 | Jenny White | CRO at Televerde",
         "tagline": "Sell like a human", "tagline_highlight": "human",
         "guest": {"slug": "jennywhite", "full_name": "Jenny White", "full_title": "CRO at Televerde",

@@ -348,13 +348,15 @@ def status(
         typer.echo("--json never carries a token; run `status --token` without --json in your own terminal", err=True)
         raise typer.Exit(2)
     ctx, state, steps = _open_readonly(episode)
+    recorded_on = intake_mod.yget(intake_mod.load_meta(ctx), "episode.recorded_on") or None
     with _grants_ok():
         rows = [{"step": s.name, "group": s.group, **{k: state.step(s.name)[k] for k in
                  ("status", "message", "next_check_at")}} for s in steps]
         if as_json:  # never carries a token; secret-looking facts are masked
-            typer.echo(json.dumps({"facts": redact_facts(state.facts), "go": state.grants.granted(), "steps": rows},
-                                  indent=2))
+            typer.echo(json.dumps({"facts": redact_facts(state.facts), "recorded_on": recorded_on,
+                                   "go": state.grants.granted(), "steps": rows}, indent=2))
             return
+        typer.echo(f"recorded_on: {recorded_on or '(not set: `release intake` asks for it)'}")
         for r in rows:
             typer.echo(f"{r['status']:>16}  {r['step']:<20} {r['message']}")
         if token:
@@ -401,6 +403,30 @@ def _mint(ctx: Context, state: ReleaseState, steps: list[Step], for_: list[str])
     typer.echo("token printed on the terminal")
 
 
+@app.command("lookup-recorded-on")
+def lookup_recorded_on(episode: int = typer.Argument(...)) -> None:
+    """Search your primary Google Calendar (read-only) for the recording date and cache the candidates.
+
+    Run only when you ask for it: `intake`, `advance` and `status` never call the calendar. Nothing is stored
+    in the metadata; confirm a date with `answer <EPISODE> recorded_on YYYY-MM-DD`.
+    """
+    ctx, state, _steps = _open_readonly(episode)
+    try:
+        rec = intake_mod.lookup_recorded_on(ctx, state)
+    except intake_mod.IntakeError as e:
+        typer.echo(f"refused: {e}", err=True)
+        raise typer.Exit(1)
+    if rec["error"]:
+        typer.echo(f"note: {rec['error']}")
+    if not rec["candidates"]:
+        typer.echo(f"calendar lookup found nothing between {rec['window'][0]} and {rec['window'][1]}; "
+                   f"give the date: answer {episode} recorded_on YYYY-MM-DD")
+    for c in rec["candidates"]:
+        typer.echo(f"  {c['date']}  {c['title']}  [{c['reason']}]")
+    typer.echo(f"nothing is stored. Confirm one or give the date: python3 -m scripts.podcast_lib.release answer "
+               f"{episode} recorded_on YYYY-MM-DD")
+
+
 @app.command("intake")
 def intake(
     episode: int = typer.Argument(...),
@@ -420,6 +446,10 @@ def intake(
             default = f" (default: {r['suggested']})" if r["suggested"] else ""
             shown = f"\n          would run: {r['preview']}" if r.get("preview") else ""
             typer.echo(f"{r['status']:>8}  {r['key']:<22} {r['prompt']} <{r['format']}>{default}{extra}{shown}")
+            if r.get("note"):
+                typer.echo(f"          note: {r['note']}")
+            for sug in r.get("suggestions") or []:
+                typer.echo(f"          suggestion (not stored until you answer): {sug['date']}  {sug['title']}  [{sug['reason']}]")
         typer.echo(f"{len(open_rows)} open, {len(rows) - len(open_rows)} ok")
     raise typer.Exit(5 if open_rows else 0)
 

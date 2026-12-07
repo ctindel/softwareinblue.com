@@ -2,6 +2,7 @@ schema_version: 1
 episode:
   number: 46
   posting_date: '2026-12-08'
+  recorded_on: ''  # needs owner confirmation (YYYY-MM-DD); asked by `release intake`, never guessed
   duration: '1:00:08'
   hugo_title: Episode 46 | Jenny White | Strategic Account Director at Televerde
   tagline: I went for the money, and found a career
@@ -44,6 +45,16 @@ episode:
   links_mentioned: []
   twitter_topic: how a human sales service competes with AI SDR tools and how AI is changing the SDR role  # INFERRED, needs review
   show_notes: []
+youtube:
+  visibility: public
+  comments: 'off'
+  made_for_kids: false
+  age_restricted: false
+  category: Science & Technology
+  language: en-US
+  altered_content: false
+  paid_promotion: false
+  notify_subscribers: true
 clips: []  # not yet populated; clip timestamps come from the clips pipeline, not invented here
 templates:
   footer: 'Subscribe to us on your favorite social media platforms to get notified about new episodes!
