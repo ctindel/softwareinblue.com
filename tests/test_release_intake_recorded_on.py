@@ -450,7 +450,9 @@ def _tamper(path, fn):
 
 
 def _drop(k):
-    return lambda d: d.pop(k)
+    def f(d):
+        d.pop(k)  # returns None: _tamper then re-writes the mutated mapping
+    return f
 
 
 def _set(k, v):
