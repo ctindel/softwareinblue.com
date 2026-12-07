@@ -129,7 +129,7 @@ class FakeSpotify:
                  crop_dialog=True, two_new_links=False, final_label="Schedule", draft_button=True,
                  mangle_title=False, auto_advance=True, post_click="done", unseen_next=False, desc_ok=True,
                  delete_button=True, clock=None, drift=None, list_href=True, alert_text=None,
-                 raise_after_click=False, draft_on="details", row_status=None, dup_rows=False, body_extra=""):
+                 raise_after_click=False, transient_links=0, draft_on="details", row_status=None, dup_rows=False, body_extra=""):
         self.logged_in, self.schedule_on, self.date_inputs = logged_in, schedule_on, date_inputs
         self.upload_error, self.browser_tz, self.cover_input = upload_error, browser_tz, cover_input
         self.crop_dialog, self.two_new_links, self.final_label = crop_dialog, two_new_links, final_label
@@ -138,6 +138,7 @@ class FakeSpotify:
         self.delete_button, self.clock, self.drift = delete_button, clock, drift
         self.list_href, self.alert_text, self.raise_after_click = list_href, alert_text, raise_after_click
         self.row_status, self.dup_rows, self.body_extra = row_status, dup_rows, body_extra
+        self.transient_links, self.element_calls = transient_links, 0
         self.final_clicked = None
         self.draft_on = draft_on
         self.url = "about:blank"
@@ -264,7 +265,9 @@ class FakeSpotify:
             def link(visible=True):
                 return El("New episode", kind="a", on_click=self._go("wizard"), visible=visible)
             # the real page has a second, hidden match of the same href next to the visible violet button
-            els = {up.NEW_EPISODE_ANY: [link(False), link(), link()] if self.two_new_links else [link(False), link()]}
+            self.element_calls += 1
+            twice = self.two_new_links or self.element_calls <= self.transient_links  # live: a render glitch
+            els = {up.NEW_EPISODE_ANY: [link(False), link(), link()] if twice else [link(False), link()]}
         elif s == "wizard":
             els = {up.FILE_INPUT: [self.upload_in]}
         elif s == "uploading":

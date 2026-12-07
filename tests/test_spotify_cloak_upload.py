@@ -703,3 +703,9 @@ def test_live_hidden_duplicate_new_episode_link_is_ignored(tmp_path):
     page, result, _ = drive(tmp_path, publish_at=None)
     assert result["status"] == "success"
     assert up.NEW_EPISODE.endswith(":visible")
+
+
+def test_live_a_transient_second_new_episode_link_while_the_page_renders_is_waited_out(tmp_path):
+    # Live run 2026-12-07 05:06: the visible match count was 2 right after load and 1 once the page settled.
+    page, result, _ = drive(tmp_path, publish_at=None, transient_links=4)
+    assert result["status"] == "success" and page.uploads
