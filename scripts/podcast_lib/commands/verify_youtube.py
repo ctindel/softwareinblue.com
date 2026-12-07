@@ -98,10 +98,10 @@ def run(
         raise typer.Exit(2)
     if expect_publish_at:
         try:
-            if yv._parse_instant(expect_publish_at).utcoffset() is None:
-                raise ValueError
+            yv.parse_aware_instant(expect_publish_at)
         except ValueError:
-            typer.echo("refused: --expect-publish-at must be an ISO time, e.g. 2026-12-08T10:00:00-05:00", err=True)
+            typer.echo("refused: --expect-publish-at needs a time with a UTC offset, e.g. 2026-12-08T10:00:00-05:00 "
+                       "(a time without an offset is ambiguous)", err=True)
             raise typer.Exit(2)
     try:
         expected = build_expected(pey._load_metadata(episode), visibility=expect_visibility,

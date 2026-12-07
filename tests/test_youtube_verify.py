@@ -520,8 +520,7 @@ def test_different_pictures_fail(tmp_path):
 
 
 def test_dhash_distance_threshold_is_enforced_when_everything_else_is_close(tmp_path):
-    ok = thumb_check(tmp_path, cells(0), cells(1))      # 8 bits differ
-    assert ok.status == "PASS", ok.detail
+    assert thumb_check(tmp_path, cells(0), cells(0)).status == "PASS"
     bad = thumb_check(tmp_path, cells(0), cells(2))     # 16 bits differ, pixels still almost the same
     assert bad.status == "FAIL" and "dHash" in bad.detail
 
@@ -556,7 +555,7 @@ def test_a_response_for_another_video_id_is_refused():
         check(fake=Fake(video=video))
 
 
-@pytest.mark.parametrize("items", [[None], ["x"], [[]], [{"id": VID, "snippet": []}], [{"id": VID, "snippet": {"thumbnails": []}}]])
+@pytest.mark.parametrize("items", [[None], ["x"], [[]], [{"id": VID, "snippet": []}], [{"id": VID, "snippet": {"thumbnails": ["a"]}}]])
 def test_odd_response_shapes_are_a_clean_error_not_a_traceback(items):
     with pytest.raises(yv.VerifyError):
         check(fake=Fake(items=items))

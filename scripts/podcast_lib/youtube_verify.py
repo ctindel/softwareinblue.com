@@ -88,6 +88,17 @@ HttpClient = Callable[..., HttpResponse]  # (method, url, headers, body=None) ->
 
 # ---- scrubbing ------------------------------------------------------------------------------------
 
+# Google credential shapes, removed even when the value was not passed in (an unexpected exception text).
+_TOKEN_SHAPES = (
+    re.compile(r"ya29\.[A-Za-z0-9_.~+/=-]{8,}"),                       # OAuth access token
+    re.compile(r"1//[A-Za-z0-9_.~+/=-]{16,}"),                          # OAuth refresh token
+    re.compile(r"GOCSPX-[A-Za-z0-9_-]{8,}"),                            # OAuth client secret
+    re.compile(r"eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}"),  # JWT (id_token)
+    re.compile(r"(?<![A-Za-z0-9])4/[A-Za-z0-9_-]{20,}"),                # authorization code
+    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{6,}"),
+)
+
+
 def scrub(text: str, secrets: Iterable[str] = ()) -> str:
     """Remove known secret values and anything shaped like a credential from text before it is shown."""
     from .release.redact import redact
@@ -95,6 +106,8 @@ def scrub(text: str, secrets: Iterable[str] = ()) -> str:
     for s in secrets:
         if s and len(s) >= 6:
             out = out.replace(s, "<redacted>")
+    for rx in _TOKEN_SHAPES:
+        out = rx.sub("<redacted>", out)
     return redact(out)
 
 
@@ -263,6 +276,15 @@ def language_equivalent(want: Optional[str], have: Optional[str]) -> bool:
     return w == h
 
 
+def parse_aware_instant(text: str) -> datetime:
+    """An ISO time that carries a UTC offset (or Z); ValueError for a naive one."""
+    t = text.strip()
+    dt = datetime.fromisoformat(t[:-1] + "+00:00" if t.endswith(("Z", "z")) else t)
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValueError("no UTC offset")
+    return dt
+
+
 def _parse_instant(text: str) -> datetime:
     t = text.strip()
     if t.endswith(("Z", "z")):
@@ -301,7 +323,8 @@ def _unchecked(f, exp, why, required=True):
 
 
 def _eq(f, exp, act, label: str):
-    if act == exp:
+    same = (act is exp) if isinstance(exp, bool) else (act == exp)  # 1 is not True
+    if same:
         return _pass(f, exp, act, f"{label}={act!r}")
     return _fail(f, exp, act, f"{label}={act!r}, expected {exp!r}")
 
@@ -320,6 +343,25 @@ def _bool_flag(f, exp: bool, value, label: str, absent_means: Optional[bool] = N
             return _unchecked(f, exp, f"{label} is not in the API response, so it cannot be confirmed; check it in Studio")
         value = absent_means
     return _eq(f, exp, value, label)
+
+
+def _check_paid(exp: Expected, v: dict) -> Check:
+    """videos.list returns the paid-placement flag in its own part: `paidProductPlacementDetails.hasPaidProductPlacement`
+    (top level, not under status). A missing key means false only when the other requested parts came back (the
+    part was asked for and the response is complete); otherwise the absence cannot be trusted: UNCHECKED."""
+    if "paidProductPlacementDetails" in (v.get("status") or {}):
+        return _unchecked("paid_promotion", exp.paid_promotion,
+                          "paid-placement flag found in an unexpected place (under status); the API documents it as the top-level "
+                          "paidProductPlacementDetails part: check Paid promotion in Studio")
+    value = _dig(v, "paidProductPlacementDetails", "hasPaidProductPlacement")
+    if value is None:
+        if all(isinstance(v.get(k), dict) for k in ("snippet", "status", "contentDetails")):
+            value = False
+        else:
+            return _unchecked("paid_promotion", exp.paid_promotion,
+                              "paidProductPlacementDetails is not in the response and the response is incomplete, so absence "
+                              "cannot be read as false; check Paid promotion in Studio")
+    return _eq("paid_promotion", exp.paid_promotion, value, "paidProductPlacementDetails.hasPaidProductPlacement")
 
 
 def _check_language(exp: Expected, snippet: dict) -> Check:
@@ -410,15 +452,64 @@ def _check_duration(exp: Expected, iso: Optional[str]) -> Check:
     return _fail("duration", exp.duration_s, got, f"{iso} = {got}s but expected {exp.duration_s}s (+/-{DURATION_SLACK_S}s)")
 
 
-def _dhash(data: bytes) -> int:
+THUMB_MAD_MAX = 20      # mean absolute difference of 16x16 grayscale pictures, 0-255 scale
+THUMB_COLOR_MAX = 20    # per-channel difference of the mean colors, 0-255 scale
+THUMB_FLAT_STD = 8      # below this grayscale spread a picture is "flat": the dHash bits are noise, skip them
+
+
+def _dhash_pair(img) -> tuple:
+    """(horizontal, vertical) 64-bit difference hashes of an image (PIL, any mode)."""
     from PIL import Image
-    img = Image.open(io.BytesIO(data)).convert("L").resize((9, 8), Image.LANCZOS)
-    px = list(img.tobytes())
-    bits = 0
+    h = list(img.convert("L").resize((9, 8), Image.LANCZOS).tobytes())
+    hbits = 0
     for y in range(8):
         for x in range(8):
-            bits = (bits << 1) | (1 if px[y * 9 + x] > px[y * 9 + x + 1] else 0)
-    return bits
+            hbits = (hbits << 1) | (1 if h[y * 9 + x] > h[y * 9 + x + 1] else 0)
+    v = list(img.convert("L").resize((8, 9), Image.LANCZOS).tobytes())
+    vbits = 0
+    for y in range(8):
+        for x in range(8):
+            vbits = (vbits << 1) | (1 if v[y * 8 + x] > v[(y + 1) * 8 + x] else 0)
+    return hbits, vbits
+
+
+def compare_thumbnails(local: bytes, remote: bytes) -> tuple:
+    """(verdict, detail), verdict PASS | FAIL | UNCHECKED. PASS only when every sub-check passes:
+    mean color per channel (catches flat pictures that hash alike), 16x16 grayscale mean absolute difference, and,
+    for pictures with real structure, horizontal and vertical dHash distance <= THUMB_HAMMING_MAX.
+    Only 16:9 pictures are compared: a 4:3 hqdefault/default thumbnail carries letterbox bars, which would
+    skew every metric, so it is UNCHECKED (YouTube serves maxresdefault for a 1920x1080 upload)."""
+    from PIL import Image
+    a = Image.open(io.BytesIO(local))
+    b = Image.open(io.BytesIO(remote))
+    a.load()
+    b.load()
+    for name, im in (("local", a), ("YouTube", b)):
+        if abs(im.width / im.height - 16 / 9) > 0.03:
+            return "UNCHECKED", f"the {name} image is {im.width}x{im.height}, not 16:9 (letterboxed 4:3 thumbnail?)"
+    a, b = a.convert("RGB"), b.convert("RGB")
+    ga = list(a.convert("L").resize((16, 16), Image.LANCZOS).tobytes())
+    gb = list(b.convert("L").resize((16, 16), Image.LANCZOS).tobytes()
+              )
+    mad = sum(abs(x - y) for x, y in zip(ga, gb)) / 256
+    ma = a.resize((1, 1), Image.BOX).getpixel((0, 0))
+    mb = b.resize((1, 1), Image.BOX).getpixel((0, 0))
+    color = max(abs(x - y) for x, y in zip(ma, mb))
+
+    def std(g):
+        m = sum(g) / len(g)
+        return (sum((x - m) ** 2 for x in g) / len(g)) ** 0.5
+
+    parts = [f"mean-color diff {color} (max {THUMB_COLOR_MAX})", f"16x16 mean abs diff {mad:.1f} (max {THUMB_MAD_MAX})"]
+    ok = color <= THUMB_COLOR_MAX and mad <= THUMB_MAD_MAX
+    if std(ga) >= THUMB_FLAT_STD and std(gb) >= THUMB_FLAT_STD:
+        (h1, v1), (h2, v2) = _dhash_pair(a), _dhash_pair(b)
+        dh, dv = bin(h1 ^ h2).count("1"), bin(v1 ^ v2).count("1")
+        parts.append(f"dHash distance horizontal {dh}, vertical {dv} of 64 (max {THUMB_HAMMING_MAX})")
+        ok = ok and dh <= THUMB_HAMMING_MAX and dv <= THUMB_HAMMING_MAX
+    else:
+        parts.append("a picture is flat: dHash skipped, judged by color and difference only")
+    return ("PASS" if ok else "FAIL"), "; ".join(parts)
 
 
 def _check_thumbnail(exp: Expected, snippet: dict, http: HttpClient) -> Check:
@@ -439,14 +530,15 @@ def _check_thumbnail(exp: Expected, snippet: dict, http: HttpClient) -> Check:
     if resp.status != 200 or not resp.body or len(resp.body) > MAX_THUMB_BYTES:
         return _unchecked("thumbnail", str(exp.thumbnail), f"thumbnail not fetchable (HTTP {resp.status}); " + by_eye)
     try:
-        local = Path(exp.thumbnail).read_bytes()
-        d = bin(_dhash(local) ^ _dhash(resp.body)).count("1")
+        verdict, detail = compare_thumbnails(Path(exp.thumbnail).read_bytes(), resp.body)
     except Exception as e:  # missing file, not an image, Pillow absent
         return _unchecked("thumbnail", str(exp.thumbnail), f"cannot compare images ({type(e).__name__}); " + by_eye)
-    if d <= THUMB_HAMMING_MAX:
-        return _pass("thumbnail", str(exp.thumbnail), d, f"dHash distance {d} of 64 (max {THUMB_HAMMING_MAX})")
-    return _fail("thumbnail", str(exp.thumbnail), d,
-                 f"dHash distance {d} of 64 exceeds {THUMB_HAMMING_MAX}: the custom thumbnail is not the one on the video")
+    if verdict == "UNCHECKED":
+        return _unchecked("thumbnail", str(exp.thumbnail), f"{detail}; " + by_eye)
+    if verdict == "PASS":
+        return _pass("thumbnail", str(exp.thumbnail), detail, detail)
+    return _fail("thumbnail", str(exp.thumbnail), detail,
+                 f"{detail}: the custom thumbnail is not the one on the video")
 
 
 def _api_reasons(body: bytes) -> list:
@@ -488,7 +580,7 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
     guarded = http if isinstance(http, GuardedHttp) else GuardedHttp(http)
     headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
     url = f"{API_BASE}/videos?" + urlencode({
-        "part": "snippet,status,recordingDetails,contentDetails,localizations", "id": video_id})
+        "part": "snippet,status,recordingDetails,contentDetails,localizations,paidProductPlacementDetails", "id": video_id})
     resp = guarded("GET", url, headers)
     if resp.status != 200:
         msg = ""
@@ -498,12 +590,24 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
             pass
         raise VerifyError(scrub(f"videos.list answered HTTP {resp.status}: {msg}", [access_token]))
     try:
-        items = json.loads(resp.body.decode("utf-8")).get("items") or []
+        doc = json.loads(resp.body.decode("utf-8"))
     except ValueError:
         raise VerifyError("videos.list returned something that is not JSON")
+    items = doc.get("items") if isinstance(doc, dict) else None
+    if items is None:
+        raise VerifyError("videos.list answered with an unexpected shape (no items list)")
+    if not isinstance(items, list):
+        raise VerifyError("videos.list answered with an unexpected shape (items is not a list)")
     if not items:
         raise VerifyError(f"no video with id {video_id} is visible to this Google account (wrong id, or another channel)")
     v = items[0]
+    if not isinstance(v, dict) or any(k in v and not isinstance(v[k], dict) for k in
+                                      ("snippet", "status", "contentDetails", "recordingDetails")):
+        raise VerifyError("videos.list answered with an unexpected shape (a part is not an object)")
+    if v.get("id") != video_id:
+        raise VerifyError(f"videos.list returned video {scrub(str(v.get('id'))[:40])!r}, not the requested {video_id}; refusing to judge it")
+    if not isinstance(((v.get("snippet") or {}).get("thumbnails") or {}), dict):
+        raise VerifyError("videos.list answered with an unexpected shape (thumbnails is not an object)")
     sn, st = v.get("snippet") or {}, v.get("status") or {}
     cd = v.get("contentDetails") or {}
     rec = (v.get("recordingDetails") or {}).get("recordingDate")
@@ -537,7 +641,7 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
     if sd is None or mk is None:
         missing = "selfDeclaredMadeForKids" if sd is None else "madeForKids"
         add(_unchecked("made_for_kids", exp.made_for_kids, f"{missing} is not in the API response; check Audience in Studio"))
-    elif sd == exp.made_for_kids and mk == exp.made_for_kids:
+    elif sd is exp.made_for_kids and mk is exp.made_for_kids:
         add(_pass("made_for_kids", exp.made_for_kids, [sd, mk], f"selfDeclaredMadeForKids={sd} madeForKids={mk}"))
     else:
         add(_fail("made_for_kids", exp.made_for_kids, [sd, mk],
@@ -547,11 +651,12 @@ def check_video(exp: Expected, video_id: str, http: HttpClient, access_token: st
     add(_pass("age_restriction", exp.age_restricted, restricted, f"ytRating={rating!r}") if restricted == exp.age_restricted
         else _fail("age_restriction", exp.age_restricted, restricted, f"ytRating={rating!r}, expected age_restricted={exp.age_restricted}"))
     add(_bool_flag("ai_disclosure", exp.altered_content, st.get("containsSyntheticMedia"), "containsSyntheticMedia"))
-    add(_bool_flag("paid_promotion", exp.paid_promotion,
-                   _dig(st, "paidProductPlacementDetails", "hasPaidProductPlacement"),
-                   "hasPaidProductPlacement", absent_means=False))
+    add(_check_paid(exp, v))
     want_license = {"youtube": "youtube", "creative_commons": "creativeCommon"}.get(exp.license, exp.license)
-    add(_eq("license", want_license, st.get("license"), "status.license"))
+    if st.get("license") is None:
+        add(_unchecked("license", want_license, "status.license is not in the API response; check License in Studio"))
+    else:
+        add(_eq("license", want_license, st.get("license"), "status.license"))
     add(_bool_flag("embeddable", exp.allow_embedding, st.get("embeddable"), "status.embeddable"))
     add(_bool_flag("public_stats", True, st.get("publicStatsViewable"), "status.publicStatsViewable"))
     # visibility, state
@@ -605,6 +710,24 @@ def _setup_error(headline: str) -> AuthSetupError:
     return AuthSetupError(f"{headline}\n{SETUP_STEPS}")
 
 
+def _check_token_dir(directory: Path, *, fix: bool) -> None:
+    """The directory holding the token must be a real directory of ours that others cannot enter. With fix=True
+    (writing) a too-open one we own is tightened to 0700; reading only refuses."""
+    try:
+        st = os.lstat(directory)
+    except OSError as e:
+        raise AuthSetupError(f"cannot inspect the token directory {directory}: {e.strerror}")
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        raise AuthSetupError(f"{directory} must be a real directory (not a symlink); refusing to keep a token there.")
+    if st.st_uid != os.getuid():
+        raise AuthSetupError(f"the token directory {directory} is owned by another user; refusing it.")
+    if st.st_mode & 0o077:
+        if not fix:
+            raise AuthSetupError(f"the token directory {directory} is accessible to group/others "
+                                 f"(mode {stat.S_IMODE(st.st_mode):o}); refusing it. Fix with: chmod 700 {directory}")
+        os.chmod(directory, 0o700)
+
+
 def load_token(path: Path = TOKEN_PATH) -> dict:
     """Read the token file after refusing a symlink, a non-regular file, a file of another user, or one that
     group/world can read."""
@@ -624,6 +747,7 @@ def load_token(path: Path = TOKEN_PATH) -> dict:
     if st.st_mode & 0o077:
         raise AuthSetupError(f"{path} is readable by group/others (mode {stat.S_IMODE(st.st_mode):o}); refusing it. "
                              f"Fix with: chmod 600 {path}")
+    _check_token_dir(path.parent, fix=False)
     try:
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
         with os.fdopen(fd, "rb") as f:
@@ -640,9 +764,11 @@ def save_token(path: Path, data: dict) -> None:
     """Atomic 0600 write (temp file in the same 0700 directory, fsync, rename). Refuses a symlink target."""
     path = Path(path)
     parent = path.parent
-    if not parent.exists():
+    if not os.path.lexists(parent):
         parent.mkdir(parents=True, mode=0o700)
         os.chmod(parent, 0o700)
+    else:
+        _check_token_dir(parent, fix=True)
     try:
         if stat.S_ISLNK(os.lstat(path).st_mode):
             raise AuthSetupError(f"{path} is a symlink; refusing to write a token through it.")
@@ -723,15 +849,19 @@ def get_access_token(http: HttpClient, token_path: Path = TOKEN_PATH, client_pat
 
 
 class LoopbackListener:
-    """Receives Google's redirect on 127.0.0.1 (random port) during login. Not used by tests."""
+    """Receives Google's redirect on 127.0.0.1 (random port) during login. Only a redirect carrying this login's
+    state value is accepted; other requests (a local process probing the port) are answered and ignored."""
 
     def __init__(self) -> None:
         from http.server import BaseHTTPRequestHandler, HTTPServer
         from urllib.parse import parse_qs
         outer = self
         self.params: Optional[dict] = None
+        self.expected_state: Optional[str] = None
 
         class Handler(BaseHTTPRequestHandler):
+            timeout = 5  # a connection that stays silent cannot hold the login for longer than this
+
             def do_GET(self):  # noqa: N802
                 q = parse_qs(urlsplit(self.path).query)
                 body = b"Done. You can close this tab and return to the terminal."
@@ -740,7 +870,9 @@ class LoopbackListener:
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
-                if "code" in q or "error" in q:
+                # only the redirect for THIS login counts; any other local request is ignored
+                if ("code" in q or "error" in q) and outer.expected_state is not None \
+                        and q.get("state", [""])[0] == outer.expected_state:
                     outer.params = q
 
             def log_message(self, *a):  # keep the code out of any log line
@@ -748,6 +880,9 @@ class LoopbackListener:
 
         self._server = HTTPServer(("127.0.0.1", 0), Handler)
         self.redirect_uri = f"http://127.0.0.1:{self._server.server_address[1]}"
+
+    def set_expected_state(self, state: str) -> None:
+        self.expected_state = state
 
     def wait_for_redirect(self, timeout: float) -> dict:
         import time
@@ -784,6 +919,8 @@ def login(http: HttpClient, client_path: Optional[Path] = None, token_path: Path
         "client_id": cid, "redirect_uri": listener.redirect_uri, "response_type": "code", "scope": SCOPE,
         "access_type": "offline", "prompt": "consent", "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
+    if hasattr(listener, "set_expected_state"):
+        listener.set_expected_state(state)
     print("Opening the Google consent page (read-only YouTube access). If no browser opens, visit:")
     print(url)
     try:
@@ -826,7 +963,10 @@ def urllib_http(method: str, url: str, headers: Optional[dict] = None, body: Opt
         def redirect_request(self, *a, **k):
             return None
 
-    req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+    hdrs = dict(headers or {})
+    if urlsplit(url).netloc != "www.googleapis.com":  # a bearer token goes to the API host only
+        hdrs = {k: v for k, v in hdrs.items() if k.lower() != "authorization"}
+    req = urllib.request.Request(url, data=body, method=method, headers=hdrs)
     opener = urllib.request.build_opener(_NoRedirect)
     try:
         with opener.open(req, timeout=30) as r:
