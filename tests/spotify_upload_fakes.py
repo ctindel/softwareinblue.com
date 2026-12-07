@@ -187,7 +187,7 @@ class FakeSpotify:
             if self.polls_left <= 0 and self.auto_advance:
                 self.screen = "details"
                 self.url = f"https://creators.spotify.com/pod/show/{SHOW}/episode/wizard"
-            return f"Uploading your episode {max(0, 100 - self.polls_left)}%"
+            return f"Uploading your episode {max(0, 100 - self.polls_left)}% {self.body_extra}"
         return f"screen {self.screen} {self.post_text if self.screen == 'done' else ''} {self.body_extra}"
 
     @property
