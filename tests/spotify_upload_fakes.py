@@ -13,6 +13,7 @@ from scripts.podcast_lib import spotify_cloak_upload as up
 
 SHOW = up.SHOW_ID
 EP_ID = "1a2b3c4d5e6f7g8h9i0j1k"
+DRAFT_ID = "25LoMVTGSoy8eWxHSrtSo2"
 
 
 class FakeClock:
@@ -114,8 +115,6 @@ class Loc:
         el.files = str(path)
         if self.sel == up.FILE_INPUT:
             self.page.screen = "uploading"
-        if self.sel == up.COVER_INPUT:
-            self.page.crop_open = self.page.crop_dialog
 
     def evaluate(self, js, *a):
         self._one().selected = "select()" in js
@@ -129,7 +128,8 @@ class FakeSpotify:
                  crop_dialog=True, two_new_links=False, final_label="Schedule", draft_button=True,
                  mangle_title=False, auto_advance=True, post_click="done", unseen_next=False, desc_ok=True,
                  delete_button=True, clock=None, drift=None, list_href=True, alert_text=None,
-                 raise_after_click=False, transient_links=0, draft_on="details", row_status=None, dup_rows=False, body_extra=""):
+                 raise_after_click=False, transient_links=0, draft_on="details", art_changes=True, untitled_draft=False,
+                 resume_row_text="Untitled", resume_has_title=False, review_summary=False, upload_continues=0, row_status=None, dup_rows=False, body_extra=""):
         self.logged_in, self.schedule_on, self.date_inputs = logged_in, schedule_on, date_inputs
         self.upload_error, self.browser_tz, self.cover_input = upload_error, browser_tz, cover_input
         self.crop_dialog, self.two_new_links, self.final_label = crop_dialog, two_new_links, final_label
@@ -139,6 +139,11 @@ class FakeSpotify:
         self.list_href, self.alert_text, self.raise_after_click = list_href, alert_text, raise_after_click
         self.row_status, self.dup_rows, self.body_extra = row_status, dup_rows, body_extra
         self.transient_links, self.element_calls = transient_links, 0
+        self.art_changes, self.untitled_draft, self.resume_row_text = art_changes, untitled_draft, resume_row_text
+        self.resume_has_title, self.review_summary, self.upload_continues = resume_has_title, review_summary, upload_continues
+        self.art_src = "blob:old-art"
+        self.title_text = "Episode 46 | Jenny White | Strategic Account Director at Televerde"
+        self.polls_at_final = None
         self.final_clicked = None
         self.draft_on = draft_on
         self.url = "about:blank"
@@ -163,12 +168,18 @@ class FakeSpotify:
         self.gotos.append(url)
         self.url = url
         self.screen = "episodes" if self.logged_in else "login"
+        if url.endswith(f"/episode/{DRAFT_ID}/wizard"):
+            self.screen = "resume_wizard"
         if not self.logged_in:
             self.url = "https://accounts.spotify.com/login"
 
     def evaluate(self, js, *a):
         if "Intl" in js:
             return self.browser_tz
+        if "Episode art" in js:
+            return self.art_src
+        if "DRAFT_ROW" in js:
+            return self.resume_row_text if (self.untitled_draft and a and a[0] == DRAFT_ID) else None
         return f"/pod/show/{SHOW}/episode/{EP_ID}/details" if self.list_href and self._rows() else None
 
     def _rows(self):
@@ -181,12 +192,35 @@ class FakeSpotify:
     def locator(self, sel):
         return Loc(self, sel)
 
+    def expect_file_chooser(self):
+        page = self
+
+        class Chooser:
+            def set_files(self_, path):
+                page.uploads.append(("filechooser", str(path)))
+                page.crop_open = page.crop_dialog
+                if page.art_changes:
+                    page.art_src = "blob:new-art"
+
+        class Ctx:
+            value = Chooser()
+
+            def __enter__(self_):
+                return self_
+
+            def __exit__(self_, *a):
+                return False
+        return Ctx()
+
     def inner_text(self, sel):
         assert sel == "body"
         if self.raise_after_click and self.final_clicked:
             raise RuntimeError("Target page, context or browser has been closed")
         if self.screen == "episodes":
-            rows = "".join(f"{t}\n\t\n{st}\n\t\n12/8/26\n" for t, st in self._rows())
+            extra = [("Untitled", "Draft")] if self.untitled_draft else []
+            if getattr(self, "existing_title_row", False):
+                extra.append((self.title_text, "Published"))
+            rows = "".join(f"{t}\n\t\n{st}\n\t\n12/8/26\n" for t, st in extra + self._rows())
             return f"Episodes\n{rows}{self.body_extra}"
         if self.screen == "uploading":
             if self.upload_error:
@@ -196,7 +230,11 @@ class FakeSpotify:
                 self.screen = "details"
                 self.url = f"https://creators.spotify.com/pod/show/{SHOW}/episode/wizard"
             return f"Uploading your episode {max(0, 100 - self.polls_left)}% {self.body_extra}"
-        return f"screen {self.screen} {self.post_text if self.screen == 'done' else ''} {self.body_extra}"
+        if self.screen == "details" and self.upload_continues > 0:
+            self.upload_continues -= 1
+            return f"Details Uploading ({100 - self.upload_continues}%) About 5 seconds remaining {self.body_extra}"
+        summary = f" {self.title.value} {self.desc.value} " if self.screen == "review" and self.review_summary else ""
+        return f"screen {self.screen}{summary} {self.post_text if self.screen == 'done' else ''} {self.body_extra}"
 
     @property
     def post_text(self):
@@ -231,6 +269,7 @@ class FakeSpotify:
 
     def _final(self, what):
         def f():
+            self.polls_at_final = self.upload_continues
             self.submitted = what
             self.final_clicked = what
             if self.post_click == "redirect":  # auth redirect: nothing was created
@@ -272,6 +311,10 @@ class FakeSpotify:
                    'a[href$="/episode/wizard"]': main_links + [link()]}
         elif s == "wizard":
             els = {up.FILE_INPUT: [self.upload_in]}
+        elif s == "resume_wizard":
+            els = {up.FILE_INPUT: [self.upload_in]}
+            if self.resume_has_title:
+                els[up.TITLE] = [self.title]
         elif s == "uploading":
             els = {up.ALERT: [El(self.alert_text, kind="alert")]} if self.alert_text else {}
             els |= {up.NEXT: [El("Next", on_click=self._go("details"))]} if self.unseen_next else {}
@@ -281,7 +324,7 @@ class FakeSpotify:
                    up.DESC_TEXTAREA: [self.desc], up.EXPLICIT: [self.explicit_cb],
                    up.EXPLICIT_LABEL: [El("No", kind="label", on_click=self._toggle_explicit)]}
             if self.cover_input:
-                els[up.COVER_INPUT] = [self.cover]
+                els[up.COVER_CHANGE] = [El("Change")]
             if self.crop_open:
                 els[up.CROP_FINISH] = [El("Finish", on_click=lambda: setattr(self, "crop_open", False))]
             if self.schedule_on == "details":

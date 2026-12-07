@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 from scripts.podcast_lib import spotify_cloak_upload as up
 from scripts.podcast_lib.commands import publish_episode_spotify as cmd
 from scripts.podcast_lib.release import steps
-from tests.spotify_upload_fakes import EP_ID, FakeClock, FakeSpotify
+from tests.spotify_upload_fakes import DRAFT_ID, EP_ID, FakeClock, FakeSpotify
 
 ET = ZoneInfo("America/New_York")
 START = datetime(2026, 12, 7, 0, 0, tzinfo=ET)
@@ -33,7 +33,8 @@ def _private_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(up, "LOCK_PATH", tmp_path / "profile.lock")
 
 
-def drive(tmp_path, page=None, *, publish_at="default", clock=None, season=1, **page_kw):
+def drive(tmp_path, page=None, *, publish_at="default", clock=None, season=1, allow_no_cover=False, resume_id=None,
+          **page_kw):
     clock = clock or FakeClock(START)
     page = page or FakeSpotify(**page_kw)
     if publish_at == "default":
@@ -44,7 +45,8 @@ def drive(tmp_path, page=None, *, publish_at="default", clock=None, season=1, **
     cover.write_bytes(b"c")
     kw = dict(title=TITLE, description_html=HTML, number=46, season=season, video=video, cover=cover,
               publish_at=publish_at, now=clock.now, sleep=clock.sleep, log=lines.append,
-              stop_dir=tmp_path / "stops", set_description=page.set_description)
+              stop_dir=tmp_path / "stops", set_description=page.set_description,
+              allow_no_cover=allow_no_cover, resume_id=resume_id)
     try:
         result = up.upload_episode(page, **kw)
     except up.Stop as e:
@@ -158,21 +160,39 @@ def test_explicit_already_off_is_not_toggled(tmp_path):
     assert not any(sel == up.EXPLICIT_LABEL for sel, _ in page.clicks)
 
 
-def test_cover_is_uploaded_and_the_crop_dialog_confirmed(tmp_path):
+def test_cover_is_set_through_the_change_button_file_chooser_and_read_back(tmp_path):
+    # Live 2026-12-07: the wizard has no input#show-art-upload; the art has a Change button.
     page, _, _ = drive(tmp_path)
-    assert (up.COVER_INPUT, str(tmp_path / "c.png")) in page.uploads
-    assert page.crop_open is False and clicked(page, "Finish")
+    assert ("filechooser", str(tmp_path / "c.png")) in page.uploads
+    assert clicked(page, "Change") and clicked(page, "Finish")
+    assert page.crop_open is False and page.art_src == "blob:new-art"
 
 
-def test_missing_cover_input_stops_loudly(tmp_path):
+def test_cover_without_a_crop_dialog_is_fine_when_the_art_changed(tmp_path):
+    page, result, _ = drive(tmp_path, crop_dialog=False)
+    assert result["status"] == "success"
+
+
+def test_missing_change_button_stops_loudly(tmp_path):
     page, err, _ = drive(tmp_path, cover_input=False)
     assert isinstance(err, up.Stop) and "cover" in str(err)
     assert page.submitted is None
 
 
-def test_crop_dialog_that_never_appears_stops(tmp_path):
-    page, err, _ = drive(tmp_path, crop_dialog=False)
-    assert isinstance(err, up.Stop) and "cover" in str(err)
+def test_art_that_did_not_change_stops(tmp_path):
+    page, err, _ = drive(tmp_path, art_changes=False)
+    assert isinstance(err, up.Stop) and "cover" in str(err) and page.submitted is None
+
+
+def test_allow_no_cover_continues_with_a_loud_warning(tmp_path):
+    page, result, lines = drive(tmp_path, cover_input=False, allow_no_cover=True, publish_at=None)
+    assert result["status"] == "success" and result["cover"] == "NOT SET"
+    assert any("COVER NOT SET: set it by hand" in ln for ln in lines)
+
+
+def test_allow_no_cover_is_not_the_default(tmp_path):
+    page, err, _ = drive(tmp_path, cover_input=False, publish_at=None)
+    assert isinstance(err, up.Stop)
 
 
 # ---- waiting for the upload ------------------------------------------------------------------
@@ -483,7 +503,8 @@ def make_repo(tmp_path, monkeypatch, meta=None):
     return repo
 
 
-def run_main(tmp_path, monkeypatch, page, *, meta=None, publish_at="2026-12-07T10:00", clock=None, opened=None):
+def run_main(tmp_path, monkeypatch, page, *, meta=None, publish_at="2026-12-07T10:00", clock=None, opened=None,
+             extra=()):
     import contextlib
     make_repo(tmp_path, monkeypatch, meta)
     clock = clock or FakeClock(START)
@@ -500,6 +521,7 @@ def run_main(tmp_path, monkeypatch, page, *, meta=None, publish_at="2026-12-07T1
     argv = ["upload", "46", f"--video={video}", f"--cover={cover}", f"--stop-dir={tmp_path / 'stops'}"]
     if publish_at:
         argv.append(f"--publish-at={publish_at}")
+    argv += list(extra)
     import io as _io
     from contextlib import redirect_stderr, redirect_stdout
     out, err = _io.StringIO(), _io.StringIO()
@@ -649,6 +671,23 @@ def test_f4_draft_after_next_also_requires_the_readback(tmp_path):
     assert isinstance(err, up.Stop) and "readback" in str(err) and page.submitted is None
 
 
+def test_f4_a_review_screen_that_shows_title_and_description_text_counts_as_readback_for_a_draft(tmp_path):
+    # Live finding: the wizard's Review step is a summary, not inputs. The Details readback covered the fields and
+    # nothing is edited on the way, so the summary text must show the title and the description start.
+    page, result, _ = drive(tmp_path, publish_at=None, draft_on="review", review_summary=True)
+    assert result["mode"] == "draft"
+
+
+def test_f4_a_summary_that_lacks_the_title_still_stops(tmp_path):
+    page, err, _ = drive(tmp_path, publish_at=None, draft_on="review", review_summary=False)
+    assert isinstance(err, up.Stop) and page.submitted is None
+
+
+def test_the_draft_is_saved_only_after_the_upload_progress_text_is_gone(tmp_path):
+    page, result, _ = drive(tmp_path, publish_at=None, upload_continues=6)
+    assert result["mode"] == "draft" and page.polls_at_final == 0
+
+
 # F-15: narrow upload error detection --------------------------------------------------------------
 
 def test_f15_benign_words_mid_upload_do_not_stop_the_run(tmp_path):
@@ -716,3 +755,59 @@ def test_live_the_sidebar_create_link_is_not_a_second_new_episode_link(tmp_path)
     assert up.NEW_EPISODE.startswith("main ")
     page, result, _ = drive(tmp_path, publish_at=None)
     assert result["status"] == "success" and page.clicks[0][0] == up.NEW_EPISODE
+
+
+# ---- resume an existing empty draft (never a second episode) -------------------------------------
+
+def test_resume_opens_the_draft_wizard_verifies_it_and_never_clicks_new_episode(tmp_path):
+    page, result, _ = drive(tmp_path, publish_at=None, resume_id=DRAFT_ID, untitled_draft=True)
+    assert result["mode"] == "draft"
+    assert f"{up.SHOW_PREFIX}/episode/{DRAFT_ID}/wizard" in page.gotos
+    assert not any(sel == up.NEW_EPISODE for sel, _ in page.clicks)
+    assert page.uploads[0][0] == up.FILE_INPUT
+
+
+def test_resume_refuses_a_draft_that_is_not_untitled(tmp_path):
+    page, err, _ = drive(tmp_path, publish_at=None, resume_id=DRAFT_ID, untitled_draft=True,
+                         resume_row_text="Episode 46 | something else")
+    assert isinstance(err, up.Stop) and "Untitled" in str(err) and page.uploads == []
+
+
+def test_resume_refuses_an_id_that_is_not_in_the_list(tmp_path):
+    page, err, _ = drive(tmp_path, publish_at=None, resume_id=DRAFT_ID, untitled_draft=False)
+    assert isinstance(err, up.Stop) and page.uploads == []
+
+
+def test_resume_refuses_a_wizard_that_already_has_a_title_or_media(tmp_path):
+    page, err, _ = drive(tmp_path, publish_at=None, resume_id=DRAFT_ID, untitled_draft=True, resume_has_title=True)
+    assert isinstance(err, up.Stop) and "not empty" in str(err) and page.uploads == []
+
+
+def test_a_fresh_run_refuses_while_an_untitled_draft_exists_and_names_the_resume_option(tmp_path):
+    page, err, _ = drive(tmp_path, publish_at=None, untitled_draft=True)
+    assert isinstance(err, up.Stop) and "--resume-draft" in str(err)
+    assert not any(sel == up.NEW_EPISODE for sel, _ in page.clicks) and page.uploads == []
+
+
+def test_a_fresh_run_refuses_when_an_episode_with_this_title_already_exists(tmp_path):
+    page = FakeSpotify(body_extra="")
+    page.existing_title_row = True
+    page, err, _ = drive(tmp_path, page, publish_at=None)
+    assert isinstance(err, up.Stop) and "already" in str(err) and page.uploads == []
+
+
+def test_main_rejects_a_malformed_resume_id_before_anything_else(tmp_path, monkeypatch):
+    rc, _, err = run_main(tmp_path, monkeypatch, FakeSpotify(), publish_at=None, extra=["--resume-draft=../x"])
+    assert rc == 2 and "resume-draft" in err
+
+
+def test_the_command_passes_the_new_flags_through(monkeypatch):
+    seen = {}
+
+    class R:
+        returncode = 0
+    monkeypatch.setattr(cmd.subprocess, "run", lambda argv, env=None, **kw: seen.setdefault("argv", argv) and R())
+    app = typer.Typer()
+    app.command()(cmd.run)
+    CliRunner().invoke(app, ["46", "--video", "/v.mp4", "--resume-draft", DRAFT_ID, "--allow-no-cover"])
+    assert f"--resume-draft={DRAFT_ID}" in seen["argv"] and "--allow-no-cover" in seen["argv"]
