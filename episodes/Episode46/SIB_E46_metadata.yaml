@@ -42,10 +42,21 @@ episode:
     Televerde staffs its engagement centers with incarcerated women in the Arizona and Indiana Departments of Corrections. Jenny first came across the company while serving a sentence at Perryville Correctional Facility in Arizona, and she has since built her career in sales on the company''s team.
 
     '
-  links_mentioned: []
+  links_mentioned:
+  - 'Televerde: https://televerde.com'
   twitter_topic: how a human sales service competes with AI SDR tools and how AI is changing the SDR role  # INFERRED, needs review
-  show_notes: []
+  show_notes:
+  - heading: Televerde
+    urls:
+    - https://televerde.com
 youtube:
+  # Description parts (docs/podcast-episode-metadata.md): the hook and bio are the paragraphs of
+  # episode.long_description; the links are episode.links_mentioned.
+  intro_hook: 'How did a sales career start inside a prison call center, and what does it take to succeed selling a human service in a world full of AI?'
+  guest_bio: |-
+    Jenny White is a Strategic Account Director on the field sales team at Televerde, a B2B outsourced sales and marketing firm that provides strategic sales and marketing support, mostly for tech and SaaS companies. She has been with the company for seven years, including just over three on the sales team, after starting her career there as an SDR.
+
+    Televerde staffs its engagement centers with incarcerated women in the Arizona and Indiana Departments of Corrections. Jenny first came across the company while serving a sentence at Perryville Correctional Facility in Arizona, and she has since built her career in sales on the company's team.
   visibility: public
   comments: 'off'
   made_for_kids: false

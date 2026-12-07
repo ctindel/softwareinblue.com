@@ -50,6 +50,16 @@ YOUTUBE_FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "description_extra": ("text_list", ()),
 }
 
+# Description parts (see youtube_description.py). Not in YOUTUBE_FIELDS: they have no Studio setting of their own
+# and no channel default (the show-wide text is the top-level `youtube_description:` block of the defaults file).
+DESCRIPTION_FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "intro_hook": ("text", ()),
+    "guest_bio": ("text", ()),
+    "links_mentioned": ("links", ()),
+    "include_chapters": ("bool", ()),
+    "description_override": ("text", ()),
+}
+
 
 def _empty(v: Any) -> bool:
     return v is None or v == "" or v == []
@@ -69,6 +79,11 @@ def _check_field(key: str, kind: str, allowed: tuple[str, ...], v: Any) -> Optio
     if kind == "text_list":
         ok = isinstance(v, list) and all(_is_text(x) for x in v)
         return None if ok else f"{key}: must be a list of text, got {v!r}"
+    if kind == "links":
+        ok = isinstance(v, list) and all(
+            _is_text(x) or (isinstance(x, dict) and set(x) == {"label", "url"} and _is_text(x["label"])
+                            and _is_text(x["url"]) and x["url"].strip() and x["label"].strip()) for x in v)
+        return None if ok else (f"{key}: must be a list of 'Label: URL' text or {{label, url}} entries, got {v!r}")
     if kind == "lang":
         return None if _is_text(v) and _LANG.fullmatch(v) else f"{key}: must be a language tag like en-US, got {v!r}"
     if kind == "iso_offset":
@@ -121,12 +136,16 @@ def validate_metadata(data: Any, *, is_defaults: bool = False) -> list[str]:
             errors.append("youtube: must be a mapping")
         else:
             for k, v in yt.items():
-                if k not in YOUTUBE_FIELDS:
-                    errors.append(f"youtube.{k}: unknown key (known: {', '.join(YOUTUBE_FIELDS)})")
+                known = {**YOUTUBE_FIELDS, **DESCRIPTION_FIELDS}
+                if k not in known:
+                    errors.append(f"youtube.{k}: unknown key (known: {', '.join(known)})")
                 elif not _empty(v):
-                    kind, allowed = YOUTUBE_FIELDS[k]
+                    kind, allowed = known[k]
                     if (msg := _check_field(f"youtube.{k}", kind, allowed, v)):
                         errors.append(msg)
+    if is_defaults and "youtube_description" in data:
+        from .youtube_description import check_templates  # late: it imports this module
+        errors += check_templates(data["youtube_description"])
     errors += _validate_social(data.get("social"), data.get("clips"))
     return errors
 

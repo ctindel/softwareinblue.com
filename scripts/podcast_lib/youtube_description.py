@@ -1,0 +1,146 @@
+"""Render the YouTube description (and the Hugo episode page body) from the published show template.
+
+The template, the boilerplate sentence and the social block are show-wide text in episodes/_defaults.yaml
+(`youtube_description:`), edited in one place. The episode supplies only the hook, the guest bio and the links
+(see docs/podcast-episode-metadata.md). Placeholders are `{key}` as in posting.py, but strict: an unknown one is
+an error (posting.py renders it as `<TBD: key>`, which must never reach a published description).
+
+`render` returns the text and, per block, where it came from (the plan prints that). Raises DescriptionError
+(a ValueError) naming the key when a required part is missing.
+"""
+from __future__ import annotations
+
+import re
+import string
+from dataclasses import dataclass
+from typing import Any, Optional
+
+from . import episode_schema
+
+TEMPLATE_KEYS = ("template", "boilerplate_intro", "social_block", "links_mentioned_header")
+TEMPLATE_PLACEHOLDERS = ("intro_hook", "guest_bio", "boilerplate_intro", "social_block", "chapters_block",
+                         "links_mentioned_block")
+BOILERPLATE_PLACEHOLDERS = ("episode_number",)
+SHOW_WIDE = "show-wide (episodes/_defaults.yaml youtube_description."
+CHAPTERS_HEADER = "Chapters:"
+
+
+class DescriptionError(ValueError):
+    """The description cannot be built; the message names the key to fix."""
+
+
+@dataclass(frozen=True)
+class Rendered:
+    text: str
+    sources: tuple[tuple[str, str], ...]  # (block, where it came from), in template order
+
+
+def _fields(text: str) -> list[str]:
+    return [f for _, f, _, _ in string.Formatter().parse(text) if f is not None]
+
+
+def check_templates(block: Any) -> list[str]:
+    """Problems in the `youtube_description` mapping of the defaults file (empty list = valid)."""
+    if not isinstance(block, dict):
+        return ["youtube_description: must be a mapping"]
+    errors = [f"youtube_description.{k}: missing or not text" for k in TEMPLATE_KEYS
+              if not isinstance(block.get(k), str) or not block[k].strip()]
+    for k, allowed in (("template", TEMPLATE_PLACEHOLDERS), ("boilerplate_intro", BOILERPLATE_PLACEHOLDERS),
+                       ("social_block", ()), ("links_mentioned_header", ())):
+        if isinstance(block.get(k), str):
+            try:
+                bad = [f for f in _fields(block[k]) if f not in allowed]
+            except ValueError as e:
+                errors.append(f"youtube_description.{k}: bad placeholder syntax ({e})")
+                continue
+            errors += [f"youtube_description.{k}: unknown placeholder {{{f}}} (allowed: "
+                       f"{', '.join(allowed) or 'none'})" for f in bad]
+    return errors
+
+
+def _paragraphs(text: str) -> list[str]:
+    return [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
+
+
+def _hook_and_bio(meta: dict[str, Any]) -> tuple[str, str, str, str]:
+    """(hook, bio, hook source, bio source). Explicit youtube.* keys win; else split episode.long_description:
+    its first paragraph is the hook only when it is a question and more text follows."""
+    yt = meta.get("youtube") or {}
+    ep = meta.get("episode") or {}
+    hook = str(yt.get("intro_hook") or "").strip()
+    bio = str(yt.get("guest_bio") or "").strip()
+    paras = _paragraphs(str(ep.get("long_description") or ""))
+    derived_hook = derived_bio = ""
+    if paras:
+        if len(paras) > 1 and paras[0].endswith("?"):
+            derived_hook, derived_bio = paras[0], "\n\n".join(paras[1:])
+        else:
+            derived_bio = "\n\n".join(paras)
+    hook_src = "youtube.intro_hook" if hook else ""
+    if not hook and not bio:  # nothing explicit: take both from long_description
+        hook = derived_hook
+        hook_src = "derived: first paragraph of episode.long_description" if hook else ""
+    if bio:
+        bio_src = "youtube.guest_bio"
+    else:
+        bio = derived_bio
+        bio_src = "derived: episode.long_description after the hook" if bio else ""
+    return hook, bio, hook_src, bio_src
+
+
+def _link_lines(meta: dict[str, Any]) -> tuple[list[str], str]:
+    yt = meta.get("youtube") or {}
+    own, src = yt.get("links_mentioned"), "youtube.links_mentioned"
+    if not own:
+        own, src = (meta.get("episode") or {}).get("links_mentioned"), "episode.links_mentioned"
+    lines = []
+    for item in own or []:
+        lines.append(f"{item['label'].strip()}: {item['url'].strip()}" if isinstance(item, dict) else str(item).strip())
+    return [x for x in lines if x], src
+
+
+def _chapters(meta: dict[str, Any]) -> str:
+    chapters = meta.get("chapters") or []
+    if not (meta.get("youtube") or {}).get("include_chapters") or not chapters:
+        return ""
+    return "\n".join([CHAPTERS_HEADER] + [f"{c['timestamp']} - {c['title']}" for c in chapters])
+
+
+def render(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = None) -> Rendered:
+    yt = meta.get("youtube") or {}
+    override = str(yt.get("description_override") or "").strip()
+    if override:
+        return Rendered(override, (("description", "youtube.description_override"),))
+    number = (meta.get("episode") or {}).get("number")
+    if number in (None, ""):
+        raise DescriptionError("episode.number is missing: the boilerplate needs the episode number")
+    tpl = (defaults if defaults is not None else episode_schema.load_defaults()).get("youtube_description")
+    problems = check_templates(tpl)
+    if problems:
+        raise DescriptionError("; ".join(problems))
+    hook, bio, hook_src, bio_src = _hook_and_bio(meta)
+    if not bio:
+        raise DescriptionError("youtube.guest_bio is missing (and episode.long_description has no text to derive "
+                               "it from): the guest bio is required; ask the owner, do not invent it")
+    links, links_src = _link_lines(meta)
+    links_block = "\n\n".join([tpl["links_mentioned_header"].strip(), *links]) if links else ""
+    chapters = _chapters(meta)
+    values = {
+        "intro_hook": hook,
+        "guest_bio": bio,
+        "boilerplate_intro": tpl["boilerplate_intro"].format(episode_number=number).strip(),
+        "social_block": tpl["social_block"].strip(),
+        "chapters_block": chapters,
+        "links_mentioned_block": links_block,
+    }
+    text = re.sub(r"\n{3,}", "\n\n", tpl["template"].format_map(values)).strip()
+    where = {
+        "intro_hook": hook_src or "empty, omitted",
+        "guest_bio": bio_src,
+        "boilerplate_intro": SHOW_WIDE + "boilerplate_intro)",
+        "social_block": SHOW_WIDE + "social_block)",
+        "chapters_block": "youtube.include_chapters + chapters" if chapters else "empty, omitted (off by default)",
+        "links_mentioned_block": links_src if links else "empty, omitted",
+    }
+    order = [f for f in _fields(tpl["template"]) if f in where]
+    return Rendered(text, tuple((f, where[f]) for f in order))

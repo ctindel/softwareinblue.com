@@ -64,23 +64,39 @@ def test_ep44_labelled_links_and_plug_match_the_published_description():
 
 # ---- the episode-specific parts for Ep46 -------------------------------------------------------
 
-def test_ep46_has_its_number_in_the_boilerplate_and_no_empty_links_block():
+def test_ep46_has_its_number_in_the_boilerplate_and_no_chapters():
     text = render(load_meta(46)).text
     assert text.startswith("How did a sales career start inside a prison call center")
     assert 'Episode #46 of “Can I get that software in blue?”, a podcast by and for people' in text
     assert "Episode #45" not in text
-    assert "Links mentioned" not in text and "Chapters" not in text
-    assert text.endswith("https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2")
+    assert "Chapters" not in text and "TikTok" not in text
 
 
 def test_ep46_metadata_carries_the_youtube_parts_and_flags_what_the_owner_must_confirm():
     raw = (REPO / "episodes" / "Episode46" / "SIB_E46_metadata.yaml").read_text()
     yt = yaml.safe_load(raw)["youtube"]
     assert yt["intro_hook"].endswith("full of AI?") and "Jenny White" in yt["guest_bio"]
-    assert yt["links_mentioned"] == []
-    assert re.search(r"links_mentioned:.*#\s*needs owner input", raw)
-    assert re.search(r"needs owner confirmation[^\n]*seven years[^\n]*just over three", raw)
-    assert "seven years, including just over three on the sales team" in yt["guest_bio"]  # text unchanged
+    ep = yaml.safe_load(raw)["episode"]
+    assert ep["links_mentioned"] == ["Televerde: https://televerde.com"]  # labelled: Ep30/38/41/44 style
+    assert "needs owner" not in raw.split("youtube:", 1)[1].split("clips:")[0]  # the owner answered these
+    assert "seven years, including just over three on the sales team" in yt["guest_bio"]  # owner confirmed
+
+
+def test_ep46_description_ends_with_the_one_televerde_link_and_has_no_linkedin_profile_link():
+    text = render(load_meta(46)).text
+    assert text.endswith("Links mentioned in the episode:\n\nTeleverde: https://televerde.com")
+    assert "jenny-whitetv" not in text
+
+
+def test_hugo_page_body_and_youtube_description_are_the_same_text():
+    """Why: the published Ep43-45 pages carry the YouTube description as their body (hook, bio, boilerplate, social
+    block, links). One renderer feeds both so they cannot drift. (The front-matter Description is a separate,
+    shorter summary and is NOT part of this.)"""
+    from scripts.podcast_lib.release import pages
+    for n in (45, 46):
+        meta = load_meta(n)
+        page = pages.render_episode_page(meta, "AAAAAAAAAAA")
+        assert page.split("\n+++\n", 1)[1].rstrip("\n") == render(meta).text
 
 
 # ---- blocks: skipped, derived, required --------------------------------------------------------
@@ -225,7 +241,7 @@ def test_the_blocks_report_where_each_came_from():
     src = dict(r.sources)
     assert src["boilerplate_intro"].startswith("show-wide") and src["social_block"].startswith("show-wide")
     assert src["guest_bio"].startswith("derived") and src["links_mentioned_block"] == "episode.links_mentioned"
-    assert dict(render(load_meta(46)).sources)["links_mentioned_block"].startswith("empty")
+    assert dict(render(base_meta()).sources)["links_mentioned_block"].startswith("empty")
 
 
 # ---- schema ----------------------------------------------------------------------------------
