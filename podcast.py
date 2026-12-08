@@ -5,43 +5,44 @@ from __future__ import annotations
 from pathlib import Path
 
 import typer
-from dotenv import load_dotenv
+from scripts.podcast_lib.secrets_env import load_nonsecret_env
 
 # Load secrets from scripts/podcast_lib/.env (HF_TOKEN, etc.) before
 # importing any module that reads from os.environ at import time.
 # Existing env vars take precedence — supplying HF_TOKEN at the shell
 # always wins over the dotenv file.
 _ENV_PATH = Path(__file__).resolve().parent / "scripts" / "podcast_lib" / ".env"
-load_dotenv(_ENV_PATH, override=False)
+load_nonsecret_env(_ENV_PATH)
 
 from scripts.podcast_lib.commands import (
-    batch_titles,
     chapters,
+    clip_thumbnail,
+    clips,
     describe,
-    import_clips,
     label,
     linkedin,
     moments,
     posts,
     publish_clip_socials,
     publish_clip_youtube,
-    publish_episode_socials,
     publish_episode_spotify,
     publish_episode_youtube,
+    publish_site_assets,
+    quotes,
     status,
     subtitle,
-    subtitle_clip,
+    sync_assets,
     thumbnail,
-    thumbnail_clip,
     transcribe,
-    transcribe_clip,
-    validate,
+    verify_youtube,
 )
+from scripts.podcast_lib.release.cli import app as release_app
 
 
 app = typer.Typer(
     help="Post-production for the 'Can I Get That Software in Blue?' podcast.",
     no_args_is_help=True,
+    pretty_exceptions_show_locals=False,  # a traceback must not print local variables (they can hold a key)
 )
 
 app.command("transcribe")(transcribe.run)
@@ -53,18 +54,18 @@ app.command("thumbnail")(thumbnail.run)
 app.command("describe")(describe.run)
 app.command("linkedin")(linkedin.run)
 app.command("chapters")(chapters.run)
+app.command("clips")(clips.run)
+app.command("quotes")(quotes.run)
+app.command("clip-thumbnail")(clip_thumbnail.run)
 app.command("posts")(posts.run)
 app.command("publish-episode-spotify")(publish_episode_spotify.run)
 app.command("publish-episode-youtube")(publish_episode_youtube.run)
-app.command("publish-episode-socials")(publish_episode_socials.run)
 app.command("publish-clip-youtube")(publish_clip_youtube.run)
 app.command("publish-clip-socials")(publish_clip_socials.run)
-app.command("batch-titles")(batch_titles.run)
-app.command("import-clips")(import_clips.run)
-app.command("transcribe-clip")(transcribe_clip.run)
-app.command("subtitle-clip")(subtitle_clip.run)
-app.command("thumbnail-clip")(thumbnail_clip.run)
-app.command("validate")(validate.run)
+app.command("sync-assets")(sync_assets.command)
+app.command("publish-site-assets")(publish_site_assets.run)
+app.command("verify-youtube")(verify_youtube.run)
+app.add_typer(release_app, name="release")
 
 
 if __name__ == "__main__":

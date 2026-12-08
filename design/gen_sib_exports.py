@@ -7,12 +7,14 @@ browser. Deterministic, fast, no Chrome version surprises.
 Layout primitives (text panels, photo circles, magazine splits, whimsical
 balloon backdrops) are implemented directly in Pillow draw calls.
 
-Per-episode artifacts (under hugosite/ so Hugo can serve them directly):
-  hugosite/static/img/episode/Episode<N>/
-      headshots/<slug>-nobg.png
-      illustrations/SIB_E<N>_Balloon_no_overlay.png
-      illustrations/SIB_E<N>_Balloon_with_overlay.png
-      <variant>/<size>.png
+Inputs (tracked, under hugosite/static/img/episode/Episode<N>/):
+  headshots/<slug>-nobg.png
+  illustrations/SIB_E<N>_Balloon_no_overlay.png
+  illustrations/SIB_E<N>_Balloon_with_overlay.png
+
+Outputs (gitignored, under design/generated/Episode<N>/):
+  <variant>/<size>.png
+  `podcast publish-site-assets N` copies the two images the site links into the tracked tree.
 
 Usage:
   python3 design/gen_sib_exports.py [EPISODE_NUM] [GUEST_SLUG]
@@ -34,22 +36,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 # half-episode interludes. EPISODE_ID is the canonical string used in folder
 # and filename slots ("01", "23", "23.5", "45"); EPISODE_DISPLAY is the
 # human-facing form rendered onto thumbnails ("EPISODE #1", "#23.5", etc).
-# Parse positional args and optional --flags.
-# Usage: gen_sib_exports.py EPISODE_NUM GUEST_SLUG [--tagline TEXT]
-#                           [--tagline-highlight TEXT] [--out-dir PATH]
-import argparse as _ap
-_parser = _ap.ArgumentParser(add_help=False)
-_parser.add_argument("ep", nargs="?", default="45")
-_parser.add_argument("guest", nargs="?", default="robertakang")
-_parser.add_argument("--tagline", default=None,
-                     help="Override tagline (instead of reading from YAML)")
-_parser.add_argument("--tagline-highlight", default=None,
-                     help="Override highlight phrases (pipe-delimited)")
-_parser.add_argument("--out-dir", default=None,
-                     help="Override output directory")
-_args = _parser.parse_args()
-
-_ep_arg = _args.ep
+_ep_arg = sys.argv[1] if len(sys.argv) > 1 else "45"
 try:
     _ep_int = int(_ep_arg)
     EPISODE_ID = f"{_ep_int:02d}"
@@ -59,14 +46,20 @@ except ValueError:
     EPISODE_ID = _ep_arg                  # e.g. "23.5"
     EPISODE_DISPLAY = _ep_arg
     EPISODE_NUM = _ep_arg                 # str when non-int
-GUEST_SLUG = _args.guest
+GUEST_SLUG = sys.argv[2] if len(sys.argv) > 2 else "robertakang"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))  # the folder rule lives in scripts/podcast_lib/config.py
+from scripts.podcast_lib.config import generated_dir  # noqa: E402
+# _hl_re is the one highlight matcher, shared with the loader's warning (see highlight_pattern).
+from scripts.podcast_lib.episode_meta import highlight_pattern as _hl_re, load_episode_meta  # noqa: E402
+from scripts.podcast_lib.render_names import render_filename  # noqa: E402
+
+# Tracked inputs (headshot, balloon illustrations) stay in the site tree.
 EPISODE_DIR = REPO_ROOT / "hugosite" / "static" / "img" / "episode" / f"Episode{EPISODE_ID}"
-# Variant subdirectories live directly under EPISODE_DIR (no thumbnails/
-# wrapper) so Hugo can reference e.g. img/episode/Episode44/w1/podcast-cover.png
-# directly from front-matter and templates.
-OUT_DIR = Path(_args.out_dir) if _args.out_dir else EPISODE_DIR
+# Renders go to the gitignored design/generated/ folder, one directory per variant. Only the two images the
+# site links are copied into the tracked tree, by `podcast publish-site-assets`.
+OUT_DIR = generated_dir(EPISODE_ID, REPO_ROOT)
 
 PHOTO_SRC = EPISODE_DIR / "headshots" / f"{GUEST_SLUG}-nobg.png"
 BALLOON_NO_SRC = EPISODE_DIR / "illustrations" / f"SIB_E{EPISODE_ID}_Balloon_no_overlay.png"
@@ -154,55 +147,21 @@ GUEST_NAME, GUEST_TITLE, GUEST_TITLE_SHORT = _read_guest_meta(GUEST_SLUG)
 print(f"Guest: {GUEST_NAME!r} / {GUEST_TITLE!r}")
 
 
-def _read_episode_tagline() -> tuple[str, list[str]]:
-    """Pull the provocative quote + highlight phrase(s) from the SIB episode
-    metadata YAML at episodes/Episode<NN>/SIB_E<NN>_metadata.yaml. This is
-    the canonical home of all SIB-internal episode metadata — never the
-    Hugo .md frontmatter. Falls back to placeholder if missing so the
-    `print` below makes it obvious.
-
-    The `tagline_highlight` field accepts a single phrase ("optionality")
-    OR a pipe-delimited list of phrases ("Cloudflare|threats") — every
-    case-insensitive whole-phrase match in the tagline is rendered with the
-    highlight treatment (red box for diary, color+underline for face-forward,
-    etc.). Empty string → no highlights."""
-    yaml_path = (
-        REPO_ROOT / "episodes"
-        / f"Episode{EPISODE_ID}"
-        / f"SIB_E{EPISODE_ID}_metadata.yaml"
-    )
-    # CLI overrides take precedence over YAML.
-    if _args.tagline:
-        tagline = _args.tagline
-        highlights = []
-        if _args.tagline_highlight:
-            highlights = [p.strip() for p in _args.tagline_highlight.split('|') if p.strip()]
-        return tagline, highlights
-
-    tagline = ""
-    highlights: list[str] = []
-    if yaml_path.exists():
-        text = yaml_path.read_text()
-        # Match both quoted and unquoted YAML tagline values.
-        tm = re.search(r'^\s+tagline:\s*"([^"]+)"', text, re.MULTILINE)
-        if not tm:
-            tm = re.search(r'^\s+tagline:\s+(.+)$', text, re.MULTILINE)
-        hm = re.search(r'^\s+tagline_highlight:\s*"?([^"\n]*)"?', text, re.MULTILINE)
-        if tm:
-            tagline = tm.group(1).strip()
-        if hm:
-            raw = hm.group(1).strip()
-            highlights = [p.strip() for p in raw.split('|') if p.strip()]
-    if not tagline:
-        raise SystemExit(
-            f"BLOCKED: No tagline found in {yaml_path}. "
-            "Every episode/clip must have a tagline — thumbnail generation "
-            "cannot proceed without one. Pass --tagline on the CLI or add "
-            "'tagline: \"Your quote here\"' to the episode metadata YAML."
-        )
-    return tagline, highlights
-
-QUOTE_TAGLINE, QUOTE_HIGHLIGHTS = _read_episode_tagline()
+# The provocative quote + highlight phrase(s) come from episodes/Episode<NN>/SIB_E<NN>_metadata.yaml,
+# the canonical home of SIB-internal episode metadata (never the Hugo .md frontmatter). A missing or
+# empty tagline raises here, so no variant renders a placeholder.
+# Enforced by test_missing_or_empty_tagline_fails_loudly (tests/test_episode_meta.py).
+# `tagline_highlight` takes one phrase or a pipe-delimited list; each whole-phrase match in the tagline
+# (_hl_re, case-insensitive) gets the highlight treatment (red or cornflower box for diary, color+underline for face-forward).
+EPISODE_META = load_episode_meta(
+    REPO_ROOT / "episodes" / f"Episode{EPISODE_ID}" / f"SIB_E{EPISODE_ID}_metadata.yaml",
+    expected_number=EPISODE_DISPLAY,
+)
+QUOTE_TAGLINE = EPISODE_META.tagline
+# Optional red pill top-left on D1/D2 (youtube.thumbnail_badge, e.g. "NEW" or "EP 46"); "" = no pill.
+# Pinned by tests/test_thumbnail_badge.py.
+BADGE_TEXT = EPISODE_META.thumbnail_badge
+QUOTE_HIGHLIGHTS = list(EPISODE_META.highlights)
 QUOTE_FULL_TEXT = f'"{QUOTE_TAGLINE}"'
 print(f"Tagline: {QUOTE_FULL_TEXT}   highlights={QUOTE_HIGHLIGHTS!r}")
 
@@ -213,8 +172,7 @@ def _highlight_match_spans() -> list[tuple[int, int]]:
     spans overlap (later one is dropped)."""
     spans: list[tuple[int, int]] = []
     for phrase in QUOTE_HIGHLIGHTS:
-        for m in re.finditer(r'\b' + re.escape(phrase) + r'\b',
-                              QUOTE_TAGLINE, re.IGNORECASE):
+        for m in _hl_re(phrase).finditer(QUOTE_TAGLINE):
             spans.append((m.start(), m.end()))
     # Sort by start, drop any overlapping with an earlier kept span.
     spans.sort()
@@ -1338,7 +1296,8 @@ def render_whimsical(variant, w, h):
 # backdrop with a dark scrim under the text. Wide + banner use a split
 # layout: text-left (~58%), photo cover-fit on the right (~42%). The
 # tagline is broken into 3-5 short lines and the configured highlight word
-# gets a solid colored block behind it (red for D1, cornflower for D2).
+# gets a solid colored block behind it (red for D1, cornflower for D2). Only D2 is ever published
+# (owner, 2026-12-07); the file names carry the color (scripts/podcast_lib/render_names.py).
 
 def _diary_palette(variant):
     return DIARY_RED if variant == "d1" else CORN
@@ -1401,7 +1360,7 @@ def _draw_diary_line(draw, xy, line, fnt, hl_phrases, hl_color, text_color,
         def overlaps(s, e):
             return any(not (e <= ps or s >= pe) for ps, pe in painted_spans)
         for phrase in hl_phrases:
-            m_full = re.search(r'\b' + re.escape(phrase) + r'\b', line, re.IGNORECASE)
+            m_full = _hl_re(phrase).search(line)
             if m_full and not overlaps(m_full.start(), m_full.end()):
                 _diary_paint_rect(draw, x, y, line, fnt,
                                   m_full.start(), m_full.end(),
@@ -1409,7 +1368,7 @@ def _draw_diary_line(draw, xy, line, fnt, hl_phrases, hl_color, text_color,
                 painted_spans.append((m_full.start(), m_full.end()))
             else:
                 for word in phrase.split():
-                    m = re.search(r'\b' + re.escape(word) + r'\b', line, re.IGNORECASE)
+                    m = _hl_re(word).search(line)
                     if m and not overlaps(m.start(), m.end()):
                         _diary_paint_rect(draw, x, y, line, fnt,
                                           m.start(), m.end(),
@@ -1455,16 +1414,19 @@ def render_diary(variant, w, h):
         avail_w = text_w - 2 * pad_h
         draw = ImageDraw.Draw(canvas)
 
-        # NEW badge top-left
-        badge_size = max(round(11 * s), 9)
-        f_badge = font(HN_BLACK, badge_size)
-        b_w, b_h = text_size(draw, "NEW", f_badge)
-        bpx = max(round(7 * s), 4); bpy = max(round(4 * s), 3)
-        rounded_rect_fill(canvas,
-                          (pad_h, pad_v, pad_h + b_w + 2*bpx, pad_v + b_h + 2*bpy),
-                          radius=max(round(4*s), 3), fill=DIARY_RED)
-        draw.text((pad_h + bpx, pad_v + bpy), "NEW", font=f_badge, fill=WHITE, anchor="lt")
-        badge_bottom = pad_v + b_h + 2*bpy
+        # Optional badge top-left (only when youtube.thumbnail_badge is set)
+        badge_bottom = pad_v
+        if BADGE_TEXT:
+            badge_size = max(round(11 * s), 9)
+            f_badge = font(HN_BLACK, badge_size)
+            b_w, b_h = text_size(draw, BADGE_TEXT, f_badge)
+            bpx = max(round(7 * s), 4)
+            bpy = max(round(4 * s), 3)
+            rounded_rect_fill(canvas,
+                              (pad_h, pad_v, pad_h + b_w + 2*bpx, pad_v + b_h + 2*bpy),
+                              radius=max(round(4*s), 3), fill=DIARY_RED)
+            draw.text((pad_h + bpx, pad_v + bpy), BADGE_TEXT, font=f_badge, fill=WHITE, anchor="lt")
+            badge_bottom = pad_v + b_h + 2*bpy
 
         # Footer (small wordmark + ep#) at bottom
         title_size = max(round(11 * s), 9)
@@ -1532,11 +1494,15 @@ def render_diary(variant, w, h):
     pad_v = max(round(18 * s), 12)
     avail_w = w - 2 * pad_h
 
-    # NEW badge measurement (paint after scrim so it stays on top of the photo).
-    badge_size = max(round(13 * s), 10)
-    f_badge = font(HN_BLACK, badge_size)
-    b_w, b_h = text_size(draw, "NEW", f_badge)
-    bpx = max(round(8 * s), 5); bpy = max(round(5 * s), 3)
+    # Optional badge measurement (painted after the scrim so it stays on top of the photo).
+    badge_reserve = 0   # vertical space the pill takes at the top; 0 when there is no pill
+    if BADGE_TEXT:
+        badge_size = max(round(13 * s), 10)
+        f_badge = font(HN_BLACK, badge_size)
+        b_w, b_h = text_size(draw, BADGE_TEXT, f_badge)
+        bpx = max(round(8 * s), 5)
+        bpy = max(round(5 * s), 3)
+        badge_reserve = b_h + 2*bpy + max(round(16*s), 10)
 
     # Footer fonts (compute first so we know how much room is left for text)
     title_size = max(round(13 * s), 10)
@@ -1558,7 +1524,7 @@ def render_diary(variant, w, h):
 
     max_line_size = round((72 if kind == "vertical" else 58) * s)
     line_size = max(max_line_size, 24)
-    avail_v = foot_y - text_gap_to_footer - (pad_v + b_h + 2*bpy + max(round(16*s), 10))
+    avail_v = foot_y - text_gap_to_footer - (pad_v + badge_reserve)
     while line_size > 18:
         f_line = font(HN_BLACK, line_size)
         ascent, descent = f_line.getmetrics()
@@ -1591,11 +1557,12 @@ def render_diary(variant, w, h):
         _diary_scrim(w, h - scrim_top, fade_h=solid_top_y - scrim_top),
         (0, scrim_top))
 
-    # NEW badge — painted after scrim so it always sits on top.
-    rounded_rect_fill(canvas,
-                      (pad_h, pad_v, pad_h + b_w + 2*bpx, pad_v + b_h + 2*bpy),
-                      radius=max(round(4*s), 3), fill=DIARY_RED)
-    draw.text((pad_h + bpx, pad_v + bpy), "NEW", font=f_badge, fill=WHITE, anchor="lt")
+    # Optional badge — painted after scrim so it always sits on top.
+    if BADGE_TEXT:
+        rounded_rect_fill(canvas,
+                          (pad_h, pad_v, pad_h + b_w + 2*bpx, pad_v + b_h + 2*bpy),
+                          radius=max(round(4*s), 3), fill=DIARY_RED)
+        draw.text((pad_h + bpx, pad_v + bpy), BADGE_TEXT, font=f_badge, fill=WHITE, anchor="lt")
 
     hl_pad_x = max(round(line_size * 0.18), 4)
     line_advance = font_h + 2 * hl_pad_y + line_gap
@@ -1636,18 +1603,18 @@ def render(variant, w, h):
 
 RENDER_TARGETS = [
     ("thumbnail-youtube-1920x1080", 1920, 1080),
-    # ("banner-youtube-2560x1440",    2560, 1440),
-    # ("banner-twitter-1500x500",     1500,  500),
-    # ("banner-facebook-851x315",      851,  315),
-    # ("banner-linkedin-1128x191",    1128,  191),
+    ("banner-youtube-2560x1440",    2560, 1440),
+    ("banner-twitter-1500x500",     1500,  500),
+    ("banner-facebook-851x315",      851,  315),
+    ("banner-linkedin-1128x191",    1128,  191),
     ("podcast-cover-3000x3000",     3000, 3000),
     ("short-tiktok-1080x1920",      1080, 1920),
 ]
 PROFILE_PIC_SIZES = [
-    # ("profilepic-twitter-400x400",   400),
-    # ("profilepic-instagram-320x320", 320),
-    # ("profilepic-tiktok-200x200",    200),
-    # ("profilepic-facebook-170x170",  170),
+    ("profilepic-twitter-400x400",   400),
+    ("profilepic-instagram-320x320", 320),
+    ("profilepic-tiktok-200x200",    200),
+    ("profilepic-facebook-170x170",  170),
 ]
 COVER_KEY = "podcast-cover-3000x3000"
 
@@ -1656,22 +1623,22 @@ def render_one(variant, name, w, h):
     img = render(variant, w, h).convert("RGB")
     if img.size != (w, h):
         raise RuntimeError(f"{variant}/{name}: got {img.size}, expected {(w,h)}")
-    out = OUT_DIR / variant / f"{name}.png"
+    out = OUT_DIR / variant / render_filename(variant, name)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, format="PNG", optimize=True)
-    print(f"  {variant}/{name}.png  ({out.stat().st_size:,} bytes)")
+    print(f"  {variant}/{out.name}  ({out.stat().st_size:,} bytes)")
 
 
 def make_profile_pics(variant):
-    cover = OUT_DIR / variant / f"{COVER_KEY}.png"
+    cover = OUT_DIR / variant / render_filename(variant, COVER_KEY)
     if not cover.exists():
         print(f"  SKIP profile pics for {variant}: cover missing")
         return
     with Image.open(cover) as src:
         for name, sz in PROFILE_PIC_SIZES:
-            out = OUT_DIR / variant / f"{name}.png"
+            out = OUT_DIR / variant / render_filename(variant, name)
             src.resize((sz, sz), Image.LANCZOS).save(out, format="PNG")
-            print(f"  {variant}/{name}.png  ({out.stat().st_size:,} bytes, downscaled)")
+            print(f"  {variant}/{out.name}  ({out.stat().st_size:,} bytes, downscaled)")
 
 
 if __name__ == "__main__":

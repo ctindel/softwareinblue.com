@@ -8,20 +8,22 @@ episode:
   tagline: "Champagne pours from the skies"
   tagline_highlight: "Champagne pours"
 
-  long_description: >-
-    Your hosts Steve Mayzak and Chad Tindel are joined by serial
-    entrepreneur and stock market investor Kyle Schroeder to break
-    down the latest DraftKings 10K filing and recent earnings call.
-    Then Nick Drost, a Senior Director of Sales Engineering and
-    Solution Architecture at Elastic, joins the show to discuss how
-    to apply what was learned from the DraftKings 10K breakdown when
-    approaching a sales motion with a customer.
-
-
-    The crew also covers a range of recent tech news topics — new
-    Clubhouse competitors, NFTs being lost, China's new digital yuan,
-    and Apple removing items from Apple Maps at the request of the
-    Chinese government.
+  # Episode-specific paragraphs that follow the boilerplate intro and
+  # precede the follow/subscribe links in the rendered description.
+  description_paragraphs:
+    - >-
+      Your hosts Steve Mayzak and Chad Tindel are joined by serial
+      entrepreneur and stock market investor Kyle Schroeder to break
+      down the latest DraftKings 10K filing and recent earnings call.
+      Then Nick Drost, a Senior Director of Sales Engineering and
+      Solution Architecture at Elastic, joins the show to discuss how
+      to apply what was learned from the DraftKings 10K breakdown when
+      approaching a sales motion with a customer.
+    - >-
+      The crew also covers a range of recent tech news topics — new
+      Clubhouse competitors, NFTs being lost, China's new digital yuan,
+      and Apple removing items from Apple Maps at the request of the
+      Chinese government.
 
   show_notes:
     - heading: "DraftKings 10K and recent earnings"

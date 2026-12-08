@@ -12,7 +12,6 @@ hugosite/themes
 hugosite/.hugo_build.lock
 
 # Python
-.venv/
 __pycache__/
 *.egg-info/
 .pytest_cache/
@@ -24,42 +23,45 @@ __pycache__/
 
 # Per-episode artifacts (audio + transcripts; large + per-machine)
 Episode*/artifacts/
-episodes/*/artifacts/
-
-# Video files (large, delivered by producer)
-*.mp4
-*.MP4
-*.mov
-*.MOV
-
-# Thumbnail variants we don't keep in repo (only w1, c1, d2 are committed)
-# These can be regenerated from design/gen_sib_exports.py
-hugosite/static/img/episode/*/a1/
-hugosite/static/img/episode/*/a2/
-hugosite/static/img/episode/*/a3/
-hugosite/static/img/episode/*/a1w/
-hugosite/static/img/episode/*/a2w/
-hugosite/static/img/episode/*/a3w/
-hugosite/static/img/episode/*/c2/
-hugosite/static/img/episode/*/c3/
-hugosite/static/img/episode/*/d1/
-hugosite/static/img/episode/*/w2/
-hugosite/static/img/episode/*/headshots/
-hugosite/static/img/episode/*/illustrations/
-
-# Clip thumbnails: only d2 kept
-hugosite/static/img/episode/*/Clip*/a1/
-hugosite/static/img/episode/*/Clip*/a2/
-hugosite/static/img/episode/*/Clip*/a3/
-hugosite/static/img/episode/*/Clip*/a1w/
-hugosite/static/img/episode/*/Clip*/a2w/
-hugosite/static/img/episode/*/Clip*/a3w/
-hugosite/static/img/episode/*/Clip*/c1/
-hugosite/static/img/episode/*/Clip*/c2/
-hugosite/static/img/episode/*/Clip*/c3/
-hugosite/static/img/episode/*/Clip*/d1/
-hugosite/static/img/episode/*/Clip*/w1/
-hugosite/static/img/episode/*/Clip*/w2/
 
 # Brainstorming visual companion (transient mockups)
 .superpowers/
+
+# Release engine (podcast release ...): per-episode state, event log, retro snapshots and run logs.
+# They hold facts and bookkeeping, never meant for git.
+episodes/*/*_release_state.json
+episodes/*/*.events.jsonl
+episodes/*/*.retro_before/
+**/release/Episode*/
+
+# Secrets: block all env files at any depth (.env itself is already ignored above).
+# Templates (*.env.example) are re-allowed below.
+.env.*
+*.env
+**/.env
+**/.env.*
+**/*.env
+!.env.example
+!**/.env.example
+!*.env.example
+!**/*.env.example
+
+# Generated episode design variants (regenerable; backed up outside the repo)
+hugosite/static/img/episode/Episode*/a1/
+hugosite/static/img/episode/Episode*/a1w/
+hugosite/static/img/episode/Episode*/a2/
+hugosite/static/img/episode/Episode*/a2w/
+hugosite/static/img/episode/Episode*/a3/
+hugosite/static/img/episode/Episode*/a3w/
+hugosite/static/img/episode/Episode*/c1/
+hugosite/static/img/episode/Episode*/c2/
+hugosite/static/img/episode/Episode*/c3/
+hugosite/static/img/episode/Episode*/d1/
+hugosite/static/img/episode/Episode*/d2/
+hugosite/static/img/episode/Episode*/w2/
+hugosite/static/img/episode/Episode*/clips/
+hugosite/static/img/episode/Episode*/index.html
+hugosite/static/img/episode/Episode*/w1/*
+!hugosite/static/img/episode/Episode*/w1/podcast-cover-3000x3000.png
+!hugosite/static/img/episode/Episode*/w1/profilepic-instagram-320x320.png
+design/generated/

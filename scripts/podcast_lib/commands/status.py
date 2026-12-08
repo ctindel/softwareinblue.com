@@ -5,9 +5,12 @@ import json
 
 import typer
 from rich.console import Console
+from rich.text import Text
 from rich.table import Table
 
-from ..config import ArtifactPaths, episode_number_from_folder, latest_run_dir
+from ..config import (
+    ArtifactPaths, ArtifactsBaseError, episode_number_from_folder, latest_run_dir,
+)
 from ..episode import EpisodeError, resolve_episode_folder
 from ..progress import fmt_progress_line
 
@@ -20,7 +23,11 @@ def run(episode: str = typer.Argument(...)) -> None:
     except (EpisodeError, ValueError) as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(2)
-    run_dir = latest_run_dir(episode_num)
+    try:
+        run_dir = latest_run_dir(episode_num)
+    except ArtifactsBaseError as e:
+        console.print(Text(str(e), style="red"))
+        raise typer.Exit(2)
     if run_dir is None:
         console.print(f"[yellow]No transcribe runs yet for Episode {episode_num} "
                       f"(under /tmp/sib/artifacts/Episode{episode_num}/).[/yellow]")

@@ -10,10 +10,12 @@ from typing import Optional
 import typer
 from dotenv import load_dotenv
 from rich.console import Console
+from rich.text import Text
 
 from ..audio import AudioError, extract_audio
 from ..config import (
     ArtifactPaths,
+    ArtifactsBaseError,
     DEFAULT_BACKEND,
     DEFAULT_MAX_SPEAKERS,
     DEFAULT_MIN_SPEAKERS,
@@ -80,8 +82,12 @@ def run(
     # Allocate a run dir under /tmp/sib/artifacts/Episode<N>/<timestamp>/.
     # Resume into the latest run if it never produced a final transcript.json
     # (so a crash mid-run can be resumed). --force always allocates a new run.
-    paths = ArtifactPaths.latest_or_new(episode_num, force_new=force)
-    paths.ensure()
+    try:
+        paths = ArtifactPaths.latest_or_new(episode_num, force_new=force)
+        paths.ensure()
+    except ArtifactsBaseError as e:
+        console.print(Text(str(e), style="red"))
+        raise typer.Exit(2)
     console.print(f"[cyan]Run dir:[/cyan] {paths.artifacts_dir}")
 
     # Resolve progress-file path. None (the typer default) → auto-generate.

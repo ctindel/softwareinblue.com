@@ -39,6 +39,8 @@ from pathlib import Path
 import yaml
 from dotenv import load_dotenv
 
+from scripts.podcast_lib import youtube_description
+
 
 # ---------------------------------------------------------------------------
 # Config + paths
@@ -76,7 +78,9 @@ def run_ab(*args: str, timeout: int = 120) -> str:
         "--user-agent", USER_AGENT,
         *args,
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    # agent-browser needs no credentials: it gets the environment without API keys, PATs or SPOTIFY_* values.
+    clean_env = {k: v for k, v in os.environ.items() if not re.search(r"(?:_API_KEY|_PAT|_TOKEN)$|^SPOTIFY_", k)}
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=clean_env)
     if result.returncode != 0:
         raise RuntimeError(
             f"agent-browser failed (rc={result.returncode}):\n"
@@ -312,30 +316,6 @@ def _episode_title(meta: dict) -> str:
     return meta["episode"]["hugo_title"]
 
 
-def _episode_description_html(meta: dict) -> str:
-    """Spotify accepts limited HTML in the description editor. We feed it
-    the long_description with paragraph breaks preserved as <p>...</p>."""
-    desc = meta["episode"].get("long_description", "").strip()
-    if not desc:
-        return ""
-    # Split on blank lines into paragraphs.
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", desc) if p.strip()]
-    body = "".join(f"<p>{_html_escape(p)}</p>" for p in paragraphs)
-    # Append "Links mentioned" if present.
-    links = meta["episode"].get("links_mentioned") or []
-    if links:
-        items = "".join(f'<li><a href="{url}">{url}</a></li>' for url in links)
-        body += f"<p><b>Links mentioned</b></p><ul>{items}</ul>"
-    return body
-
-
-def _html_escape(s: str) -> str:
-    return (
-        s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        .replace("\n", "<br>")
-    )
-
-
 def upload_episode(episode_num: int, video: Path,
                    cover: Path | None = None,
                    publish_at: str | None = None) -> dict:
@@ -346,10 +326,12 @@ def upload_episode(episode_num: int, video: Path,
     Selectors for the upload form will drift. Each step does
     `snapshot()` first so a Hermes-style agent can inspect the page if
     a selector falls behind."""
-    ensure_session()
     meta = _load_metadata(episode_num)
     title = _episode_title(meta)
-    description_html = _episode_description_html(meta)
+    description_html = youtube_description.spotify_html(meta)
+    if (problem := youtube_description.spotify_problem(description_html)):
+        raise RuntimeError(problem)
+    ensure_session()
 
     # Spotify supports 2 entry points: the "Create" button on the
     # left rail, or "New episode" in the episodes table. The rail

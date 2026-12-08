@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Repo pre-commit hook. Checks, in order:
+#   1. the shared secret guard ($HOME/.config/git-hooks/secret-guard): staged env
+#      files, secret assignments in added lines, env-template values
+#   2. the repo's user.email policy (carried over unchanged from the previous
+#      .git/hooks/pre-commit)
+#
+# Install (one-time, per clone):
+#   ln -sf ../../scripts/git-hooks/pre-commit .git/hooks/pre-commit
+set -u
+
+# ---- 1. shared secret guard (fails closed if missing) ----------------------
+"$HOME/.config/git-hooks/secret-guard" || exit 1
+
+# ---- 2. user.email policy (unchanged from the original hook) ---------------
+(
+  set -euo pipefail
+  email=$(git config user.email)
+  if [ "$email" != "chad@tindel.net" ]; then
+    echo "blocked: this repo's user.email is '$email'; must be chad@tindel.net" >&2
+    echo "         run: git config user.email chad@tindel.net" >&2
+    exit 1
+  fi
+) || exit 1
+
+exit 0

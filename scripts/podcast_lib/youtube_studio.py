@@ -1,0 +1,1446 @@
+"""YouTube Studio browser automation: the upload path of `publish-episode-youtube`.
+
+Drives https://studio.youtube.com with the same stealth Chromium the Spotify
+pipeline uses (cloakbrowser's `launch_persistent_context`, the Playwright API;
+see spotify_cloak.py). It has its OWN persistent profile, PROFILE_DIR, which
+nothing else shares.
+
+Times: a publish time without an offset means America/New_York (SHOW_ZONE).
+The browser is launched in that zone too, so Studio's date and time fields are
+read in the same zone. After Done the saved video is read back and its
+"Scheduled for ..." text must match.
+
+Login is a human step, done once, by hand:
+
+    python3 -m scripts.podcast_lib.youtube_studio login
+
+That opens a headed window at studio.youtube.com and waits while you sign in.
+This module never types, fills or stores Google credentials, and it never
+reads cookies or storage out of the profile. It only looks at the page URL
+and at a few visible elements.
+
+    python3 -m scripts.podcast_lib.youtube_studio check-login
+
+is headless and read-only. Exit codes:
+
+    0   signed in, and the channel to use (if one is set) is the one open
+    75  not signed in: run the `login` command above
+    76  signed in, but the channel is not chosen: the account has several
+        channels and SIB_YOUTUBE_CHANNEL is not set, or it is not the channel
+        Studio opened
+    1   anything else (profile busy, page did not settle, bad setting)
+
+Failures on an open page save a screenshot and a text snapshot under
+SNAPSHOT_ROOT/<label>/ (0700; snapshots older than 14 days are deleted on each
+run) and name the step that failed. Nothing is retried with a different selector.
+Exception text is redacted before it is printed or saved.
+
+During an upload, an announcement dialog (1 to 3 buttons, all of "Got it", "Dismiss", "No thanks",
+"Not now", "Close"; no upload, draft, visibility, discard or publish word in its text) is closed and logged.
+Any other dialog stops the run without a click. The upload wizard (the dialog that appears once
+the file is accepted, titled with the file name) is recognised by its contents and left alone.
+The file is chosen again at most once, and only when a dialog was closed and no wizard is up.
+If the run stops or is interrupted after an upload has started, the message names the video
+link (if the page shows one) and says to check Studio drafts before retrying.
+
+Risk: YouTube's Terms of Service and Google's sign-in policies restrict
+automated access. This drives one show's own channel, from one machine, at
+human pace where it can, but the UI can change without notice and the account
+can be restricted. Read the sib-youtube-publish skill before relying on it.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import unicodedata
+import re
+import stat
+import sys
+import time
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Mapping, Optional
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+from scripts.podcast_lib import text_limits
+from scripts.podcast_lib.secrets_env import load_nonsecret_env
+
+from scripts.podcast_lib.release.private import open_private, private_dir
+from scripts.podcast_lib.release.redact import redact
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ENV_PATH = REPO_ROOT / "scripts" / "podcast_lib" / ".env"
+CONFIG_ROOT = Path.home() / ".config" / "sib-youtube"
+PROFILE_DIR = CONFIG_ROOT / "profile"
+SNAPSHOT_ROOT = CONFIG_ROOT / "snapshots"
+SNAPSHOT_KEEP_DAYS = 14
+STUDIO_URL = "https://studio.youtube.com"
+LOGIN_COMMAND = "python3 -m scripts.podcast_lib.youtube_studio login"
+RELEASE_CHILD_ENV = "SIB_RELEASE_CHILD"  # set by the release engine (steps._detached) for the one approved start
+# "1" shows the browser window during an upload so the owner can watch. Launch mode only: never a different click.
+# The release engine never passes it on (secrets_env.NOT_INHERITED).
+HEADED_ENV = "SIB_YOUTUBE_HEADED"
+HEADED_LOG = "[youtube] headed mode: the browser window is visible; do not click in it while the upload runs"
+EXIT_NOT_SIGNED_IN = 75
+EXIT_CHANNEL_CHOICE = 76
+
+SHOW_ZONE_NAME = "America/New_York"
+SHOW_ZONE = ZoneInfo(SHOW_ZONE_NAME)
+BROWSER_LOCALE = "en-US"
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+TITLE_MAX = 100
+DESCRIPTION_MAX = text_limits.YOUTUBE_DESCRIPTION_MAX
+THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024
+THUMBNAIL_SUFFIXES = (".png", ".jpg")
+# --video-root (or SIB_VIDEO_ROOT): one extra folder the master video may come from, outside the repo.
+VIDEO_ROOT_ENV = "SIB_VIDEO_ROOT"
+VIDEO_ROOT_SUFFIXES = (".mp4", ".mov")
+VIDEO_ROOT_DENIED = ("/", "/Users", "/tmp", "/private/tmp")  # also refused by the depth rule; listed for clarity
+VIDEO_ROOT_MIN_PARTS = 3  # named path components, not counting the leading /
+VISIBILITIES = ("public", "unlisted", "private")
+CHANNEL_ID_RE = re.compile(r"UC[A-Za-z0-9_-]{22}")
+VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+LINK_ID_RE = re.compile(r"(?:youtu\.be/|youtube\.com/(?:watch\?v=|video/|shorts/))([A-Za-z0-9_-]{11})")
+SIGN_IN_HOSTS = frozenset({"accounts.google.com", "accounts.youtube.com"})
+# "Scheduled for Dec 8, 2026 at 7:00 AM" (Studio's wording is unverified; the match is the check)
+SCHEDULE_RE = re.compile(r"Scheduled for\s+([A-Za-z]{3})\s+(\d{1,2}),\s*(\d{4}),?\s+(?:at\s+)?(\d{1,2}):(\d{2})\s*(AM|PM)",
+                         re.IGNORECASE)
+VISIBILITY_RE = re.compile(r"Visibility\s*\n\s*(Private|Unlisted|Public)\b", re.IGNORECASE)
+
+SETTLE_TIMEOUT_S = 60
+UI_TIMEOUT_S = 120
+UPLOAD_TIMEOUT_S = 2 * 3600  # Studio's checks on a long video can take a long time; the release step caps at 3 h
+LOGIN_TIMEOUT_S = 15 * 60
+POLL_S = 15
+LIST_TIMEOUT_S = 60  # resume: the Content list must show its rows within this
+LIST_POLL_S = 2
+PROGRESS_EVERY_S = 60
+FORM_SLICE_S = 5  # the details-form wait looks for announcement dialogs this often
+FILE_RECHECK_S = 10  # a dialog was closed and the form is still missing this long after the file: choose it once more
+
+# ---------------------------------------------------------------------------
+# Dialogs over the upload. Text is compared folded (_fold). A dialog is closed only if it is a STRICT announcement
+# (_announcement_button). The upload itself is never closed and never an error (_is_upload_dialog): the Upload
+# dialog, the wizard titled with the file name, and any progress, complete, discard or publish dialog.
+# ---------------------------------------------------------------------------
+INTERSTITIAL_BUTTONS = ("got it", "dismiss", "no thanks", "not now", "close")  # folded names
+MAX_BUTTONS_IN_ANNOUNCEMENT = 3
+MAX_DISMISSALS_PER_CHECK = 3
+UPLOAD_HEADING = "upload videos"  # folded
+# A word here, in an announcement's text, means it is about the upload, a draft, visibility, a discard, a publish
+# or a terms notice. Such a dialog is never closed; it stops the run.
+ANNOUNCEMENT_BLOCK_WORDS = (
+    "upload", "uploading", "uploaded", "video", "videos", "draft", "drafts", "visibility", "public", "private",
+    "unlisted", "publish", "published", "schedule", "scheduled", "discard", "cancel", "remove", "leave", "delete",
+    "replace", "abort", "save", "saved", "done", "confirm", "copyright", "terms", "processing", "checks", "complete",
+    "progress", "file", "thumbnail", "details", "next")
+ANNOUNCEMENT_BLOCK_RE = re.compile(r"\b(?:" + "|".join(ANNOUNCEMENT_BLOCK_WORDS) + r")\b|\.(?:mp4|mov|mkv|webm)\b")
+# Cues that the upload itself is on the page (folded text). Any one of them makes a dialog the upload.
+UPLOAD_WIZARD_TEXT_RE = re.compile(
+    r"\b(?:uploading|saving\.\.\.|upload complete|checks complete|processing)\b|youtu\.be/")
+DIALOG_PERCENT_RE = re.compile(r"\b\d{1,3}(?:\.\d+)?\s?%")  # a progress percent inside a dialog
+BODY_PROGRESS_RE = re.compile(r"\b\d{1,3}\s?% \.\.\.")  # the footer's "3% ... 4 minutes left" (not a dashboard 4.8%)
+STEPPER_RE = re.compile(r"\b(?:details|video elements|checks|visibility)\b")  # 2+ labels = the stepper
+UPLOAD_WIZARD_BUTTON_TEXT = ("select from video", "upload file")  # with a visible 'Next', these mark the wizard
+VIDEO_LINK_RE = re.compile(r"https://youtu\.be/[A-Za-z0-9_-]+")
+UPLOAD_WARNING = ("an upload may be in progress or half-created in Studio (video link {link}); "
+                  "check Studio drafts before retrying")
+
+# Module-level indirections so tests can replace the browser and the clock.
+_launch: Optional[Callable[..., Any]] = None  # None means cloakbrowser (imported lazily)
+_sleep: Callable[[float], None] = time.sleep
+_now: Callable[[], float] = time.monotonic
+
+
+# ---------------------------------------------------------------------------
+# Selectors. ONE place to fix a label change. Each entry is one lookup, by ARIA
+# role and accessible name (a case-insensitive regex). "file_input" is the only
+# CSS: a file input has no role. A missing element is a failure with a
+# screenshot, never a cue to try a different selector.
+#
+# These labels were written from memory of Studio's English UI in 2026-12 and
+# have NOT been checked against a live page. The first real run confirms them.
+# ---------------------------------------------------------------------------
+
+SELECTORS: dict[str, tuple[str, str]] = {
+    "create_button": ("button", r"^create$"),  # top bar; also the signed-in marker
+    "upload_menu_item": ("menuitem", r"^upload videos$"),  # Create menu
+    "upload_dialog": ("dialog", r"."),  # every share link is looked up inside this dialog
+    "file_input": ("css", "input[type=file]"),  # the upload dialog's file input (no ARIA role)
+    "title_box": ("textbox", r"title"),  # "Add a title that describes your video"
+    "description_box": ("textbox", r"description|tell viewers"),
+    "thumbnail_button": ("button", r"upload thumbnail"),  # opens a file chooser
+    "thumbnail_image": ("img", r"thumbnail"),  # the saved video's thumbnail on its edit page
+    "not_made_for_kids": ("radio", r"no, it.?s not made for kids"),
+    "show_more": ("button", r"^show more$"),  # Details step: reveals the advanced fields (language, category, ...)
+    "language_box": ("combobox", r"title and description language"),  # under Show more; options are by exact label
+    "next_button": ("button", r"^next$"),
+    "visibility_private": ("radio", r"^private$"),
+    "visibility_unlisted": ("radio", r"^unlisted$"),
+    "visibility_public": ("radio", r"^public$"),
+    "visibility_schedule": ("radio", r"^schedule$"),
+    "schedule_date": ("textbox", r"^date"),
+    "schedule_time": ("combobox", r"^time"),
+    "final_button": ("button", r"^(done|publish|save|schedule)$"),  # last button of the dialog
+    "edit_save": ("button", r"^save$"),  # the edit page's Save (resume mode); not a publish
+    "video_link": ("link", r"youtu\.be/|youtube\.com/(watch|video|shorts)"),  # "Video link", inside upload_dialog
+    "channel_chooser": ("heading", r"choose a channel|select a channel|channel chooser"),
+}
+
+
+# Studio's option label for each language tag the metadata may carry. Explicit and small on purpose: a tag that is
+# not here stops the run (studio_language_label), it is never guessed. The labels are UNVERIFIED against a live page.
+STUDIO_LANGUAGE_LABELS: dict[str, str] = {
+    "en-US": "English (United States)",
+    "en-GB": "English (United Kingdom)",
+    "en": "English",
+}
+
+
+class SpecError(ValueError):
+    """The upload cannot be done as asked. Nothing was opened."""
+
+
+class NotSignedIn(Exception):
+    """The profile is not signed in to YouTube Studio. Nothing was uploaded."""
+
+
+class ChannelChoice(Exception):
+    """Studio needs a channel chosen (several channels, or the wrong one). Nothing was uploaded."""
+
+
+class StudioError(Exception):
+    """A step on the page did not do what it should. `snapshot` is the folder with the evidence."""
+
+    def __init__(self, step: str, detail: str, snapshot: Optional[Path] = None) -> None:
+        self.step = step
+        self.detail = redact(detail)
+        self.snapshot = snapshot
+        where = f" Snapshot: {snapshot}" if snapshot else ""
+        super().__init__(f"YouTube Studio step '{step}' failed: {self.detail}.{where}")
+
+
+@dataclass(frozen=True)
+class UploadSpec:
+    episode: int
+    video: Path
+    thumbnail: Path
+    title: str
+    description: str
+    visibility: str  # public | unlisted | private
+    publish_at: Optional[datetime]  # aware, in SHOW_ZONE; None to publish now
+    channel: Optional[str]  # channel id (UC...), or None for the account's default channel
+    video_root: Optional[Path] = None  # --video-root: the one extra folder the video may come from
+    language: Optional[str] = "en-US"  # the metadata's youtube language tag; None: none resolved, the step is skipped
+
+
+@dataclass(frozen=True)
+class UploadResult:
+    video_id: str  # returned only after the saved video was read back on its Studio page
+
+
+# ---------------------------------------------------------------------------
+# Pure helpers (no browser)
+# ---------------------------------------------------------------------------
+
+def studio_language_label(tag: str) -> str:
+    """Studio's option label for a language tag, or SpecError naming the tag. Never a guess."""
+    label = STUDIO_LANGUAGE_LABELS.get(tag) if isinstance(tag, str) else None
+    if label is None:
+        raise SpecError(f"language tag {tag!r} has no known Studio option label; add it to STUDIO_LANGUAGE_LABELS "
+                        f"(known: {', '.join(sorted(STUDIO_LANGUAGE_LABELS))})")
+    return label
+
+
+def parse_publish_at(value: str) -> datetime:
+    """An ISO time as an aware datetime in SHOW_ZONE. Naive means SHOW_ZONE; an offset is converted to it."""
+    when = datetime.fromisoformat(value.strip())
+    if when.tzinfo is None:
+        return when.replace(tzinfo=SHOW_ZONE)
+    return when.astimezone(SHOW_ZONE)
+
+
+def _current_uid() -> int:
+    return os.getuid()
+
+
+def video_root_from_env() -> Optional[str]:
+    """SIB_VIDEO_ROOT as given, or None. Used only when --video-root is not passed (the option wins)."""
+    return os.environ.get(VIDEO_ROOT_ENV, "").strip() or None
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """True when a and b are one object on disk (the same device and inode). Unlike comparing strings, this sees
+    APFS case aliases and the /System/Volumes/Data firmlink spellings of a folder. False when either is missing."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def _within_by_identity(inner: Path, outer: Path) -> bool:
+    """inner is outer or lies under it: some ancestor-or-self of inner is the same object as outer."""
+    return any(_same_file(q, outer) for q in [inner, *inner.parents])
+
+
+def _within_by_string(inner: Path, outer: Path) -> bool:
+    """The second layer: the same test on the resolved path strings."""
+    return os.path.commonpath([str(inner), str(outer)]) == str(outer)
+
+
+def _depth(real: Path) -> int:
+    """Named components of a resolved path, not counting the leading /. The data-volume firmlink prefix is not counted
+    (/System/Volumes/Data/Users is as shallow as /Users; the identity checks catch the aliases themselves)."""
+    parts = real.parts
+    if parts[1:4] == ("System", "Volumes", "Data"):
+        parts = ("/", *parts[4:])
+    return len(parts) - 1
+
+
+def check_video_root(raw: str, repo: Optional[Path] = None) -> Path:
+    """Validate the one extra root a master video may come from. Returns its real path.
+
+    Refused: a relative path, a path with '..', a missing path, a non-directory, a symlink (the path given), a
+    folder not owned by the current user, `/`, the home directory, the denied system folders, or fewer than
+    VIDEO_ROOT_MIN_PARTS named components (so /Users/x is refused and /Users/x/Documents is not). Those folder
+    rules compare by identity (device and inode), so a case alias or a /System/Volumes/Data spelling is the same
+    folder. Also refused: a folder that is the repo or contains it (the repo, its parent, ~/src), a folder inside
+    the repo other than the repo's episodes/ folder (which needs no option), and a folder that group or others can
+    write (any group- or world-writable mode; owner-only such as 0o755 or 0o700 is fine). `repo` defaults to REPO_ROOT.
+    """
+    p = Path(raw)
+    if not p.is_absolute():
+        raise SpecError(f"video root must be an absolute path: {raw!r}")
+    if ".." in p.parts:
+        raise SpecError(f"video root must not contain '..': {raw!r}")
+    if p.is_symlink():
+        raise SpecError(f"video root must not be a symlink: {p}")
+    if not p.is_dir():
+        raise SpecError(f"video root is not an existing directory: {p}")
+    real = p.resolve()
+    st = real.stat()
+    home = Path.home()
+    if str(real) in VIDEO_ROOT_DENIED or any(_same_file(real, Path(d)) for d in VIDEO_ROOT_DENIED):
+        raise SpecError(f"video root {real} is not allowed")
+    if _same_file(real, home) or real == home.resolve():
+        raise SpecError(f"video root is the home directory, which is not allowed: {real}")
+    if _depth(real) < VIDEO_ROOT_MIN_PARTS:
+        raise SpecError(f"video root {real} is too shallow: it needs at least {VIDEO_ROOT_MIN_PARTS} path components")
+    if st.st_uid != _current_uid():
+        raise SpecError(f"video root {real} is not owned by the current user")
+    repo_real = (REPO_ROOT if repo is None else repo).resolve()
+    if _within_by_identity(repo_real, real) or _within_by_string(repo_real, real):
+        raise SpecError(f"video root {real} is or contains the repo {repo_real}: not allowed")
+    if _within_by_identity(real, repo_real) or _within_by_string(real, repo_real):
+        if not _same_file(real, repo_real / "episodes"):
+            raise SpecError(f"video root {real} is inside the repo {repo_real}: not allowed (the repo's episodes/ "
+                            "folder needs no option; any other folder inside the repo is refused)")
+    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise SpecError(f"video root {real} is writable by its group or by others (mode {stat.S_IMODE(st.st_mode):o}); "
+                        "make it owner-only, for example chmod 755")
+    return real
+
+
+def _check_no_symlink_below(video: Path, base: Path, arg: str) -> None:
+    """Walk the video's path from the root (as the user spelled it) down to the file. Refuse a symlink at ANY component
+    between them, and any '..' that climbs out of the root. Nothing is followed: each component is lstat'ed first."""
+    given = arg if os.path.isabs(arg) else os.path.join(os.getcwd(), arg)
+    base_s = str(base)
+    if not given.startswith(base_s + os.sep):
+        raise SpecError(f"video must be under --video-root: the path given ({arg}) is not spelled under it")
+    cur = base
+    for part in Path(given[len(base_s) + 1:]).parts:
+        cur = cur.parent if part == ".." else cur / part
+        if cur != base and base not in cur.parents:
+            raise SpecError(f"video must be under --video-root: the path given ({arg}) leaves it")
+        try:
+            mode = os.lstat(cur).st_mode
+        except FileNotFoundError:
+            raise SpecError(f"video is not a file: {arg}") from None
+        if stat.S_ISLNK(mode):
+            raise SpecError(f"video path goes through a symlink below --video-root: {arg}; give the real path")
+
+
+def _check_video_in_root(video: Path, root: Path, base: Path) -> Path:
+    """A master video inside the --video-root: .mp4 or .mov, 'Final' in the name, a regular file, no symlink at any
+    component below the root, and inside the root by identity and by resolved string. Returns the resolved path."""
+    arg = str(video)
+    if video.suffix.lower() not in VIDEO_ROOT_SUFFIXES:
+        raise SpecError(f"video must be an .mp4 or .mov file: {video.name}")
+    if "final" not in video.name.lower():
+        raise SpecError(f"video name must contain 'Final' (the master video rule): {video.name}")
+    _check_no_symlink_below(video, base, arg)
+    real = video.resolve()
+    if not real.is_file():
+        raise SpecError(f"video is not a file: {arg}")
+    if not _within_by_identity(real, root) or not _within_by_string(real, root) or real == root:
+        raise SpecError(f"video must be under --video-root: the path given ({arg}) leaves it")
+    return real
+
+
+def _check_video_path(video: Path, video_root: Optional[Path] = None, base: Optional[Path] = None) -> Path:
+    """An .mp4 that is a regular file under episodes/, reached with no symlink in any component. Returns the resolved
+    path.
+
+    With video_root (already checked by check_video_root) and base (the root as spelled), a video outside episodes/
+    may come from that root instead.
+    """
+    arg = str(video)
+    episodes = (REPO_ROOT / "episodes").resolve()
+    in_episodes = _within_by_identity(video.resolve(), episodes) or _within_by_string(video.resolve(), episodes)
+    if video_root is not None and not in_episodes:
+        return _check_video_in_root(video, video_root, base)
+    if video.suffix.lower() != ".mp4":
+        raise SpecError(f"video must be an .mp4 file: {video.name}")
+    real = video.resolve()
+    if os.path.abspath(video) != str(real):
+        raise SpecError(f"video path goes through a symlink; give the real path: {arg}")
+    if not real.is_file():
+        raise SpecError(f"video is not a file: {arg}")
+    if not in_episodes:
+        raise SpecError(f"video must be under the repo's episodes/ folder (or --video-root): {arg}")
+    return real
+
+
+@dataclass(frozen=True)
+class CheckedVideo:
+    """The master video as validate() checked it: the resolved path the upload is given, and the file identity then."""
+    path: Path
+    dev: int
+    ino: int
+    size: int
+
+
+def _checked(path: Path) -> CheckedVideo:
+    st = os.lstat(path)
+    return CheckedVideo(path, st.st_dev, st.st_ino, st.st_size)
+
+
+def recheck_video(checked: CheckedVideo) -> None:
+    """Refuse the upload if the file at the checked path is no longer the one that was checked.
+
+    Called immediately before the path is handed to the browser. The check compares device, inode and size (not the
+    content), and it cannot close the gap between this call and the browser opening the file: that window is bounded
+    and documented, and the owner-only root is what limits who could use it.
+    """
+    try:
+        st = os.lstat(checked.path)
+    except OSError:
+        raise StudioError("recheck-video", "the master video is gone; nothing was uploaded") from None
+    if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino, st.st_size) != (checked.dev, checked.ino, checked.size):
+        raise StudioError("recheck-video", "the master video changed after it was checked; nothing was uploaded. "
+                                           "Run the plan again")
+
+
+def _check_plan(title: str, description: str, thumbnail: Path, visibility: str,
+                publish_at: Optional[datetime]) -> None:
+    """The checks an upload and a resume share, on the plan itself (no browser, no file)."""
+    if thumbnail.is_symlink() or not thumbnail.is_file():
+        raise SpecError(f"thumbnail not found or a symlink: {thumbnail}")
+    if thumbnail.suffix.lower() not in THUMBNAIL_SUFFIXES:
+        raise SpecError(f"thumbnail must be a .png or .jpg file: {thumbnail.name}")
+    size = thumbnail.stat().st_size
+    if size > THUMBNAIL_MAX_BYTES:
+        raise SpecError(f"thumbnail is {size:,} bytes; YouTube allows 2 MB at most")
+    if not title.strip() or len(title) > TITLE_MAX:
+        raise SpecError(f"title must be 1 to {TITLE_MAX} characters (got {len(title)})")
+    if (problem := text_limits.description_problem(description)):  # UTF-16 units and UTF-8 bytes, as the renderer
+        raise SpecError(problem)
+    if visibility not in VISIBILITIES:
+        raise SpecError(f"visibility {visibility!r} must be one of {', '.join(VISIBILITIES)}")
+    if publish_at is not None:
+        if publish_at.tzinfo is None:
+            raise SpecError("publish time must carry the zone (parse_publish_at does this)")
+        if publish_at.second or publish_at.microsecond:
+            raise SpecError("publish time must be to the minute (Studio's schedule has no seconds)")
+        if visibility != "public":
+            raise SpecError("--publish-at needs --visibility public: a scheduled video goes public at its time "
+                            "(this is an assumption; Studio's schedule was not checked against a live page)")
+        if publish_at <= datetime.now(SHOW_ZONE):
+            raise SpecError(f"publish time {publish_at.isoformat()} is in the past")
+
+
+def validate(spec: UploadSpec) -> CheckedVideo:
+    """Raise SpecError for anything that would fail later, before a browser is opened. Returns what was checked."""
+    if spec.language is not None:
+        studio_language_label(spec.language)
+    root = base = None
+    if spec.video_root is not None:
+        root = check_video_root(str(spec.video_root))
+        base = Path(spec.video_root)
+    real = _check_video_path(spec.video, root, base)
+    _check_plan(spec.title, spec.description, spec.thumbnail, spec.visibility, spec.publish_at)
+    if spec.channel is not None and not CHANNEL_ID_RE.fullmatch(spec.channel):
+        raise SpecError("SIB_YOUTUBE_CHANNEL must be a channel id: UC followed by 22 characters")
+    return _checked(real)
+
+
+# ---------------------------------------------------------------------------
+# --resume-video-id: finish an EXISTING Studio draft. Nothing is uploaded and no file is chosen. A Public, Unlisted
+# or Scheduled video is refused before anything changes. The clicks are the fixed list below and nothing else.
+# ---------------------------------------------------------------------------
+
+RESUME_FIXED_CLICKS = frozenset({"edit_save", "thumbnail_button", "not_made_for_kids", "visibility_private",
+                                 "visibility_unlisted", "visibility_public", "visibility_schedule", "visibility_done",
+                                 "show_more", "language_box", "language_option"})
+
+
+@dataclass(frozen=True)
+class ResumeSpec:
+    video_id: str  # the 11-character id from the Studio URL
+    episode: int
+    thumbnail: Path
+    title: str
+    description: str
+    visibility: str  # public | unlisted | private (the value to set)
+    publish_at: Optional[datetime]  # as for UploadSpec
+    channel: Optional[str]  # the channel the page must be on: required in resume mode
+    language: Optional[str] = "en-US"  # as for UploadSpec
+
+
+def check_resume_id(raw: str) -> str:
+    """The id, if it is exactly the 11 characters a Studio video id has. Only then may a URL be built from it."""
+    if not isinstance(raw, str) or not VIDEO_ID_RE.fullmatch(raw):
+        raise SpecError("--resume-video-id must be the 11-character id from the Studio URL (letters, digits, - and _)")
+    return raw
+
+
+def validate_resume(spec: ResumeSpec) -> None:
+    """Raise SpecError for anything that would fail later, before a browser is opened."""
+    check_resume_id(spec.video_id)
+    if spec.language is not None:
+        studio_language_label(spec.language)
+    _check_plan(spec.title, spec.description, spec.thumbnail, spec.visibility, spec.publish_at)
+    if spec.channel is None:
+        raise SpecError("resume needs SIB_YOUTUBE_CHANNEL set to the channel id (UC...), so the page can be checked "
+                        "against it")
+    if not CHANNEL_ID_RE.fullmatch(spec.channel):
+        raise SpecError("SIB_YOUTUBE_CHANNEL must be a channel id: UC followed by 22 characters")
+
+
+def video_id_from_link(text: str) -> Optional[str]:
+    m = LINK_ID_RE.search(text or "")
+    return m.group(1) if m else None
+
+
+def channel_from_env() -> Optional[str]:
+    """SIB_YOUTUBE_CHANNEL, validated. Empty means the account's default channel."""
+    raw = os.environ.get("SIB_YOUTUBE_CHANNEL", "").strip()
+    if not raw:
+        return None
+    if not CHANNEL_ID_RE.fullmatch(raw):
+        raise SpecError("SIB_YOUTUBE_CHANNEL must be a channel id: UC followed by 22 characters (not a name or a URL)")
+    return raw
+
+
+def configured_channel() -> Optional[str]:
+    """channel_from_env after reading scripts/podcast_lib/.env (the engine and the child both need it)."""
+    load_nonsecret_env(ENV_PATH)
+    return channel_from_env()
+
+
+def classify(url: str, *, ready: bool, chooser: bool) -> str:
+    """signed_out | chooser | ready | loading, from the page URL and two visible markers."""
+    host = urlsplit(url).hostname or ""
+    if host in SIGN_IN_HOSTS:
+        return "signed_out"
+    if host != "studio.youtube.com":
+        return "loading"
+    if chooser:
+        return "chooser"
+    if ready:
+        return "ready"
+    return "loading"
+
+
+def _squash(text: str) -> str:
+    """The text as the driver compares it: NFKC, zero-width and bidi characters removed, every whitespace run one space."""
+    t = unicodedata.normalize("NFKC", text or "")
+    return " ".join("".join(ch for ch in t if unicodedata.category(ch) != "Cf").split())
+
+
+def _first_difference(typed: str, read: str, width: int = 40) -> str:
+    """Where two texts first part, with context from each side (not the whole texts)."""
+    a, b = _squash(typed), _squash(read)
+    i = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
+    start = max(0, i - 10)
+    return f"at character {i}: expected {a[start:start + width]!r}, read {b[start:start + width]!r}"
+
+
+def _say(msg: str, *, err: bool = False) -> None:
+    print(msg, file=sys.stderr if err else sys.stdout, flush=True)
+
+
+def _studio_date(when: datetime) -> str:
+    """'Dec 8, 2026' from a fixed English table: independent of the machine's locale."""
+    return f"{MONTHS[when.month - 1]} {when.day}, {when.year}"
+
+
+def _studio_time(when: datetime) -> str:
+    return f"{when.hour % 12 or 12}:{when.minute:02d} {'AM' if when.hour < 12 else 'PM'}"
+
+
+def _parse_schedule_text(match: re.Match) -> datetime:
+    mon, day, year, hour, minute, ampm = match.groups()
+    month = [m.lower() for m in MONTHS].index(mon.lower()) + 1
+    h = int(hour) % 12 + (12 if ampm.upper() == "PM" else 0)
+    return datetime(int(year), month, int(day), h, int(minute))
+
+
+# ---------------------------------------------------------------------------
+# Private files and snapshot retention
+# ---------------------------------------------------------------------------
+
+def _private_dir(path: Path) -> Path:
+    """0700, owned by us, not a symlink (release.private does the lstat/owner/mode checks)."""
+    if path.is_symlink():
+        raise OSError(f"{path} is a symlink; refusing to use it")
+    return private_dir(path)
+
+
+def prune_snapshots(root: Path, *, keep_days: int = SNAPSHOT_KEEP_DAYS, now: Optional[float] = None) -> int:
+    """Delete snapshot files older than keep_days, then empty label folders. Returns the number removed."""
+    if not root.is_dir() or root.is_symlink():
+        return 0
+    cutoff = (time.time() if now is None else now) - keep_days * 86400
+    removed = 0
+    for label in root.iterdir():
+        if label.is_symlink() or not label.is_dir():
+            continue
+        for f in label.iterdir():
+            if f.is_file() and not f.is_symlink() and f.stat().st_mtime < cutoff:
+                f.unlink()
+                removed += 1
+        if not any(label.iterdir()):
+            label.rmdir()
+    return removed
+
+
+# ---------------------------------------------------------------------------
+# Browser plumbing
+# ---------------------------------------------------------------------------
+
+def _cloak_launch(profile: Path, *, headless: bool) -> Any:
+    """The stealth Chromium, with the profile dir, in the show's zone. Imported here so the module loads without it."""
+    from cloakbrowser import launch_persistent_context
+
+    return launch_persistent_context(str(profile), headless=headless, humanize=True,
+                                     timezone=SHOW_ZONE_NAME, locale=BROWSER_LOCALE)  # kwargs verified against 0.3.27
+
+
+def _open_context(*, headless: bool, launch: Optional[Callable[..., Any]] = None) -> Any:
+    _private_dir(PROFILE_DIR.parent)
+    _private_dir(PROFILE_DIR)
+    try:
+        prune_snapshots(SNAPSHOT_ROOT)
+    except OSError:
+        pass  # retention is housekeeping; it must not stop the run
+    open_ = launch or _launch or _cloak_launch
+    try:
+        return open_(PROFILE_DIR, headless=headless)
+    except Exception as e:  # BaseException (Ctrl-C, the test guard) is deliberately not caught
+        raise StudioError("launch-browser", f"could not open the browser profile {PROFILE_DIR} "
+                                            f"({type(e).__name__}: {e}); is a login or upload window still using it?"
+                          ) from e
+
+
+def _first_page(ctx: Any) -> Any:
+    return ctx.pages[0] if ctx.pages else ctx.new_page()
+
+
+def save_artifacts(page: Any, label: str, step: str) -> Path:
+    """Screenshot and redacted text snapshot under SNAPSHOT_ROOT/<label>/ (0700). Raises OSError if the folder fails."""
+    _private_dir(SNAPSHOT_ROOT)
+    folder = _private_dir(SNAPSHOT_ROOT / label)
+    base = folder / f"{datetime.now():%Y%m%dT%H%M%S}-{step}"
+    notes: list[str] = []
+    try:
+        page.screenshot(path=str(base.with_suffix(".png")), full_page=True)
+    except Exception as e:  # the text snapshot is still worth keeping
+        notes.append(f"screenshot failed: {type(e).__name__}: {e}")
+    try:
+        body = page.inner_text("body")
+    except Exception as e:
+        body = f"(no body text: {type(e).__name__}: {e})"
+    head = f"step: {step}\nurl: {page.url}\n" + "".join(f"{n}\n" for n in notes)
+    fd = open_private(base.with_suffix(".txt"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(redact(head + "\n" + body[:20000]))
+    return folder
+
+
+def _loc(page: Any, key: str) -> Any:
+    kind, pattern = SELECTORS[key]
+    if kind == "css":
+        return page.locator(pattern)
+    return page.get_by_role(kind, name=re.compile(pattern, re.IGNORECASE))
+
+
+def _share_link(page: Any) -> Any:
+    """The video link, looked up INSIDE the upload dialog only: an older link elsewhere on the page is ignored."""
+    kind, pattern = SELECTORS["video_link"]
+    dialog = _loc(page, "upload_dialog").first
+    return dialog.get_by_role(kind, name=re.compile(pattern, re.IGNORECASE)).first
+
+
+def _visible(page: Any, key: str) -> bool:
+    loc = _loc(page, key).first
+    return loc.count() > 0 and loc.is_visible()
+
+
+def _read(loc: Any) -> str:
+    """What the element shows: the text of a contenteditable, the value of an input."""
+    return loc.evaluate("el => el.isContentEditable ? el.innerText : el.value")
+
+
+def _wait_visible(page: Any, key: str, timeout_s: int) -> None:
+    _loc(page, key).first.wait_for(state="visible", timeout=timeout_s * 1000)
+
+
+class UnknownDialog(Exception):
+    """A visible dialog the driver will not click. `heading` is its first line ('' if it has none)."""
+
+    def __init__(self, heading: str) -> None:
+        super().__init__(heading)
+        self.heading = heading
+
+
+def _fold(text: str) -> str:
+    return _squash(text).casefold()
+
+
+def _button_key(text: str) -> str:
+    return re.sub(r"[^\w]+$", "", _fold(text))  # 'Got it!' is 'got it'
+
+
+def _first_line(text: str) -> str:
+    for line in text.splitlines():
+        if line.strip():
+            return _squash(line)
+    return ""
+
+
+@dataclass
+class _Dialog:
+    node: Any
+    text: str
+    heading: str
+    shown: list  # visible button locators, in DOM order
+    keys: list  # their folded names
+
+
+def _dialogs(page: Any) -> list[_Dialog]:
+    """Every visible dialog and alertdialog, read in full. Reading them all before any click lets an unknown one
+    stop the run before anything is clicked."""
+    found: list[_Dialog] = []
+    for role in ("dialog", "alertdialog"):
+        listed = page.get_by_role(role)
+        for i in range(listed.count()):
+            node = listed.nth(i)
+            if not node.is_visible():
+                continue
+            text = node.inner_text()
+            buttons = node.get_by_role("button")
+            shown = [b for b in (buttons.nth(j) for j in range(buttons.count())) if b.is_visible()]
+            found.append(_Dialog(node, text, _first_line(text), shown, [_button_key(b.inner_text()) for b in shown]))
+    return found
+
+
+def _is_upload_dialog(d: _Dialog) -> bool:
+    """True if the dialog is the upload: the Upload dialog, the wizard titled with the file name, or any progress cue.
+    Never clicked and never an error."""
+    folded = _fold(d.text)
+    if _fold(d.heading) == UPLOAD_HEADING:
+        return True
+    if d.node.get_by_role("textbox", name=re.compile(r"title", re.IGNORECASE)).count() > 0:
+        return True
+    if UPLOAD_WIZARD_TEXT_RE.search(folded) or DIALOG_PERCENT_RE.search(folded):
+        return True
+    if len(set(STEPPER_RE.findall(folded))) >= 2:
+        return True
+    return "next" in d.keys and any(t in folded for t in UPLOAD_WIZARD_BUTTON_TEXT)
+
+
+def _announcement_button(d: _Dialog) -> Optional[Any]:
+    """The button to click if the dialog is a strict announcement: 1 to 3 buttons, all allowlisted, and no upload,
+    progress, draft, visibility, discard or publish word anywhere in its text. None otherwise (the dialog is unknown)."""
+    if not 1 <= len(d.keys) <= MAX_BUTTONS_IN_ANNOUNCEMENT:
+        return None
+    if any(k not in INTERSTITIAL_BUTTONS for k in d.keys):
+        return None
+    if ANNOUNCEMENT_BLOCK_RE.search(_fold(d.text)):
+        return None
+    return d.shown[0]
+
+
+def dismiss_interstitials(page: Any, log: Callable[[str], None]) -> int:
+    """Close strict announcement dialogs. Returns how many were closed.
+
+    The upload is never touched. Any other visible dialog raises UnknownDialog before anything is clicked.
+    Closes at most MAX_DISMISSALS_PER_CHECK per call. Each close is logged as `[youtube] dismissed-interstitial: <heading>`.
+    """
+    closed = 0
+    while True:
+        target: Optional[tuple[str, Any]] = None
+        for d in _dialogs(page):
+            if _is_upload_dialog(d):
+                continue
+            button = _announcement_button(d)
+            if button is None:
+                raise UnknownDialog(d.heading)
+            if target is None:
+                target = (d.heading, button)
+        if target is None:
+            return closed
+        heading, button = target
+        if closed >= MAX_DISMISSALS_PER_CHECK:
+            log(f"[youtube] {MAX_DISMISSALS_PER_CHECK} dialogs closed in this check; not closing {heading!r}")
+            return closed
+        log(f"[youtube] dismissed-interstitial: {heading}")
+        button.click()
+        closed += 1
+
+
+class StudioPage:
+    """One signed-in Studio page. Each method that acts names its phase, so a failure says where it stopped."""
+
+    def __init__(self, page: Any, label: str) -> None:
+        self.page = page
+        self.label = label
+        self.phase = "start"
+        self.file_chosen = False  # set once a file has been given to the browser
+
+    def phase_to(self, name: str) -> None:
+        self.phase = name
+        _say(f"[youtube] {name}")
+
+    def upload_warning(self) -> Optional[str]:
+        """The warning for an upload that may be running in Studio, or None. Names the video link if the page shows one."""
+        try:
+            body = self.page.inner_text("body")
+            wizard = self._wizard_present()
+        except Exception:  # the page is unreadable: a file that was chosen may still be transferring
+            body, wizard = "", self.file_chosen
+        if not wizard:
+            return None
+        m = VIDEO_LINK_RE.search(body)
+        return UPLOAD_WARNING.format(link=m.group(0) if m else "not visible")
+
+    def fail(self, detail: str) -> StudioError:
+        warning = self.upload_warning()
+        if warning:
+            detail = f"{detail}; {warning}"
+        snap: Optional[Path] = None
+        try:
+            snap = save_artifacts(self.page, self.label, self.phase)
+        except Exception as e:
+            detail += f" (snapshot not saved: {type(e).__name__}: {e})"
+        return StudioError(self.phase, detail, snap)
+
+    def state(self) -> str:
+        return classify(self.page.url, ready=_visible(self.page, "create_button"),
+                        chooser=_visible(self.page, "channel_chooser"))
+
+    def open(self, channel: Optional[str]) -> None:
+        self.phase_to("open-studio")
+        self.page.goto(f"{STUDIO_URL}/channel/{channel}" if channel else STUDIO_URL, wait_until="domcontentloaded")
+        deadline = _now() + SETTLE_TIMEOUT_S
+        state = self.state()
+        while state == "loading" and _now() < deadline:
+            _sleep(2)
+            state = self.state()
+        if state == "signed_out":
+            raise NotSignedIn(f"YouTube Studio redirected to sign-in ({self.page.url})")
+        if state == "chooser":
+            raise ChannelChoice("YouTube Studio is asking which channel to use. Set SIB_YOUTUBE_CHANNEL in "
+                                "scripts/podcast_lib/.env to the channel id (UC...)")
+        if state != "ready":
+            raise self.fail(f"the page did not settle (last URL {self.page.url})")
+        if channel and channel not in self.page.url:
+            raise ChannelChoice(f"Studio opened {self.page.url}, not channel {channel}; check SIB_YOUTUBE_CHANNEL")
+
+    def _fill_checked(self, key: str, value: str, what: str, *, unique: bool = False) -> None:
+        loc = self._unique(key, f"the {what} field") if unique else _loc(self.page, key).first
+        loc.fill(value)
+        got = _read(loc)
+        if _squash(got) != _squash(value):
+            raise RuntimeError(f"{what} does not read back as typed; {_first_difference(value, got)}")
+
+    def _click_checked(self, key: str, what: str) -> None:
+        loc = _loc(self.page, key).first
+        loc.click()
+        if not loc.is_checked():
+            raise RuntimeError(f"{what} did not become selected")
+
+    def _set_language(self, language: Optional[str]) -> None:
+        """Title and description language: open Show more if the box is hidden, then (unless the box already shows
+        the label) choose the option whose label is exactly the map's, then read the box back: its whole displayed
+        text, whitespace collapsed, must EQUAL the label. Each lookup must match exactly one element; nothing is
+        guessed. No visibility, publish or Save control is touched here. No language (None) skips the step, loudly."""
+        if language is None:
+            _say("[youtube] language NOT set: no language was resolved for this run; set Title and description "
+                 "language by hand", err=True)
+            return
+        p = self.page
+        label = studio_language_label(language)
+        if not _visible(p, "language_box"):
+            self._unique("show_more", "Show more").click()
+        box = self._unique("language_box", "the language box")
+        if _squash(box.inner_text()) != label:
+            box.click()
+            options = p.get_by_role("option", name=re.compile(rf"^{re.escape(label)}$", re.IGNORECASE))
+            n = options.count()
+            if n != 1:
+                raise RuntimeError(f"the language option {label!r} matches {n} elements, not exactly one; "
+                                   f"nothing was chosen")
+            options.first.click()
+        shown = _squash(box.inner_text())
+        if shown != label:
+            raise RuntimeError(f"the language box does not read back {label!r}; it shows {shown[:80]!r}")
+
+    def _wait_enabled(self, key: str, timeout_s: int) -> None:
+        deadline = _now() + timeout_s
+        next_progress = _now() + PROGRESS_EVERY_S
+        while True:
+            loc = _loc(self.page, key).first
+            if loc.count() > 0 and loc.is_enabled():
+                return
+            if _now() >= deadline:
+                raise RuntimeError(f"{key} was still disabled after {timeout_s}s")
+            if _now() >= next_progress:
+                body = self.page.inner_text("body")
+                hint = re.search(r"(?:Uploading|Processing|Checking)[^\n]{0,80}", body)
+                _say(f"[youtube] still working: {hint.group(0) if hint else 'no progress text on the page'}")
+                next_progress = _now() + PROGRESS_EVERY_S
+            _sleep(POLL_S)
+
+    def upload(self, spec: UploadSpec, checked: CheckedVideo) -> UploadResult:
+        try:
+            return self._upload(spec, checked)
+        except (StudioError, NotSignedIn, ChannelChoice):
+            raise
+        except Exception as e:
+            raise self.fail(f"{type(e).__name__}: {e}") from e
+
+    def _dismiss(self) -> int:
+        """Close allowlisted announcements over the page. An unknown dialog is a StudioError naming this step."""
+        try:
+            return dismiss_interstitials(self.page, lambda m: _say(m, err=True))
+        except UnknownDialog as e:
+            raise self.fail(f"an unexpected dialog {e.heading or '(no heading)'!r} is over the upload; it was not "
+                            f"clicked") from e
+
+    def _choose_file(self, checked: CheckedVideo) -> None:
+        recheck_video(checked)  # immediately before the path goes to the browser
+        self.file_chosen = True
+        _loc(self.page, "file_input").first.set_input_files(str(checked.path))
+
+    def _wizard_present(self) -> bool:
+        """True if the upload is on the page: the title box, progress or stepper text, the video link, or a dialog
+        that is the upload itself. Choosing the file again is then unsafe."""
+        if _visible(self.page, "title_box"):
+            return True
+        body = _fold(self.page.inner_text("body"))
+        if UPLOAD_WIZARD_TEXT_RE.search(body) or BODY_PROGRESS_RE.search(body):
+            return True
+        if len(set(STEPPER_RE.findall(body))) >= 2:
+            return True
+        return any(_is_upload_dialog(d) for d in _dialogs(self.page))
+
+    def _await_details_form(self, checked: CheckedVideo) -> None:
+        """Wait up to UI_TIMEOUT_S for the details form, in FORM_SLICE_S slices, closing announcements between them.
+
+        If a dialog was closed and the form is still missing FILE_RECHECK_S after the file was chosen, and no upload
+        has started, the file is chosen once more. That happens at most once.
+        """
+        p = self.page
+        started = _now()
+        deadline = started + UI_TIMEOUT_S
+        closed = 0
+        chosen_again = False
+        while True:
+            if _visible(p, "title_box"):  # the form is up: dialogs are no longer this step's concern
+                return
+            closed += self._dismiss()
+            if _visible(p, "title_box"):
+                return
+            if (not chosen_again and closed and _now() - started >= FILE_RECHECK_S
+                    and not self._wizard_present()):
+                _say("[youtube] a dialog was closed and the details form has not appeared; "
+                     "choosing the file again (once)")
+                self._choose_file(checked)
+                chosen_again = True
+            if _now() >= deadline:
+                raise self.fail(f"the details form (title box) did not appear within {UI_TIMEOUT_S}s"
+                                + ("; a dialog was closed and the file was chosen again once" if chosen_again else ""))
+            _sleep(FORM_SLICE_S)
+
+    def _upload(self, spec: UploadSpec, checked: CheckedVideo) -> UploadResult:
+        p = self.page
+        self._dismiss()  # the open-studio step may have left an announcement over the page
+        self.phase_to("create-menu")
+        _loc(p, "create_button").first.click()
+        _loc(p, "upload_menu_item").first.click()
+        self._dismiss()  # the Create menu and upload dialog may have brought one up
+
+        self.phase_to("select-file")
+        self._choose_file(checked)
+
+        self.phase_to("details-form")
+        self._await_details_form(checked)
+
+        self.phase_to("title")
+        self._fill_checked("title_box", spec.title, "title")
+
+        self.phase_to("description")
+        self._fill_checked("description_box", spec.description, "description")
+
+        self.phase_to("thumbnail")
+        with p.expect_file_chooser() as chooser:
+            _loc(p, "thumbnail_button").first.click()
+        chooser.value.set_files(str(spec.thumbnail))
+
+        self.phase_to("audience")
+        self._click_checked("not_made_for_kids", "'not made for kids'")
+
+        self.phase_to("language")
+        self._set_language(spec.language)
+
+        self.phase_to("details-next")
+        for _ in range(3):  # details -> video elements -> checks -> visibility
+            _loc(p, "next_button").first.click()
+
+        self.phase_to("processing")
+        self._wait_enabled("final_button", UPLOAD_TIMEOUT_S)
+
+        if spec.publish_at is not None:
+            self.phase_to("schedule")
+            self._click_checked("visibility_schedule", "'Schedule'")
+            self._fill_checked("schedule_date", _studio_date(spec.publish_at), "schedule date")
+            self._fill_checked("schedule_time", _studio_time(spec.publish_at), "schedule time")
+        else:
+            self.phase_to(f"visibility-{spec.visibility}")
+            self._click_checked(f"visibility_{spec.visibility}", f"visibility {spec.visibility}")
+
+        self.phase_to("finish")
+        _loc(p, "final_button").first.click()
+
+        self.phase_to("read-video-id")
+        link = _share_link(p)
+        _wait_visible_locator(link, UI_TIMEOUT_S)
+        href = link.get_attribute("href") or link.inner_text()
+        video_id = video_id_from_link(href)
+        if not video_id:
+            raise self.fail(f"no YouTube video id in the share link {redact(href)[:80]!r}")
+
+        self.verify_saved(video_id, spec)
+        return UploadResult(video_id=video_id)
+
+    def _readback(self, video_id: str, spec: Any) -> list[tuple[str, Optional[str]]]:
+        """A fresh load of the video's Studio edit page: (field, problem or None) for the title, the description,
+        the visibility or schedule, and the thumbnail. A problem is the message that says what differs."""
+        p = self.page
+        try:
+            p.goto(f"{STUDIO_URL}/video/{video_id}/edit", wait_until="domcontentloaded")
+            _wait_visible(p, "title_box", UI_TIMEOUT_S)
+        except Exception as e:
+            raise self.fail(f"video {video_id} could not be opened on its Studio page "
+                            f"({type(e).__name__}: {e})") from e
+        results: list[tuple[str, Optional[str]]] = []
+        title = _read(_loc(p, "title_box").first)
+        results.append(("title", None if _squash(title) == _squash(spec.title)
+                        else f"title differs: {_first_difference(spec.title, title)}"))
+        description = _read(_loc(p, "description_box").first)
+        results.append(("description", None if _squash(description) == _squash(spec.description)
+                        else f"description differs: {_first_difference(spec.description, description)}"))
+        body = p.inner_text("body")
+        if spec.publish_at is not None:
+            m = SCHEDULE_RE.search(body)
+            if not m:
+                problem: Optional[str] = "no 'Scheduled for' text"
+            elif _parse_schedule_text(m) != spec.publish_at.replace(tzinfo=None):
+                problem = (f"scheduled for {m.group(0)!r}, expected {spec.publish_at:%b %d %Y %I:%M %p} "
+                           f"{SHOW_ZONE_NAME}")
+            else:
+                problem = None
+            results.append(("schedule", problem))
+        else:
+            m = VISIBILITY_RE.search(body)
+            results.append(("visibility", None if m and m.group(1).lower() == spec.visibility
+                            else f"visibility text is missing or is not {spec.visibility}"))
+        results.append(("thumbnail", None if _loc(p, "thumbnail_image").first.count() > 0
+                        else "no thumbnail on the video page"))
+        return results
+
+    def verify_saved(self, video_id: str, spec: UploadSpec) -> None:
+        """Read the saved video back on its Studio page: title, description, visibility or schedule, thumbnail.
+
+        Runs for every upload, public ones included, before the id is accepted. Any difference is a failure.
+        The visibility and schedule wording and the thumbnail element are unverified selectors (see SELECTORS).
+        """
+        self.phase_to("verify-in-studio")
+        problems = [prob for _, prob in self._readback(video_id, spec) if prob]
+        if problems:
+            raise self.fail(f"video {video_id} is saved but does not match the plan: " + "; ".join(problems))
+
+    def _wait_saved(self, timeout_s: int) -> None:
+        deadline = _now() + timeout_s
+        while re.search(r"\bSaving\.\.\.", self.page.inner_text("body")):
+            if _now() >= deadline:
+                raise self.fail(f"Studio still shows 'Saving...' after {timeout_s}s")
+            _sleep(POLL_S)
+
+    def _unique(self, key: str, what: str) -> Any:
+        """The one element for `key`. Zero or several is refused: a duplicate name is never guessed at."""
+        loc = _loc(self.page, key)
+        n = loc.count()
+        if n != 1:
+            raise self.fail(f"{what} matches {n} elements on the page, not exactly one; nothing was changed for it")
+        return loc.first
+
+    def _unique_checked(self, key: str, what: str) -> None:
+        loc = self._unique(key, what)
+        loc.click()
+        if not loc.is_checked():
+            raise RuntimeError(f"{what} did not become selected")
+
+    def _click_visibility_done(self) -> None:
+        """Done inside the visibility editor, if one is open: exactly one editor with exactly one Done."""
+        editors = [d for d in _dialogs(self.page) if "visibility" in _fold(d.text) and "done" in d.keys]
+        if not editors:
+            return
+        done_count = sum(d.keys.count("done") for d in editors)
+        if len(editors) != 1 or done_count != 1:
+            raise self.fail(f"the visibility editor shows {done_count} Done buttons; refusing to choose one")
+        d = editors[0]
+        d.shown[d.keys.index("done")].click()
+
+    def _await_list_rows(self) -> Any:
+        """The Content list's rows, once they stop changing. Zero rows after LIST_TIMEOUT_S is a refusal by name."""
+        rows = self.page.get_by_role("row")
+        deadline = _now() + LIST_TIMEOUT_S
+        last = -1
+        while True:
+            n = rows.count()
+            if n > 0 and n == last:
+                return rows
+            if _now() >= deadline:
+                if n == 0:
+                    raise self.fail(f"the Content list did not load: no rows after {LIST_TIMEOUT_S}s; "
+                                    f"nothing was changed")
+                return rows
+            last = n
+            _sleep(LIST_POLL_S)
+
+    def resume(self, spec: ResumeSpec) -> None:
+        """Finish an existing draft: fill, set thumbnail, audience and visibility, Save, then read back. No file input.
+
+        The proof is structural and comes first: the standard open (signed-out, chooser), then the Content list at the
+        exact channel's path, with exactly one row linking this video whose status cell reads exactly 'Draft'. Only
+        then the edit page, whose path must be exactly this video's. Before the proof the only click allowed is a
+        strict announcement (_dismiss refuses anything else before clicking).
+        """
+        p = self.page
+        self.phase_to("open-draft")
+        self.open(spec.channel)  # the dashboard: signed-out and channel-chooser handling, reads only
+        self.phase_to("prove-draft")
+        p.goto(f"{STUDIO_URL}/channel/{spec.channel}/videos/upload", wait_until="domcontentloaded")
+        problem = _list_problem(p.url, spec.channel)
+        if problem:
+            raise self.fail(f"{problem}; nothing was changed")
+        self._dismiss()  # strict announcements only, and only after the channel check; nothing else is clicked
+        problem = _draft_row_problem(self._await_list_rows(), spec.video_id)
+        if problem:
+            raise self.fail(f"{problem}; nothing was changed")
+
+        self.phase_to("open-draft")
+        p.goto(f"{STUDIO_URL}/video/{spec.video_id}/edit", wait_until="domcontentloaded")
+        if _video_path(p.url) != f"/video/{spec.video_id}/edit":
+            raise self.fail(f"the edit page opened {_video_path(p.url)}, not /video/{spec.video_id}/edit; "
+                            f"nothing was changed")
+        windows = _status_windows(p.inner_text("body"))
+        for status in windows:
+            if re.search(r"\b(?:public|unlisted|scheduled|premieres?|published)\b", status):
+                raise self.fail(f"the edit page's Visibility line reads {status!r}: video {spec.video_id} is not a "
+                                f"draft on the page any more; nothing was changed")
+        if not windows:
+            _say("[youtube] WARNING: the edit page's Visibility control could not be read; the Content list's Draft "
+                 "row is the only proof of the draft", err=True)
+        self._dismiss()
+        try:
+            _wait_visible(p, "title_box", UI_TIMEOUT_S)
+        except Exception as e:
+            raise self.fail(f"the edit page of {spec.video_id} did not show its title box ({type(e).__name__})") from e
+
+        self.phase_to("resume-title")
+        self._fill_checked("title_box", spec.title, "title", unique=True)
+        self.phase_to("resume-description")
+        self._fill_checked("description_box", spec.description, "description", unique=True)
+        self.phase_to("resume-thumbnail")
+        thumbnail = self._unique("thumbnail_button", "the thumbnail control")
+        with p.expect_file_chooser() as chooser:
+            thumbnail.click()
+        chooser.value.set_files(str(spec.thumbnail))
+        self.phase_to("resume-audience")
+        self._unique_checked("not_made_for_kids", "'not made for kids'")
+        self.phase_to("resume-language")
+        self._set_language(spec.language)
+        self.phase_to(f"resume-visibility-{spec.visibility}")
+        if spec.publish_at is not None:
+            self._unique_checked("visibility_schedule", "'Schedule'")
+            self._fill_checked("schedule_date", _studio_date(spec.publish_at), "schedule date", unique=True)
+            self._fill_checked("schedule_time", _studio_time(spec.publish_at), "schedule time", unique=True)
+        else:
+            self._unique_checked(f"visibility_{spec.visibility}", f"visibility {spec.visibility}")
+        self._click_visibility_done()
+        self._dismiss()
+
+        self.phase_to("resume-save")
+        self._wait_enabled("edit_save", UI_TIMEOUT_S)
+        self._unique("edit_save", "the edit page's Save").click()
+        self._wait_saved(UI_TIMEOUT_S)
+
+        self.phase_to("resume-readback")
+        results = self._readback(spec.video_id, spec)
+        for field, problem in results:
+            _say(f"[youtube] OK {field}" if problem is None else f"[youtube] FAIL {field} ({problem})")
+        problems = [prob for _, prob in results if prob]
+        if problems:
+            raise self.fail(f"video {spec.video_id} was saved but does not match the plan: " + "; ".join(problems))
+
+    def resume_checked(self, spec: ResumeSpec) -> None:
+        try:
+            self.resume(spec)
+        except (StudioError, NotSignedIn, ChannelChoice):
+            raise
+        except Exception as e:
+            raise self.fail(f"{type(e).__name__}: {e}") from e
+
+
+def _status_windows(body: str) -> list[str]:
+    """Warning only: the text after each 'Visibility' label on the edit page. Never a proof of anything."""
+    out = []
+    for m in re.finditer(r"\bvisibility\b", body, re.IGNORECASE):
+        lines = [ln for ln in body[m.start():].splitlines() if ln.strip()]
+        out.append(_fold(" ".join(lines[:3])))
+    return out
+
+
+PUBLISHED_ROW_WORD_RE = re.compile(r"\b(?:public|unlisted|scheduled|premieres?|published|views?)\b")
+
+
+def _video_path(href: str) -> str:
+    return urlsplit(href).path
+
+
+def _list_problem(url: str, channel: str) -> Optional[str]:
+    """None if the Content list's final URL path is on `channel`: the exact id as a whole path segment."""
+    path = urlsplit(url).path
+    if not path.startswith(f"/channel/{channel}/"):
+        return f"the Content list is at {path or '/'}, not on channel {channel} (exact path segment)"
+    return None
+
+
+EMPTY_CELL_TEXTS = frozenset({"", "-", "\u2014", "\u2013"})
+DATE_CELL_RE = re.compile(r"^(?:[A-Za-z]{3,9}\.? \d{1,2}, \d{4}|\d{1,2}/\d{1,2}/\d{2,4}|\d{4}-\d{2}-\d{2})$")
+DURATION_CELL_RE = re.compile(r"^\d{1,2}:\d{2}(?::\d{2})?$")
+ROW_BLOCK_WORDS_RE = re.compile(
+    r"\b(?:public|unlisted|private|scheduled|premieres?|published|views?|subscribers?)\b", re.IGNORECASE)
+
+
+def _is_target_href(href: str, video_id: str) -> bool:
+    return _video_path(href) in (f"/video/{video_id}/edit", f"/video/{video_id}")
+
+
+def _host_ok(href: str) -> bool:
+    """A relative link or studio.youtube.com over https. Anything else (another host, http, user info) is not ours."""
+    parts = urlsplit(href)
+    return parts.scheme in ("", "https") and parts.netloc.lower() in ("", "studio.youtube.com")
+
+
+def _draft_row_problem(rows: Any, video_id: str) -> Optional[str]:
+    """None if exactly one Content-list row links to this video and that row is a draft.
+
+    The row links the video through its anchors: every /video/ anchor in the row must be this video, on a trusted
+    host, and there must be at least one. The title (the first cell) is never evidence. Exactly one other cell must
+    read exactly 'Draft'; every other cell must be empty, a date, or a duration, and carry no public, unlisted,
+    private, scheduled, premiere, published, view or subscriber word. Any other text refuses.
+    """
+    n = rows.count()
+    if n == 0:
+        return "the Content list shows no rows (its structure is not as expected)"
+    linking = []
+    for i in range(n):
+        row = rows.nth(i)
+        hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
+        if any(_is_target_href(h, video_id) for h in hrefs):
+            linking.append((row, hrefs))
+    if not linking:
+        return f"no Content-list row links to video {video_id}"
+    if len(linking) > 1:
+        return f"{len(linking)} Content-list rows link to video {video_id}; refusing to guess"
+    row, hrefs = linking[0]
+    video_hrefs = [h for h in hrefs if _video_path(h).startswith("/video/")]
+    for h in video_hrefs:
+        if not _host_ok(h):
+            return f"the row for video {video_id} links to an untrusted host ({h!r}); refusing"
+    others = [h for h in video_hrefs if not _is_target_href(h, video_id)]
+    if others:
+        return f"the row for video {video_id} also links to other videos ({others}); refusing to guess"
+    cells = row.get_by_role("cell")
+    texts = [_squash(cells.nth(j).inner_text()) for j in range(cells.count())]
+    if len(texts) < 2:
+        return f"the row for video {video_id} has no status cell besides its title (cells: {texts})"
+    rest = texts[1:]
+    if rest.count("Draft") != 1:
+        return f"the row for video {video_id} has no single status cell reading exactly 'Draft' (cells: {texts})"
+    for text in rest:
+        if text == "Draft":
+            continue
+        if ROW_BLOCK_WORDS_RE.search(text):
+            return f"the row for video {video_id} shows a published-like word ({text!r}); it is not a draft"
+        if text in EMPTY_CELL_TEXTS or DATE_CELL_RE.match(text) or DURATION_CELL_RE.match(text):
+            continue
+        return f"the row for video {video_id} has an unexpected cell text ({text!r}); refusing to guess"
+    return None
+
+
+def _wait_visible_locator(loc: Any, timeout_s: int) -> None:
+    loc.wait_for(state="visible", timeout=timeout_s * 1000)
+
+
+# ---------------------------------------------------------------------------
+# Entry points
+# ---------------------------------------------------------------------------
+
+def check_login(channel: Optional[str] = None, *, launch: Optional[Callable[..., Any]] = None) -> int:
+    """Headless and read-only: opens Studio, reads where it went, and returns the exit code."""
+    try:
+        ctx = _open_context(headless=True, launch=launch)
+    except StudioError as e:
+        _say(str(e), err=True)
+        return 1
+    try:
+        StudioPage(_first_page(ctx), "check-login").open(channel)
+    except NotSignedIn as e:
+        _say(redact(f"not signed in: {e}. Run: {LOGIN_COMMAND}"), err=True)
+        return EXIT_NOT_SIGNED_IN
+    except ChannelChoice as e:
+        _say(redact(str(e)), err=True)
+        return EXIT_CHANNEL_CHOICE
+    except StudioError as e:
+        _say(str(e), err=True)
+        return 1
+    finally:
+        ctx.close()
+    _say("signed in to YouTube Studio")
+    return 0
+
+
+def login(*, timeout_s: int = LOGIN_TIMEOUT_S, launch: Optional[Callable[..., Any]] = None) -> int:
+    """Headed: a human signs in by hand. This never types, fills or reads credentials or cookies."""
+    ctx = _open_context(headless=False, launch=launch)
+    try:
+        page = _first_page(ctx)
+        studio = StudioPage(page, "login")
+        studio.phase_to("login-window")
+        page.goto(STUDIO_URL, wait_until="domcontentloaded")
+        _say(f"A browser window is open at YouTube Studio. Sign in there yourself. This script does not type "
+             f"or read credentials, and it does not read cookies. Waiting up to {timeout_s // 60} minutes.")
+        deadline = _now() + timeout_s
+        while _now() < deadline:
+            try:
+                st = studio.state()
+            except Exception:  # the page is mid-redirect; look again
+                st = "loading"
+            if st in ("ready", "chooser"):
+                _say(f"signed in. The profile is kept at {PROFILE_DIR}")
+                return 0
+            _sleep(3)
+        _say("not signed in before the timeout; nothing was saved", err=True)
+        return 1
+    finally:
+        ctx.close()
+
+
+def resolve_headed(option: bool, environ: Optional[Mapping[str, str]] = None) -> bool:
+    """--headed wins. Without it, SIB_YOUTUBE_HEADED=1 shows the window; any other value (or none) is headless."""
+    if option:
+        return True
+    env = os.environ if environ is None else environ
+    return env.get(HEADED_ENV, "") == "1"
+
+
+def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = None, headed: bool = False) -> UploadResult:
+    """Upload and publish per `spec`. Raises NotSignedIn / ChannelChoice before any side effect, StudioError after.
+
+    `headed` changes only the launch mode: the same steps, clicks and checks run in a visible window.
+    """
+    checked = validate(spec)
+    if headed:
+        _say(HEADED_LOG, err=True)
+    ctx = _open_context(headless=not headed, launch=launch)
+    studio: Optional[StudioPage] = None
+    try:
+        studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
+        studio.open(spec.channel)
+        return studio.upload(spec, checked)
+    except BaseException as e:  # Ctrl-C and the like close the browser, and a transfer may be running with it
+        if studio is not None and not isinstance(e, StudioError):
+            warning = studio.upload_warning()
+            if warning:
+                _say(f"[youtube] {warning}.", err=True)
+        raise
+    finally:
+        ctx.close()
+
+
+def resume_draft(spec: ResumeSpec, *, launch: Optional[Callable[..., Any]] = None, headed: bool = False) -> str:
+    """Finish the existing draft `spec.video_id`. Returns the id after the saved page was read back.
+
+    Raises SpecError before any browser is opened; NotSignedIn / ChannelChoice / StudioError after.
+    """
+    validate_resume(spec)
+    if headed:
+        _say(HEADED_LOG, err=True)
+    ctx = _open_context(headless=not headed, launch=launch)
+    studio: Optional[StudioPage] = None
+    try:
+        studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
+        studio.resume_checked(spec)
+        return spec.video_id
+    except BaseException as e:
+        if studio is not None and not isinstance(e, StudioError):
+            warning = studio.upload_warning()
+            if warning:
+                _say(f"[youtube] {warning}.", err=True)
+        raise
+    finally:
+        ctx.close()
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    load_nonsecret_env(ENV_PATH)
+    parser = argparse.ArgumentParser(prog="python3 -m scripts.podcast_lib.youtube_studio",
+                                     description="YouTube Studio sign-in for the SIB upload")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("login", help="open a headed browser; sign in to YouTube Studio by hand")
+    sub.add_parser("check-login", help="headless check: exit 0 signed in, 75 not signed in, 76 channel choice")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "login":
+            return login()
+        return check_login(channel_from_env())
+    except SpecError as e:
+        _say(str(e), err=True)
+        return 1
+    except StudioError as e:
+        _say(str(e), err=True)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

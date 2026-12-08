@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -10,6 +11,80 @@ from typing import Optional
 
 
 ARTIFACTS_BASE = Path(os.environ.get("SIB_ARTIFACTS_BASE", "/tmp/sib/artifacts"))
+
+
+class ArtifactsBaseError(ValueError):
+    """The artifacts base is not private to the current user."""
+
+
+# Owners whose directories may sit above the base: root (e.g. /tmp, which is
+# root-owned and sticky). A sticky directory owned by anyone else is not exempt.
+TRUSTED_PARENT_OWNERS = frozenset({0})
+
+
+def _current_uid() -> int:
+    return os.getuid()
+
+
+def check_artifacts_base() -> None:
+    """Refuse an artifacts base that is not private to the current user.
+
+    An EXISTING base is checked with lstat: it must be a real directory owned by
+    the current user, mode 700 (a symlink is refused, not followed). Its parent
+    must be owned by the current user or a trusted owner, and must not be
+    writable by others unless it is sticky AND trusted-owned (how /tmp is set up).
+    A missing base is created at 0700 by the writer; the writer re-runs this check
+    after creating it.
+    """
+    base = ARTIFACTS_BASE
+    try:
+        st = os.lstat(base)
+    except FileNotFoundError:
+        _check_parent(base)
+        return
+    if stat.S_ISLNK(st.st_mode):
+        raise ArtifactsBaseError(f"{base} is a symlink; refusing to follow it. "
+                                 "Point SIB_ARTIFACTS_BASE at a real directory.")
+    if not stat.S_ISDIR(st.st_mode):
+        raise ArtifactsBaseError(f"{base} is not a directory")
+    if st.st_uid != _current_uid():
+        raise ArtifactsBaseError(f"{base} is owned by uid {st.st_uid}, not the current user; "
+                                 "refusing to read or write artifacts there")
+    if st.st_mode & 0o077:
+        raise ArtifactsBaseError(f"{base} must be owner-only (mode 700); run `chmod 700 {base}`")
+    _check_parent(base)
+
+
+def _check_parent(base: Path) -> None:
+    """The parent of the base, checked whether or not the base exists yet."""
+    parent = base.parent
+    try:
+        pst = os.lstat(parent)
+    except FileNotFoundError:
+        return
+    if pst.st_uid != _current_uid() and pst.st_uid not in TRUSTED_PARENT_OWNERS:
+        raise ArtifactsBaseError(f"{parent} is owned by uid {pst.st_uid}; the artifacts base "
+                                 "must sit under a directory you or root own")
+    trusted_sticky = bool(pst.st_mode & stat.S_ISVTX) and pst.st_uid in TRUSTED_PARENT_OWNERS
+    if pst.st_mode & 0o022 and not trusted_sticky:
+        raise ArtifactsBaseError(f"{parent} is group- or world-writable and not a sticky root-owned "
+                                 f"directory, so {base} could be swapped out from under the pipeline")
+
+
+def make_private_dir(path: Path) -> None:
+    """Create `path` at mode 0700 if it does not exist. Only directories this call
+    creates are changed (chmod, because the umask strips bits from a plain mkdir);
+    an existing directory is left as it is. Ancestors use default modes."""
+    if os.path.lexists(path):
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.mkdir(mode=0o700)
+    except FileExistsError:
+        return  # created by someone else since the check; the re-check decides
+    os.chmod(path, 0o700)
+
+
 RUN_TIMESTAMP_FORMAT = "%Y%m%d-%H:%M:%S"
 
 ARTIFACTS_DIRNAME = "artifacts"
@@ -38,7 +113,7 @@ MAX_CUE_SECONDS = 3.0
 MAX_CUE_WORDS = 7
 
 # Whisper initial_prompt token cap. Whisper's prompt is ~224 tokens.
-PROMPT_TOKEN_BUDGET = 200
+PROMPT_TOKEN_BUDGET = 200  # secret-guard: allow (token-count setting, not a secret)
 
 # Fuzzy correction threshold (rapidfuzz ratio, 0-100). Higher = stricter.
 FUZZY_MATCH_THRESHOLD = 88
@@ -60,13 +135,19 @@ def _episode_run_root(episode_num: int) -> Path:
     return ARTIFACTS_BASE / f"Episode{episode_num}"
 
 
-def latest_run_dir(episode_num: int) -> Optional[Path]:
-    """Return the most recent run directory for the episode, or None if no runs."""
+def run_dirs(episode_num: int) -> list[Path]:
+    """All run directories for the episode, newest first."""
+    check_artifacts_base()
     root = _episode_run_root(episode_num)
     if not root.exists():
-        return None
-    runs = sorted(p for p in root.iterdir() if p.is_dir())
-    return runs[-1] if runs else None
+        return []
+    return sorted((p for p in root.iterdir() if p.is_dir()), reverse=True)
+
+
+def latest_run_dir(episode_num: int) -> Optional[Path]:
+    """Return the most recent run directory for the episode, or None if no runs."""
+    runs = run_dirs(episode_num)
+    return runs[0] if runs else None
 
 
 def new_run_dir(episode_num: int, *, when: Optional[datetime] = None) -> Path:
@@ -141,4 +222,37 @@ class ArtifactPaths:
         return self.artifacts_dir / METADATA_JSON
 
     def ensure(self) -> None:
-        self.artifacts_dir.mkdir(parents=True, exist_ok=True)
+        """Create the run dir (and the base and Episode dirs above it) for writing.
+        Refuses first if an existing base is not private."""
+        check_artifacts_base()
+        make_private_dir(ARTIFACTS_BASE.parent)
+        make_private_dir(ARTIFACTS_BASE)
+        check_artifacts_base()  # after creating: closes the window where another user could swap it
+        make_private_dir(self.artifacts_dir.parent)
+        make_private_dir(self.artifacts_dir)
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def episode_folder_name(episode_id: object) -> str:
+    """The folder name the tracked episode images use: Episode02, Episode45, Episode23.5.
+
+    Only a plain number (optionally with one decimal part) is accepted, so the name can never
+    carry a separator or a `..` into a path.
+    """
+    s = str(episode_id).strip()
+    if not re.fullmatch(r"[0-9]+(\.[0-9]+)?", s):
+        raise ValueError(f"episode id {str(episode_id)[:20]!r} must be a number like 46 or 23.5")
+    head, dot, tail = s.partition(".")
+    return f"Episode{int(head):02d}" + (f".{tail}" if dot else "")
+
+
+def generated_dir(episode_id: object, repo: Optional[Path] = None) -> Path:
+    """Where an episode's generated design renders go: design/generated/<EpisodeFolder>/ (gitignored).
+
+    Only the images the site links are copied from here into the tracked site folder
+    (`podcast publish-site-assets`).
+    """
+    root = REPO_ROOT if repo is None else repo
+    return root / "design" / "generated" / episode_folder_name(episode_id)
