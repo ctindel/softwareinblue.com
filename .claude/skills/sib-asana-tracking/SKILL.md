@@ -24,7 +24,7 @@ python3 -m scripts.podcast_lib.asana_tracking verify --key ep42/clip11 [--apply]
 python3 -m scripts.podcast_lib.asana_tracking status                  # open tasks and subtasks with due dates
 ```
 
-`--time HH:MM` (America/New_York) defaults to 07:00 and is marked DEFAULT in the output and in each clip note ("default time, adjust before approving"). `--release-episode 0` omits the release task.
+`--time HH:MM` (America/New_York) defaults to 07:00 and is marked DEFAULT in the output and in each clip note ("default time, adjust before approving"). `--release-episode 0` omits the release task. `--release-date YYYY-MM-DD` (with optional `--release-time HH:MM`, default 07:00 marked DEFAULT in the release notes) sets the release day for an episode that has no release state or metadata yet; the task is then named "Release Episode N | Guest TBD" until the metadata exists, and the next `apply` renames it. A release date that contradicts the release state's `publish_at`, or lies in the past, is refused.
 
 ## Release order
 

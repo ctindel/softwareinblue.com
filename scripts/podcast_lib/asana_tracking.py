@@ -419,6 +419,7 @@ class ReleaseInputs:
     title: str
     publish_at: datetime                      # Spotify publish, America/New_York
     youtube_publish_at: Optional[datetime]    # YouTube publish, when the release state sets one
+    default_time: bool = False                # publish_at came from --release-date without --release-time
 
 
 def release_sub_notes(parent_key: str, spec: SubSpec, ep: int, guest: str) -> str:
@@ -435,7 +436,8 @@ def release_task(ep: int, inputs: ReleaseInputs) -> Task:
     lines = [
         _marker(key),
         f"Episode {ep}: {inputs.title}",
-        f"Spotify publish at {inputs.publish_at.isoformat()} ({ZONE_LABEL})",
+        f"Spotify publish at {inputs.publish_at.isoformat()} ({ZONE_LABEL}"
+        + (f", DEFAULT time, adjust before approving)" if inputs.default_time else ")"),
     ]
     if inputs.youtube_publish_at is not None:
         lines.append(f"YouTube publish at {inputs.youtube_publish_at.isoformat()} ({ZONE_LABEL})")
@@ -449,31 +451,46 @@ def release_task(ep: int, inputs: ReleaseInputs) -> Task:
                 due=inputs.publish_at, section="Episodes", children=children)
 
 
-def release_inputs(ep: int, episodes_dir: Path) -> ReleaseInputs:
-    """Guest, title and publish times from the episode metadata and release state (read-only)."""
+def release_inputs(ep: int, episodes_dir: Path, *, release_date: Optional[date] = None,
+                   release_time: Optional[str] = None) -> ReleaseInputs:
+    """Guest, title and publish times from the episode metadata and release state (read-only).
+
+    `release_date` (with `release_time`, default 07:00 and marked DEFAULT) sets the Spotify publish instant for an
+    episode whose folder or release state does not exist yet; the guest is then "Guest TBD" until the metadata
+    exists. A release date that contradicts the release state's publish_at is refused."""
     from scripts.podcast_lib.clip_yaml import load_metadata
     folder = episodes_dir / f"Episode{ep}"
     meta_path = folder / f"SIB_E{ep}_metadata.yaml"
-    if not meta_path.is_file():
-        raise TrackingError(f"episode {ep} has no metadata (episodes/Episode{ep}/{meta_path.name}); "
-                            "create the episode first or pass another --release-episode")
-    meta = load_metadata(meta_path)
-    episode = meta.get("episode") or {}
-    guest = ((episode.get("guest") or {}).get("full_name") or "").strip()
-    title = (episode.get("hugo_title") or "").strip()
-    if not guest or not title:
-        raise TrackingError(f"episode {ep} metadata has no guest full_name or hugo_title")
+    given = local_instant(release_date, release_time or DEFAULT_TIME) if release_date else None
+    if meta_path.is_file():
+        episode = load_metadata(meta_path).get("episode") or {}
+        guest = ((episode.get("guest") or {}).get("full_name") or "").strip()
+        title = (episode.get("hugo_title") or "").strip()
+        if not guest or not title:
+            raise TrackingError(f"episode {ep} metadata has no guest full_name or hugo_title")
+    elif given is not None:
+        guest, title = "Guest TBD", f"Episode {ep} (metadata not created yet)"
+    else:
+        raise TrackingError(f"episode {ep} has no metadata (episodes/Episode{ep}/{meta_path.name}); create the "
+                            "episode first, pass --release-date, or pass another --release-episode")
     state_path = folder / f"SIB_E{ep}_release_state.json"
-    try:
-        facts = json.loads(state_path.read_text())["facts"]
-    except (OSError, KeyError, ValueError) as e:
-        raise TrackingError(f"cannot read facts (publish_at) from the release state of episode {ep}") from e
-    if not facts.get("publish_at"):
+    facts: dict[str, Any] = {}
+    if state_path.is_file() or given is None:
+        try:
+            facts = json.loads(state_path.read_text())["facts"]
+        except (OSError, KeyError, ValueError) as e:
+            raise TrackingError(f"cannot read facts (publish_at) from the release state of episode {ep}") from e
+    state_at = parse_local_minute(facts["publish_at"]) if facts.get("publish_at") else None
+    if given is not None and state_at is not None and given != state_at:
+        raise TrackingError(f"--release-date {given.isoformat()} contradicts publish_at {state_at.isoformat()} "
+                            f"in the release state of episode {ep}; fix one of them")
+    if given is None and state_at is None:
         raise TrackingError(f"release state of episode {ep} has no publish_at")
     yt = facts.get("youtube_publish_at")
     return ReleaseInputs(
-        guest=guest, title=title, publish_at=parse_local_minute(facts["publish_at"]),
-        youtube_publish_at=parse_local_minute(yt) if yt and yt != "now" else None)
+        guest=guest, title=title, publish_at=given or state_at,
+        youtube_publish_at=parse_local_minute(yt) if yt and yt != "now" else None,
+        default_time=given is not None and release_time is None)
 
 
 # ---- remote state -----------------------------------------------------------
@@ -955,13 +972,19 @@ def _load_tasks(args: argparse.Namespace, va_values: Optional[list[list[str]]],
     stale = [d for d in dates.values() if d < today]
     if stale:
         raise TrackingError(f"clip date {stale[0]} is in the past; pass a later --start")
+    if args.release_date and args.release_date < today:
+        raise TrackingError(f"--release-date {args.release_date} is in the past (today {today})")
+    if args.release_time and not args.release_date:
+        raise TrackingError("--release-time needs --release-date")
     values = va_values if va_values is not None else fetch_va_values()
     rows = parse_va_rows(values)
     chosen, skipped = select_clip_rows(rows, args.episode, numbers, today)
     tasks = [clip_task(args.episode, n, chosen[n], dates[n], args.time) for n in numbers]
     if args.release_episode:
         tasks.append(release_task(args.release_episode,
-                                  release_inputs(args.release_episode, episodes_dir)))
+                                  release_inputs(args.release_episode, episodes_dir,
+                                                 release_date=args.release_date,
+                                                 release_time=args.release_time)))
     tasks.sort(key=lambda t: (t.due is None, t.due or datetime.min.replace(tzinfo=timezone.utc)))
     time_label = f"{args.time} {ZONE_LABEL}" + (" (DEFAULT, not confirmed)" if args.time_is_default else "")
     window = (f"Clip posts: Mon/Wed from {args.start} with skip {args.skip_from}..{args.skip_to} "
@@ -986,6 +1009,11 @@ def _add_plan_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--time", default=None, help=f"clip post time, HH:MM {ZONE_LABEL} (default {DEFAULT_TIME}, marked DEFAULT)")
     p.add_argument("--release-episode", type=int, required=True,
                    help="full-episode release task to include; 0 to omit")
+    p.add_argument("--release-date", type=date.fromisoformat, default=None,
+                   help="release (Spotify publish) day YYYY-MM-DD, for an episode with no release state yet; "
+                        "must agree with the state's publish_at when there is one")
+    p.add_argument("--release-time", default=None,
+                   help=f"release time HH:MM {ZONE_LABEL} with --release-date (default {DEFAULT_TIME}, marked DEFAULT)")
 
 
 def build_parser() -> argparse.ArgumentParser:

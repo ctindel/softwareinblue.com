@@ -956,3 +956,52 @@ def test_plan_lists_each_release_subtask_action_in_order(fake, episodes, tmp_pat
     rows = [ln.strip() for ln in section.splitlines()[1:12]]
     assert [r.split(None, 1)[0] for r in rows] == ["create"] * 11
     assert [r.split(None, 1)[1].split(".", 1)[0] for r in rows] == [str(i) for i in range(1, 12)]
+
+
+# ---- release date for an episode not yet set up (owner: Ep47 on 2027-01-12) -----------------------------------
+
+BASE_47 = ["--episode", "42", "--clips", "11-20", "--start", "2026-12-14", "--skip-from", "2026-12-17",
+           "--skip-to", "2026-12-31", "--release-episode", "47"]
+
+
+def _plan_raw(argv, fake, episodes, tmp_path):
+    client = AsanaClient(TOKEN, writes_enabled=False, transport=fake.transport(),
+                         log_path=tmp_path / "w.jsonl", sleep=lambda s: None)
+    out, err = io.StringIO(), io.StringIO()
+    import contextlib
+    with contextlib.redirect_stderr(err):
+        code = at.main(["plan", *argv], client=client, va_values=va_values(), episodes_dir=episodes,
+                       today=TODAY, out=out)
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_release_date_plans_an_episode_with_no_metadata_yet(fake, episodes, tmp_path):
+    """Why: the release task must exist in Asana before the episode folder does, so the date can be tracked."""
+    code, out, err = _plan_raw([*BASE_47, "--release-date", "2027-01-12"], fake, episodes, tmp_path)
+    assert code == 0, err
+    assert "Release Episode 47 | Guest TBD" in out
+    assert "2027-01-12T07:00-05:00" in out
+    assert fake.writes() == []
+    notes = at.release_task(47, at.release_inputs(47, episodes, release_date=date(2027, 1, 12))).notes
+    assert ("Spotify publish at 2027-01-12T07:00:00-05:00 (America/New_York, DEFAULT time, adjust before approving)"
+            in notes)
+
+
+def test_release_time_given_is_not_marked_default(episodes):
+    inputs = at.release_inputs(47, episodes, release_date=date(2027, 1, 12), release_time="09:30")
+    assert inputs.publish_at.isoformat() == "2027-01-12T09:30:00-05:00"
+    assert "DEFAULT" not in at.release_task(47, inputs).notes
+
+
+def test_release_date_that_contradicts_the_release_state_is_refused(fake, episodes, tmp_path):
+    """Why: two different publish dates for one episode is a conflict to surface, not to pick between silently."""
+    argv = [*BASE_47[:-1], "46", "--release-date", "2027-01-12"]
+    code, _, err = _plan_raw(argv, fake, episodes, tmp_path)
+    assert code == 1 and "publish_at" in err and "2027-01-12" in err
+    argv = [*BASE_47[:-1], "46", "--release-date", "2026-12-08"]
+    assert _plan_raw(argv, fake, episodes, tmp_path)[0] == 0
+
+
+def test_release_date_in_the_past_is_refused(fake, episodes, tmp_path):
+    code, _, err = _plan_raw([*BASE_47, "--release-date", "2026-12-01"], fake, episodes, tmp_path)
+    assert code == 1 and "in the past" in err
