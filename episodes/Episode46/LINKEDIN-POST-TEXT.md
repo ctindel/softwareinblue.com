@@ -1,4 +1,4 @@
-## Scheduled post
+## Scheduled post (personal profile)
 - Date: 2026-12-08
 - Time: 08:00
 - Timezone: America/New_York
@@ -36,3 +36,43 @@ Listen on Spotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2
 
 1. Televerde graduates have less than a 6% chance of returning to prison, according to @Jenny White. She started her sales career in a Televerde call center inside an Arizona prison.
 2. "They want human SDR quality leads at AI prices." @Jenny White of @Televerde on what she runs into almost every day, and why she thinks the SDR is the hardest job in the sales org.
+
+## SIB LinkedIn page post
+
+Same format as earlier full-episode posts on the SIB page (the VA sheet's "Full Episode" rows): the episode's YouTube description, unchanged.
+
+- Date: 2026-12-08
+- Time: 08:00
+- Timezone: America/New_York
+- Channel: Can I get that software in blue? (LinkedIn showcase page)
+- Attachment: YouTube link preview for https://youtu.be/JlMeidrCi0s
+
+---
+
+How did a sales career start inside a prison call center, and what does it take to succeed selling a human service in a world full of AI?
+
+Jenny White is a Strategic Account Director on the field sales team at Televerde, a B2B outsourced sales and marketing firm that provides strategic sales and marketing support, mostly for tech and SaaS companies. She has been with the company for seven years, including just over three on the sales team, after starting her career there as an SDR.
+
+Televerde staffs its engagement centers with incarcerated women in the Arizona and Indiana Departments of Corrections. Jenny first came across the company while serving a sentence at Perryville Correctional Facility in Arizona, and she has since built her career in sales on the company's team.
+
+Episode #46 of “Can I get that software in blue?”, a podcast by and for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
+
+Our website: https://softwareinblue.com
+
+Twitter: https://twitter.com/softwareinblue
+
+LinkedIn: https://www.linkedin.com/showcase/softwareinblue
+
+Make sure to subscribe or follow us to get notified about our upcoming episodes:
+
+Youtube: https://www.youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg
+
+Apple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125
+
+Spotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2
+
+Links mentioned in the episode:
+
+Televerde: https://televerde.com
+
+---

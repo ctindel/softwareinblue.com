@@ -52,3 +52,7 @@ Social posts use the same hook, bio and links (`long_description`, `links_mentio
 ## Next step
 
 `sib-thumbnails`
+
+## SIB LinkedIn page post (full episode)
+
+The full-episode post on the SIB LinkedIn showcase page uses the same text as the episode's YouTube description (hook, guest paragraphs, show blurb, social block, subscribe links, links mentioned), exactly like earlier full-episode posts (the VA sheet's "Full Episode" rows). Check it in as the "SIB LinkedIn page post" section of `episodes/EpisodeNN/LINKEDIN-POST-TEXT.md`, next to the personal-profile post.
