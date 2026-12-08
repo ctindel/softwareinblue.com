@@ -25,6 +25,8 @@ python3 design/preflight.py <EPISODE_NUM>
 
 If preflight reports any items marked `✗`, **stop and surface the checklist verbatim to the user.** Ask them to provide the missing inputs (e.g., "drop the guest's headshot at `hugosite/static/img/guest/<slug>.jpg`", or "follow `design/balloon-prompt.md` to generate the no-overlay balloon"). Never silently substitute.
 
+The file is named `<firstlast>.jpg` and must be a real JPEG: convert PNG or other formats, never rename.
+
 Items marked `!` are warnings — pipeline can run but will skip optional steps. Mention them but proceed.
 
 ## When to use
