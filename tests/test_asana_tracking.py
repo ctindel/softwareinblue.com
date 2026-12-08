@@ -1049,3 +1049,26 @@ def test_guest_page_subtask_name_carries_no_guest_name(episodes):
     assert all("TBD" not in n and "Jenny" not in n for n in names)
     early_notes = next(c.notes for c in early.children if c.key.endswith("/guest-page"))
     assert "TBD" not in early_notes
+
+
+# ---- review round 2 (PR 29) -------------------------------------------------------------------------------------
+
+def test_linkedin_post_waits_for_the_public_podtrac_feed(fake, episodes, tmp_path):
+    """F-9. Why (owner rule): the episode is announced only after the site is deployed and the public feed that
+    Apple Podcasts and every player read has it."""
+    assert {"site-deploy", "amplify-build", "podtrac-feed"} <= set(at.RELEASE_BY_SLUG["linkedin-post"].requires)
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    for slug in RELEASE_ORDER[:7] + ["linkedin-text"]:          # everything except podtrac-feed
+        _complete(fake, f"ep46/release/{slug}")
+    key, url = "ep46/release/linkedin-post", "https://www.linkedin.com/feed/update/urn:li:activity:1/"
+    code, _, err = run(["record-url", "--key", key, "--url", url, "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 1 and "ep46/release/podtrac-feed" in err
+    post = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == key)
+    assert "URL:" not in post["notes"] and not post["completed"]
+
+
+def test_site_deploy_done_text_names_every_subtask_it_requires():
+    """F-10. Why: the notes Maggie reads must not say a weaker gate than the one record-url and the owner apply."""
+    done = at.RELEASE_BY_SLUG["site-deploy"].done
+    assert "only after subtasks 1, 2, 3 and 5" in done
+    assert at.RELEASE_BY_SLUG["site-deploy"].requires == ("youtube-public", "spotify", "anchor-feed", "episode-page")

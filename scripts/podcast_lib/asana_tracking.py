@@ -110,7 +110,9 @@ CLIP_SUBTASKS: tuple[SubSpec, ...] = (
 HUMAN = "HUMAN"
 MAGGIE = "Maggie or automation"
 # Owner rule: the YouTube video public, Spotify published and the Anchor RSS carrying the episode come before any
-# Hugo work, push or announcement. Every subtask after 3 requires all three.
+# Hugo work, push or announcement. Every subtask after 3 requires all three. Enforced by record-url and tested in
+# tests/test_asana_tracking.py::test_youtube_live_and_anchor_rss_come_before_any_hugo_push_or_publication
+# (and ::test_linkedin_post_waits_for_the_public_podtrac_feed for the announcement).
 _A = ("youtube-public", "spotify", "anchor-feed")
 
 # The owner's release order (2026-12-08). Names are numbered so the order reads right in Asana even when a
@@ -147,7 +149,7 @@ RELEASE_SUBTASKS: tuple[SubSpec, ...] = (
             "site_deploy", False, requires=(*_A, "episode-page"),
             who=f"{MAGGIE}.",
             done="the guest and episode page changes are committed and pushed to main, and only after "
-                 "subtasks 3 and 5 are complete."),
+                 "subtasks 1, 2, 3 and 5 are complete."),
     SubSpec("amplify-build", "7. Amplify deploy done and live page checks pass for Episode {ep}",
             "wait_amplify_build", False, requires=(*_A, "site-deploy"),
             who=f"{MAGGIE}.",
@@ -164,7 +166,7 @@ RELEASE_SUBTASKS: tuple[SubSpec, ...] = (
             done="episodes/Episode{ep}/LINKEDIN-POST-TEXT.md is committed, in the layout of the carousel files "
                  "(see episodes/Episode46/LINKEDIN-POST-TEXT.md), and the owner approved the text."),
     SubSpec("linkedin-post", "10. LinkedIn post for Episode {ep} published (URL recorded)",
-            None, True, LINKEDIN_HOSTS, requires=(*_A, "linkedin-text"),
+            None, True, LINKEDIN_HOSTS, requires=(*_A, "site-deploy", "amplify-build", "podtrac-feed", "linkedin-text"),
             who=f"{MAGGIE} may schedule or publish only the approved text from subtask 9; otherwise {HUMAN}.",
             done="the post is live and its linkedin.com URL is recorded with record-url."),
     SubSpec("verify", "11. Verify every release step is done and every URL recorded", None, False, (),

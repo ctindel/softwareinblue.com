@@ -343,3 +343,4 @@ Each subtask's notes carry `Done when:`, `Who:` and, where it applies, `Requires
 
 Review round 1 (PR 29): subtasks 4 to 11 require `youtube-public`, `spotify` and `anchor-feed` (owner rule: YouTube public and the Anchor RSS before any Hugo push); `guest-page` carries no guest name, so a subtask completed before the metadata exists never says "Guest TBD"; the episode-page done text names `/<episode number>`. `--release-date` without `--release-time` is compared with the day of the state's `publish_at` and takes the state's time, not marked DEFAULT. Only `record-url` enforces `requires`; `verify` needs every subtask complete, so out-of-order completion of non-URL subtasks is not detected.
 
+Review round 2 (PR 29): `linkedin-post` also requires `site-deploy`, `amplify-build` and `podtrac-feed` (the owner announces only after the public feed has the episode); the `site-deploy` done text names subtasks 1, 2, 3 and 5, matching its `requires`.
