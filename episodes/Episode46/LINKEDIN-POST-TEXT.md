@@ -14,7 +14,7 @@ Note: retype `@Jenny White`, `@Televerde` and `@Steve Mayzak` in the LinkedIn co
 
 ---
 
-"I went for the money." That's how @Jenny White describes taking a job with @Televerde while she was serving a 12 and a half year prison sentence at Perryville Correctional Facility in Arizona. "But that changed pretty quickly once I started."
+In 46 episodes we've never had a guest who started their sales career inside a prison. @Jenny White did. While serving a 12 and a half year sentence at Perryville Correctional Facility in Arizona, she took a job in the @Televerde call center on the prison grounds, and when we asked about it, she said, "I went for the money... But that changed pretty quickly once I started."
 
 🎙️ Episode 46 of Can I Get That Software in Blue? is live. Jenny is now a Strategic Account Director at Televerde, a B2B outsourced sales and marketing firm that staffs its engagement centers with incarcerated women in the Arizona and Indiana Departments of Corrections. She started there as an SDR in 2019, moved up to Account Executive in 2022 and to Strategic Account Director in 2024.
 
