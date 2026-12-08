@@ -21,6 +21,17 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --only publish-site --j
 3. Act on the exit code (the table below; exit 1 has the `sync_assets` exception). On exit 3, run the same command again after `wake_in` seconds (under `/loop`: `ScheduleWakeup` with `delaySeconds = wake_in` and this skill as the prompt).
 4. When the run ends (exit 0, 5 with nobody to answer, or 1 for a failure other than `sync_assets` alone), run `sib-retrospective`.
 
+## Asana
+
+Before the push, tick `guest-page` (it is refused earlier, while the Anchor gate is open) and `episode-page`; `site-deploy` is refused until both are complete:
+
+```bash
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/guest-page --apply
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/episode-page --apply
+```
+
+After that, each atomic step's skill ticks its own subtask with `asana_tracking complete-step` (`sib-site-deploy`: site-deploy, amplify-build; `sib-verify-podtrac-feed`: podtrac-feed). Each tick runs its own check and refuses while a gate is open.
+
 ## Exit codes
 
 | Exit | Meaning | What to do |

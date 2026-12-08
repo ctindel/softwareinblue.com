@@ -35,6 +35,17 @@ The guest photo must be `hugosite/static/img/guest/<firstlast>.jpg`: first and l
 | 1 | failed | relay the printed message verbatim (it names the broken link); stop |
 | 2 | no state file, bad arguments, or a refused `go` | read the printed message. Only if it says `No release state` run `python3 -m scripts.podcast_lib.release init <EPISODE>`; otherwise fix the arguments. `refused: ... needs a human` means the user must run that command in a terminal (see `sib-intake`) |
 
+## Asana: guest-page
+
+When this step is done, tick its Asana release subtask (dry run first, then `--apply`):
+
+```bash
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/guest-page            # dry run: runs the check, writes nothing
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/guest-page --apply
+```
+
+The tool completes the subtask only when its gates are complete in Asana and its own check passes, and writes an `Evidence:` line. On `refused:` relay the message verbatim; do not tick the subtask by hand. The check reads the working tree: the guest page and `hugosite/static/img/guest/<slug>.jpg`, a real JPEG. A returning guest passes with evidence "returning guest". The page is made before the Anchor feed has the episode, so this tick is refused until steps 1 to 3 are complete; `sib-publish-site` ticks it again before the push. See `sib-asana-tracking`.
+
 ## Next step
 
 `sib-publish-episode`

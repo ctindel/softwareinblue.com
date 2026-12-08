@@ -1,6 +1,6 @@
 ---
 name: sib-asana-tracking
-description: SIB sub-workflow: track clip posts and full-episode releases in the Asana SIB project with python3 -m scripts.podcast_lib.asana_tracking (plan, apply, record-url, verify, status). Use when the user asks to plan, create, check or close out Asana tasks for Episode clips or a release, or to record a posted URL on its Asana subtask.
+description: SIB sub-workflow: track clip posts and full-episode releases in the Asana SIB project with python3 -m scripts.podcast_lib.asana_tracking (plan, apply, record-url, complete-step, verify, status). Use when the user asks to plan, create, check or close out Asana tasks for Episode clips or a release, or to record a posted URL on its Asana subtask.
 ---
 
 # sib-asana-tracking
@@ -21,6 +21,9 @@ python3 -m scripts.podcast_lib.asana_tracking apply $P --apply        # create t
 python3 -m scripts.podcast_lib.asana_tracking record-url --key ep42/clip11/yt-h --url https://youtu.be/XYZ          # dry run
 python3 -m scripts.podcast_lib.asana_tracking record-url --key ep42/clip11/yt-h --url https://youtu.be/XYZ --apply
 python3 -m scripts.podcast_lib.asana_tracking verify --key ep42/clip11 [--apply]   # or --all
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep46/release/anchor-feed [--apply]   # machine-checked tick
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep46/release/linkedin-text --approved-by owner [--apply]
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep46/release/transcribe --legacy-obsolete [--apply]
 python3 -m scripts.podcast_lib.asana_tracking status                  # open tasks and subtasks with due dates
 ```
 
@@ -44,7 +47,30 @@ The release task's subtasks, in this order (key `ep<N>/release/<slug>`):
 | 10 | `linkedin-post` | post live, linkedin.com URL recorded | Maggie only with the approved text, else HUMAN |
 | 11 | `verify` | `verify --key ep<N>/release --apply` passes | Maggie runs verify |
 
-Every subtask from 4 on requires 1, 2 and 3 (the owner's rule: YouTube public, Spotify published and the Anchor RSS carrying the episode before any Hugo work, push or announcement); 6 also requires 4 and 5, 7 requires 6, 8 requires 7, 10 requires 6, 7, 8 and 9 (announce only after the public Podtrac feed has the episode); 11 requires 1 to 10. `record-url` enforces the gates of the URL subtasks; `verify` needs every subtask complete, which covers the gates but not the order. Non-URL subtasks (3 to 9) are completed outside this tool, and whoever completes them must check `Requires complete first:` in the notes.
+Every subtask from 4 on requires 1, 2 and 3 (the owner's rule: YouTube public, Spotify published and the Anchor RSS carrying the episode before any Hugo work, push or announcement); 6 also requires 4 and 5, 7 requires 6, 8 requires 7, 10 requires 6, 7, 8 and 9 (announce only after the public Podtrac feed has the episode); 11 requires 1 to 10. `record-url` enforces the gates of the URL subtasks; `verify` needs every subtask complete, which covers the gates but not the order. Non-URL subtasks (3 to 9) are completed with `complete-step`, which enforces the same gates and runs a machine check.
+
+## complete-step (machine-checked ticks)
+
+`complete-step --key ep<N>/release/<step>` completes release steps 3 to 9. It refuses, and writes nothing, in each of these cases:
+
+- the key is a clip subtask, a parent, a URL step (use `record-url`) or `verify`;
+- the release parent is frozen;
+- a subtask in `Requires complete first:` is open;
+- its own check fails.
+
+When the check passes, it appends one `Evidence:` line and completes the subtask in a single write. Without `--apply` it runs the check and prints what it would write. `apply` keeps `Evidence:` lines.
+
+| Step | Check (git facts after `git fetch origin main`) |
+|------|------|
+| `anchor-feed` | the plain Anchor RSS has an item with `itunes:episode` N (or a title starting `Episode N` / `#N`) |
+| `guest-page` | working tree: `hugosite/content/guest/<slug>.md` and `hugosite/static/img/guest/<slug>.jpg` with JPEG magic bytes. A returning guest (in another episode page's `guests`) passes as "returning guest" |
+| `episode-page` | working tree: `hugosite/content/episode/episode<N>.md` with `youtube = "<metadata id>"` and the `/<N>` alias |
+| `site-deploy` | origin/main: the same page and guest checks; evidence names the last commit of the page |
+| `amplify-build` | `https://softwareinblue.com/episode<N>/` returns 200 and embeds the YouTube id; `/<N>/` redirects to it (HTTP or the Hugo alias refresh) |
+| `podtrac-feed` | the public Podtrac feed item for N has a `dts.podtrac.com` enclosure |
+| `linkedin-text` | `episodes/Episode<N>/LINKEDIN-POST-TEXT.md` on origin/main, and `--approved-by owner` (approval is not machine-checkable; pass it only after the owner approved) |
+
+Steps 4 and 5 are checked in the working tree because `site-deploy` requires them before the push. The local Hugo build and `hugo server` checks of step 5 are not machine-checked; the skill doing step 5 runs them first. `--legacy-obsolete` closes a subtask of the old template (transcribe, clips, social-drafts, thumbnails, youtube-publish, site-images, live-page, sync-assets) on a release task, with evidence "superseded by the 11-step release order". It refuses current steps and clip tasks.
 
 ## Sections and what they mean
 
