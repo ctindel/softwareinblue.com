@@ -104,6 +104,9 @@ Run this on every draft, your own or someone else's, and report it as a table: i
 - [ ] Correct guest name, title, company spelling and pronouns everywhere.
 - [ ] No AI or tool attribution anywhere in the text.
 
+**Humanize pass (last)**
+- [ ] Run the `sib-humanizer` pass on the episode-specific text and its checklist passes. It never changes template text, verbatim quotes or facts; re-run the grounding items if it changed a sentence that carries a quote or figure.
+
 For a rewrite request: list the failures first, then give at most 2-3 alternatives that differ in approach (different hook source, different angle), and say which you recommend and why.
 
 ## Hand-off
@@ -114,4 +117,4 @@ For a rewrite request: list the failures first, then give at most 2-3 alternativ
 
 ## Related skills
 
-`sib-social-drafts` (release step, YouTube description block rules), `podcast-postprocessing` (`podcast posts`, clip drafts and quote review), `sib-publish-clips`, `sib-asana-tracking`, `sib-thumbnails`.
+`sib-social-drafts` (release step, YouTube description block rules), `sib-humanizer` (the last critique pass), `podcast-postprocessing` (`podcast posts`, clip drafts and quote review), `sib-publish-clips`, `sib-asana-tracking`, `sib-thumbnails`.
