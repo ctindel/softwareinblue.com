@@ -9,8 +9,10 @@ message naming the field to shorten; a silently cut title would publish a wrong 
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts.podcast_lib.posting import clip_youtube_title
 from tests.release_fakes import META
@@ -70,3 +72,30 @@ def test_limit_counts_utf16_units_like_youtube_not_python_characters():
     assert len(prefix + over) == 100  # len() alone would let this through
     with pytest.raises(ValueError, match=r"101 .*limit is 100"):
         clip_youtube_title(_meta(short_title=over), 4)
+
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def _episodes_with_clips() -> list[Path]:
+    paths = sorted(REPO.glob("episodes/Episode*/SIB_E*_metadata.yaml"))
+    with_clips = [p for p in paths if (yaml.safe_load(p.read_text()) or {}).get("clips")]
+    assert with_clips, "no tracked episode has clips; this test would check nothing"
+    return with_clips
+
+
+@pytest.mark.parametrize("path", _episodes_with_clips(), ids=lambda p: p.parent.name)
+def test_every_tracked_clip_title_fits_youtubes_100_limit(path):
+    """publish-clip-youtube refuses an over-long title at posting time; catch it here instead, per episode,
+    so the owner shortens guest.short_title before a clip is due."""
+    meta = yaml.safe_load(path.read_text())
+    for clip in meta["clips"]:
+        clip_youtube_title(meta, clip["number"])  # raises with the title and its length when over 100
+
+
+def test_ep45_short_title_is_the_owner_chosen_value():
+    """Owner decision (PR 32): the Ep45 clip titles were 107-108 characters with the long short_title."""
+    meta = yaml.safe_load((REPO / "episodes/Episode45/SIB_E45_metadata.yaml").read_text())
+    assert meta["episode"]["guest"]["short_title"] == "CPET Director at Columbia Teachers College"
+    assert clip_youtube_title(meta, 12) == \
+        "Episode 45 | Clip 12 | Dr. Roberta Lenger Kang | CPET Director at Columbia Teachers College"
