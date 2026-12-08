@@ -8,7 +8,9 @@ Model (free Asana plan: no custom fields, no search):
 - one parent task per clip ("Post Episode 42 clip 11") with subtasks per post and a
   final verify subtask; one parent per full-episode release with one subtask per step of
   the owner's release order (RELEASE_SUBTASKS), each with done criteria, who does it, and
-  the subtasks that must be complete first (`requires`, enforced by record-url and verify).
+  the subtasks that must be complete first (`requires`). Only record-url enforces `requires` (on the URL
+  subtasks); verify needs every subtask complete, which implies the gates but not the order. Completing a
+  non-URL subtask out of order is not detected by this tool.
 - identity is the marker line `[sib-key: <key>]` as the first line of the notes.
   Remote tasks are found by listing the project's tasks and each parent's subtasks,
   then matching markers. Nothing is searched with the search API.
@@ -107,7 +109,9 @@ CLIP_SUBTASKS: tuple[SubSpec, ...] = (
 
 HUMAN = "HUMAN"
 MAGGIE = "Maggie or automation"
-_A = ("anchor-feed",)
+# Owner rule: the YouTube video public, Spotify published and the Anchor RSS carrying the episode come before any
+# Hugo work, push or announcement. Every subtask after 3 requires all three.
+_A = ("youtube-public", "spotify", "anchor-feed")
 
 # The owner's release order (2026-12-08). Names are numbered so the order reads right in Asana even when a
 # subtask was appended to a task created with an older template.
@@ -127,7 +131,7 @@ RELEASE_SUBTASKS: tuple[SubSpec, ...] = (
             done=f"polling the PLAIN {ANCHOR_RSS_URL} (exactly what amplify.yml curls; no cache-busting query, "
                  "which can show the item minutes before Amplify does) returns a feed with the Episode {ep} item. "
                  "GATE: no subtask below may start before this one is complete."),
-    SubSpec("guest-page", "4. Guest page (only if a new guest) and guest photo for {guest}",
+    SubSpec("guest-page", "4. Guest page (only if a new guest) and guest photo",
             "guest_page", False, requires=_A,
             who=f"{MAGGIE}.",
             done="a returning guest needs no new page (say so in a comment, then complete). A new guest has a "
@@ -136,21 +140,21 @@ RELEASE_SUBTASKS: tuple[SubSpec, ...] = (
     SubSpec("episode-page", "5. Episode {ep} page written and checked on a local Hugo server",
             "episode_page", False, requires=_A,
             who=f"{MAGGIE}.",
-            done="the episode page exists; a local Hugo 0.161.1 build succeeds; on `hugo server`: /<N> redirects "
+            done="the episode page exists; a local Hugo 0.161.1 build succeeds; on `hugo server`: /{ep} redirects "
                  "(alias) to the episode page, the text is correct, the guest link(s) work, the right YouTube id "
                  "is embedded and the episode image loads. Then stop the local server."),
     SubSpec("site-deploy", "6. Commit and push the Episode {ep} site changes to main",
-            "site_deploy", False, requires=("anchor-feed", "episode-page"),
+            "site_deploy", False, requires=(*_A, "episode-page"),
             who=f"{MAGGIE}.",
             done="the guest and episode page changes are committed and pushed to main, and only after "
                  "subtasks 3 and 5 are complete."),
     SubSpec("amplify-build", "7. Amplify deploy done and live page checks pass for Episode {ep}",
-            "wait_amplify_build", False, requires=("anchor-feed", "site-deploy"),
+            "wait_amplify_build", False, requires=(*_A, "site-deploy"),
             who=f"{MAGGIE}.",
             done="the Amplify build for the pushed commit succeeded, and the step 5 page checks pass again on "
                  "https://softwareinblue.com (redirect, text, guest links, YouTube id, episode image)."),
     SubSpec("podtrac-feed", "8. Public Podtrac feed has Episode {ep}",
-            "verify_podtrac_feed", False, requires=("anchor-feed", "amplify-build"),
+            "verify_podtrac_feed", False, requires=(*_A, "amplify-build"),
             who=f"{MAGGIE}.",
             done=f"{PODTRAC_FEED_URL} (the feed Apple Podcasts and every player reads) has the Episode {{ep}} "
                  "item with a dts.podtrac.com enclosure."),
@@ -160,7 +164,7 @@ RELEASE_SUBTASKS: tuple[SubSpec, ...] = (
             done="episodes/Episode{ep}/LINKEDIN-POST-TEXT.md is committed, in the layout of the carousel files "
                  "(see episodes/Episode46/LINKEDIN-POST-TEXT.md), and the owner approved the text."),
     SubSpec("linkedin-post", "10. LinkedIn post for Episode {ep} published (URL recorded)",
-            None, True, LINKEDIN_HOSTS, requires=("anchor-feed", "linkedin-text"),
+            None, True, LINKEDIN_HOSTS, requires=(*_A, "linkedin-text"),
             who=f"{MAGGIE} may schedule or publish only the approved text from subtask 9; otherwise {HUMAN}.",
             done="the post is live and its linkedin.com URL is recorded with record-url."),
     SubSpec("verify", "11. Verify every release step is done and every URL recorded", None, False, (),
@@ -481,16 +485,21 @@ def release_inputs(ep: int, episodes_dir: Path, *, release_date: Optional[date] 
         except (OSError, KeyError, ValueError) as e:
             raise TrackingError(f"cannot read facts (publish_at) from the release state of episode {ep}") from e
     state_at = parse_local_minute(facts["publish_at"]) if facts.get("publish_at") else None
-    if given is not None and state_at is not None and given != state_at:
-        raise TrackingError(f"--release-date {given.isoformat()} contradicts publish_at {state_at.isoformat()} "
-                            f"in the release state of episode {ep}; fix one of them")
+    if given is not None and state_at is not None:
+        # without --release-time only the day is compared, and the state's (confirmed) time is used
+        clash = given != state_at if release_time else release_date != state_at.date()
+        if clash:
+            raise TrackingError(f"--release-date {given.isoformat() if release_time else release_date} contradicts "
+                                f"publish_at {state_at.isoformat()} in the release state of episode {ep}; "
+                                "fix one of them")
+        given = state_at
     if given is None and state_at is None:
         raise TrackingError(f"release state of episode {ep} has no publish_at")
     yt = facts.get("youtube_publish_at")
     return ReleaseInputs(
         guest=guest, title=title, publish_at=given or state_at,
         youtube_publish_at=parse_local_minute(yt) if yt and yt != "now" else None,
-        default_time=given is not None and release_time is None)
+        default_time=state_at is None and release_time is None)
 
 
 # ---- remote state -----------------------------------------------------------

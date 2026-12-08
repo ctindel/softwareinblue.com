@@ -24,7 +24,7 @@ python3 -m scripts.podcast_lib.asana_tracking verify --key ep42/clip11 [--apply]
 python3 -m scripts.podcast_lib.asana_tracking status                  # open tasks and subtasks with due dates
 ```
 
-`--time HH:MM` (America/New_York) defaults to 07:00 and is marked DEFAULT in the output and in each clip note ("default time, adjust before approving"). `--release-episode 0` omits the release task. `--release-date YYYY-MM-DD` (with optional `--release-time HH:MM`, default 07:00 marked DEFAULT in the release notes) sets the release day for an episode that has no release state or metadata yet; the task is then named "Release Episode N | Guest TBD" until the metadata exists, and the next `apply` renames it. A release date that contradicts the release state's `publish_at`, or lies in the past, is refused.
+`--time HH:MM` (America/New_York) defaults to 07:00 and is marked DEFAULT in the output and in each clip note ("default time, adjust before approving"). `--release-episode 0` omits the release task. `--release-date YYYY-MM-DD` (with optional `--release-time HH:MM`, default 07:00 marked DEFAULT in the release notes) sets the release day for an episode that has no release state or metadata yet; the task is then named "Release Episode N | Guest TBD" until the metadata exists, and the next `apply` renames it. With a release state, `--release-date` alone is checked against the day of its `publish_at` and the state's time is used (not marked DEFAULT); with `--release-time` the full instant is compared. A contradiction, or a past date, is refused.
 
 ## Release order
 
@@ -44,7 +44,7 @@ The release task's subtasks, in this order (key `ep<N>/release/<slug>`):
 | 10 | `linkedin-post` | post live, linkedin.com URL recorded | Maggie only with the approved text, else HUMAN |
 | 11 | `verify` | `verify --key ep<N>/release --apply` passes | Maggie runs verify |
 
-`record-url` enforces the gates of the URL subtasks. Non-URL subtasks (3 to 9) are completed outside this tool, and whoever completes them must check `Requires complete first:` in the notes.
+Every subtask from 4 on requires 1, 2 and 3 (the owner's rule: YouTube public, Spotify published and the Anchor RSS carrying the episode before any Hugo work, push or announcement); 6 also requires 5, 7 requires 6, 8 requires 7, 10 requires 9. `record-url` enforces the gates of the URL subtasks; `verify` needs every subtask complete, which covers the gates but not the order. Non-URL subtasks (3 to 9) are completed outside this tool, and whoever completes them must check `Requires complete first:` in the notes.
 
 ## Sections and what they mean
 

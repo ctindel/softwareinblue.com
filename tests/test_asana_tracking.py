@@ -775,7 +775,16 @@ def test_nothing_after_the_anchor_feed_may_start_before_it(episodes):
     assert at.RELEASE_BY_SLUG["youtube-public"].requires == ()
     assert set(at.RELEASE_BY_SLUG["site-deploy"].requires) >= {"anchor-feed", "episode-page"}
     deploy = next(c for c in _release_children(episodes) if c.key.endswith("/site-deploy"))
-    assert "Requires complete first: ep46/release/anchor-feed, ep46/release/episode-page" in deploy.notes
+    assert ("Requires complete first: ep46/release/youtube-public, ep46/release/spotify, ep46/release/anchor-feed, "
+            "ep46/release/episode-page") in deploy.notes
+
+
+def test_youtube_live_and_anchor_rss_come_before_any_hugo_push_or_publication():
+    """Why (owner rule): the site must never be pushed, nor the episode announced, while the YouTube video it embeds
+    is not public or the Anchor RSS lacks the episode."""
+    for slug in ("guest-page", "episode-page", "site-deploy", "amplify-build", "podtrac-feed", "linkedin-text",
+                 "linkedin-post", "verify"):
+        assert {"youtube-public", "spotify", "anchor-feed"} <= set(at.RELEASE_BY_SLUG[slug].requires), slug
 
 
 def test_anchor_subtask_polls_the_plain_feed_amplify_reads():
@@ -803,7 +812,8 @@ def test_release_done_criteria_name_the_owner_checks():
     assert "real JPEG" in d["guest-page"] and "never rename" in d["guest-page"]
     assert "hugo/static/img/guest/" not in d["guest-page"] and "hugosite/static/img/guest/" in d["guest-page"]
     for needle in ("0.161.1", "hugo server", "/46", "YouTube id", "stop"):
-        assert needle in d["episode-page"].replace("/<N>", "/46").replace("{ep}", "46"), needle
+        assert needle in d["episode-page"].format(ep=46, guest="x"), needle
+    assert "<N>" not in d["episode-page"]
     assert "main" in d["site-deploy"]
     assert "softwareinblue.com" in d["amplify-build"]
     assert "https://softwareinblue.com/anchor_podtrac_rss.xml" in d["podtrac-feed"]
@@ -1005,3 +1015,37 @@ def test_release_date_that_contradicts_the_release_state_is_refused(fake, episod
 def test_release_date_in_the_past_is_refused(fake, episodes, tmp_path):
     code, _, err = _plan_raw([*BASE_47, "--release-date", "2026-12-01"], fake, episodes, tmp_path)
     assert code == 1 and "in the past" in err
+
+
+
+# ---- review round 1 (PR 29) -------------------------------------------------------------------------------------
+
+def test_release_date_matching_the_state_is_not_default_and_does_not_churn_notes(episodes):
+    """F-2. Why: a confirmed state time must not read 'DEFAULT, adjust before approving', and runs with and without the
+    flag must produce the same notes, or apply rewrites them every time."""
+    plain = at.release_inputs(46, episodes)
+    flagged = at.release_inputs(46, episodes, release_date=date(2026, 12, 8))
+    assert flagged == plain and not flagged.default_time
+    assert at.release_task(46, flagged).notes == at.release_task(46, plain).notes
+
+
+def test_release_date_without_time_compares_only_the_day_with_the_state(episodes):
+    """F-3. Why: the owner gives a day; the state's time (09:00 here) is the confirmed time, not a contradiction."""
+    (episodes / "Episode46" / "SIB_E46_release_state.json").write_text(
+        json.dumps({"facts": {"publish_at": "2026-12-08T09:00"}}))
+    inputs = at.release_inputs(46, episodes, release_date=date(2026, 12, 8))
+    assert inputs.publish_at.isoformat() == "2026-12-08T09:00:00-05:00" and not inputs.default_time
+    with pytest.raises(at.TrackingError, match="contradicts"):
+        at.release_inputs(46, episodes, release_date=date(2026, 12, 9))
+    with pytest.raises(at.TrackingError, match="contradicts"):
+        at.release_inputs(46, episodes, release_date=date(2026, 12, 8), release_time="07:00")
+
+
+def test_guest_page_subtask_name_carries_no_guest_name(episodes):
+    """F-5. Why: a subtask planned before the metadata exists would keep 'Guest TBD' forever once completed."""
+    early = at.release_task(47, at.release_inputs(47, episodes, release_date=date(2027, 1, 12)))
+    late = at.release_task(46, at.release_inputs(46, episodes))
+    names = [c.name for c in (*early.children, *late.children) if c.key.endswith("/guest-page")]
+    assert all("TBD" not in n and "Jenny" not in n for n in names)
+    early_notes = next(c.notes for c in early.children if c.key.endswith("/guest-page"))
+    assert "TBD" not in early_notes
