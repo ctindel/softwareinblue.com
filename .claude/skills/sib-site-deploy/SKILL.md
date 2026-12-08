@@ -54,6 +54,39 @@ The episode page body written by this step is that same rendered text (hook, bio
 
 If the episode page already exists, this step compares its body with that render (trailing spaces and blank edges ignored) and REFUSES on a difference, naming the file and the first differing body line; the page's `youtube = ""` id is filled in only when the body matches. Fix or delete the page (it is then regenerated), or run `advance <EPISODE> --keep-page-body` to keep an existing body on purpose. Never pass the flag to get past an error you have not read.
 
+## Asana: episode-page
+
+When this step is done, tick its Asana release subtask (dry run first, then `--apply`):
+
+```bash
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/episode-page            # dry run: runs the check, writes nothing
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/episode-page --apply
+```
+
+The tool completes the subtask only when its gates are complete in Asana and its own check passes, and writes an `Evidence:` line. On `refused:` relay the message verbatim; do not tick the subtask by hand. Before the push. The check reads the working tree: `hugosite/content/episode/episode<N>.md` with the metadata's YouTube id and the `/<N>` alias. The local Hugo build and `hugo server` checks are still yours to do first. See `sib-asana-tracking`.
+
+## Asana: site-deploy
+
+When this step is done, tick its Asana release subtask (dry run first, then `--apply`):
+
+```bash
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/site-deploy            # dry run: runs the check, writes nothing
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/site-deploy --apply
+```
+
+The tool completes the subtask only when its gates are complete in Asana and its own check passes, and writes an `Evidence:` line. On `refused:` relay the message verbatim; do not tick the subtask by hand. After the push. The check repeats the page and guest checks on origin/main and names the commit. See `sib-asana-tracking`.
+
+## Asana: amplify-build
+
+When this step is done, tick its Asana release subtask (dry run first, then `--apply`):
+
+```bash
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/amplify-build            # dry run: runs the check, writes nothing
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/amplify-build --apply
+```
+
+The tool completes the subtask only when its gates are complete in Asana and its own check passes, and writes an `Evidence:` line. On `refused:` relay the message verbatim; do not tick the subtask by hand. The check needs the live `/episode<N>/` page to embed the YouTube id and `/<N>/` to redirect to it. See `sib-asana-tracking`.
+
 ## Next step
 
 `sib-verify-podtrac-feed`

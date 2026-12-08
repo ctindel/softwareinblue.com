@@ -53,6 +53,17 @@ Social posts use the same hook, bio and links (`long_description`, `links_mentio
 
 What each post contains (formats, grounding rules, critique checklist, hand-off): the `sib-social` skill.
 
+## Asana: linkedin-text
+
+When this step is done, tick its Asana release subtask (dry run first, then `--apply`):
+
+```bash
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/linkedin-text --approved-by owner            # dry run: runs the check, writes nothing
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/linkedin-text --approved-by owner --apply
+```
+
+The tool completes the subtask only when its gates are complete in Asana and its own check passes, and writes an `Evidence:` line. On `refused:` relay the message verbatim; do not tick the subtask by hand. Only after the owner approved `episodes/Episode<N>/LINKEDIN-POST-TEXT.md` (on origin/main) in this conversation. Never pass `--approved-by owner` on your own judgment. See `sib-asana-tracking`.
+
 ## Next step
 
 `sib-thumbnails`

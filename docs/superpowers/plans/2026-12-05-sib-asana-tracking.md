@@ -346,3 +346,12 @@ Review round 1 (PR 29): subtasks 4 to 11 require `youtube-public`, `spotify` and
 Review round 2 (PR 29): `linkedin-post` also requires `site-deploy`, `amplify-build` and `podtrac-feed` (the owner announces only after the public feed has the episode); the `site-deploy` done text names subtasks 1, 2, 3 and 5, matching its `requires`.
 
 Review round 3 (PR 29): `site-deploy` also requires `guest-page` (a returning guest closes it with a comment); the `verify` subtask requires subtasks 1 to 10. Accepted limits: Spotify may publish before YouTube (the owner's order does not rank them; Anchor cannot carry the episode before Spotify publishes it), and the LinkedIn text may be drafted early (only posting is gated).
+
+## complete-step (2026-12-08)
+
+The owner asked for the skills to tick release steps, not a person. `complete-step` completes a non-URL release subtask (steps 3 to 9) only after its `requires` are complete in Asana and a machine check in `scripts/podcast_lib/asana_step_checks.py` passes. It then writes one `Evidence:` line in the same write. The checks are listed in the sib-asana-tracking skill.
+
+Deviation from the request: `guest-page` and `episode-page` are checked in the working tree, not on origin/main. `site-deploy` requires both, so origin/main checks for them could only pass after the push they gate. `site-deploy` repeats both checks on origin/main.
+
+`linkedin-text` needs `--approved-by owner`. `--legacy-obsolete` closes old-template subtasks on release tasks only. Each step's skill (sib-wait-anchor-feed, sib-guest-page, sib-site-deploy, sib-verify-podtrac-feed, sib-social-drafts, and sib-publish-site before the push) calls it when its step is done.
+

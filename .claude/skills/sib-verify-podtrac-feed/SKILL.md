@@ -29,6 +29,17 @@ Compares `https://www.softwareinblue.com/anchor_podtrac_rss.xml` with the Anchor
 | 1 | failed | relay the printed message verbatim (it names the broken link); stop |
 | 2 | no state file, bad arguments, or a refused `go` | read the printed message. Only if it says `No release state` run `python3 -m scripts.podcast_lib.release init <EPISODE>`; otherwise fix the arguments. `refused: ... needs a human` means the user must run that command in a terminal (see `sib-intake`) |
 
+## Asana: podtrac-feed
+
+When this step is done, tick its Asana release subtask (dry run first, then `--apply`):
+
+```bash
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/podtrac-feed            # dry run: runs the check, writes nothing
+python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep<EPISODE>/release/podtrac-feed --apply
+```
+
+The tool completes the subtask only when its gates are complete in Asana and its own check passes, and writes an `Evidence:` line. On `refused:` relay the message verbatim; do not tick the subtask by hand. The check needs the public Podtrac feed item with a dts.podtrac.com enclosure. See `sib-asana-tracking`.
+
 ## Next step
 
 `sib-retrospective`

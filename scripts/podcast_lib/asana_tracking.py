@@ -1,6 +1,6 @@
 """Asana tracking for SIB clip posts and full-episode releases.
 
-    python3 -m scripts.podcast_lib.asana_tracking {plan|apply|record-url|verify|status}
+    python3 -m scripts.podcast_lib.asana_tracking {plan|apply|record-url|complete-step|verify|status}
 
 Every write command is a dry run unless --apply is given. `plan` and `status` only read.
 
@@ -8,9 +8,9 @@ Model (free Asana plan: no custom fields, no search):
 - one parent task per clip ("Post Episode 42 clip 11") with subtasks per post and a
   final verify subtask; one parent per full-episode release with one subtask per step of
   the owner's release order (RELEASE_SUBTASKS), each with done criteria, who does it, and
-  the subtasks that must be complete first (`requires`). Only record-url enforces `requires` (on the URL
-  subtasks); verify needs every subtask complete, which implies the gates but not the order. Completing a
-  non-URL subtask out of order is not detected by this tool.
+  the subtasks that must be complete first (`requires`). record-url (URL subtasks) and complete-step (non-URL
+  steps 3-9, after a machine check in asana_step_checks) enforce `requires`; verify needs every subtask complete.
+  A subtask ticked by hand in Asana, out of order, is not detected by this tool.
 - identity is the marker line `[sib-key: <key>]` as the first line of the notes.
   Remote tasks are found by listing the project's tasks and each parent's subtasks,
   then matching markers. Nothing is searched with the search API.
@@ -36,6 +36,8 @@ from urllib.parse import urlsplit
 from scripts.podcast_lib.asana_client import (
     API_BASE, AsanaClient, AsanaError, load_token,
 )
+from scripts.podcast_lib import asana_step_checks
+from scripts.podcast_lib.asana_step_checks import ANCHOR_RSS_URL, PODTRAC_FEED_URL, CheckFailed
 from scripts.podcast_lib.clips_sheet import _gws_json
 from scripts.podcast_lib.release.timeutil import SHOW_ZONE
 
@@ -60,12 +62,10 @@ LINKEDIN_HOSTS = ("linkedin.com",)
 YOUTUBE_HOSTS = ("youtube.com", "youtu.be")
 DRIVE_HOSTS = ("drive.google.com",)
 SPOTIFY_HOSTS = ("open.spotify.com",)
-# exactly what amplify.yml curls; a cache-busted fetch can show a new item minutes earlier
-ANCHOR_RSS_URL = "https://anchor.fm/s/554c0a2c/podcast/rss"
-PODTRAC_FEED_URL = "https://softwareinblue.com/anchor_podtrac_rss.xml"
 
 FORBIDDEN_IN_SHEET = ("<sib-manifest", "</sib-manifest>")   # would forge a manifest block
 URL_LINE_RE = re.compile(r"^URL: (\S+)\s*$", re.M)
+EVIDENCE_LINE_RE = re.compile(r"^Evidence: .*$", re.M)   # written by complete-step; apply keeps it
 # written by the Mac (arm-clip) into the parent notes; apply must never remove it
 MANIFEST_RE = re.compile(r"<sib-manifest v1>.*?</sib-manifest>", re.S)
 CLIP_PARENT_RE = re.compile(r"ep(\d+)/clip(\d+)")
@@ -612,9 +612,10 @@ def _norm(text: str) -> str:
 
 
 def _body(notes: str) -> str:
-    """The part of the notes apply owns: no URL lines, no manifest block."""
+    """The part of the notes apply owns: no URL lines, no Evidence lines, no manifest block."""
     stripped = MANIFEST_RE.sub("", notes or "")
-    return _norm("\n".join(ln for ln in stripped.splitlines() if not URL_LINE_RE.match(ln)))
+    return _norm("\n".join(ln for ln in stripped.splitlines()
+                           if not URL_LINE_RE.match(ln) and not EVIDENCE_LINE_RE.match(ln)))
 
 
 def _with_kept(new_body: str, old_notes: str) -> str:
@@ -624,7 +625,7 @@ def _with_kept(new_body: str, old_notes: str) -> str:
     if raw.count("<sib-manifest") > 1:
         raise TrackingError("the task notes hold more than one <sib-manifest> block; refusing to rewrite them")
     blocks = MANIFEST_RE.findall(raw)
-    kept = blocks + [f"URL: {u}" for u in recorded_urls(raw)]
+    kept = blocks + [f"URL: {u}" for u in recorded_urls(raw)] + EVIDENCE_LINE_RE.findall(raw)
     return "\n".join([new_body, *kept]) if kept else new_body
 
 
@@ -854,6 +855,73 @@ def record_url(client: Optional[AsanaClient], remote: Remote, key: str, url: str
     return f"{key}: recorded URL (host {urlsplit(url).hostname}) and completed the subtask"
 
 
+LEGACY_EVIDENCE = "superseded by the 11-step release order"
+RELEASE_SUB_RE = re.compile(r"ep(\d+)/release/([a-z0-9-]+)")
+
+
+def complete_step(client: Optional[AsanaClient], remote: Remote, key: str, *,
+                  sources: Optional[Callable[[], Any]], apply: bool, approved_by: Optional[str] = None,
+                  legacy_obsolete: bool = False) -> str:
+    """Complete a non-URL release subtask after its gates are complete in Asana and the machine check for the step
+    passes; the check's evidence is written as an `Evidence:` line. `--legacy-obsolete` closes a subtask of the old
+    template (release tasks only) with fixed evidence and no check. `sources` is called only when a check runs."""
+    m = RELEASE_SUB_RE.fullmatch(key)
+    if not m:
+        raise TrackingError(f"{key} is not a release subtask key (ep<N>/release/<step>); clip subtasks take record-url")
+    ep, slug = int(m.group(1)), m.group(2)
+    parent_key = release_parent_key(ep)
+    task = remote.by_key.get(key)
+    parent = remote.by_key.get(parent_key)
+    if task is None or parent is None:
+        raise TrackingError(f"no Asana task with marker {key if task is None else parent_key}; run apply first")
+    frozen = frozen_reason(parent, {gid: name for name, gid in remote.sections.items()})
+    if frozen:
+        raise TrackingError(f"{parent_key} is frozen ({frozen}); complete-step does not touch it")
+    if legacy_obsolete:
+        if slug not in LEGACY_RELEASE_BY_SLUG:
+            raise TrackingError(f"{key} is not a legacy subtask of the old release template; --legacy-obsolete "
+                                "closes only those")
+        if approved_by:
+            raise TrackingError("--approved-by applies only to linkedin-text")
+    else:
+        if slug in LEGACY_RELEASE_BY_SLUG:
+            raise TrackingError(f"{key} is a legacy subtask of the old template; close it with --legacy-obsolete")
+        spec = RELEASE_BY_SLUG.get(slug)
+        if spec is None:
+            raise TrackingError(f"{key}: unknown release step {slug!r}")
+        if spec.verify:
+            raise TrackingError(f"{key} is completed only by `verify --key {parent_key} --apply`")
+        if spec.needs_url:
+            raise TrackingError(f"{key} takes a URL; complete it with record-url")
+        if (slug == "linkedin-text") != (approved_by is not None):
+            raise TrackingError("linkedin-text needs --approved-by owner (owner approval is not machine-checkable)"
+                                if slug == "linkedin-text" else "--approved-by applies only to linkedin-text")
+        if slug == "linkedin-text" and approved_by != "owner":
+            raise TrackingError("linkedin-text needs --approved-by owner, stated only after the owner approved "
+                                "the text")
+    if task.completed:
+        return f"{key}: already complete; nothing to do"
+    if legacy_obsolete:
+        evidence = LEGACY_EVIDENCE
+    else:
+        open_gates = [f"{parent_key}/{r}" for r in spec.requires
+                      if not (remote.by_key.get(f"{parent_key}/{r}") and remote.by_key[f"{parent_key}/{r}"].completed)]
+        if open_gates:
+            raise TrackingError(f"{key} may not be done yet; complete first: {', '.join(open_gates)}")
+        assert sources is not None
+        try:
+            evidence = asana_step_checks.CHECKS[slug](sources(), ep)
+        except CheckFailed as e:
+            raise TrackingError(f"{key}: check failed, nothing written: {e}") from None
+    line = "Evidence: " + " ".join(evidence.split())
+    if not apply:
+        return f"{key}: check passed. DRY RUN would add `{line}` and complete the subtask; re-run with --apply"
+    assert client is not None
+    client.put(f"/tasks/{task.gid}", {"notes": task.notes.rstrip() + "\n" + line, "completed": True},
+               op="complete_step", key=key)
+    return f"{key}: completed. {line}"
+
+
 PARENT_KEY_RE = re.compile(r"ep\d+/(?:clip\d+|release)")
 
 
@@ -1046,13 +1114,19 @@ def build_parser() -> argparse.ArgumentParser:
     group.add_argument("--key")
     group.add_argument("--all", action="store_true")
     p.add_argument("--apply", action="store_true")
+    p = sub.add_parser("complete-step", help="complete a non-URL release step after its gates and a machine check pass")
+    p.add_argument("--key", required=True, help="ep<N>/release/<step>")
+    p.add_argument("--approved-by", default=None, help="linkedin-text only: 'owner', after the owner approved the text")
+    p.add_argument("--legacy-obsolete", action="store_true",
+                   help="close a subtask of the old release template as superseded (no check)")
+    p.add_argument("--apply", action="store_true")
     sub.add_parser("status", help="open tasks and subtasks with due dates (reads only)")
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] = None,
          va_values: Optional[list[list[str]]] = None, episodes_dir: Path = EPISODES_DIR,
-         today: Optional[date] = None, out: Optional[TextIO] = None) -> int:
+         today: Optional[date] = None, out: Optional[TextIO] = None, sources: Any = None) -> int:
     out = out or sys.stdout
     today = today or datetime.now(SHOW_ZONE).date()
     args = build_parser().parse_args(argv)
@@ -1081,6 +1155,18 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
         if args.command == "record-url":
             remote = load_remote(client)
             print(record_url(client, remote, args.key, args.url, apply=apply), file=out)
+            return 0
+        if args.command == "complete-step":
+            remote = load_remote(client)
+            made: list[Any] = []
+
+            def get_sources() -> Any:
+                if not made:
+                    made.append(sources if sources is not None
+                                else asana_step_checks.GitSources(REPO_ROOT))
+                return made[0]
+            print(complete_step(client, remote, args.key, sources=get_sources, apply=apply,
+                                approved_by=args.approved_by, legacy_obsolete=args.legacy_obsolete), file=out)
             return 0
         if args.command == "verify":
             remote = load_remote(client)
