@@ -11,7 +11,7 @@ Worked examples, all from SIB's own published posts: `references/examples.md`.
 
 ## The show and its audience
 
-"Can I get that software in blue?" is a podcast by and for people in technology sales: presales, solution architecture, sales, support and professional services. Hosts: Chad Tindel and Steve Mayzak.
+"Can I get that software in blue?" is a podcast hosted by Chad Tindel and Steve Mayzak for people in technology sales: presales, solution architecture, sales, support and professional services.
 
 Write for that reader: someone who carries a number or supports someone who does. Before drafting, name in one sentence what that reader gets from this episode or clip (a tactic, a career lesson, a view of a market). If you cannot, read more of the transcript before writing.
 

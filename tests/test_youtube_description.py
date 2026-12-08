@@ -600,3 +600,11 @@ def test_schema_rejects_dict_links_with_a_bad_url_a_blank_label_or_extra_keys(li
     """F-19."""
     errors = episode_schema.validate_metadata({"youtube": {"links_mentioned": links}})
     assert any(e.startswith("youtube.links_mentioned") and bad in e for e in errors), errors
+
+
+def test_ep46_sib_page_post_uses_the_hosted_by_blurb():
+    """Why: the SIB LinkedIn page post is pasted by hand from LINKEDIN-POST-TEXT.md, not rendered, so the owner's
+    2026-12-08 wording (both hosts named, to be @-mentioned) must be checked in that file directly."""
+    text = (REPO / "episodes" / "Episode46" / "LINKEDIN-POST-TEXT.md").read_text(encoding="utf-8")
+    page_post = re.split(r"^## ", text.split("\n## SIB LinkedIn page post\n", 1)[1], flags=re.M)[0]
+    assert NEW_BLURB in page_post and OLD_BLURB not in page_post
