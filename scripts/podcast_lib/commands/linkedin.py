@@ -87,24 +87,25 @@ def run(
         links = link_map(meta, clip_number=num)
         # The YAML entry is the source of truth: hand edits made after `clips` ran count.
         entry = clip_entry(meta, num) or {}
-        try:
+        try:  # the publisher titles the clip from the YAML; a title it would refuse means no drafts for it
             youtube_title = clip_youtube_title(meta, num)
-        except ValueError as e:  # the publisher refuses this title too; say so now
-            console.print(Text(f"clip {num}: {e}", style="yellow"))
-            youtube_title = ""
-        prompt = build_clip_draft_prompt({
-            **base, "episode_number": ep, "youtube_title": youtube_title,
-            "overlay": str(entry.get("overlay_text") or ""),
-            "description": str(entry.get("description") or ""), "transcript": text,
-            "available_links": sorted(links),
-        })
+            prompt = build_clip_draft_prompt({
+                **base, "episode_number": ep, "youtube_title": youtube_title,
+                "overlay": str(entry.get("overlay_text") or ""),
+                "description": str(entry.get("description") or ""), "transcript": text,
+                "available_links": sorted(links),
+            })
+        except ValueError as e:
+            failures += 1
+            console.print(Text(f"clip {num}: refused, no drafts: {e}", style="red"))
+            continue
         cdir = clip_dir(run_dir, num)
         if prompt_only:
             _write_prompt(cdir, "drafts", prompt, console)
             continue
         if not _store(
             label=f"clip {num}", text=text, prompt=prompt,
-            validate=lambda d, _l=links: validate_clip_drafts(d, _l, handles),
+            validate=lambda d, _l=links, _t=youtube_title: validate_clip_drafts(d, _l, handles, youtube_title=_t),
             out_dir=cdir, path=path, clip_number=num,
             existing=_has_drafts(entry), force=force, console=console,
         ):

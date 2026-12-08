@@ -58,3 +58,15 @@ def test_missing_guest_field_is_refused(field):
 def test_unknown_clip_is_refused():
     with pytest.raises(ValueError, match="clip 9"):
         clip_youtube_title(_meta(), 9)
+
+
+def test_limit_counts_utf16_units_like_youtube_not_python_characters():
+    """F-3: an emoji is 2 UTF-16 units. 99 Python characters with one emoji are 100 units (allowed);
+    one more character is 101 units and refused even though len() would say 100."""
+    prefix = "Episode 46 | Clip 4 | Jenny White | "
+    fits = "\U0001F600" + "x" * (98 - len(prefix))
+    assert len(clip_youtube_title(_meta(short_title=fits), 4)) == 99
+    over = fits + "x"
+    assert len(prefix + over) == 100  # len() alone would let this through
+    with pytest.raises(ValueError, match=r"101 .*limit is 100"):
+        clip_youtube_title(_meta(short_title=over), 4)
