@@ -40,7 +40,7 @@ youtube_description:
 
     {links_mentioned_block}
   boilerplate_intro: |-
-    Episode #{episode_number} of “Can I get that software in blue?”, a podcast by and for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
+    Episode #{episode_number} of “Can I get that software in blue?”, a podcast hosted by Chad Tindel and Steve Mayzak for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
   social_block: |-
     Our website: https://softwareinblue.com
 
