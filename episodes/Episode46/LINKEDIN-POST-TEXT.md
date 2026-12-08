@@ -10,6 +10,8 @@ YouTube link preview for https://youtu.be/JlMeidrCi0s (episode thumbnail: SIB_E4
 
 ## Post text
 
+Paste in two parts: part 1 ends with the YouTube link, so LinkedIn makes it the preview image and main link; wait for the preview, then paste part 2.
+
 Note: retype `@Jenny White`, `@Televerde` and `@Steve Mayzak` in the LinkedIn composer so they autocomplete to the right profile and page.
 
 ---
@@ -26,6 +28,9 @@ What @Steve Mayzak and I talked through with her:
 - She does see AI helping with research, like tools that pull whatever they can find on each new contact so the SDR can personalize the call or email fast. She doesn't think it will ever replace the SDR.
 
 ▶️ Watch on YouTube: https://youtu.be/JlMeidrCi0s
+
+--- PART 2: paste after the YouTube preview appears ---
+
 🎧 Listen on Spotify: https://open.spotify.com/episode/25LoMVTGSoy8eWxHSrtSo2
 
 #Sales #SalesCareers #SDR #B2BSales #SecondChances #SoftwareSales #Podcast
@@ -39,7 +44,7 @@ What @Steve Mayzak and I talked through with her:
 
 ## SIB LinkedIn page post
 
-Same format as earlier full-episode posts on the SIB page (the VA sheet's "Full Episode" rows): the episode's YouTube description, unchanged.
+Same format as earlier full-episode posts on the SIB page (the VA sheet's "Full Episode" rows): the episode's YouTube description, with the episode's YouTube link added after the guest paragraphs so it is the first link. Paste in two parts: part 1 ends with the YouTube link (LinkedIn makes it the preview image and main link); after the preview appears, paste part 2.
 
 - Date: 2026-12-08
 - Time: 08:00
@@ -54,6 +59,10 @@ How did a sales career start inside a prison call center, and what does it take 
 Jenny White is a Strategic Account Director on the field sales team at Televerde, a B2B outsourced sales and marketing firm that provides strategic sales and marketing support, mostly for tech and SaaS companies. She has been with the company for seven years, including just over three on the sales team, after starting her career there as an SDR.
 
 Televerde staffs its engagement centers with incarcerated women in the Arizona and Indiana Departments of Corrections. Jenny first came across the company while serving a sentence at Perryville Correctional Facility in Arizona, and she has since built her career in sales on the company's team.
+
+Watch the full episode: https://youtu.be/JlMeidrCi0s
+
+--- PART 2: paste after the YouTube preview appears ---
 
 Episode #46 of “Can I get that software in blue?”, a podcast by and for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
 
