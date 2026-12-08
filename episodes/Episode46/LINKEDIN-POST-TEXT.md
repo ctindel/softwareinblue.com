@@ -20,7 +20,7 @@ Note: retype `@Jenny White`, `@Televerde` and `@Steve Mayzak` in the LinkedIn co
 
 What @Steve Mayzak and I talked through with her:
 - Getting hired from the inside takes a panel interview in front of the call center's managers, then a 12-week new hire bootcamp she calls "drinking from a fire hose."
-- The pay matters more than you'd think. Most of what you earn goes into an account you can't touch until you're released, and she says the Department of Corrections "kicks you out of there with a $250 check and a prison ID."
+- She calls it "the highest paying job within the facility." Most of what you earn goes into an account you can't touch until you're released, and she says the Department of Corrections "kicks you out of there with a $250 check and a prison ID."
 - She puts the national recidivism rate somewhere between 45 and 60%, and says Televerde graduates have less than a 6% chance of going back to prison.
 - She has no use for AI SDRs. "I don't want to be sold to by a bot for anything." I told her we tried one at a previous company and it was garbage. She calls the SDR role the hardest job in the sales org, and says companies now want "human SDR quality leads at AI prices."
 - She does see AI helping with research, like tools that pull whatever they can find on each new contact so the SDR can personalize the call or email fast. She doesn't think it will ever replace the SDR.
