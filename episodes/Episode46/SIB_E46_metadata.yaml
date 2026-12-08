@@ -2,7 +2,7 @@ schema_version: 1
 episode:
   number: 46
   posting_date: '2026-12-08'
-  recorded_on: ''  # needs owner confirmation (YYYY-MM-DD); asked by `release intake`, never guessed
+  recorded_on: '2025-12-29'
   duration: '1:00:08'
   hugo_title: Episode 46 | Jenny White | Strategic Account Director at Televerde
   tagline: I went for the money, and found a career
@@ -27,7 +27,7 @@ episode:
     balloon_with_overlay: hugosite/static/img/episode/Episode46/illustrations/SIB_E46_Balloon_with_overlay.png
     podcast_cover_canonical: hugosite/static/img/episode/Episode46/w1/podcast-cover-3000x3000.png
   links:
-    youtube_full: ''
+    youtube_full: https://youtu.be/JlMeidrCi0s
     spotify: ''
     apple_podcasts: ''
     posted_tiktok: ''
