@@ -41,6 +41,7 @@ def test_ep45_description_is_rebuilt_from_its_real_metadata():
     single newline where the metadata has a blank line). One intentional difference: the published text has the
     typo 'aroun the world'; the metadata, the source of truth, has 'around'."""
     published = (DATA / "ep45_published.txt").read_text().replace("takes her aroun the world", "takes her around the world")
+    published = published.replace(OLD_BLURB, NEW_BLURB)  # show-wide template change of 2026-12-08, not a hand edit
     assert norm(render(load_meta(45)).text) == norm(published)
 
 
@@ -55,7 +56,7 @@ def test_ep45_block_order_and_blank_lines_match_the_published_shape():
 def test_ep44_labeled_links_and_plug_match_the_published_description():
     """Why: Ep44 is the labeled-links + plug variant. Differences, all in the published TEXT not the template
     (hand edits on YouTube): 'report' for 'rapport —', doubled quotes, 'learning the process', 'Book' capital."""
-    published = (DATA / "ep44_published.txt").read_text()
+    published = (DATA / "ep44_published.txt").read_text().replace(OLD_BLURB, NEW_BLURB)  # template change 2026-12-08
     for old, new in (("natural report, he goes", "natural rapport — he goes"), ('""', '"'),
                      ("the learning the process", "the learning process"), ("Ian's Book", "Ian's book")):
         published = published.replace(old, new)
@@ -67,9 +68,22 @@ def test_ep44_labeled_links_and_plug_match_the_published_description():
 def test_ep46_has_its_number_in_the_boilerplate_and_no_chapters():
     text = render(load_meta(46)).text
     assert text.startswith("How did a sales career start inside a prison call center")
-    assert 'Episode #46 of “Can I get that software in blue?”, a podcast by and for people' in text
+    assert 'Episode #46 of “Can I get that software in blue?”, a podcast hosted by Chad Tindel and Steve Mayzak for people' in text
     assert "Episode #45" not in text
     assert "Chapters" not in text and "TikTok" not in text
+
+
+OLD_BLURB = "a podcast by and for people engaged in technology sales."
+NEW_BLURB = "a podcast hosted by Chad Tindel and Steve Mayzak for people engaged in technology sales."
+
+
+def test_show_blurb_names_both_hosts_so_they_can_be_mentioned_on_linkedin():
+    """Why: owner decision 2026-12-08. The YouTube description is pasted into the SIB LinkedIn page post, where both
+    hosts are turned into @-mentions; that needs their names in the show blurb. The old wording must not come back
+    through the show-wide template or the Ep46 LinkedIn episode template."""
+    assert NEW_BLURB in render(load_meta(46)).text and OLD_BLURB not in render(load_meta(46)).text
+    assert NEW_BLURB in load_meta(46)["templates"]["episode_long"]
+    assert OLD_BLURB not in load_meta(46)["templates"]["episode_long"]
 
 
 def test_ep46_metadata_carries_the_youtube_parts_and_flags_what_the_owner_must_confirm():
@@ -312,6 +326,7 @@ def test_generated_hugo_body_differs_from_the_tracked_page_only_on_the_pinned_li
     """F-8/F-22: regenerating a tracked page must not change anything but the known hand-edited lines."""
     from scripts.podcast_lib.release import pages
     tracked = (REPO / "hugosite" / "content" / "episode" / f"episode{n}.md").read_text(encoding="utf-8")
+    tracked = tracked.replace(OLD_BLURB, NEW_BLURB)  # page published before the 2026-12-08 blurb change
     t = [ln.rstrip() for ln in tracked.split("\n+++\n", 1)[1].strip().split("\n")]
     g = [ln.rstrip() for ln in pages.render_episode_page(load_meta(n), "AAAAAAAAAAA").split("\n+++\n", 1)[1].strip().split("\n")]
     assert len(t) == len(g)
@@ -472,6 +487,8 @@ def test_ep44_and_ep45_renders_are_byte_exact_and_differ_from_the_published_text
     expected = (DATA / f"ep{n}_expected.txt").read_text(encoding="utf-8")
     assert render(load_meta(n)).text == expected
     published = (DATA / f"ep{n}_published.txt").read_text(encoding="utf-8")
+    assert published.count(OLD_BLURB) == 1  # published before the 2026-12-08 blurb change; not a hand edit
+    published = published.replace(OLD_BLURB, NEW_BLURB)
     assert _differences(published, expected) == PINNED_DIFFERENCES[n]
 
 

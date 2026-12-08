@@ -41,7 +41,7 @@ The VA posts the same clip text to YouTube, TikTok and LinkedIn (VA sheet column
 
 ### 4. LinkedIn full episode, SIB showcase page
 
-The episode's YouTube description, with one addition: `Watch the full episode: <youtu.be link>` right after the episode-specific paragraphs, so the YouTube link is the first link in the post. Checked in as the `## SIB LinkedIn page post` section of `episodes/EpisodeNN/LINKEDIN-POST-TEXT.md` (Date, Time, Timezone, Channel, Attachment lines, then the text between `---` lines). Never write a separate page post.
+The episode's YouTube description, with one addition: `Watch the full episode: <youtu.be link>` right after the episode-specific paragraphs, so the YouTube link is the first link in the post. The show blurb names both hosts ("a podcast hosted by Chad Tindel and Steve Mayzak for people engaged in technology sales.", owner, 2026-12-08, in the YouTube description template too); after pasting, turn both names into @-mentions in the LinkedIn composer. Episodes published before that date still show the old "by and for people" sentence on YouTube and Spotify (back catalog not updated). Checked in as the `## SIB LinkedIn page post` section of `episodes/EpisodeNN/LINKEDIN-POST-TEXT.md` (Date, Time, Timezone, Channel, Attachment lines, then the text between `---` lines). Never write a separate page post.
 
 ### 5. LinkedIn full episode, Chad's personal profile
 

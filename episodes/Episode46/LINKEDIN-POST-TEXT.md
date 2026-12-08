@@ -44,7 +44,7 @@ What @Steve Mayzak and I talked through with her:
 
 ## SIB LinkedIn page post
 
-Same format as earlier full-episode posts on the SIB page (the VA sheet's "Full Episode" rows): the episode's YouTube description, with the episode's YouTube link added after the guest paragraphs so it is the first link. Paste in two parts: part 1 ends with the YouTube link (LinkedIn makes it the preview image and main link); after the preview appears, paste part 2.
+Same format as earlier full-episode posts on the SIB page (the VA sheet's "Full Episode" rows): the episode's YouTube description, with the episode's YouTube link added after the guest paragraphs so it is the first link. Paste in two parts: part 1 ends with the YouTube link (LinkedIn makes it the preview image and main link); after the preview appears, paste part 2. Then turn "Chad Tindel" and "Steve Mayzak" into @-mentions in the LinkedIn composer.
 
 - Date: 2026-12-08
 - Time: 08:00
@@ -64,7 +64,7 @@ Watch the full episode: https://youtu.be/JlMeidrCi0s
 
 --- PART 2: paste after the YouTube preview appears ---
 
-Episode #46 of “Can I get that software in blue?”, a podcast by and for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
+Episode #46 of “Can I get that software in blue?”, a podcast hosted by Chad Tindel and Steve Mayzak for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
 
 Our website: https://softwareinblue.com
 
