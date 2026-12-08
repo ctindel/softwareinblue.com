@@ -49,6 +49,10 @@ Ask the owner for missing episode-specific inputs (links mentioned, guest plug, 
 
 Social posts use the same hook, bio and links (`long_description`, `links_mentioned`); do not write different guest facts in a post than in the description. A fact the owner has not confirmed is a question for the owner, not post copy.
 
+## Writing and checking the drafts
+
+What each post contains (formats, grounding rules, critique checklist, hand-off): the `sib-social` skill.
+
 ## Next step
 
 `sib-thumbnails`
