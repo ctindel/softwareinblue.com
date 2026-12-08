@@ -146,10 +146,10 @@ RELEASE_SUBTASKS: tuple[SubSpec, ...] = (
                  "(alias) to the episode page, the text is correct, the guest link(s) work, the right YouTube id "
                  "is embedded and the episode image loads. Then stop the local server."),
     SubSpec("site-deploy", "6. Commit and push the Episode {ep} site changes to main",
-            "site_deploy", False, requires=(*_A, "episode-page"),
+            "site_deploy", False, requires=(*_A, "guest-page", "episode-page"),
             who=f"{MAGGIE}.",
             done="the guest and episode page changes are committed and pushed to main, and only after "
-                 "subtasks 1, 2, 3 and 5 are complete."),
+                 "subtasks 1, 2, 3, 4 and 5 are complete (a returning guest closes 4 with a comment)."),
     SubSpec("amplify-build", "7. Amplify deploy done and live page checks pass for Episode {ep}",
             "wait_amplify_build", False, requires=(*_A, "site-deploy"),
             who=f"{MAGGIE}.",
@@ -170,7 +170,8 @@ RELEASE_SUBTASKS: tuple[SubSpec, ...] = (
             who=f"{MAGGIE} may schedule or publish only the approved text from subtask 9; otherwise {HUMAN}.",
             done="the post is live and its linkedin.com URL is recorded with record-url."),
     SubSpec("verify", "11. Verify every release step is done and every URL recorded", None, False, (),
-            verify=True, requires=_A,
+            verify=True, requires=(*_A, "guest-page", "episode-page", "site-deploy", "amplify-build",
+                                   "podtrac-feed", "linkedin-text", "linkedin-post"),
             who=f"{MAGGIE} runs `asana_tracking verify --key ep{{ep}}/release --apply`.",
             done="verify passes; only verify completes this subtask and the parent and moves it to Posted."),
 )

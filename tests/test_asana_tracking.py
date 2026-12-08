@@ -776,7 +776,7 @@ def test_nothing_after_the_anchor_feed_may_start_before_it(episodes):
     assert set(at.RELEASE_BY_SLUG["site-deploy"].requires) >= {"anchor-feed", "episode-page"}
     deploy = next(c for c in _release_children(episodes) if c.key.endswith("/site-deploy"))
     assert ("Requires complete first: ep46/release/youtube-public, ep46/release/spotify, ep46/release/anchor-feed, "
-            "ep46/release/episode-page") in deploy.notes
+            "ep46/release/guest-page, ep46/release/episode-page") in deploy.notes
 
 
 def test_youtube_live_and_anchor_rss_come_before_any_hugo_push_or_publication():
@@ -1070,5 +1070,22 @@ def test_linkedin_post_waits_for_the_public_podtrac_feed(fake, episodes, tmp_pat
 def test_site_deploy_done_text_names_every_subtask_it_requires():
     """F-10. Why: the notes Maggie reads must not say a weaker gate than the one record-url and the owner apply."""
     done = at.RELEASE_BY_SLUG["site-deploy"].done
-    assert "only after subtasks 1, 2, 3 and 5" in done
-    assert at.RELEASE_BY_SLUG["site-deploy"].requires == ("youtube-public", "spotify", "anchor-feed", "episode-page")
+    assert "only after subtasks 1, 2, 3, 4 and 5" in done
+    assert at.RELEASE_BY_SLUG["site-deploy"].requires == ("youtube-public", "spotify", "anchor-feed", "guest-page",
+                                                          "episode-page")
+
+
+# ---- review round 3 (PR 29) -------------------------------------------------------------------------------------
+
+def test_site_deploy_waits_for_the_guest_page_step():
+    """F-13. Why: a push before the guest page (or its 'returning guest' close-out) ships an episode page whose guest
+    link is broken."""
+    assert "guest-page" in at.RELEASE_BY_SLUG["site-deploy"].requires
+    assert "only after subtasks 1, 2, 3, 4 and 5" in at.RELEASE_BY_SLUG["site-deploy"].done
+
+
+def test_verify_notes_require_every_release_step(episodes):
+    """F-14. Why: the verify subtask's notes must not suggest it can start before steps 1 to 10 are done."""
+    assert at.RELEASE_BY_SLUG["verify"].requires == tuple(RELEASE_ORDER[:10])
+    v = next(c for c in _release_children(episodes) if c.key.endswith("/verify"))
+    assert "Requires complete first: " + ", ".join(f"ep46/release/{s}" for s in RELEASE_ORDER[:10]) in v.notes

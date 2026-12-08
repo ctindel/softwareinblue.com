@@ -37,14 +37,14 @@ The release task's subtasks, in this order (key `ep<N>/release/<slug>`):
 | 3 | `anchor-feed` | the PLAIN `https://anchor.fm/s/554c0a2c/podcast/rss` (exactly what `amplify.yml` curls; a cache-busted fetch can be minutes ahead) has the item. **Gate: nothing below starts before this is complete.** | Maggie or automation |
 | 4 | `guest-page` | new guest only: guest page plus `hugosite/static/img/guest/<firstlast>.jpg`, a real JPEG (convert a PNG, never rename). Returning guest: complete with a comment. | Maggie or automation |
 | 5 | `episode-page` | page written; local Hugo 0.161.1 build; on `hugo server`: `/<N>` redirects to the page, text correct, guest links work, right YouTube id, episode image loads; local server stopped | Maggie or automation |
-| 6 | `site-deploy` | committed and pushed to main, only after 1, 2, 3 and 5 | Maggie or automation |
+| 6 | `site-deploy` | committed and pushed to main, only after 1, 2, 3, 4 and 5 (a returning guest closes 4 with a comment) | Maggie or automation |
 | 7 | `amplify-build` | Amplify build done; step 5 checks repeated on softwareinblue.com | Maggie or automation |
 | 8 | `podtrac-feed` | `https://softwareinblue.com/anchor_podtrac_rss.xml` has the item with a dts.podtrac.com enclosure (the feed Apple Podcasts and every player reads) | Maggie or automation |
 | 9 | `linkedin-text` | `episodes/EpisodeNN/LINKEDIN-POST-TEXT.md` committed in the carousel-file layout (see Episode46) and approved | HUMAN approves; Maggie drafts and checks it in |
 | 10 | `linkedin-post` | post live, linkedin.com URL recorded | Maggie only with the approved text, else HUMAN |
 | 11 | `verify` | `verify --key ep<N>/release --apply` passes | Maggie runs verify |
 
-Every subtask from 4 on requires 1, 2 and 3 (the owner's rule: YouTube public, Spotify published and the Anchor RSS carrying the episode before any Hugo work, push or announcement); 6 also requires 5, 7 requires 6, 8 requires 7, 10 requires 6, 7, 8 and 9 (announce only after the public Podtrac feed has the episode). `record-url` enforces the gates of the URL subtasks; `verify` needs every subtask complete, which covers the gates but not the order. Non-URL subtasks (3 to 9) are completed outside this tool, and whoever completes them must check `Requires complete first:` in the notes.
+Every subtask from 4 on requires 1, 2 and 3 (the owner's rule: YouTube public, Spotify published and the Anchor RSS carrying the episode before any Hugo work, push or announcement); 6 also requires 4 and 5, 7 requires 6, 8 requires 7, 10 requires 6, 7, 8 and 9 (announce only after the public Podtrac feed has the episode); 11 requires 1 to 10. `record-url` enforces the gates of the URL subtasks; `verify` needs every subtask complete, which covers the gates but not the order. Non-URL subtasks (3 to 9) are completed outside this tool, and whoever completes them must check `Requires complete first:` in the notes.
 
 ## Sections and what they mean
 
