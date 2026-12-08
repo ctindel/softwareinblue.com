@@ -388,9 +388,15 @@ def _validate_platforms(data: Any, required: tuple[str, ...], links: dict[str, s
     return cleaned, errors
 
 
-def validate_clip_drafts(data: Any, links: dict[str, str], handles: Iterable[str] = ()) -> Validation:
-    return _validate_platforms(
+def validate_clip_drafts(data: Any, links: dict[str, str], handles: Iterable[str] = (), *,
+                         youtube_title: Optional[str] = None) -> Validation:
+    """`youtube_title`, when given, is the pinned channel title (posting.clip_youtube_title): the draft's
+    youtube_short_title must equal it exactly."""
+    cleaned, errors = _validate_platforms(
         data, CLIP_PLATFORMS + ("youtube_short_title", "youtube_short_description"), links, handles)
+    if youtube_title is not None and isinstance(data, dict) and data.get("youtube_short_title") != youtube_title:
+        errors.append(f"youtube_short_title: must be exactly {youtube_title!r}, the channel title for this clip")
+    return cleaned, errors
 
 
 def validate_episode_drafts(data: Any, links: dict[str, str], handles: Iterable[str] = ()) -> Validation:
@@ -741,6 +747,18 @@ def _hosts(ctx: dict) -> str:
     return ", ".join(_inline(h, 80) for h in ctx.get("hosts", [])) or "(none)"
 
 
+def _youtube_title_spec(ctx: dict) -> str:
+    """The clip YouTube title is fixed (posting.clip_youtube_title), so the model copies it, never writes one.
+    It goes into the prompt exactly as validate_clip_drafts compares it; a missing title, or one that is not a
+    single plain line, is refused rather than normalized."""
+    title = ctx.get("youtube_title")
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("youtube_title is missing; the clip drafts prompt needs the pinned channel title")
+    if any(unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") for ch in title) or title != title.strip():
+        raise ValueError(f"youtube_title {title!r} is not a single plain line; fix the metadata YAML")
+    return f"youtube_short_title (exactly: {title})"
+
+
 def build_clip_draft_prompt(ctx: dict) -> str:
     rules = _SOCIAL_RULES % {"keys": _links_line(ctx)}
     return f"""You write social-media drafts for one short clip from the podcast
@@ -756,7 +774,7 @@ Clip description (sheet): {_inline(ctx.get('description'), 300) or '(none)'}
 
 Return ONLY a JSON object with these string keys:
 linkedin, linkedin-page, x, instagram, facebook, tiktok,
-youtube_short_title (max 100 chars), youtube_short_description (max 5000 chars).
+{_youtube_title_spec(ctx)}, youtube_short_description (max 5000 chars).
 
 Clip transcript (speaker-labelled):
 \"\"\"

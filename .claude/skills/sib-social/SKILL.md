@@ -30,10 +30,9 @@ Fixed formats are kept exactly. Only the parts marked *episode-specific* are wri
 
 ### 2. YouTube clip / Short
 
-- **Title:** `Episode N | Clip M | Guest Name | Title at Company` (the channel's published format, e.g. `Episode 42 | Clip 4 | Tanya Bragin | VP of Product and Marketing at ClickHouse`). Same for 16:9 clips and vertical Shorts.
+- **Title:** `Episode N | Clip M | Guest Name | Title at Company` (the channel's published format, e.g. `Episode 42 | Clip 4 | Tanya Bragin | VP of Product and Marketing at ClickHouse`). Same for 16:9 clips and vertical Shorts. `publish-clip-youtube` builds it from the metadata YAML (`posting.clip_youtube_title`: `episode.number`, `clips[].number`, `guest.full_name`, `guest.short_title`) and refuses a title over 100 characters; shorten `guest.short_title` rather than cutting the title.
 - **Description:** the `templates.clip_long` text: `In this short clip, {guest_name}, {guest_title}, joins Chad Tindel and Steve Mayzak to discuss {clip_description}.`, then the full-episode link, then the clip footer. Render it with `podcast posts EPISODE`; do not retype the footer.
 - **The only episode-specific part is `clip_description`**: one lowercase clause that completes "to discuss ...", ends with a period, and says what the guest actually says in the clip (e.g. "how she allocates investments between inbound marketing and outbound marketing.").
-- Known conflict: `publish-clip-youtube` still titles from `clips[].overlay_text` (see `podcast-postprocessing`). The published channel format above wins; flag a title that came out as the overlay text.
 
 ### 3. LinkedIn clip post
 

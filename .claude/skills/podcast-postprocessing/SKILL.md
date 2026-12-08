@@ -186,7 +186,9 @@ call the model, through headless `claude -p` with tools disabled.
    slice is flagged on rerun.
    **The current publishers do not read `drafts`.** They build copy from the
    shared `templates.*` strings, so wiring them to per-clip drafts is a
-   separate change. `publish-clip-youtube` still titles from `clips[].overlay_text`.
+   separate change. `publish-clip-youtube` titles every clip (16:9 and Short)
+   `Episode N | Clip M | Guest Name | Title at Company` (`posting.clip_youtube_title`), never from
+   `clips[].overlay_text`; the drafts prompt pins `youtube_short_title` to the same string.
 4. `podcast thumbnail EPISODE` renders D1 (red) and D2 (blue, the only one published) for the episode through
    `design/gen_sib_exports.py` (loaded via `design/gen_clip_thumbnails.py::load_exports`),
    then the clip quote cards for every clip whose quotes were reviewed (see step 5). Neither the D1/D2

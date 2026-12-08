@@ -95,12 +95,16 @@ def _boom(*a, **k):
     raise AssertionError("model must not be called")
 
 
-def _fake_drafts(prompt, validate, **_):
-    draft = {"linkedin": "Watch the full episode {LINK:youtube_full}",
+def _fake_draft_dict() -> dict:
+    return {"linkedin": "Watch the full episode {LINK:youtube_full}",
              "linkedin-page": "Page post", "x": "Short tweet", "instagram": "IG #a",
-             "facebook": "FB", "tiktok": "TT", "youtube_short_title": "Title",
+             "facebook": "FB", "tiktok": "TT",
+             "youtube_short_title": f"Episode {EP} | Clip 1 | Jenny White | AE at Televerde",
              "youtube_short_description": "Desc"}
-    cleaned, errors = validate(draft)
+
+
+def _fake_drafts(prompt, validate, **_):
+    cleaned, errors = validate(_fake_draft_dict())
     assert errors == []
     return cleaned
 
@@ -199,6 +203,9 @@ def test_linkedin_prompt_only_writes_packets_without_calling_model(env, monkeypa
     assert "{LINK:youtube_full}" in episode_prompt.read_text()
     # clip_youtube is empty in the YAML, so the model must not be offered it.
     assert "{LINK:clip_youtube}" not in clip_prompt.read_text()
+    # The draft YouTube title is the channel format the publisher uses, never one the model invents.
+    assert f"youtube_short_title (exactly: Episode {EP} | Clip 1 | Jenny White | AE at Televerde)" \
+        in clip_prompt.read_text()
 
 
 def test_linkedin_stores_validated_drafts_as_pending_not_published(env, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -223,6 +230,40 @@ def test_linkedin_exits_1_when_model_output_stays_invalid(env, monkeypatch: pyte
     assert result.exit_code == 1
     clip = yaml.safe_load(env["meta"].read_text())["clips"][0]
     assert "drafts" not in clip and "drafts_pending" not in clip
+
+
+def test_linkedin_refuses_a_clip_whose_youtube_title_is_refused_and_never_lets_the_model_title_it(
+        env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F-2: the publisher refuses a title over 100 characters; drafting must refuse that clip too, by name,
+    rather than ask the model for a title of its own."""
+    _run_clips(monkeypatch)
+    meta = yaml.safe_load(env["meta"].read_text())
+    meta["episode"]["guest"]["short_title"] = "t" * 90
+    env["meta"].write_text(yaml.safe_dump(meta, sort_keys=False))
+    monkeypatch.setattr(linkedin_cmd, "call_json", _boom)
+    for extra in ([], ["--prompt-only"]):
+        result = runner.invoke(app, ["linkedin", str(EP), "1", *extra])
+        assert result.exit_code == 1, result.output
+        assert "clip 1" in result.output and "limit is 100" in result.output
+        assert not (_clip_dir(env) / "prompts" / "drafts.prompt.md").exists()
+    clip = yaml.safe_load(env["meta"].read_text())["clips"][0]
+    assert "drafts" not in clip and "drafts_pending" not in clip
+
+
+def test_linkedin_refuses_model_drafts_whose_youtube_title_differs_from_the_pinned_one(
+        env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F-5: the stored draft title must be the channel title, so the validator the command passes refuses others."""
+    _run_clips(monkeypatch)
+    seen = {}
+
+    def capture(prompt, validate, **_):
+        seen["errors"] = validate({**_fake_draft_dict(), "youtube_short_title": "A model title"})[1]
+        raise LLMError("model output rejected after retry")
+
+    monkeypatch.setattr(linkedin_cmd, "call_json", capture)
+    result = runner.invoke(app, ["linkedin", str(EP), "1"])
+    assert result.exit_code == 1
+    assert any(e.startswith("youtube_short_title:") for e in seen["errors"])
 
 
 def test_linkedin_keeps_existing_drafts_without_force(env, monkeypatch: pytest.MonkeyPatch) -> None:

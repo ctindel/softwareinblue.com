@@ -196,10 +196,11 @@ def test_loader_still_accepts_a_valid_file_with_the_new_blocks(tmp_path):
     assert load_episode_meta(_write(tmp_path, m)).tagline == "Sell like a human"
 
 
-def test_e46_tracked_file_carries_the_owner_choices_and_no_invented_recording_date():
+def test_e46_tracked_file_carries_the_owner_confirmed_choices_and_recording_date():
+    """Every value here was confirmed by the owner; none is a pipeline guess."""
     meta = yaml.safe_load((REPO / "episodes/Episode46/SIB_E46_metadata.yaml").read_text())
-    assert not meta["episode"].get("recorded_on"), "owner has not confirmed a date; do not invent one"
-    assert "# needs owner confirmation" in (REPO / "episodes/Episode46/SIB_E46_metadata.yaml").read_text()
+    assert meta["episode"]["recorded_on"] == "2025-12-29", "the owner confirmed 2025-12-29"
+    assert meta["episode"]["links"]["spotify"] == "https://open.spotify.com/episode/25LoMVTGSoy8eWxHSrtSo2"
     s = youtube_settings(meta)
     assert (s.comments, s.made_for_kids, s.age_restricted, s.category, s.language) == \
         ("off", False, False, "Science & Technology", "en-US")

@@ -81,6 +81,30 @@ def _shared_context(meta: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+YOUTUBE_TITLE_MAX = 100  # YouTube's title limit, counted in UTF-16 units as YouTube and Buffer count it
+
+
+def clip_youtube_title(meta: dict[str, Any], clip_number: int) -> str:
+    """The YouTube title of a clip, 16:9 or Short: `Episode N | Clip M | Guest Name | Title at Company`,
+    the channel's published format (the full episode's hugo_title with `Clip M` added). Never the overlay
+    text. Over 100 characters is refused, never cut: shorten episode.guest.short_title instead."""
+    ep = meta["episode"]
+    if not any(c.get("number") == clip_number for c in meta.get("clips") or []):
+        raise ValueError(f"no clip {clip_number} in the metadata YAML")
+    g = ep.get("guest") or {}
+    parts = {}
+    for field in ("full_name", "short_title"):
+        parts[field] = str(g.get(field) or "").strip()
+        if not parts[field]:
+            raise ValueError(f"episode.guest.{field} is empty; the clip YouTube title needs it")
+    title = f"Episode {ep['number']} | Clip {clip_number} | {parts['full_name']} | {parts['short_title']}"
+    units = len(title.encode("utf-16-le")) // 2
+    if units > YOUTUBE_TITLE_MAX:
+        raise ValueError(f"clip YouTube title {title!r} is {units} characters; YouTube's limit is "
+                         f"{YOUTUBE_TITLE_MAX}. Shorten episode.guest.short_title (no automatic truncation)")
+    return title
+
+
 def render_footer(meta: dict[str, Any]) -> str:
     return _FMT.format(meta["templates"]["footer"]).rstrip()
 

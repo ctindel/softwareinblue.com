@@ -9,7 +9,8 @@ video metadata for a file that is only in Drive):
 Missing metadata (no local file, and Drive has none yet) is an error, never a guess. The dry run shows the type, the reason and
 the duration.
 
-Title = the clip overlay text (max 100 UTF-16 units). Description = the clip post text (max 5000). Both pass the
+Title = `Episode N | Clip M | Guest Name | Title at Company` (posting.clip_youtube_title: episode.number,
+clips[].number, guest.full_name, guest.short_title; the same for H and V; over 100 characters is refused). Description = the clip post text (max 5000). Both pass the
 one text check (no '<' or '>', no control or bidi characters, no raw links or unlisted @mentions). categoryId comes
 from episode.youtube_category_id in the YAML, default 22. madeForKids is false. Recorded under
 clips[].links.buffer.youtube_<variant>.
@@ -25,7 +26,7 @@ from scripts.podcast_lib import buffer_client as bc
 from scripts.podcast_lib import buffer_publish as bp
 from scripts.podcast_lib import clip_files, drive_share, outbound
 from scripts.podcast_lib.clip_artifacts import handles_from_meta
-from scripts.podcast_lib.posting import load_metadata, metadata_path, render_clip_post
+from scripts.podcast_lib.posting import clip_youtube_title, load_metadata, metadata_path, render_clip_post
 
 CHANNELS = ("youtube",)
 PLACEHOLDER = "<Drive direct URL, assigned on upload>"
@@ -44,13 +45,13 @@ def run(
 ) -> None:
     try:
         meta = load_metadata(episode)
-        info = bp.clip_of(meta, clip)
+        bp.clip_of(meta, clip)
         due = bc.eastern_due_at(publish_at)
         (v,) = bp.parse_variants(variant)
         ref = drive_share.clip_ref(episode, clip, v)
         probed = drive_share.video_info(ref)
         kind, reason = clip_files.youtube_kind(v, probed)
-        title = info.get("overlay_text") or ""
+        title = clip_youtube_title(meta, clip)
         description = render_clip_post(meta, clip)
         bp.check_text(description)
         handles = handles_from_meta(meta)
