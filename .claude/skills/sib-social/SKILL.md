@@ -41,7 +41,7 @@ The VA posts the same clip text to YouTube, TikTok and LinkedIn (VA sheet column
 
 ### 4. LinkedIn full episode, SIB showcase page
 
-The episode's YouTube description, unchanged, with the YouTube link preview attached. Checked in as the `## SIB LinkedIn page post` section of `episodes/EpisodeNN/LINKEDIN-POST-TEXT.md` (Date, Time, Timezone, Channel, Attachment lines, then the text between `---` lines). Never write a separate page post.
+The episode's YouTube description, with one addition: `Watch the full episode: <youtu.be link>` right after the episode-specific paragraphs, so the YouTube link is the first link in the post. Checked in as the `## SIB LinkedIn page post` section of `episodes/EpisodeNN/LINKEDIN-POST-TEXT.md` (Date, Time, Timezone, Channel, Attachment lines, then the text between `---` lines). Never write a separate page post.
 
 ### 5. LinkedIn full episode, Chad's personal profile
 
@@ -67,11 +67,15 @@ The post, in first person as Chad:
 - **Hook (first 1-2 lines, before "see more"):** a verbatim guest quote or a specific figure the guest gave, attributed. Not a question about "the future of sales", not "I'm excited to share".
 - **Context:** "Episode N of Can I Get That Software in Blue? is live." plus 2-3 sentences: who the guest is, what the company does, the guest's path.
 - **What we covered:** "What @Steve Mayzak and I talked through with her/him/them:" then 3-5 bullets. Each bullet is one concrete point from the episode, with the speaker's own numbers and short quotes. Use the guest's stated pronouns, else their name.
-- **Links:** `Watch on YouTube: <youtu.be>` and `Listen on Spotify: <show URL>`.
+- **Links:** `Watch on YouTube: <youtu.be>` and `Listen on Spotify: <episode URL>`.
 - **Hashtags:** 5-8 on one line, sales-audience first (`#Sales #SalesCareers ... #Podcast`).
 - **Alternative hooks:** two more openings, each built on a different quote or figure.
 - `@` tags are written as `@Name` and the note tells the owner to retype them so LinkedIn links them. Plain text only: no markdown bold, no emoji bullets.
 - **Emojis (owner rule):** exactly three, each marking something: 🎙️ at the start of the "Episode N ... is live." line, ▶️ before `Watch on YouTube:`, 🎧 before `Listen on Spotify:`. None in the hook, on bullets, in hashtags or in the alternative hooks. The SIB page post and clip posts use their templates and get no emojis.
+
+### LinkedIn paste order (formats 4 and 5)
+
+The YouTube link must be the first link in the post. The owner pastes in two parts so LinkedIn builds the preview image and main link from it: part 1 ends with the YouTube link line, then a line `--- PART 2: paste after the YouTube preview appears ---`, then part 2 (everything after it). Scheduling happens natively in LinkedIn (not Buffer) because @-mentions are added by hand there.
 
 ## Grounding (every format)
 
