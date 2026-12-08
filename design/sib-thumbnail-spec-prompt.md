@@ -167,7 +167,8 @@ Eight base variants plus three emblem variants (suffix `w` = whimsical balloon e
 
 ### D2 — Hot Take (cornflower highlight, on-brand)
 - Identical layout to D1, with the highlight rectangle in **cornflower (`#6495ED`)** instead of red. The optional badge (see D1) stays red when `youtube.thumbnail_badge` is set; there is none by default.
-- Use when the producer wants the bold-text style without departing from the brand palette.
+- Use when the producer wants the bold-text style without departing from the brand palette. This is the only variant that is published: the 16:9 thumbnail and the cover come from D2, never from D1 (owner, 2026-12-07).
+- File names carry the highlight color: every D1 file ends in `-red.png`, every D2 file in `-blue.png` (for example `d2/thumbnail-youtube-1920x1080-blue.png`).
 
 ### C1 — Magazine split, cream + cornflower accent
 - Background: cream (`#f4f1ea`) on the text side, **cornflower** on the photo side. Text: navy.
@@ -395,7 +396,7 @@ The compositor wraps the tagline in matched smart-quotes ("…").
 5. For each (variant × size) in the standard catalog (section 4b), pick the layout (section 4c) and render HTML.
 6. **Run the QA loop** with grid overlay; iterate sizes if any rule fails.
 7. Final export at full resolution; grid copy archived in `qa/`.
-8. Store under `EpisodeN/artifacts/thumbnails/<variant>/<size-name>.png`.
+8. Store under `EpisodeN/artifacts/thumbnails/<variant>/<size-name>.png` (D1: `<size-name>-red.png`, D2: `<size-name>-blue.png`).
 
 ## 18. Headless rendering commands
 

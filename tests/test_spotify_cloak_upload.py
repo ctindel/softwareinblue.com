@@ -34,7 +34,7 @@ def _private_lock(tmp_path, monkeypatch):
 
 
 def drive(tmp_path, page=None, *, publish_at="default", clock=None, season=1, allow_no_cover=False, resume_id=None,
-          **page_kw):
+          allow_no_thumbnail=False, **page_kw):
     clock = clock or FakeClock(START)
     page = page or FakeSpotify(**page_kw)
     if publish_at == "default":
@@ -43,7 +43,9 @@ def drive(tmp_path, page=None, *, publish_at="default", clock=None, season=1, al
     video, cover = tmp_path / "v.mp4", tmp_path / "c.png"
     video.write_bytes(b"v")
     cover.write_bytes(b"c")
-    kw = dict(title=TITLE, description_html=HTML, number=46, season=season, video=video, cover=cover,
+    thumb = tmp_path / "t.png"
+    thumb.write_bytes(b"t")
+    kw = dict(thumbnail=thumb, allow_no_thumbnail=allow_no_thumbnail, title=TITLE, description_html=HTML, number=46, season=season, video=video, cover=cover,
               publish_at=publish_at, now=clock.now, sleep=clock.sleep, log=lines.append,
               stop_dir=tmp_path / "stops", set_description=page.set_description,
               allow_no_cover=allow_no_cover, resume_id=resume_id)
@@ -405,12 +407,6 @@ def test_title_comes_from_the_hugo_page_when_it_exists_else_the_metadata(tmp_pat
     assert up.episode_title(46, meta, repo=tmp_path) == "Meta Title"
 
 
-def test_description_is_the_spotify_browser_rendering():
-    from scripts.podcast_lib import spotify_browser
-    meta = {"episode": {"long_description": "Hook?\n\nBio.", "links_mentioned": ["A: https://a.example"]}}
-    assert up.build_description(meta) == spotify_browser._episode_description_html(meta)
-
-
 def test_main_upload_exit_codes_and_one_json_line(tmp_path, monkeypatch, capsys):
     repo = tmp_path / "repo"
     (repo / "episodes/Episode46").mkdir(parents=True)
@@ -428,7 +424,10 @@ def test_main_upload_exit_codes_and_one_json_line(tmp_path, monkeypatch, capsys)
     @contextlib.contextmanager
     def open_page(headless=True):
         yield page
-    argv = ["upload", "46", f"--video={video}", f"--cover={cover}", "--publish-at=2026-12-07T10:00",
+    thumb = tmp_path / "t.png"
+    thumb.write_bytes(b"t")
+    argv = ["upload", "46", f"--video={video}", f"--cover={cover}", f"--thumbnail={thumb}",
+            "--publish-at=2026-12-07T10:00",
             f"--stop-dir={tmp_path / 'stops'}"]
     rc = up.main(argv, open_page=open_page, now=clock.now, sleep=clock.sleep)
     out = capsys.readouterr().out.strip().splitlines()
@@ -518,7 +517,10 @@ def run_main(tmp_path, monkeypatch, page, *, meta=None, publish_at="2026-12-07T1
         if opened is not None:
             opened.append(1)
         yield page
-    argv = ["upload", "46", f"--video={video}", f"--cover={cover}", f"--stop-dir={tmp_path / 'stops'}"]
+    thumb = tmp_path / "t.png"
+    thumb.write_bytes(b"t")
+    argv = ["upload", "46", f"--video={video}", f"--cover={cover}", f"--thumbnail={thumb}",
+            f"--stop-dir={tmp_path / 'stops'}"]
     if publish_at:
         argv.append(f"--publish-at={publish_at}")
     argv += list(extra)
@@ -612,16 +614,15 @@ def test_f5_an_over_long_visible_description_fails_before_any_browser_work(tmp_p
     cover.write_bytes(b"c")
     with pytest.raises(up.Stop, match="4001.*4000"):
         up.upload_episode(page, title=TITLE, description_html=long_html, number=46, season=1, video=video,
-                          cover=cover, publish_at=None, now=FakeClock(START).now, sleep=lambda s: None,
+                          cover=cover, thumbnail=cover, publish_at=None, now=FakeClock(START).now, sleep=lambda s: None,
                           log=print, stop_dir=tmp_path / "stops", set_description=page.set_description)
     assert page.gotos == []
 
 
-def test_f5_entities_count_as_one_visible_character(tmp_path):
+def test_f5_markup_and_entities_count_toward_the_limit(tmp_path):
     page, result, _ = drive(tmp_path, publish_at=None)  # sanity: normal description passes
     assert result["status"] == "success"
-    assert up.description_problem("<p>" + "&amp;" * 4000 + "</p>") is None
-    assert up.description_problem("<p>" + "&amp;" * 4001 + "</p>")
+    assert up.description_problem("<p>" + "&amp;" * 4000 + "</p>")
 
 
 # F-6: profile lock ---------------------------------------------------------------------------------
@@ -878,3 +879,135 @@ def test_live_an_episode_id_in_a_wizard_url_is_not_proof(tmp_path):
     page._next = lambda: next_with_id_url
     page, err, _ = drive(tmp_path, page, publish_at=None)
     assert isinstance(err, up.Stop) and UNPROVEN in str(err)
+
+
+# ---- the custom 16:9 video thumbnail (Details step) ----------------------------------------------
+
+T_INPUT = "#thumbnail-list input#uploadAreaInput"
+T_DELETE = "#thumbnail-list button[aria-label=Delete]"
+
+
+def test_thumbnail_goes_into_the_thumbnail_list_input_not_the_video_input(tmp_path):
+    page, result, _ = drive(tmp_path, publish_at=None)
+    assert (T_INPUT, str(tmp_path / "t.png")) in page.uploads
+    assert [p for s, p in page.uploads if s == up.FILE_INPUT] == [str(tmp_path / "v.mp4")]
+    assert result["thumbnail"] == "set" and page.thumb_selected
+    assert not any(s == T_DELETE for s, _ in page.clicks)
+
+
+def test_resumed_details_page_with_two_upload_inputs_uses_the_scoped_one(tmp_path):
+    page, _, _ = drive(tmp_path, publish_at=None, resume_id=DRAFT_ID, untitled_draft=True, resume_state="attached")
+    assert [s for s, p in page.uploads if p.endswith("t.png")] == [T_INPUT]
+
+
+def test_a_stored_thumbnail_is_deleted_through_the_dialog_and_then_replaced(tmp_path):
+    page, result, _ = drive(tmp_path, publish_at=None, thumb_stored=True, draft_autosave=True, draft_button=False,
+                            post_click="episodes")
+    order = [s for s, _ in page.clicks if s in (T_DELETE, up.THUMB_CONFIRM, up.NEXT)]
+    assert order == [T_DELETE, up.THUMB_CONFIRM, up.NEXT]
+    assert page.thumb_stored == str(tmp_path / "t.png") and result["thumbnail"] == "set"
+    assert not any(s == 'button[aria-label="Delete"]' for s, _ in page.clicks)  # no other Delete, ever
+
+
+@pytest.mark.parametrize("kw,words", [
+    (dict(thumb_list=False), "thumbnail list"),
+    (dict(thumb_takes=False), "not shown as selected"),
+    (dict(thumb_stored=True, thumb_dialog=False), "dialog"),
+    (dict(thumb_stored=True, thumb_extra_delete=True), "exactly one"),
+])
+@pytest.mark.parametrize("publish_at", [None, "default"])
+def test_a_thumbnail_that_cannot_be_set_stops_before_next(tmp_path, kw, words, publish_at):
+    page, err, _ = drive(tmp_path, publish_at=publish_at, **kw)
+    assert isinstance(err, up.Stop) and "thumbnail" in str(err) and words in str(err)
+    assert "--allow-no-thumbnail" in str(err)
+    assert page.submitted is None and not any(s in (up.NEXT, up.FINAL_SCHEDULE) for s, _ in page.clicks)
+
+
+def test_allow_no_thumbnail_continues_with_a_loud_warning(tmp_path):
+    page, result, lines = drive(tmp_path, publish_at=None, thumb_list=False, allow_no_thumbnail=True)
+    assert result["status"] == "success" and result["thumbnail"] == "NOT SET"
+    assert any("THUMBNAIL NOT SET: set it by hand" in ln for ln in lines)
+
+
+def test_thumbnail_is_set_only_after_the_upload_and_preview_are_done(tmp_path):
+    # Auto frames can fill the first slot while the video is still processing.
+    page, result, _ = drive(tmp_path, publish_at=None, upload_continues=5)
+    assert page.polls_at_thumb == 0 and result["thumbnail"] == "set"
+
+
+def test_a_thumbnail_that_lost_its_selection_stops_before_the_final_click(tmp_path):
+    page, err, _ = drive(tmp_path, thumb_lost_on_schedule=True)
+    assert isinstance(err, up.Stop) and "thumbnail" in str(err) and page.submitted is None
+
+
+def test_draft_mode_clicks_nothing_on_review(tmp_path):
+    page, result, _ = drive(tmp_path, publish_at=None, draft_autosave=True, draft_button=False, post_click="episodes")
+    assert result["mode"] == "draft" and page.clicks[-1][0] == up.NEXT
+
+
+def test_main_refuses_a_missing_thumbnail_before_the_browser(tmp_path, monkeypatch):
+    opened = []
+    rc, _, err = run_main(tmp_path, monkeypatch, FakeSpotify(), opened=opened,
+                          extra=[f"--thumbnail={tmp_path / 'nope.png'}"])
+    assert rc == 2 and "thumbnail" in err and opened == []
+
+
+def test_the_default_thumbnail_is_the_blue_16x9_render():
+    assert up._thumbnail_default(46).parts[-2:] == ("d2", "thumbnail-youtube-1920x1080-blue.png")
+
+
+def test_the_command_passes_the_thumbnail_flags_through(monkeypatch):
+    seen = {}
+
+    class R:
+        returncode = 0
+    monkeypatch.setattr(cmd.subprocess, "run", lambda argv, env=None, **kw: seen.setdefault("argv", argv) and R())
+    app = typer.Typer()
+    app.command()(cmd.run)
+    CliRunner().invoke(app, ["46", "--thumbnail", "/t.png", "--allow-no-thumbnail"])
+    assert "--thumbnail=/t.png" in seen["argv"] and "--allow-no-thumbnail" in seen["argv"]
+
+
+# ---- the description is the YouTube description ---------------------------------------------------
+
+def test_a_description_over_4000_characters_never_opens_the_browser(tmp_path, monkeypatch):
+    opened = []
+    meta = {"episode": {"number": 46, "hugo_title": TITLE, "long_description": "Hook?\n\n" + "a" * 4001}}
+    rc, _, err = run_main(tmp_path, monkeypatch, FakeSpotify(), meta=meta, opened=opened)
+    assert rc == 1 and "4000" in err and opened == []
+
+
+def test_the_review_summary_readback_handles_line_breaks_and_links(tmp_path):
+    class P:
+        def inner_text(self, sel):
+            return "Review and publish\nFirst line\nsee https://a.example now"
+    d = up.Driver(P(), now=None, sleep=None, log=None, stop_dir=tmp_path)
+    html = '<p>First line<br>see <a href="https://a.example">https://a.example</a> now</p>'
+    assert d._summary_shows("description", html)
+
+
+@pytest.mark.parametrize("lists", [0, 2])
+def test_a_thumbnail_list_that_is_gone_or_doubled_stops_before_the_final_click(tmp_path, lists):
+    # Why: "the list is not there" is not evidence that our image is still the selected one.
+    page, err, _ = drive(tmp_path, thumb_lists_on_schedule=lists)
+    assert isinstance(err, up.Stop) and "thumbnail" in str(err) and page.submitted is None
+
+
+@pytest.mark.parametrize("lists", [0, 2])
+def test_before_next_there_must_be_exactly_one_list_with_our_image_selected(tmp_path, lists):
+    page2 = FakeSpotify(schedule_on="review")
+    d = up.Driver(page2, now=FakeClock(START).now, sleep=lambda s: None, log=print, stop_dir=tmp_path / "s")
+    page2.screen, page2.thumb_stored, page2.thumb_selected = "details", "x", True
+    d.check_thumbnail_kept(SPEC_STRICT)  # one list, selected: fine
+    page2.thumb_lists_on_schedule, page2.schedule_mode = lists, True
+    with pytest.raises(up.Stop, match="thumbnail"):
+        d.check_thumbnail_kept(SPEC_STRICT)
+
+
+def test_allow_no_thumbnail_covers_a_selection_lost_later(tmp_path):
+    page, result, lines = drive(tmp_path, thumb_lost_on_schedule=True, allow_no_thumbnail=True)
+    assert result["thumbnail"] == "NOT SET" and any("THUMBNAIL NOT SET" in ln for ln in lines)
+
+
+class SPEC_STRICT:
+    allow_no_thumbnail = False

@@ -44,7 +44,7 @@ class EpisodeMeta:
     tagline: str
     highlights: tuple[str, ...]
     guest: Guest | None
-    thumbnail_badge: str = ""   # youtube.thumbnail_badge; "" = no pill on the D1/D2 thumbnails
+    thumbnail_badge: str = ""   # youtube.thumbnail_badge; "" = no pill on the D2 thumbnails
 
 
 def highlight_pattern(phrase: str) -> re.Pattern[str]:

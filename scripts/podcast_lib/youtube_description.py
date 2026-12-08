@@ -10,6 +10,7 @@ an error (posting.py renders it as `<TBD: key>`, which must never reach a publis
 """
 from __future__ import annotations
 
+import html
 import re
 import string
 from dataclasses import dataclass
@@ -20,6 +21,8 @@ from . import episode_schema, text_limits
 TEMPLATE_KEYS = ("template", "boilerplate_intro", "social_block", "links_mentioned_header")
 TARGETS = ("youtube", "hugo")  # the one line that differs: the Youtube URL (youtube_url.<target> in the defaults)
 YOUTUBE_DESCRIPTION_MAX = text_limits.YOUTUBE_DESCRIPTION_MAX  # a Hugo page has no such limit
+SPOTIFY_DESCRIPTION_MAX = 4000  # applies to the HTML as well as the text; Spotify silently drops a longer save
+_HTTPS_URL = re.compile(r"https://[^\s<>\"]+")
 TEMPLATE_PLACEHOLDERS = ("intro_hook", "guest_bio", "boilerplate_intro", "social_block", "chapters_block",
                          "links_mentioned_block")
 BOILERPLATE_PLACEHOLDERS = ("episode_number",)
@@ -201,3 +204,71 @@ def render(meta: dict[str, Any], defaults: Optional[dict[str, Any]] = None, *, t
     }
     order = [f for f in _fields(tpl["template"]) if f in where]
     return Rendered(_limit(text, target), tuple((f, where[f]) for f in order))
+
+
+def _link(match: "re.Match[str]") -> tuple[str, str]:
+    """(url, trailing text): sentence punctuation and an unmatched closing bracket are not part of the URL."""
+    url = match.group(0)
+    end = len(url)
+    while end and (url[end - 1] in ".,;:!?'\u201d\u2019" or
+                   (url[end - 1] in ")]" and url[:end].count(url[end - 1]) > url[:end].count("([" [")]".index(url[end - 1])]))):
+        end -= 1
+    return url[:end], url[end:]
+
+
+def _inline_html(text: str) -> str:
+    out, pos = [], 0
+    for m in _HTTPS_URL.finditer(text):
+        url, tail = _link(m)
+        href = html.escape(url, quote=False)  # no quote or angle bracket can be in a match
+        out += [html.escape(text[pos:m.start()], quote=False), f'<a href="{href}">{href}</a>',
+                html.escape(tail, quote=False)]
+        pos = m.end()
+    out.append(html.escape(text[pos:], quote=False))
+    return "".join(out).replace("\n", "<br>")
+
+
+def to_spotify_html(text: str) -> str:
+    """A rendered description as Spotify's HTML editor takes it: one <p> per blank-line paragraph, https URLs linked.
+
+    quote=False: Spotify's editor shows an encoded quote verbatim."""
+    return "".join(f"<p>{_inline_html(p)}</p>" for p in _paragraphs(_lf(text)))
+
+
+def spotify_problem(description_html: str) -> Optional[str]:
+    """Why the description is too long for Spotify, or None.
+
+    Conservative: refused when EITHER the visible text (paragraph and line breaks counted, entities decoded) or the
+    HTML sent (markup counted) is over the limit. Lengths are UTF-16 units, as the browser counts them."""
+    broken = description_html.replace("</p><p>", "\n\n").replace("<br>", "\n")
+    text = text_limits.utf16_len(html.unescape(re.sub(r"<[^>]+>", "", broken)))
+    markup = text_limits.utf16_len(description_html)
+    if max(text, markup) > SPOTIFY_DESCRIPTION_MAX:
+        return (f"the Spotify description is {text} characters of text and {markup} of HTML; Spotify's limit of "
+                f"{SPOTIFY_DESCRIPTION_MAX} applies to each. Shorten youtube.guest_bio, the long_description or "
+                "the links")
+    return None
+
+
+def spotify_html(meta: dict[str, Any]) -> str:
+    """The description every Spotify path sends: the YouTube one, as HTML."""
+    return to_spotify_html(render(meta, target="youtube").text)
+
+
+def spotify_edit_html(meta: dict[str, Any]) -> str:
+    """For replacing a published episode's description, which has no undo: refuse (DescriptionError) when it cannot
+    be built, is too long, or would lose a link of episode.show_notes."""
+    out = spotify_html(meta)
+    if (problem := spotify_problem(out)):
+        raise DescriptionError(problem)
+    linked = set(re.findall(r'<a href="([^"]*)">', out))
+    lost = []
+    for note in _section(meta, "episode").get("show_notes") or []:
+        urls = note.get("urls") if isinstance(note, dict) else None
+        if not isinstance(urls, list):
+            raise DescriptionError(f"episode.show_notes: entry {note!r} has no list of urls; cannot check it is kept")
+        lost += [u for u in urls if html.escape(str(u).strip(), quote=False) not in linked]
+    if lost:
+        raise DescriptionError("the new description would drop show-note links: " + ", ".join(map(str, lost)) +
+                               ". Add them to youtube.links_mentioned or episode.links_mentioned")
+    return out

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Per-clip quote thumbnails in the D-series (DOAC-style) look.
 
-For each clip and each of its three quotes this renders, for both D styles:
-  d1 = red highlight rectangle (#dc2626), d2 = cornflower (#6495ED)
+For each clip and each of its three quotes this renders the D2 style (cornflower
+#6495ED highlight rectangle; there is no red style)
 at 9:16 (1080x1920), 16:9 (1920x1080) and 1:1 (1080x1080).
 
 Output:
-  design/generated/Episode<NN>/clips/clip<I>/q<k>/<style>-<name>.png  (gitignored)
+  design/generated/Episode<NN>/clips/clip<I>/q<k>/d2-<name>-<W>x<H>-blue.png  (gitignored)
 
 Everything (fonts, palette, photo, the highlight rectangle, scrim, footer
 wordmark) comes from design/gen_sib_exports.py. That module reads sys.argv and
@@ -29,12 +29,14 @@ from typing import Optional
 from PIL import Image, ImageDraw
 
 DESIGN_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(DESIGN_DIR.parent))
+from scripts.podcast_lib.render_names import render_filename  # noqa: E402
 CLIP_SIZES = [
     ("vertical", 1080, 1920),
     ("wide", 1920, 1080),
     ("square", 1080, 1080),
 ]
-STYLES = ("d1", "d2")
+STYLES = ("d2",)
 
 
 def load_exports(episode_id: str, guest_slug: str) -> ModuleType:
@@ -111,7 +113,7 @@ def render_clip_quote(exp: ModuleType, quote: str, highlight: Optional[str],
         raise ValueError(f"unknown style {style!r}")
     if highlight is not None and highlight not in quote:
         raise ValueError(f"highlight {highlight!r} is not a verbatim substring of the quote (verbatim)")
-    hl_color = exp.DIARY_RED if style == "d1" else exp.CORN
+    hl_color = exp.CORN
     kind = exp.aspect_kind(w, h)
     s = min(w, h) / 270.0
     lines = exp._diary_split_lines(quote, max_lines=4)
@@ -176,7 +178,7 @@ def render_clip_set(exp: ModuleType, clip_number: int, quotes: list[dict],
         for style in STYLES:
             for name, w, h in CLIP_SIZES:
                 img = render_clip_quote(exp, q["quote"], q["highlight"], w, h, style)
-                path = out_dir / f"{style}-{name}-{w}x{h}.png"
+                path = out_dir / render_filename(style, f"{style}-{name}-{w}x{h}")
                 img.save(path, format="PNG", optimize=True)
                 written.append(path)
     return written

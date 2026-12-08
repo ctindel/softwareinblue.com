@@ -84,7 +84,7 @@ def run(
     allow_unchecked: list[str] = typer.Option(
         None, "--allow-unchecked",
         help="Field whose UNCHECKED result you accept (repeatable). It is still printed. Never forgives a FAIL."),
-    thumbnail: Path = typer.Option(None, help="Local thumbnail to compare with (default: the metadata's d1 YouTube thumbnail)."),
+    thumbnail: Path = typer.Option(None, help="Local thumbnail to compare with (default: the metadata's d2 YouTube thumbnail)."),
     skip_thumbnail: bool = typer.Option(
         False, "--skip-thumbnail",
         help="Owner override for the approximate thumbnail comparison: marks it SKIPPED (shown loudly, banner says "

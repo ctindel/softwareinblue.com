@@ -97,7 +97,7 @@ def test_title_tags_and_thumbnail_resolve_from_the_episode_when_not_overridden()
     s = youtube_settings(m)
     assert s.title == "Episode 46 | Jenny"
     assert s.tags == ("AI", "Sales")
-    assert s.thumbnail == "design/generated/Episode46/d1/thumbnail-youtube-1920x1080.png"
+    assert s.thumbnail == "design/generated/Episode46/d2/thumbnail-youtube-1920x1080-blue.png"
     m["youtube"] = {"title": "Override", "tags": ["x"], "thumbnail": "x/y.png"}
     s = youtube_settings(m)
     assert (s.title, s.tags, s.thumbnail) == ("Override", ("x",), "x/y.png")
