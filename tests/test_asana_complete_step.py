@@ -472,3 +472,14 @@ def test_alias_must_land_on_the_site_episode_page(where, value, released, episod
         src.http[alias] = (200, value, b"")
     code, _, err = step("amplify-build", released, episodes, tmp_path, src)
     assert code == 1 and "/46/" in err, err
+
+
+# ---- review round 2 (PR 36) -------------------------------------------------------------------------------------
+
+def test_episode_page_that_ends_on_another_host_is_refused(released, episodes, tmp_path, src):
+    """F-7. Why: a redirect to a mirror or a parked domain with a copy of the embed is not the deployed site."""
+    complete(released, *PREDECESSORS["amplify-build"])
+    src.http["https://softwareinblue.com/episode46/"] = (200, "https://evil.example/episode46/", LIVE_EMBED)
+    code, _, err = step("amplify-build", released, episodes, tmp_path, src)
+    assert code == 1 and "not the site's /episode46/ page" in err, err
+    _nothing_written(released, "amplify-build")
