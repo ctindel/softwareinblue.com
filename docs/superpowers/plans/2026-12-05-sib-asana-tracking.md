@@ -320,3 +320,29 @@ Built: `scripts/podcast_lib/asana_client.py`, `scripts/podcast_lib/asana_trackin
 - **No hardcoded schedule:** `plan` and `apply` require `--episode`, `--clips`, `--start`, `--skip-from`, `--skip-to` and `--release-episode`. A start date or clip date in the past is refused.
 - **Verify:** requires each URL-bearing subtask's host to match its platform. A YouTube URL on a LinkedIn subtask is refused.
 - **Mutation checks:** 13 single-line mutants of the new guards were all caught, including the checkpoint scope, DST gap and overlap, markup refusal, marker, normalization, and manifest uniqueness. One mutant pattern did not match the text and was skipped.
+
+## Release order (2026-12-08)
+
+The owner set the full-episode release order on 2026-12-08. It replaces the earlier rule that release subtasks mirror every `release/steps.py` STEP (the coverage test was removed). `RELEASE_SUBTASKS` is now these 11 subtasks, numbered in their names:
+
+1. `youtube-public`: video public, URL recorded (youtube hosts). HUMAN publishes.
+2. `spotify`: episode published, URL recorded (open.spotify.com). HUMAN publishes.
+3. `anchor-feed`: the plain `https://anchor.fm/s/554c0a2c/podcast/rss` (what `amplify.yml` curls) has the item. Gate for 4 to 11.
+4. `guest-page`: new guest only; photo `hugosite/static/img/guest/<firstlast>.jpg` is a real JPEG.
+5. `episode-page`: local Hugo 0.161.1 build and `hugo server` checks (alias `/<N>`, text, guest links, YouTube id, image), then stop the server.
+6. `site-deploy`: commit and push to main, only after 3 and 5.
+7. `amplify-build`: Amplify deploy done; live page checks repeated on softwareinblue.com.
+8. `podtrac-feed`: `https://softwareinblue.com/anchor_podtrac_rss.xml` has the item with a dts.podtrac.com enclosure.
+9. `linkedin-text`: `episodes/EpisodeNN/LINKEDIN-POST-TEXT.md` checked in (carousel layout). HUMAN approves.
+10. `linkedin-post`: published, URL recorded (linkedin hosts). Maggie only with the approved text.
+11. `verify`: unchanged; only verify completes the parent.
+
+Each subtask's notes carry `Done when:`, `Who:` and, where it applies, `Requires complete first:`. `SubSpec.requires` is enforced by `record-url` (a refusal, no write). Keys 1-3 and 5-8 reuse the old slugs, so a release task created with the old 17-subtask template keeps its recorded URLs: `apply` renames and re-notes those subtasks (unless completed or frozen), creates `linkedin-text` and `linkedin-post`, and leaves the old engine-step subtasks (`LEGACY_RELEASE_SUBTASKS`) untouched. `verify` does not require them. Subtasks appended to an old task are created at the end in Asana; the numbered names give the order. `plan` prints one line per release subtask with its action and changed fields. A `--release-episode` without metadata is refused.
+
+`--release-date YYYY-MM-DD` and `--release-time HH:MM` (default 07:00, marked DEFAULT) let the release task be planned before the episode folder exists (Ep47: 2027-01-12, the second Tuesday in January). Without metadata the guest is "Guest TBD". A date that contradicts the release state's `publish_at` is refused, as is a past date or `--release-time` without `--release-date`.
+
+Review round 1 (PR 29): subtasks 4 to 11 require `youtube-public`, `spotify` and `anchor-feed` (owner rule: YouTube public and the Anchor RSS before any Hugo push); `guest-page` carries no guest name, so a subtask completed before the metadata exists never says "Guest TBD"; the episode-page done text names `/<episode number>`. `--release-date` without `--release-time` is compared with the day of the state's `publish_at` and takes the state's time, not marked DEFAULT. Only `record-url` enforces `requires`; `verify` needs every subtask complete, so out-of-order completion of non-URL subtasks is not detected.
+
+Review round 2 (PR 29): `linkedin-post` also requires `site-deploy`, `amplify-build` and `podtrac-feed` (the owner announces only after the public feed has the episode); the `site-deploy` done text names subtasks 1, 2, 3 and 5, matching its `requires`.
+
+Review round 3 (PR 29): `site-deploy` also requires `guest-page` (a returning guest closes it with a comment); the `verify` subtask requires subtasks 1 to 10. Accepted limits: Spotify may publish before YouTube (the owner's order does not rank them; Anchor cannot carry the episode before Spotify publishes it), and the LinkedIn text may be drafted early (only posting is gated).

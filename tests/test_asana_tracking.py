@@ -197,14 +197,6 @@ def test_clip_notes_carry_the_exact_post_text_and_the_marker(episodes):
     assert "default time, adjust before approving" in task.notes
 
 
-def test_release_subtasks_cover_every_release_step():
-    from scripts.podcast_lib.release.steps import build_steps
-    mapped = {s.step for s in at.RELEASE_SUBTASKS if s.step}
-    # full episodes go to YouTube and Spotify only: no episode announcement step
-    assert mapped == {s.name for s in build_steps()}
-    assert not any("LinkedIn" in s.name or "X, Instagram" in s.name for s in at.RELEASE_SUBTASKS)
-
-
 def test_release_task_is_due_eastern_on_the_release_day(episodes):
     inputs = at.release_inputs(46, episodes)
     assert (inputs.guest, inputs.publish_at.isoformat()) == ("Jenny White", "2026-12-08T07:00:00-05:00")
@@ -359,14 +351,14 @@ def test_apply_without_flag_is_a_dry_run(fake, episodes, tmp_path):
 def test_apply_creates_everything_then_second_apply_creates_nothing(fake, episodes, tmp_path):
     code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
     assert code == 0, out
-    assert "created 108" in out  # 11 parents + 97 subtasks (80 clip + 17 release)
+    assert "created 102" in out  # 11 parents + 91 subtasks (80 clip + 11 release)
     assert len(fake.sections) == 4
     parents = [t for t in fake.tasks.values() if t["parent"] is None]
     assert len(parents) == 11
     code2, out2, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
     assert code2 == 0
     assert "created 0" in out2 and "updated 0" in out2
-    assert len(fake.tasks) == 11 + 10 * 8 + 17
+    assert len(fake.tasks) == 11 + 10 * 8 + 11
 
 
 def test_apply_never_completes_or_sends_completed(fake, episodes, tmp_path):
@@ -677,7 +669,7 @@ def _recorder(monkeypatch):
 def test_checkpoint_runs_for_the_first_parent_created_in_this_run(fake, episodes, tmp_path, monkeypatch):
     calls = _recorder(monkeypatch)
     run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
-    assert calls == [("ep46/release", "ep46/release/transcribe")]
+    assert calls == [("ep46/release", "ep46/release/youtube-public")]
 
 
 def test_checkpoint_does_not_run_on_a_rerun_that_creates_nothing(fake, episodes, tmp_path, monkeypatch):
@@ -757,39 +749,343 @@ def test_checkpoint_skips_an_existing_parent_that_only_gets_a_missing_subtask(fa
     assert calls == [("ep42/clip15", "ep42/clip15/drive")]
 
 
-# ---- characterization: a release parent from before the sync step (F-5) -------------------------------------
+# ---- release order (owner, 2026-12-08) -------------------------------------------------------------------------
 
-def _sync_subtasks(fake: FakeAsana) -> list[dict]:
-    return [t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep46/release/sync-assets"]
+RELEASE_ORDER = ["youtube-public", "spotify", "anchor-feed", "guest-page", "episode-page", "site-deploy",
+                 "amplify-build", "podtrac-feed", "linkedin-text", "linkedin-post", "verify"]
 
 
-def test_an_existing_release_parent_gets_only_the_sync_subtask_on_reapply(fake, episodes, tmp_path, monkeypatch):
-    """Why: a release task created before the sync step has 16 subtasks. Re-running apply must add the one missing
-    sync-assets subtask, once, and create nothing else."""
-    real = at.RELEASE_SUBTASKS
-    monkeypatch.setattr(at, "RELEASE_SUBTASKS", tuple(s for s in real if s.slug != "sync-assets"))
-    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
-    assert _sync_subtasks(fake) == []
-    monkeypatch.setattr(at, "RELEASE_SUBTASKS", real)
+def _release_children(episodes):
+    return at.release_task(46, at.release_inputs(46, episodes)).children
+
+
+def test_release_subtasks_follow_the_owner_release_order(episodes):
+    """Why: Maggie drives the release top to bottom; the subtask order IS the release order the owner set."""
+    assert [s.slug for s in at.RELEASE_SUBTASKS] == RELEASE_ORDER
+    kids = _release_children(episodes)
+    assert [c.key for c in kids] == [f"ep46/release/{s}" for s in RELEASE_ORDER]
+    # numbered names, so the order reads right in Asana even when a subtask was appended to an older task
+    assert [c.name.split(".", 1)[0] for c in kids] == [str(i) for i in range(1, 12)]
+
+
+def test_nothing_after_the_anchor_feed_may_start_before_it(episodes):
+    """Why: a site deploy before Anchor has the item publishes a Podtrac feed without the episode."""
+    for s in at.RELEASE_SUBTASKS[3:]:
+        assert "anchor-feed" in s.requires, s.slug
+    assert at.RELEASE_BY_SLUG["youtube-public"].requires == ()
+    assert set(at.RELEASE_BY_SLUG["site-deploy"].requires) >= {"anchor-feed", "episode-page"}
+    deploy = next(c for c in _release_children(episodes) if c.key.endswith("/site-deploy"))
+    assert ("Requires complete first: ep46/release/youtube-public, ep46/release/spotify, ep46/release/anchor-feed, "
+            "ep46/release/guest-page, ep46/release/episode-page") in deploy.notes
+
+
+def test_youtube_live_and_anchor_rss_come_before_any_hugo_push_or_publication():
+    """Why (owner rule): the site must never be pushed, nor the episode announced, while the YouTube video it embeds
+    is not public or the Anchor RSS lacks the episode."""
+    for slug in ("guest-page", "episode-page", "site-deploy", "amplify-build", "podtrac-feed", "linkedin-text",
+                 "linkedin-post", "verify"):
+        assert {"youtube-public", "spotify", "anchor-feed"} <= set(at.RELEASE_BY_SLUG[slug].requires), slug
+
+
+def test_anchor_subtask_polls_the_plain_feed_amplify_reads():
+    """Why: amplify.yml curls the plain URL; a cache-busted fetch can show the item minutes before Amplify sees it."""
+    amplify = (Path(__file__).resolve().parent.parent / "amplify.yml").read_text()
+    assert f"curl -o /tmp/anchor_rss.xml '{at.ANCHOR_RSS_URL}'" in amplify
+    done = at.RELEASE_BY_SLUG["anchor-feed"].done
+    assert at.ANCHOR_RSS_URL in done and "cache" in done.lower()
+
+
+def test_every_release_subtask_says_who_does_it_and_when_it_is_done(episodes):
+    """Why: Maggie must never publish on YouTube/Spotify or approve the LinkedIn text; the notes are her contract."""
+    human = {"youtube-public", "spotify", "linkedin-text"}
+    for c in _release_children(episodes):
+        lines = c.notes.splitlines()
+        assert lines[0] == f"[sib-key: {c.key}]"
+        slug = c.key.rsplit("/", 1)[1]
+        who = next(ln for ln in lines if ln.startswith("Who: "))
+        assert who.startswith("Who: HUMAN") == (slug in human), (slug, who)
+        assert any(ln.startswith("Done when: ") for ln in lines), slug
+
+
+def test_release_done_criteria_name_the_owner_checks():
+    d = {s.slug: s.done for s in at.RELEASE_SUBTASKS}
+    assert "real JPEG" in d["guest-page"] and "never rename" in d["guest-page"]
+    assert "hugo/static/img/guest/" not in d["guest-page"] and "hugosite/static/img/guest/" in d["guest-page"]
+    for needle in ("0.161.1", "hugo server", "/46", "YouTube id", "stop"):
+        assert needle in d["episode-page"].format(ep=46, guest="x"), needle
+    assert "<N>" not in d["episode-page"]
+    assert "main" in d["site-deploy"]
+    assert "softwareinblue.com" in d["amplify-build"]
+    assert "https://softwareinblue.com/anchor_podtrac_rss.xml" in d["podtrac-feed"]
+    assert "dts.podtrac.com" in d["podtrac-feed"]
+    assert "LINKEDIN-POST-TEXT.md" in d["linkedin-text"]
+
+
+def test_release_url_subtasks_and_their_hosts():
+    """Why: a URL from the wrong platform would let verify pass a release that was never posted there."""
+    url_specs = {s.slug: s.hosts for s in at.RELEASE_SUBTASKS if s.needs_url}
+    assert url_specs == {"youtube-public": at.YOUTUBE_HOSTS, "spotify": at.SPOTIFY_HOSTS,
+                         "linkedin-post": at.LINKEDIN_HOSTS}
+
+
+def _complete(fake, key, url=None):
+    t = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == key)
+    t["completed"] = True
+    if url:
+        t["notes"] += f"\nURL: {url}"
+    return t
+
+
+def test_record_url_on_linkedin_post_refuses_wrong_host_and_open_gates(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    key = "ep46/release/linkedin-post"
+    code, _, err = run(["record-url", "--key", key, "--url", "https://youtu.be/x", "--apply"],
+                       fake, episodes, tmp_path, apply=True)
+    assert code == 1 and "not an allowed host" in err
+    url = "https://www.linkedin.com/feed/update/urn:li:activity:1/"
+    code, _, err = run(["record-url", "--key", key, "--url", url, "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 1 and "ep46/release/anchor-feed" in err and "ep46/release/linkedin-text" in err
+    post = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == key)
+    assert "URL:" not in post["notes"] and not post["completed"]
+    for slug in RELEASE_ORDER[:8] + ["linkedin-text"]:
+        _complete(fake, f"ep46/release/{slug}")
+    code, out, err = run(["record-url", "--key", key, "--url", url, "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, err
+    assert post["completed"] and f"URL: {url}" in post["notes"]
+
+
+def test_record_url_on_youtube_and_spotify_has_no_gate(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert run(["record-url", "--key", "ep46/release/youtube-public", "--url", "https://youtu.be/JlMeidrCi0s",
+                "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+    code, _, err = run(["record-url", "--key", "ep46/release/spotify", "--url", "https://youtu.be/JlMeidrCi0s",
+                        "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 1 and "not an allowed host" in err
+    assert run(["record-url", "--key", "ep46/release/spotify", "--url",
+                "https://open.spotify.com/episode/abc", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+
+
+def test_verify_release_requires_the_linkedin_post_url(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    _complete(fake, "ep46/release/youtube-public", "https://youtu.be/JlMeidrCi0s")
+    _complete(fake, "ep46/release/spotify", "https://open.spotify.com/episode/abc")
+    for slug in RELEASE_ORDER[2:9]:
+        _complete(fake, f"ep46/release/{slug}")
+    _complete(fake, "ep46/release/linkedin-post")       # completed by hand, no URL
+    code, out, _ = run(["verify", "--key", "ep46/release", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 1 and "ep46/release/linkedin-post: no URL recorded" in out
+
+
+# ---- upgrade path: a release task created with the old 17-subtask template -------------------------------------
+
+LEGACY_SLUGS = ["transcribe", "clips", "social-drafts", "thumbnails", "youtube-publish", "site-images",
+                "live-page", "sync-assets"]
+
+
+def _make_old_release(fake, episodes, tmp_path):
+    """Apply, then turn the release into what the old template left in Asana: legacy step subtasks present, the
+    two LinkedIn subtasks absent, YouTube already done with its URL."""
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    parent = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep46/release")
+    template = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep46/release/spotify")
+    for slug in ("linkedin-text", "linkedin-post"):
+        g = next(t["gid"] for t in fake.tasks.values() if at.marker_key(t["notes"]) == f"ep46/release/{slug}")
+        del fake.tasks[g]
+    for i, slug in enumerate(LEGACY_SLUGS):
+        gid = f"9900{i}"
+        fake.tasks[gid] = {**template, "gid": gid, "name": f"old {slug}", "completed": False,
+                           "notes": f"[sib-key: ep46/release/{slug}]"}
+    yt = _complete(fake, "ep46/release/youtube-public", "https://youtu.be/JlMeidrCi0s")
+    yt["name"], yt["notes"] = "Wait until the YouTube video is public (old name)", \
+        "[sib-key: ep46/release/youtube-public]\nURL: https://youtu.be/JlMeidrCi0s"
+    return parent, yt
+
+
+def test_old_release_task_gets_the_new_subtasks_once_and_legacy_ones_are_left_alone(fake, episodes, tmp_path):
+    """Why: Ep46's release task already exists in Asana. Re-applying must add the missing steps, never touch a
+    completed step or the legacy subtasks, and stay idempotent."""
+    parent, yt = _make_old_release(fake, episodes, tmp_path)
+    yt_before = dict(yt)
+    legacy_before = {g: dict(t) for g, t in fake.tasks.items() if g.startswith("9900")}
     before = len(fake.tasks)
     code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
     assert code == 0, out
-    assert len(fake.tasks) == before + 1 and len(_sync_subtasks(fake)) == 1
+    assert len(fake.tasks) == before + 2
+    for slug in ("linkedin-text", "linkedin-post"):
+        new = [t for t in fake.tasks.values() if at.marker_key(t["notes"]) == f"ep46/release/{slug}"]
+        assert len(new) == 1 and new[0]["parent"] == parent["gid"]
+    assert yt == yt_before
+    assert {g: t for g, t in fake.tasks.items() if g.startswith("9900")} == legacy_before
     code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
-    assert code == 0 and len(fake.tasks) == before + 1 and "created 0" in out
+    assert code == 0 and "created 0" in out and "updated 0" in out
 
 
-def test_a_scheduled_release_parent_gets_no_sync_subtask(fake, episodes, tmp_path, monkeypatch):
-    """Why: a parent the user has placed in Scheduled is approved work. Apply must not add a subtask under it, even the
-    new one."""
-    real = at.RELEASE_SUBTASKS
-    monkeypatch.setattr(at, "RELEASE_SUBTASKS", tuple(s for s in real if s.slug != "sync-assets"))
-    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
-    parent = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep46/release")
-    scheduled = next(s for s in fake.sections.values() if s["name"] == "Scheduled")
-    parent["memberships"][0]["section"] = {"gid": scheduled["gid"]}
-    monkeypatch.setattr(at, "RELEASE_SUBTASKS", real)
+def test_frozen_old_release_task_gets_no_new_subtasks(fake, episodes, tmp_path):
+    parent, _ = _make_old_release(fake, episodes, tmp_path)
+    parent["memberships"][0]["section"] = {"gid": _section_gid(fake, "Scheduled")}
+    before = len(fake.tasks)
     code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
     assert code == 0, out
-    assert _sync_subtasks(fake) == []
+    assert len(fake.tasks) == before
 
+
+def test_verify_ignores_legacy_subtasks_and_status_still_names_them(fake, episodes, tmp_path):
+    """Why: an old task's leftover engine-step subtasks are not part of the release order and must not block it."""
+    _make_old_release(fake, episodes, tmp_path)
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    _complete(fake, "ep46/release/spotify", "https://open.spotify.com/episode/abc")
+    for slug in RELEASE_ORDER[2:9]:
+        _complete(fake, f"ep46/release/{slug}")
+    _complete(fake, "ep46/release/linkedin-post", "https://www.linkedin.com/feed/update/urn:li:activity:1/")
+    assert at.spec_for_key("ep46/release/transcribe") is not None
+    code, out, _ = run(["status"], fake, episodes, tmp_path)
+    assert code == 0 and "old transcribe" in out
+    code, out, _ = run(["verify", "--key", "ep46/release", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0, out
+    assert "verified" in out
+
+
+def test_release_episode_without_metadata_is_refused_not_a_traceback(fake, episodes, tmp_path):
+    argv = ["plan", "--episode", "42", "--clips", "11-20", "--start", "2026-12-14", "--skip-from", "2026-12-17",
+            "--skip-to", "2026-12-31", "--release-episode", "47"]
+    client = AsanaClient(TOKEN, writes_enabled=False, transport=fake.transport(),
+                         log_path=tmp_path / "w.jsonl", sleep=lambda s: None)
+    err = io.StringIO()
+    import contextlib
+    with contextlib.redirect_stderr(err):
+        code = at.main(argv, client=client, va_values=va_values(), episodes_dir=episodes, today=TODAY,
+                       out=io.StringIO())
+    assert code == 1 and "refused: episode 47 has no metadata" in err.getvalue()
+
+
+def test_plan_lists_each_release_subtask_action_in_order(fake, episodes, tmp_path):
+    """Why: the owner reviews the release checklist from the dry run before anything is written."""
+    code, out, _ = run(["plan"], fake, episodes, tmp_path)
+    assert code == 0
+    section = out.split("Release Episode 46 | Jenny White subtasks:", 1)[1]
+    rows = [ln.strip() for ln in section.splitlines()[1:12]]
+    assert [r.split(None, 1)[0] for r in rows] == ["create"] * 11
+    assert [r.split(None, 1)[1].split(".", 1)[0] for r in rows] == [str(i) for i in range(1, 12)]
+
+
+# ---- release date for an episode not yet set up (owner: Ep47 on 2027-01-12) -----------------------------------
+
+BASE_47 = ["--episode", "42", "--clips", "11-20", "--start", "2026-12-14", "--skip-from", "2026-12-17",
+           "--skip-to", "2026-12-31", "--release-episode", "47"]
+
+
+def _plan_raw(argv, fake, episodes, tmp_path):
+    client = AsanaClient(TOKEN, writes_enabled=False, transport=fake.transport(),
+                         log_path=tmp_path / "w.jsonl", sleep=lambda s: None)
+    out, err = io.StringIO(), io.StringIO()
+    import contextlib
+    with contextlib.redirect_stderr(err):
+        code = at.main(["plan", *argv], client=client, va_values=va_values(), episodes_dir=episodes,
+                       today=TODAY, out=out)
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_release_date_plans_an_episode_with_no_metadata_yet(fake, episodes, tmp_path):
+    """Why: the release task must exist in Asana before the episode folder does, so the date can be tracked."""
+    code, out, err = _plan_raw([*BASE_47, "--release-date", "2027-01-12"], fake, episodes, tmp_path)
+    assert code == 0, err
+    assert "Release Episode 47 | Guest TBD" in out
+    assert "2027-01-12T07:00-05:00" in out
+    assert fake.writes() == []
+    notes = at.release_task(47, at.release_inputs(47, episodes, release_date=date(2027, 1, 12))).notes
+    assert ("Spotify publish at 2027-01-12T07:00:00-05:00 (America/New_York, DEFAULT time, adjust before approving)"
+            in notes)
+
+
+def test_release_time_given_is_not_marked_default(episodes):
+    inputs = at.release_inputs(47, episodes, release_date=date(2027, 1, 12), release_time="09:30")
+    assert inputs.publish_at.isoformat() == "2027-01-12T09:30:00-05:00"
+    assert "DEFAULT" not in at.release_task(47, inputs).notes
+
+
+def test_release_date_that_contradicts_the_release_state_is_refused(fake, episodes, tmp_path):
+    """Why: two different publish dates for one episode is a conflict to surface, not to pick between silently."""
+    argv = [*BASE_47[:-1], "46", "--release-date", "2027-01-12"]
+    code, _, err = _plan_raw(argv, fake, episodes, tmp_path)
+    assert code == 1 and "publish_at" in err and "2027-01-12" in err
+    argv = [*BASE_47[:-1], "46", "--release-date", "2026-12-08"]
+    assert _plan_raw(argv, fake, episodes, tmp_path)[0] == 0
+
+
+def test_release_date_in_the_past_is_refused(fake, episodes, tmp_path):
+    code, _, err = _plan_raw([*BASE_47, "--release-date", "2026-12-01"], fake, episodes, tmp_path)
+    assert code == 1 and "in the past" in err
+
+
+
+# ---- review round 1 (PR 29) -------------------------------------------------------------------------------------
+
+def test_release_date_matching_the_state_is_not_default_and_does_not_churn_notes(episodes):
+    """F-2. Why: a confirmed state time must not read 'DEFAULT, adjust before approving', and runs with and without the
+    flag must produce the same notes, or apply rewrites them every time."""
+    plain = at.release_inputs(46, episodes)
+    flagged = at.release_inputs(46, episodes, release_date=date(2026, 12, 8))
+    assert flagged == plain and not flagged.default_time
+    assert at.release_task(46, flagged).notes == at.release_task(46, plain).notes
+
+
+def test_release_date_without_time_compares_only_the_day_with_the_state(episodes):
+    """F-3. Why: the owner gives a day; the state's time (09:00 here) is the confirmed time, not a contradiction."""
+    (episodes / "Episode46" / "SIB_E46_release_state.json").write_text(
+        json.dumps({"facts": {"publish_at": "2026-12-08T09:00"}}))
+    inputs = at.release_inputs(46, episodes, release_date=date(2026, 12, 8))
+    assert inputs.publish_at.isoformat() == "2026-12-08T09:00:00-05:00" and not inputs.default_time
+    with pytest.raises(at.TrackingError, match="contradicts"):
+        at.release_inputs(46, episodes, release_date=date(2026, 12, 9))
+    with pytest.raises(at.TrackingError, match="contradicts"):
+        at.release_inputs(46, episodes, release_date=date(2026, 12, 8), release_time="07:00")
+
+
+def test_guest_page_subtask_name_carries_no_guest_name(episodes):
+    """F-5. Why: a subtask planned before the metadata exists would keep 'Guest TBD' forever once completed."""
+    early = at.release_task(47, at.release_inputs(47, episodes, release_date=date(2027, 1, 12)))
+    late = at.release_task(46, at.release_inputs(46, episodes))
+    names = [c.name for c in (*early.children, *late.children) if c.key.endswith("/guest-page")]
+    assert all("TBD" not in n and "Jenny" not in n for n in names)
+    early_notes = next(c.notes for c in early.children if c.key.endswith("/guest-page"))
+    assert "TBD" not in early_notes
+
+
+# ---- review round 2 (PR 29) -------------------------------------------------------------------------------------
+
+def test_linkedin_post_waits_for_the_public_podtrac_feed(fake, episodes, tmp_path):
+    """F-9. Why (owner rule): the episode is announced only after the site is deployed and the public feed that
+    Apple Podcasts and every player read has it."""
+    assert {"site-deploy", "amplify-build", "podtrac-feed"} <= set(at.RELEASE_BY_SLUG["linkedin-post"].requires)
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    for slug in RELEASE_ORDER[:7] + ["linkedin-text"]:          # everything except podtrac-feed
+        _complete(fake, f"ep46/release/{slug}")
+    key, url = "ep46/release/linkedin-post", "https://www.linkedin.com/feed/update/urn:li:activity:1/"
+    code, _, err = run(["record-url", "--key", key, "--url", url, "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 1 and "ep46/release/podtrac-feed" in err
+    post = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == key)
+    assert "URL:" not in post["notes"] and not post["completed"]
+
+
+def test_site_deploy_done_text_names_every_subtask_it_requires():
+    """F-10. Why: the notes Maggie reads must not say a weaker gate than the one record-url and the owner apply."""
+    done = at.RELEASE_BY_SLUG["site-deploy"].done
+    assert "only after subtasks 1, 2, 3, 4 and 5" in done
+    assert at.RELEASE_BY_SLUG["site-deploy"].requires == ("youtube-public", "spotify", "anchor-feed", "guest-page",
+                                                          "episode-page")
+
+
+# ---- review round 3 (PR 29) -------------------------------------------------------------------------------------
+
+def test_site_deploy_waits_for_the_guest_page_step():
+    """F-13. Why: a push before the guest page (or its 'returning guest' close-out) ships an episode page whose guest
+    link is broken."""
+    assert "guest-page" in at.RELEASE_BY_SLUG["site-deploy"].requires
+    assert "only after subtasks 1, 2, 3, 4 and 5" in at.RELEASE_BY_SLUG["site-deploy"].done
+
+
+def test_verify_notes_require_every_release_step(episodes):
+    """F-14. Why: the verify subtask's notes must not suggest it can start before steps 1 to 10 are done."""
+    assert at.RELEASE_BY_SLUG["verify"].requires == tuple(RELEASE_ORDER[:10])
+    v = next(c for c in _release_children(episodes) if c.key.endswith("/verify"))
+    assert "Requires complete first: " + ", ".join(f"ep46/release/{s}" for s in RELEASE_ORDER[:10]) in v.notes

@@ -6,8 +6,11 @@ Every write command is a dry run unless --apply is given. `plan` and `status` on
 
 Model (free Asana plan: no custom fields, no search):
 - one parent task per clip ("Post Episode 42 clip 11") with subtasks per post and a
-  final verify subtask; one parent per full-episode release with one subtask per
-  release step (names from release/steps.py STEP names).
+  final verify subtask; one parent per full-episode release with one subtask per step of
+  the owner's release order (RELEASE_SUBTASKS), each with done criteria, who does it, and
+  the subtasks that must be complete first (`requires`). Only record-url enforces `requires` (on the URL
+  subtasks); verify needs every subtask complete, which implies the gates but not the order. Completing a
+  non-URL subtask out of order is not detected by this tool.
 - identity is the marker line `[sib-key: <key>]` as the first line of the notes.
   Remote tasks are found by listing the project's tasks and each parent's subtasks,
   then matching markers. Nothing is searched with the search API.
@@ -57,6 +60,9 @@ LINKEDIN_HOSTS = ("linkedin.com",)
 YOUTUBE_HOSTS = ("youtube.com", "youtu.be")
 DRIVE_HOSTS = ("drive.google.com",)
 SPOTIFY_HOSTS = ("open.spotify.com",)
+# exactly what amplify.yml curls; a cache-busted fetch can show a new item minutes earlier
+ANCHOR_RSS_URL = "https://anchor.fm/s/554c0a2c/podcast/rss"
+PODTRAC_FEED_URL = "https://softwareinblue.com/anchor_podtrac_rss.xml"
 
 FORBIDDEN_IN_SHEET = ("<sib-manifest", "</sib-manifest>")   # would forge a manifest block
 URL_LINE_RE = re.compile(r"^URL: (\S+)\s*$", re.M)
@@ -79,6 +85,9 @@ class SubSpec:
     needs_url: bool
     hosts: tuple[str, ...] = ()
     verify: bool = False
+    who: str = ""                   # release only: HUMAN ... or Maggie or automation ...
+    done: str = ""                  # release only: done criteria; str.format fields: ep, guest
+    requires: tuple[str, ...] = ()  # release only: slugs that must be complete before this one starts
 
 
 CLIP_SUBTASKS: tuple[SubSpec, ...] = (
@@ -98,38 +107,87 @@ CLIP_SUBTASKS: tuple[SubSpec, ...] = (
     SubSpec("verify", "Verify every post URL is recorded on its subtask", None, False, (), verify=True),
 )
 
+HUMAN = "HUMAN"
+MAGGIE = "Maggie or automation"
+# Owner rule: the YouTube video public, Spotify published and the Anchor RSS carrying the episode come before any
+# Hugo work, push or announcement. Every subtask after 3 requires all three. Enforced by record-url and tested in
+# tests/test_asana_tracking.py::test_youtube_live_and_anchor_rss_come_before_any_hugo_push_or_publication
+# (and ::test_linkedin_post_waits_for_the_public_podtrac_feed for the announcement).
+_A = ("youtube-public", "spotify", "anchor-feed")
+
+# The owner's release order (2026-12-08). Names are numbered so the order reads right in Asana even when a
+# subtask was appended to a task created with an older template.
 RELEASE_SUBTASKS: tuple[SubSpec, ...] = (
-    SubSpec("transcribe", "Transcribe Episode {ep} (step transcribe)", "transcribe", False),
-    SubSpec("clips", "Clips from the clips sheet for Episode {ep} (step clips)", "clips", False),
-    SubSpec("social-drafts", "Social drafts for the clips of Episode {ep} (step social_drafts)", "social_drafts", False),
-    SubSpec("thumbnails", "Thumbnails for Episode {ep} (step thumbnails)", "thumbnails", False),
-    SubSpec("guest-page", "Guest page for {guest} (step guest_page)", "guest_page", False),
-    SubSpec("youtube-publish", "Publish Episode {ep} to YouTube (step youtube_publish)",
-            "youtube_publish", False),
-    SubSpec("youtube-public", "Wait until the YouTube video is public and record its URL "
-            "(step youtube_wait_public)", "youtube_wait_public", True, YOUTUBE_HOSTS),
-    SubSpec("spotify", "Publish Episode {ep} to Spotify and record its URL (step spotify_publish)",
-            "spotify_publish", True, SPOTIFY_HOSTS),
-    SubSpec("anchor-feed", "Wait until the Anchor RSS feed has Episode {ep} (step wait_anchor_feed)",
-            "wait_anchor_feed", False),
-    SubSpec("site-images", "Copy the site images for Episode {ep} into the site folder (step publish_site_assets)",
-            "publish_site_assets", False),
-    SubSpec("episode-page", "Write the Episode {ep} page (step episode_page)", "episode_page", False),
-    SubSpec("site-deploy", "Site deploy: git push of the episode page (step site_deploy)",
-            "site_deploy", False),
-    SubSpec("amplify-build", "Wait for the Amplify build (step wait_amplify_build)",
-            "wait_amplify_build", False),
-    SubSpec("live-page", "Verify the live episode page returns HTTP 200 (step verify_podtrac_feed)",
-            "verify_podtrac_feed", False),
-    SubSpec("podtrac-feed", "Verify https://www.softwareinblue.com/anchor_podtrac_rss.xml contains "
-            "Episode {ep} (step verify_podtrac_feed)", "verify_podtrac_feed", False),
-    SubSpec("sync-assets", "Copy the generated assets of Episode {ep} to the local archive and Drive; "
-            "does not block the release (step sync_assets)", "sync_assets", False),
-    SubSpec("verify", "Verify every URL recorded", None, False, (), verify=True),
+    SubSpec("youtube-public", "1. YouTube video for Episode {ep} is public (URL recorded)",
+            "youtube_wait_public", True, YOUTUBE_HOSTS,
+            who=f"{HUMAN} publishes the video in YouTube Studio. {MAGGIE} may check that it is public and record "
+                "the URL.",
+            done="the video is public and its youtube.com or youtu.be URL is recorded with record-url."),
+    SubSpec("spotify", "2. Spotify episode for Episode {ep} is published (URL recorded)",
+            "spotify_publish", True, SPOTIFY_HOSTS,
+            who=f"{HUMAN} publishes the episode in Spotify for Creators. {MAGGIE} may record the URL.",
+            done="the episode is published and its open.spotify.com URL is recorded with record-url."),
+    SubSpec("anchor-feed", "3. Anchor RSS contains Episode {ep} (gate for everything below)",
+            "wait_anchor_feed", False,
+            who=f"{MAGGIE}.",
+            done=f"polling the PLAIN {ANCHOR_RSS_URL} (exactly what amplify.yml curls; no cache-busting query, "
+                 "which can show the item minutes before Amplify does) returns a feed with the Episode {ep} item. "
+                 "GATE: no subtask below may start before this one is complete."),
+    SubSpec("guest-page", "4. Guest page (only if a new guest) and guest photo",
+            "guest_page", False, requires=_A,
+            who=f"{MAGGIE}.",
+            done="a returning guest needs no new page (say so in a comment, then complete). A new guest has a "
+                 "Hugo guest page and the photo hugosite/static/img/guest/<firstlast>.jpg, a real JPEG: convert "
+                 "a PNG, never rename it."),
+    SubSpec("episode-page", "5. Episode {ep} page written and checked on a local Hugo server",
+            "episode_page", False, requires=_A,
+            who=f"{MAGGIE}.",
+            done="the episode page exists; a local Hugo 0.161.1 build succeeds; on `hugo server`: /{ep} redirects "
+                 "(alias) to the episode page, the text is correct, the guest link(s) work, the right YouTube id "
+                 "is embedded and the episode image loads. Then stop the local server."),
+    SubSpec("site-deploy", "6. Commit and push the Episode {ep} site changes to main",
+            "site_deploy", False, requires=(*_A, "guest-page", "episode-page"),
+            who=f"{MAGGIE}.",
+            done="the guest and episode page changes are committed and pushed to main, and only after "
+                 "subtasks 1, 2, 3, 4 and 5 are complete (a returning guest closes 4 with a comment)."),
+    SubSpec("amplify-build", "7. Amplify deploy done and live page checks pass for Episode {ep}",
+            "wait_amplify_build", False, requires=(*_A, "site-deploy"),
+            who=f"{MAGGIE}.",
+            done="the Amplify build for the pushed commit succeeded, and the step 5 page checks pass again on "
+                 "https://softwareinblue.com (redirect, text, guest links, YouTube id, episode image)."),
+    SubSpec("podtrac-feed", "8. Public Podtrac feed has Episode {ep}",
+            "verify_podtrac_feed", False, requires=(*_A, "amplify-build"),
+            who=f"{MAGGIE}.",
+            done=f"{PODTRAC_FEED_URL} (the feed Apple Podcasts and every player reads) has the Episode {{ep}} "
+                 "item with a dts.podtrac.com enclosure."),
+    SubSpec("linkedin-text", "9. LinkedIn post text for Episode {ep} checked in and approved",
+            None, False, requires=_A,
+            who=f"{HUMAN} approves the text before subtask 10; {MAGGIE} drafts and checks in the file.",
+            done="episodes/Episode{ep}/LINKEDIN-POST-TEXT.md is committed, in the layout of the carousel files "
+                 "(see episodes/Episode46/LINKEDIN-POST-TEXT.md), and the owner approved the text."),
+    SubSpec("linkedin-post", "10. LinkedIn post for Episode {ep} published (URL recorded)",
+            None, True, LINKEDIN_HOSTS, requires=(*_A, "site-deploy", "amplify-build", "podtrac-feed", "linkedin-text"),
+            who=f"{MAGGIE} may schedule or publish only the approved text from subtask 9; otherwise {HUMAN}.",
+            done="the post is live and its linkedin.com URL is recorded with record-url."),
+    SubSpec("verify", "11. Verify every release step is done and every URL recorded", None, False, (),
+            verify=True, requires=(*_A, "guest-page", "episode-page", "site-deploy", "amplify-build",
+                                   "podtrac-feed", "linkedin-text", "linkedin-post"),
+            who=f"{MAGGIE} runs `asana_tracking verify --key ep{{ep}}/release --apply`.",
+            done="verify passes; only verify completes this subtask and the parent and moves it to Posted."),
 )
+
+# Subtasks an older template created. Recognized (status, record-url refusals) but never created, updated or
+# required by verify: they are left as they are in Asana.
+LEGACY_RELEASE_SUBTASKS: tuple[SubSpec, ...] = tuple(
+    SubSpec(slug, slug, step, False) for slug, step in (
+        ("transcribe", "transcribe"), ("clips", "clips"), ("social-drafts", "social_drafts"),
+        ("thumbnails", "thumbnails"), ("youtube-publish", "youtube_publish"),
+        ("site-images", "publish_site_assets"), ("live-page", "verify_podtrac_feed"),
+        ("sync-assets", "sync_assets")))
 
 CLIP_BY_SLUG = {s.slug: s for s in CLIP_SUBTASKS}
 RELEASE_BY_SLUG = {s.slug: s for s in RELEASE_SUBTASKS}
+LEGACY_RELEASE_BY_SLUG = {s.slug: s for s in LEGACY_RELEASE_SUBTASKS}
 
 
 def clip_parent_key(ep: int, n: int) -> str:
@@ -147,7 +205,7 @@ def spec_for_key(key: str) -> Optional[SubSpec]:
         return CLIP_BY_SLUG.get(m.group(1))
     m = re.fullmatch(r"ep\d+/release/([a-z0-9-]+)", key)
     if m:
-        return RELEASE_BY_SLUG.get(m.group(1))
+        return RELEASE_BY_SLUG.get(m.group(1)) or LEGACY_RELEASE_BY_SLUG.get(m.group(1))
     return None
 
 
@@ -368,6 +426,16 @@ class ReleaseInputs:
     title: str
     publish_at: datetime                      # Spotify publish, America/New_York
     youtube_publish_at: Optional[datetime]    # YouTube publish, when the release state sets one
+    default_time: bool = False                # publish_at came from --release-date without --release-time
+
+
+def release_sub_notes(parent_key: str, spec: SubSpec, ep: int, guest: str) -> str:
+    lines = [_marker(f"{parent_key}/{spec.slug}"),
+             f"Done when: {spec.done.format(ep=ep, guest=guest)}",
+             f"Who: {spec.who.format(ep=ep, guest=guest)}"]
+    if spec.requires:
+        lines.append("Requires complete first: " + ", ".join(f"{parent_key}/{r}" for r in spec.requires))
+    return "\n".join(lines)
 
 
 def release_task(ep: int, inputs: ReleaseInputs) -> Task:
@@ -375,40 +443,66 @@ def release_task(ep: int, inputs: ReleaseInputs) -> Task:
     lines = [
         _marker(key),
         f"Episode {ep}: {inputs.title}",
-        f"Spotify publish at {inputs.publish_at.isoformat()} ({ZONE_LABEL})",
+        f"Spotify publish at {inputs.publish_at.isoformat()} ({ZONE_LABEL}"
+        + (f", DEFAULT time, adjust before approving)" if inputs.default_time else ")"),
     ]
     if inputs.youtube_publish_at is not None:
         lines.append(f"YouTube publish at {inputs.youtube_publish_at.isoformat()} ({ZONE_LABEL})")
-    lines.append("Subtasks mirror the release engine steps (release/steps.py STEP names) in order.")
+    lines.append("Subtasks follow the owner's release order (1-11). Each subtask's notes say when it is done, "
+                 "who does it (HUMAN or Maggie or automation) and what must be complete first.")
     children = tuple(
         Task(key=f"{key}/{s.slug}", name=s.name.format(ep=ep, guest=inputs.guest),
-             notes=_marker(f"{key}/{s.slug}"), due=None, spec=s)
+             notes=release_sub_notes(key, s, ep, inputs.guest), due=None, spec=s)
         for s in RELEASE_SUBTASKS)
     return Task(key=key, name=f"Release Episode {ep} | {inputs.guest}", notes="\n".join(lines),
                 due=inputs.publish_at, section="Episodes", children=children)
 
 
-def release_inputs(ep: int, episodes_dir: Path) -> ReleaseInputs:
-    """Guest, title and publish times from the episode metadata and release state (read-only)."""
+def release_inputs(ep: int, episodes_dir: Path, *, release_date: Optional[date] = None,
+                   release_time: Optional[str] = None) -> ReleaseInputs:
+    """Guest, title and publish times from the episode metadata and release state (read-only).
+
+    `release_date` (with `release_time`, default 07:00 and marked DEFAULT) sets the Spotify publish instant for an
+    episode whose folder or release state does not exist yet; the guest is then "Guest TBD" until the metadata
+    exists. A release date that contradicts the release state's publish_at is refused."""
     from scripts.podcast_lib.clip_yaml import load_metadata
     folder = episodes_dir / f"Episode{ep}"
-    meta = load_metadata(folder / f"SIB_E{ep}_metadata.yaml")
-    episode = meta.get("episode") or {}
-    guest = ((episode.get("guest") or {}).get("full_name") or "").strip()
-    title = (episode.get("hugo_title") or "").strip()
-    if not guest or not title:
-        raise TrackingError(f"episode {ep} metadata has no guest full_name or hugo_title")
+    meta_path = folder / f"SIB_E{ep}_metadata.yaml"
+    given = local_instant(release_date, release_time or DEFAULT_TIME) if release_date else None
+    if meta_path.is_file():
+        episode = load_metadata(meta_path).get("episode") or {}
+        guest = ((episode.get("guest") or {}).get("full_name") or "").strip()
+        title = (episode.get("hugo_title") or "").strip()
+        if not guest or not title:
+            raise TrackingError(f"episode {ep} metadata has no guest full_name or hugo_title")
+    elif given is not None:
+        guest, title = "Guest TBD", f"Episode {ep} (metadata not created yet)"
+    else:
+        raise TrackingError(f"episode {ep} has no metadata (episodes/Episode{ep}/{meta_path.name}); create the "
+                            "episode first, pass --release-date, or pass another --release-episode")
     state_path = folder / f"SIB_E{ep}_release_state.json"
-    try:
-        facts = json.loads(state_path.read_text())["facts"]
-    except (OSError, KeyError, ValueError) as e:
-        raise TrackingError(f"cannot read facts (publish_at) from the release state of episode {ep}") from e
-    if not facts.get("publish_at"):
+    facts: dict[str, Any] = {}
+    if state_path.is_file() or given is None:
+        try:
+            facts = json.loads(state_path.read_text())["facts"]
+        except (OSError, KeyError, ValueError) as e:
+            raise TrackingError(f"cannot read facts (publish_at) from the release state of episode {ep}") from e
+    state_at = parse_local_minute(facts["publish_at"]) if facts.get("publish_at") else None
+    if given is not None and state_at is not None:
+        # without --release-time only the day is compared, and the state's (confirmed) time is used
+        clash = given != state_at if release_time else release_date != state_at.date()
+        if clash:
+            raise TrackingError(f"--release-date {given.isoformat() if release_time else release_date} contradicts "
+                                f"publish_at {state_at.isoformat()} in the release state of episode {ep}; "
+                                "fix one of them")
+        given = state_at
+    if given is None and state_at is None:
         raise TrackingError(f"release state of episode {ep} has no publish_at")
     yt = facts.get("youtube_publish_at")
     return ReleaseInputs(
-        guest=guest, title=title, publish_at=parse_local_minute(facts["publish_at"]),
-        youtube_publish_at=parse_local_minute(yt) if yt and yt != "now" else None)
+        guest=guest, title=title, publish_at=given or state_at,
+        youtube_publish_at=parse_local_minute(yt) if yt and yt != "now" else None,
+        default_time=state_at is None and release_time is None)
 
 
 # ---- remote state -----------------------------------------------------------
@@ -737,6 +831,11 @@ def record_url(client: Optional[AsanaClient], remote: Remote, key: str, url: str
     if task is None:
         raise TrackingError(f"no Asana subtask with marker {key}; run apply first")
     check_url(url, spec.hosts)
+    parent_key = key.rsplit("/", 1)[0]
+    open_gates = [f"{parent_key}/{r}" for r in spec.requires
+                  if not (remote.by_key.get(f"{parent_key}/{r}") and remote.by_key[f"{parent_key}/{r}"].completed)]
+    if open_gates:
+        raise TrackingError(f"{key} may not be done yet; complete first: {', '.join(open_gates)}")
     existing = recorded_urls(task.notes)
     if existing and url not in existing:
         raise TrackingError(f"{key} already has a different URL recorded (host "
@@ -853,6 +952,16 @@ def _render_plan(out: TextIO, tasks: list[Task], missing: list[str], actions: li
                 f"already present {sum(a.op == 'noop' and not a.reason for a in ops)}, "
                 f"approved or completed (not touched) {frozen}")
 
+    for t in tasks:
+        if not RELEASE_PARENT_RE.fullmatch(t.key):
+            continue
+        print(f"{t.name} subtasks:", file=out)
+        for a in actions:
+            if a.kind == "subtask" and a.parent_key == t.key:
+                change = f" ({', '.join(sorted(a.changes))})" if a.changes else ""
+                print(f"    {a.op:<7} {a.task.name}{change}{f'  [{a.reason}]' if a.reason else ''}", file=out)
+        print("", file=out)
+
     print(f"Totals: tasks: {len(tasks)} ({_tally('parent')}); "
           f"subtasks: {sum(len(t.children) for t in tasks)} ({_tally('subtask')}); "
           f"sections to create: {len(missing)}", file=out)
@@ -875,13 +984,19 @@ def _load_tasks(args: argparse.Namespace, va_values: Optional[list[list[str]]],
     stale = [d for d in dates.values() if d < today]
     if stale:
         raise TrackingError(f"clip date {stale[0]} is in the past; pass a later --start")
+    if args.release_date and args.release_date < today:
+        raise TrackingError(f"--release-date {args.release_date} is in the past (today {today})")
+    if args.release_time and not args.release_date:
+        raise TrackingError("--release-time needs --release-date")
     values = va_values if va_values is not None else fetch_va_values()
     rows = parse_va_rows(values)
     chosen, skipped = select_clip_rows(rows, args.episode, numbers, today)
     tasks = [clip_task(args.episode, n, chosen[n], dates[n], args.time) for n in numbers]
     if args.release_episode:
         tasks.append(release_task(args.release_episode,
-                                  release_inputs(args.release_episode, episodes_dir)))
+                                  release_inputs(args.release_episode, episodes_dir,
+                                                 release_date=args.release_date,
+                                                 release_time=args.release_time)))
     tasks.sort(key=lambda t: (t.due is None, t.due or datetime.min.replace(tzinfo=timezone.utc)))
     time_label = f"{args.time} {ZONE_LABEL}" + (" (DEFAULT, not confirmed)" if args.time_is_default else "")
     window = (f"Clip posts: Mon/Wed from {args.start} with skip {args.skip_from}..{args.skip_to} "
@@ -906,6 +1021,11 @@ def _add_plan_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--time", default=None, help=f"clip post time, HH:MM {ZONE_LABEL} (default {DEFAULT_TIME}, marked DEFAULT)")
     p.add_argument("--release-episode", type=int, required=True,
                    help="full-episode release task to include; 0 to omit")
+    p.add_argument("--release-date", type=date.fromisoformat, default=None,
+                   help="release (Spotify publish) day YYYY-MM-DD, for an episode with no release state yet; "
+                        "must agree with the state's publish_at when there is one")
+    p.add_argument("--release-time", default=None,
+                   help=f"release time HH:MM {ZONE_LABEL} with --release-date (default {DEFAULT_TIME}, marked DEFAULT)")
 
 
 def build_parser() -> argparse.ArgumentParser:
