@@ -741,6 +741,12 @@ def _hosts(ctx: dict) -> str:
     return ", ".join(_inline(h, 80) for h in ctx.get("hosts", [])) or "(none)"
 
 
+def _youtube_title_spec(ctx: dict) -> str:
+    """The clip YouTube title is fixed (posting.clip_youtube_title), so the model copies it, never writes one."""
+    title = _inline(ctx.get("youtube_title"), 100)
+    return f"youtube_short_title (exactly: {title})" if title else "youtube_short_title (max 100 chars)"
+
+
 def build_clip_draft_prompt(ctx: dict) -> str:
     rules = _SOCIAL_RULES % {"keys": _links_line(ctx)}
     return f"""You write social-media drafts for one short clip from the podcast
@@ -756,7 +762,7 @@ Clip description (sheet): {_inline(ctx.get('description'), 300) or '(none)'}
 
 Return ONLY a JSON object with these string keys:
 linkedin, linkedin-page, x, instagram, facebook, tiktok,
-youtube_short_title (max 100 chars), youtube_short_description (max 5000 chars).
+{_youtube_title_spec(ctx)}, youtube_short_description (max 5000 chars).
 
 Clip transcript (speaker-labelled):
 \"\"\"

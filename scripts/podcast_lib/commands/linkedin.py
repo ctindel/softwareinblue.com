@@ -31,6 +31,7 @@ from ..clip_llm import (
 )
 from ..clip_transcript import render_turns_text
 from ..clip_yaml import set_pending_drafts, update_metadata
+from ..posting import clip_youtube_title
 
 
 def run(
@@ -86,8 +87,14 @@ def run(
         links = link_map(meta, clip_number=num)
         # The YAML entry is the source of truth: hand edits made after `clips` ran count.
         entry = clip_entry(meta, num) or {}
+        try:
+            youtube_title = clip_youtube_title(meta, num)
+        except ValueError as e:  # the publisher refuses this title too; say so now
+            console.print(Text(f"clip {num}: {e}", style="yellow"))
+            youtube_title = ""
         prompt = build_clip_draft_prompt({
-            **base, "episode_number": ep, "overlay": str(entry.get("overlay_text") or ""),
+            **base, "episode_number": ep, "youtube_title": youtube_title,
+            "overlay": str(entry.get("overlay_text") or ""),
             "description": str(entry.get("description") or ""), "transcript": text,
             "available_links": sorted(links),
         })

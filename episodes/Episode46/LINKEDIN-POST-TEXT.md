@@ -26,7 +26,7 @@ What @Steve Mayzak and I talked through with her:
 - Where AI does help: tools that research each contact so the SDR can personalize the call or email faster.
 
 Watch on YouTube: https://youtu.be/JlMeidrCi0s
-Listen on Spotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2
+Listen on Spotify: https://open.spotify.com/episode/25LoMVTGSoy8eWxHSrtSo2
 
 #Sales #SalesCareers #SDR #B2BSales #SecondChances #SoftwareSales #Podcast
 

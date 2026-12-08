@@ -199,6 +199,9 @@ def test_linkedin_prompt_only_writes_packets_without_calling_model(env, monkeypa
     assert "{LINK:youtube_full}" in episode_prompt.read_text()
     # clip_youtube is empty in the YAML, so the model must not be offered it.
     assert "{LINK:clip_youtube}" not in clip_prompt.read_text()
+    # The draft YouTube title is the channel format the publisher uses, never one the model invents.
+    assert f"youtube_short_title (exactly: Episode {EP} | Clip 1 | Jenny White | AE at Televerde)" \
+        in clip_prompt.read_text()
 
 
 def test_linkedin_stores_validated_drafts_as_pending_not_published(env, monkeypatch: pytest.MonkeyPatch) -> None:
