@@ -322,13 +322,11 @@ def test_generated_hugo_body_differs_from_the_tracked_page_only_on_the_pinned_li
 def test_the_tracked_ep46_page_body_is_the_template_render():
     """F-16: the site step only fills in the youtube id, so the committed Ep46 body must already be the render."""
     from scripts.podcast_lib.release import pages
-    page = REPO / "hugosite" / "content" / "episode" / "episode46.md"
-    if not page.exists():
-        pytest.skip("episode46.md is not committed until Episode 46 is released")
-    tracked = page.read_text(encoding="utf-8")
+    tracked = (REPO / "hugosite" / "content" / "episode" / "episode46.md").read_text(encoding="utf-8")
     want = pages.render_episode_page(load_meta(46), "AAAAAAAAAAA").split("\n+++\n", 1)[1]
     assert tracked.split("\n+++\n", 1)[1] == want
-    assert 'youtube = ""' in tracked  # front matter untouched
+    # Episode 46 is released: the site step filled in the video id and nothing else in the body
+    assert re.search(r'^youtube = "[A-Za-z0-9_-]{11}"$', tracked, re.M)
 
 
 def test_page_body_equals_the_youtube_description_except_the_youtube_line():
