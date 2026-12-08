@@ -34,6 +34,9 @@ ANCHOR_ITEM = ("<item><title><![CDATA[Episode 46 | Jenny White | Strategic Accou
                "<itunes:episode>46</itunes:episode></item>")
 PODTRAC_ITEM = ANCHOR_ITEM.replace("https://anchor.fm/", "https://dts.podtrac.com/redirect.m4a/anchor.fm/")
 OLD_ITEM = "<item><title>Episode 45 | Someone</title><itunes:episode>45</itunes:episode></item>"
+# the theme's markup on the live Episode 46 page
+LIVE_EMBED = (b'<div class="embed-responsive embed-responsive-16by9">\n  <iframe class="embed-responsive-item" '
+              b'src="//www.youtube.com/embed/JlMeidrCi0s" allowfullscreen></iframe>\n</div>')
 ALIAS = ('<html><head><link rel="canonical" href="https://softwareinblue.com/episode46/">'
          '<meta http-equiv="refresh" content="0; url=https://softwareinblue.com/episode46/"></head></html>')
 
@@ -59,7 +62,7 @@ class FakeSources:
             sc.ANCHOR_RSS_URL: (200, sc.ANCHOR_RSS_URL, rss(ANCHOR_ITEM, OLD_ITEM)),
             sc.PODTRAC_FEED_URL: (200, sc.PODTRAC_FEED_URL, rss(PODTRAC_ITEM, OLD_ITEM)),
             "https://softwareinblue.com/episode46/": (200, "https://www.softwareinblue.com/episode46/",
-                                                      b"<iframe src='https://www.youtube.com/embed/JlMeidrCi0s'>"),
+                                                      LIVE_EMBED),
             "https://softwareinblue.com/46/": (200, "https://www.softwareinblue.com/46/", ALIAS.encode()),
         }
         self.fetched: list[str] = []
@@ -393,3 +396,79 @@ def test_worktree_sources_read_files_and_refuse_paths_outside_the_repo(tmp_path)
     assert w.ls("hugosite/content/episode") == ["hugosite/content/episode/episode46.md"]
     with pytest.raises(sc.CheckFailed, match="outside"):
         w.show("../secret")
+
+
+
+# ---- review round 1 (PR 36) -------------------------------------------------------------------------------------
+
+@pytest.mark.real_process
+def test_a_failed_fetch_refuses_instead_of_checking_a_stale_origin_main(tmp_path):
+    """F-1. Why: a stale origin/main could tick a push that never reached main, or miss one that did."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", str(tmp_path / "missing.git")], check=True)
+    with pytest.raises(sc.CheckFailed, match="git fetch origin main failed"):
+        sc.GitSources(repo)
+
+
+def test_a_sources_failure_is_a_refusal_that_writes_nothing(released, episodes, tmp_path, src, monkeypatch):
+    complete(released, *PREDECESSORS["site-deploy"])
+
+    def broken(*a, **k):
+        raise sc.CheckFailed("git fetch origin main failed: fatal: could not read from remote")
+    monkeypatch.setattr(sc, "GitSources", broken)
+    code, _, err = run(["complete-step", "--key", "ep46/release/site-deploy", "--apply"], released, episodes,
+                       tmp_path, None, apply=True)
+    assert code == 1 and "git fetch origin main failed" in err
+    _nothing_written(released, "site-deploy")
+
+
+@pytest.mark.parametrize("page", [
+    PAGE.replace('aliases = ["/46"]', 'aliases = ["/460"]\nDescription = "see \\"/46\\""'),
+    PAGE.replace('aliases = ["/46"]', 'aliases = []\n# aliases = ["/46"]'),
+    PAGE.replace('youtube = "JlMeidrCi0s"', 'youtube = "OTHERID0000"\nDescription = "youtube = \\"JlMeidrCi0s\\""'),
+])
+def test_episode_page_reads_aliases_and_youtube_from_the_front_matter(page, released, episodes, tmp_path, src):
+    """F-3. Why: a substring match passes on a description or a comment that merely mentions /46 or the id."""
+    complete(released, *PREDECESSORS["episode-page"])
+    src.files["hugosite/content/episode/episode46.md"] = page.encode()
+    code, _, err = step("episode-page", released, episodes, tmp_path, src)
+    assert code == 1 and "check failed" in err, err
+
+
+def test_episode_page_accepts_a_trailing_slash_alias(released, episodes, tmp_path, src):
+    complete(released, *PREDECESSORS["episode-page"])
+    src.files["hugosite/content/episode/episode46.md"] = PAGE.replace('"/46"', '"/46/"').encode()
+    assert step("episode-page", released, episodes, tmp_path, src)[0] == 0
+
+
+def test_live_page_must_embed_the_video_not_just_mention_its_id(released, episodes, tmp_path, src):
+    """F-4. Why: an old build linking the video in text, or a page whose player embeds another id, is not deployed."""
+    complete(released, *PREDECESSORS["amplify-build"])
+    url = "https://softwareinblue.com/episode46/"
+    src.http[url] = (200, "https://www.softwareinblue.com/episode46/",
+                     b'<a href="https://youtu.be/JlMeidrCi0s">watch</a>'
+                     b'<iframe src="//www.youtube.com/embed/OTHERID0000"></iframe>')
+    code, _, err = step("amplify-build", released, episodes, tmp_path, src)
+    assert code == 1 and "embed" in err
+    _nothing_written(released, "amplify-build")
+
+
+@pytest.mark.parametrize("where,value", [
+    ("refresh", "https://evil.example/episode46/"),
+    ("refresh", "https://softwareinblue.com.evil.example/episode46/"),
+    ("final", "https://evil.example/episode46/"),
+    ("refresh", "https://softwareinblue.com/episode460/"),
+])
+def test_alias_must_land_on_the_site_episode_page(where, value, released, episodes, tmp_path, src):
+    """F-5. Why: a redirect to another host or another episode is not the alias the owner checks."""
+    complete(released, *PREDECESSORS["amplify-build"])
+    alias = "https://softwareinblue.com/46/"
+    if where == "refresh":
+        src.http[alias] = (200, "https://www.softwareinblue.com/46/", ALIAS.replace(
+            "https://softwareinblue.com/episode46/", value).encode())
+    else:
+        src.http[alias] = (200, value, b"")
+    code, _, err = step("amplify-build", released, episodes, tmp_path, src)
+    assert code == 1 and "/46/" in err, err

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 from typing import Optional, Protocol
 from urllib.parse import parse_qs, urlsplit
@@ -85,7 +86,11 @@ class GitSources:
         self.repo = repo
         self.local = WorkTreeSources(repo)
         if fetch:
-            self._git("fetch", "-q", "origin", "main")
+            r = self._git("fetch", "-q", "origin", "main")
+            if r.returncode != 0:
+                err = " ".join(r.stderr.decode("utf-8", "replace").split())[:200]
+                raise CheckFailed(f"git fetch origin main failed ({err or 'exit ' + str(r.returncode)}); "
+                                  "refusing to check a stale origin/main")
 
     def _git(self, *args: str) -> subprocess.CompletedProcess:
         try:
@@ -208,12 +213,25 @@ def _page(src: Sources, ep: int, where: str) -> str:
     raw = src.show(path)
     if raw is None:
         raise CheckFailed(f"{path} is not in {where}")
-    text = raw.decode("utf-8", "replace")
-    if not re.search(rf'^youtube\s*=\s*"{re.escape(vid)}"\s*$', text, re.M):
-        raise CheckFailed(f"{path} in {where} does not embed the metadata's YouTube id {vid}")
-    if f'"/{ep}"' not in text:
-        raise CheckFailed(f"{path} in {where} has no /{ep} alias")
+    fm = front_matter(raw.decode("utf-8", "replace"), path)
+    if fm.get("youtube") != vid:
+        raise CheckFailed(f"{path} in {where}: front matter youtube is {fm.get('youtube')!r}, "
+                          f"not the metadata's YouTube id {vid}")
+    aliases = fm.get("aliases") or []
+    if not isinstance(aliases, list) or not ({f"/{ep}", f"/{ep}/"} & set(aliases)):
+        raise CheckFailed(f"{path} in {where}: front matter aliases {aliases!r} have no /{ep}")
     return f"{path} has youtube = {vid} and alias /{ep} in {where}"
+
+
+def front_matter(text: str, path: str) -> dict:
+    """The TOML front matter between the leading `+++` lines of a Hugo page."""
+    m = re.match(r"\+\+\+\s*\n(.*?)\n\+\+\+\s*(\n|$)", text, re.S)
+    if not m:
+        raise CheckFailed(f"{path} has no +++ TOML front matter")
+    try:
+        return tomllib.loads(m.group(1))
+    except tomllib.TOMLDecodeError as e:
+        raise CheckFailed(f"{path} front matter is not valid TOML: {e}") from None
 
 
 def check_episode_page(src: Sources, ep: int) -> str:
@@ -231,21 +249,30 @@ def check_site_deploy(src: Sources, ep: int) -> str:
     return f"origin/main commit {sha} has {path} (YouTube id checked); guest: {guest}"
 
 
+def site_page_re(ep: int) -> re.Pattern:
+    """The episode page on the site's own hosts only."""
+    return re.compile(rf"https://(?:www\.)?softwareinblue\.com/episode{ep}/?")
+
+
 def check_amplify_build(src: Sources, ep: int) -> str:
     vid = youtube_id(src, ep)
     page_url = f"{SITE}/episode{ep}/"
     final, body = _get(src, page_url)
-    if vid not in body:
-        raise CheckFailed(f"{page_url} does not embed YouTube id {vid} (old build still live?)")
+    if not site_page_re(ep).fullmatch(final):
+        raise CheckFailed(f"{page_url} ended on {final}, not the site's /episode{ep}/ page")
+    embed = re.compile(r"<iframe\b[^>]*\bsrc=[\"'](?:https?:)?//(?:www\.)?youtube(?:-nocookie)?\.com/embed/"
+                       + re.escape(vid) + r"(?:[?\"'])", re.I)
+    if not embed.search(body):
+        raise CheckFailed(f"{page_url} has no YouTube embed iframe for {vid} (old build still live?)")
     alias_url = f"{SITE}/{ep}/"
     try:
         alias_final, alias_body = _get(src, alias_url)
     except CheckFailed as e:
         raise CheckFailed(f"alias /{ep}/: {e}") from None
-    target = re.compile(rf"/episode{ep}/?$")
+    target = site_page_re(ep)
     refresh = re.search(r'http-equiv="refresh"\s+content="\d+;\s*url=([^"]+)"', alias_body)
-    if not (target.search(alias_final) or (refresh and target.search(refresh.group(1)))):
-        raise CheckFailed(f"alias /{ep}/ does not redirect to /episode{ep}/")
+    if not (target.fullmatch(alias_final) or (refresh and target.fullmatch(refresh.group(1).strip()))):
+        raise CheckFailed(f"alias /{ep}/ does not redirect to https://(www.)softwareinblue.com/episode{ep}/")
     return f"{final} returns 200 and embeds {vid}; /{ep}/ redirects to /episode{ep}/"
 
 
