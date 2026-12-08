@@ -301,16 +301,27 @@ def test_clip_youtube_without_ffprobe_fails_loud_before_any_post(world, monkeypa
     assert world.gws.calls == [] and world.fake.tool_calls("create_post") == []
 
 
+def test_clip_youtube_title_is_the_channel_format_not_the_overlay_text(world):
+    """Every clip on the channel is `Episode N | Clip M | Guest Name | Title at Company`, Short or 16:9."""
+    for variant in ("V", "H"):
+        r = run(*CLIP_YT, "--variant", variant)
+        assert r.exit_code == 0, r.output
+        assert '"title": "Episode 46 | Clip 1 | Jenny White | CRO at Televerde"' in r.output
+        assert "Tests are a physical violence\"" not in r.output
+
+
 def test_clip_youtube_title_with_angle_brackets_is_refused(world):
-    set_yaml(world, lambda m: m["clips"][0].__setitem__("overlay_text", "Tests <are> bad"))
+    set_yaml(world, lambda m: m["episode"]["guest"].__setitem__("short_title", "CRO <at> Televerde"))
     r = run(*CLIP_YT)
     assert r.exit_code == 2 and "'<' or '>'" in r.output
 
 
-def test_clip_youtube_title_over_100_utf16_units_is_refused(world):
-    set_yaml(world, lambda m: m["clips"][0].__setitem__("overlay_text", "t" * 101))
-    r = run(*CLIP_YT)
-    assert r.exit_code == 2 and "100" in r.output
+def test_clip_youtube_title_over_100_characters_is_refused_before_any_post(world):
+    set_yaml(world, lambda m: m["episode"]["guest"].__setitem__("short_title", "t" * 80))
+    person(world)
+    r = run(*CLIP_YT, "--post")
+    assert r.exit_code == 2 and "limit is 100" in r.output and "short_title" in r.output
+    assert world.gws.calls == [] and world.fake.tool_calls("create_post") == []
 
 
 def test_clip_youtube_post_records_under_the_clip_and_sends_the_vertical_file(world):
