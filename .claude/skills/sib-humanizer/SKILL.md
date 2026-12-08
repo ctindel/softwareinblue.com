@@ -55,7 +55,7 @@ Output: the scan list, the rewrite, the remaining-tells list, the final text.
 17. **Hook plus colon**: "Here's the thing: ..." / "The truth about SDRs: ...". State the content directly.
 18. **Opening with what others get wrong** before saying what the episode offers. Lead with the guest's point.
 19. **Pull-quote sentences**: short lines written to be screenshotted ("Trust is the real quota."). Fold into the paragraph. A real guest quote used as the hook is fine.
-20. **Bold, emoji and inline-header bullets** (`**Pipeline:** pipeline matters ...`): LinkedIn posts are plain text; bullets are plain sentences.
+20. **Bold, emoji and inline-header bullets** (`**Pipeline:** pipeline matters ...`): LinkedIn posts are plain text; bullets are plain sentences. Exception: the three marker emojis `sib-social` puts on the personal post (🎙️ is-live line, ▶️ YouTube, 🎧 Spotify); leave those, remove any other.
 21. **Title Case headings** in docs: use sentence case.
 
 ### Communication
@@ -73,6 +73,6 @@ Output: the scan list, the rewrite, the remaining-tells list, the final text.
 - [ ] No em dashes, hook-plus-colon openers, or openings about what others get wrong.
 - [ ] No "X, not Y" rhythm, staccato chains, or three matched sentences in a row.
 - [ ] No pull-quote lines except real, attributed guest quotes.
-- [ ] No bold, emoji or inline-header bullets in a post.
+- [ ] No bold, emoji or inline-header bullets in a post; no emojis beyond the three `sib-social` markers.
 - [ ] No filler, stacked hedges, chatbot residue or sycophancy.
 - [ ] Specific details instead of vague claims; reads naturally aloud as Chad.

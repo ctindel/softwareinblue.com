@@ -71,6 +71,7 @@ The post, in first person as Chad:
 - **Hashtags:** 5-8 on one line, sales-audience first (`#Sales #SalesCareers ... #Podcast`).
 - **Alternative hooks:** two more openings, each built on a different quote or figure.
 - `@` tags are written as `@Name` and the note tells the owner to retype them so LinkedIn links them. Plain text only: no markdown bold, no emoji bullets.
+- **Emojis (owner rule):** exactly three, each marking something: 🎙️ at the start of the "Episode N ... is live." line, ▶️ before `Watch on YouTube:`, 🎧 before `Listen on Spotify:`. None in the hook, on bullets, in hashtags or in the alternative hooks. The SIB page post and clip posts use their templates and get no emojis.
 
 ## Grounding (every format)
 
@@ -88,6 +89,7 @@ Run this on every draft, your own or someone else's, and report it as a table: i
 - [ ] Fixed formats (1-4) match the rendered template exactly; only episode-specific parts differ.
 - [ ] Titles match `Episode N | Guest | Title at Company` / `Episode N | Clip M | Guest | Title at Company`; 100 characters or less.
 - [ ] YouTube description within the 5000-character limit (the renderer checks this).
+- [ ] Personal post has exactly the three marker emojis (🎙️ is-live line, ▶️ YouTube, 🎧 Spotify) and no others.
 - [ ] Personal post has every section of the layout, the retype note lists every `@` tag, the post is between `---` lines.
 - [ ] Links resolve to this episode: the youtu.be id, the Spotify show URL, the links mentioned.
 
