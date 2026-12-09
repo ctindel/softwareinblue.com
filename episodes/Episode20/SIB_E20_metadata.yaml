@@ -3,6 +3,12 @@ episode:
   number: 20
   tagline: I hate the term NFT
   tagline_highlight: hate
+  guest:
+    slug: rorytrifon
+    full_name: Rory Trifon
+    full_title: President of the Estate of Richard Bernstein
+    short_title: President, Richard Bernstein Estate
+    company: Estate of Richard Bernstein
   show_notes:
   - heading: Richard Bernstein
     urls:
