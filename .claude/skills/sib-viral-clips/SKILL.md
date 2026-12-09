@@ -88,12 +88,21 @@ A cut list for the chosen moment:
 
 Owner requirement (V-28): remove as many filler words as possible from each clip. The edited Final mp4 already had fillers cut, but the StreamYard local feeds are raw and still contain them, so do this on the feeds, after the shot plan fixes which feed plays when and before assembly.
 
-**Detection.** Use the existing filler timecode work for the guest track (e.g. `Episode47/editor/output/fillers/SIB_E47_<Guest>_fillers.csv`; the model is CrisperWhisper 2, `nyralabs/CrisperWhisper2.0_large`, venv and scripts in the scratchpad `crisper` folder, see its README). For clips, run it on the host tracks too and on every feed that speaks in the clip. Keep that CSV's columns: `start,end,start_frame,end_frame,start_s,end_s,text,category,likely_filler,confidence,possible_other_mic,context` (`um_uh.csv` is the um/uh-only subset). Make these two columns explicit in the cut list:
+**Detection.** Use the existing filler timecode work for the guest track (e.g. `Episode47/editor/output/fillers/SIB_E47_<Guest>_fillers.csv`; the model is CrisperWhisper 2, `nyralabs/CrisperWhisper2.0_large`, venv and scripts in the scratchpad `crisper` folder, see its README). For clips, run it on the host tracks too and on every feed that speaks in the clip. Keep that CSV's columns: `start,end,start_frame,end_frame,start_s,end_s,text,category,likely_filler,confidence,possible_other_mic,context` (`um_uh.csv` is the um/uh-only subset). Make these two columns explicit in the cut list (like and you know are then decided by the context judgment below):
 
 - `category`: `um`, `uh`, `er`, `ah`, `hmm/backchannel`, `you know`, `like`, `kind of`, `sort of`, `I mean`, `so yeah`, `basically`, `cut-off word` (false start), `repetition (first copy)` (repeated word; the first copy is the filler).
-- `likely_filler`: `yes` (clearly a filler, e.g. um, uh, cut-off word, repetition), `maybe` (a word that is a filler only some of the time: like, you know, kind of, sort of, I mean, so yeah, basically; review in context), `no` (a real word, never cut). `confidence` is the model's 0-1 score. `possible_other_mic` = yes means the sound may be bleed from another speaker's mic; do not cut it from this feed.
+- `likely_filler`: `yes` (clearly a filler, e.g. um, uh, cut-off word, repetition), `maybe` (a word that is a filler only some of the time: like, you know, kind of, sort of, I mean, so yeah, basically; decide from context), `no` (a real word, never cut). `confidence` is the model's 0-1 score. `possible_other_mic` = yes means the sound may be bleed from another speaker's mic; do not cut it from this feed.
 
-**Modes.** Conservative: um, uh, er, ah only (`likely_filler` = yes). Aggressive: all candidates with `yes` or `maybe` and confidence at or above 0.6. Default is conservative; the owner picks aggressive. Never cut a `no`.
+**Modes.**
+- **Default (recommended):** um, uh, er, ah, hmm, plus clear filler "like" and "you know", plus clear false starts (`cut-off word`, `repetition (first copy)`). "Clear" is decided by the context rule below.
+- **Conservative (option):** um, uh, er, ah only.
+- **Aggressive (option):** in addition, the other `maybe` categories (kind of, sort of, I mean, so yeah, basically) at confidence 0.6 or higher.
+- The 0.6 confidence cutoff applies to the categories other than like and you know. Never cut a `no`.
+
+**Context judgment for "like" and "you know" (model judgment, not the CSV).** The CSV's `likely_filler` is only a hint. The final call for every `like` and `you know` candidate is made by the model (an LLM pass, or the agent itself) reading the surrounding transcript sentence, with the decision, context and a one-line reason written to the cut list.
+- Cut: discourse-filler "like" ("it was, like, really big"); pause-filler "you know" ("we tried, you know, a few things").
+- Keep: quotative "I'm like, yes"; comparison "like a mom"; verb "I like it"; "such as" sense ("things like that"); a real clause "do you know where it is".
+- Unsure: keep it. A kept filler is cheaper than a mangled sentence. After cutting, the sentence must still read correctly.
 
 **Cut rules.**
 - Cut only the filler word plus the nearest silence on one side; snap every cut to a zero crossing.
@@ -103,10 +112,10 @@ Owner requirement (V-28): remove as many filler words as possible from each clip
 - Never cut inside the first 1 s of the clip (the hook, V-05).
 - Cover each video jump cut with a punch-in (the 100-108% scale change) or a b-roll beat, reusing the V-16 and V-17 pacing rules, so cuts do not look like glitches. Where a cut falls on a speaker switch, put the cut on the switch.
 
-**Cut list.** Write every cut to a cut list file beside the clip log (`SIB_E<NN>_viral<K>_cuts.csv`: feed, original start and end, category, likely_filler, confidence, mode, cover used, new timeline time). The owner can review it. Produce a before/after duration report (clip length before and after, number of cuts, seconds removed, per mode).
+**Cut list.** Write every cut to a cut list file beside the clip log (`SIB_E<NN>_viral<K>_cuts.csv`: feed, original start and end, category, likely_filler, confidence, mode, cover used, new timeline time). Every like and you know candidate is listed, cut or kept, with its decision (`cut` or `keep`), the surrounding sentence and a one-line reason. The owner can review it. Produce a before/after duration report (clip length before and after, number of cuts, seconds removed, per mode).
 
 **Risks.**
-- "like" and "you know" are real words as often as fillers. In conservative mode they are never cut; in aggressive mode cut only `likely_filler` = yes or a reviewed `maybe`, and check the sentence still reads right.
+- "like" and "you know" are real words as often as fillers. Only the context judgment cuts them, and the cut list shows every decision so the owner can review the keeps and the cuts. Conservative mode never cuts them.
 - Word timings from the speech model are off by tens of milliseconds. Verify each cut by listening or by checking the waveform at the cut point; adjust before the crossfade, not after.
 - Cuts change timing, so the offsets from section a still apply to the feed, but every timestamp after a cut moves.
 
@@ -164,7 +173,7 @@ Check against the table before handing over:
 - [ ] Both exports exist: V is 1080x1920, H is 1920x1080, same cuts and captions (V-23)
 - [ ] Brand frame on both: handle `@softwareinblue` visible for the whole clip, correct speaker name tab, hook card with at most 8 words and one red phrase, positions within the Brand frame table
 - [ ] No watermark from any other app (V-23)
-- [ ] Filler QA: re-run the transcriber on each rendered clip's audio; no um/uh left, and list any remaining fillers (and any `like`/`you know` kept) in the clip log; cut list and before/after duration report exist (V-28)
+- [ ] Filler QA: re-run the transcriber on each rendered clip's audio; no um/uh left, and list any remaining fillers (kept `like`/`you know` are expected and are listed with reasons in the cut list) in the clip log; cut list and before/after duration report exist (V-28)
 - [ ] Cuts: crossfaded, pauses 120-400 ms, none inside the first 1 s, each video jump cut covered, captions match the new audio
 - [ ] Verbatim hook quote matches the transcript
 
