@@ -16,3 +16,249 @@ episode:
   - heading: Essentialism Book
     urls:
     - https://www.amazon.com/Essentialism-Disciplined-Pursuit-Greg-McKeown/dp/0804137382
+  guest:
+    slug: tanyabragin
+    full_name: Tanya Bragin
+    short_title: VP of Product and Marketing at ClickHouse
+    company: ClickHouse
+clips:
+- number: 1
+  timestamp_start: 00:05:38
+  timestamp_end: 00:10:33
+  quote_starts_with: When you joined the episode before you were VP of Product
+  quote_ends_with: and I'll give you some examples
+  description: Tanya discusses why she wanted to combine the marketing and product functions under one leader
+  overlay_text: Nobody really wants to hear buzzwords
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 2
+  timestamp_start: 00:10:35
+  timestamp_end: 00:14:29
+  quote_starts_with: When you mentioned demand gen
+  quote_ends_with: for ours the PLG motion works better
+  description: Tanya discusses how she allocates investments between inbound marketing and outbound marketing
+  overlay_text: We actually don't do a ton of outbound
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 3
+  timestamp_start: 00:14:32
+  timestamp_end: 00:17:56
+  quote_starts_with: When you're nurturing these folks
+  quote_ends_with: based on their desires not on your desires
+  description: Tanya discusses how Clickhouse hyper-personalizes nurture campaigns using tools like Common Room to mine forward looking signals about each person
+  overlay_text: It's those additional signals that we need to mine
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 4
+  timestamp_start: 00:19:08
+  timestamp_end: 00:21:00
+  quote_starts_with: What signals do you look at
+  quote_ends_with: These are the main 3 buckets
+  description: Tanya discusses why training, event attendance, and usage data is so important to the concept of Marketing Qualified Accounts (MQAs) as signals she looks at when determining which accounts to hand off to a sales team.
+  overlay_text: Training is a very strategic company function
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 5
+  timestamp_start: 00:22:48
+  timestamp_end: 00:27:47
+  quote_starts_with: Tanya in your experience with Product and now Marketing
+  quote_ends_with: you absolutely need both
+  description: Tanya discusses the difference between the Demand Generation, Field Marketing, and Community functions of the Marketing team.
+  overlay_text: Field marketing is one of the most underappreciated functions
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 6
+  timestamp_start: 00:28:02
+  timestamp_end: 00:33:14
+  quote_starts_with: I basically want to ask the same question multiple times
+  quote_ends_with: Some of these eventts literally take a year to plan
+  description: Tanya discusses "Iceberg of Execution" of all the details that go into putting on the Open House 2025 event
+  overlay_text: The amount of time it takes to organize an event
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 7
+  timestamp_start: 00:33:14
+  timestamp_end: 00:36:32
+  quote_starts_with: What's an example of something
+  quote_ends_with: get that feedback
+  description: Tanya discusses why they decided to have a single-track session full of lightning talks at the Open House 2025 event
+  overlay_text: They love the single track format
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 8
+  timestamp_start: 00:36:33
+  timestamp_end: 00:38:32
+  quote_starts_with: The other part I want to talk about a little bit is the content itself
+  quote_ends_with: truly unified strategically
+  description: Tanya discusses how being both Head of Product and Head of Marketing helped her think strategically about the event content for Open House 2025
+  overlay_text: It's non-negotiable that it's on stage
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 9
+  timestamp_start: 00:40:02
+  timestamp_end: 00:43:28
+  quote_starts_with: One last question about your Marketing role
+  quote_ends_with: both in marekting and with the field handoff
+  description: Tanya discusses how Jeff Yoshimura advised her team skills and staffing levels and Krithika Shankarraman (https://www.linkedin.com/in/krithix/) advised her on success metrics as she took over the VP of Product role at Clickhouse, introducing the concept of Marketing Qualified Account (MQA) instead of Marketing Qualified Lead (MQL).
+  overlay_text: I won't lie, I was a little terrified
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 10
+  timestamp_start: 00:43:27
+  timestamp_end: 00:46:57
+  quote_starts_with: You mentioned at the top when we started
+  quote_ends_with: you have to embrace the talent in your company
+  description: Tanya discusses how she approaches brand building at Clickhouse and how the brand reflects the brain trust of the whole company such as SAs like Jake Vernon that came up with the event name "House Party" and Tristan Ahmadi who made the promo video for House Party
+  overlay_text: Do something that surprises people
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 11
+  timestamp_start: 00:46:57
+  timestamp_end: 00:48:25
+  quote_starts_with: How do you democratize these ideas
+  quote_ends_with: it kind of turned around on its own
+  description: Tanya discusses how she encourages the bottoms-up ideas by creating a welcoming culture for anybody to contribute without an automatic No
+  overlay_text: Let's not immediately say no
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 12
+  timestamp_start: 00:49:34
+  timestamp_end: 00:52:25
+  quote_starts_with: There's vector search which of course is a capability
+  quote_ends_with: its been such a liberating experience for the whole company
+  description: Tanya discusses how they're preparing Clickhouse for usage with agentic workloads and how their own CEO Aaron Katz is using the agent to make dashboards from natural language queries
+  overlay_text: That was just a game changer
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 13
+  timestamp_start: 00:54:19
+  timestamp_end: 00:57:40
+  quote_starts_with: The metadata enrichment that you had to do
+  quote_ends_with: you might need a specialized data catalog accessible in the process
+  description: Tanya talks about the fact that Clickhouse already supports an internal data catalog about every table and attribute and how important having accurate metadata is essential for agentic accuracy
+  overlay_text: We already had a centralized data warehouse
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 14
+  timestamp_start: 00:57:41
+  timestamp_end: 00:59:55
+  quote_starts_with: Are you building an MCP server
+  quote_ends_with: any piece of data you put into Clickhouse Cloud should be agent-ready from the beginning
+  description: Tanya discusses the Clickhouse MCP server and how they use it internally themselves
+  overlay_text: We were the first users of our own MCP server
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 15
+  timestamp_start: 00:59:56
+  timestamp_end: 01:03:20
+  quote_starts_with: One of the things I've been thinking about with MCP
+  quote_ends_with: We still want that information to come through
+  description: Tanya discusses whether MCP means people stop caring about where data lives or if people will still need to move their operational data to analytical data warehouses still.
+  overlay_text: It depends on the kinds of questions you're asking
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 16
+  timestamp_start: 01:03:20
+  timestamp_end: 01:04:59
+  quote_starts_with: What does that look like, how do you optimize docs pages for LLMs?
+  quote_ends_with: I've seen this shift
+  description: Tanya discusses how they changed the documentation to make it more usable by LLMs instead of humans because that's how people are looking for answers now anyway.
+  overlay_text: Humans care. LLMs don't care.
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 17
+  timestamp_start: 01:14:33
+  timestamp_end: 01:19:28
+  quote_starts_with: Can we talk about acquisitions Clickhouse has made?
+  quote_ends_with: we're just so happy that it came together
+  description: Tanya discusses the analysis of "Customer Toil" and how it led to the acquisiton of PeerDB, a Change Data Capture system for getting data from Postgres into Clickhouse
+  overlay_text: That's the biggest source of toil
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 18
+  timestamp_start: 01:19:29
+  timestamp_end: 01:23:17
+  quote_starts_with: The second acquisition that we announced was HyperDX
+  quote_ends_with: and then the HyperDX UI
+  description: Tanya discusses the acquisition of HyperDX and why Clickhouse felt the need to offer a native Observability solution
+  overlay_text: I preferred an acquisition
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 19
+  timestamp_start: 01:23:18
+  timestamp_end: 01:25:31
+  quote_starts_with: How do you decide
+  quote_ends_with: and building in many cases from scratch
+  description: Tanya discusses the thought process of whether to purchase or acquire a solution like PeerDB and HyperDX
+  overlay_text: We look like IBM to them
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 20
+  timestamp_start: 01:36:42
+  timestamp_end: 01:38:40
+  quote_starts_with: Do you think what you're doing is this a model other people should follow
+  quote_ends_with: that's what I think true leadership means
+  description: Tanya discusses why she thinks Marketing should be an function of Product and Engineering, and not a separate function
+  overlay_text: True leadership spans reporting lines
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
