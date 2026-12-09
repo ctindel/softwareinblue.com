@@ -22,7 +22,7 @@ Shared elements, visible for the whole clip:
 - **Background:** solid cornflower blue `#6495ED`.
 - **Handle `@softwareinblue`:** the same condensed display font as the Ep 45 clips, black, centered horizontally, vertical center at y 0.07, height about 0.05 of frame height. Always visible, never covered by overlays.
 - **Speaker video:** a framed rectangle on the blue, from the active speaker's feed (switches per V-14).
-- **Speaker-name tab:** a lower-third tab at the bottom left of the video rectangle, text in the same condensed font (e.g. "Chad Tindel"), light text on a dark tab; updates when the active speaker changes. Tab spans the video's left edge, height about 0.06 of frame height, ending on the video's bottom edge.
+- **Speaker-name tab (owner rule, replaces the Ep 45 reference style):** the speaker's name (guest or host, e.g. "Chad Tindel") in the Futurama font, white, on a cornflower-blue `#6495ED` box laid over the lower-left corner of that speaker's video. Same tab for hosts and guests; it follows the active speaker. Font files: `design/fonts/Futurama-*.ttf` in the repo (Bold or SemiBold for legibility), originals in `/Users/ctindel/Documents/Business/Software_in_Blue/Fonts/Futurama/T12644-TT`. The box sits on the video's left edge and bottom edge, height about 0.06 of frame height. White on `#6495ED` is about 3:1, under V-10's 4.5:1 caption rule; a name tab is not a caption, but use the Bold weight at a size readable on a phone (see open question 1).
 - **Hook card:** white box, black bold text, one phrase in red (`#E8290B` or similar), at most 8 words (V-03), on screen from 1 s (V-05). Shown for the first part of the clip (about 3-6 s), then removed so it does not cover the speaker.
 - **Captions:** word-by-word karaoke (V-10 to V-12): white text, the spoken word in yellow, dark outline and soft shadow, 1-3 words at a time.
 
@@ -171,7 +171,7 @@ Check against the table before handing over:
 - [ ] Overlays off the face, no text inside art, no invented facts (V-17, V-18)
 - [ ] Audio about -14 LUFS integrated, no clipping, works muted (V-24)
 - [ ] Both exports exist: V is 1080x1920, H is 1920x1080, same cuts and captions (V-23)
-- [ ] Brand frame on both: handle `@softwareinblue` visible for the whole clip, correct speaker name tab, hook card with at most 8 words and one red phrase, positions within the Brand frame table
+- [ ] Brand frame on both: handle `@softwareinblue` visible for the whole clip, correct speaker name tab (Futurama, white on `#6495ED`, lower-left of the video), hook card with at most 8 words and one red phrase, positions within the Brand frame table
 - [ ] No watermark from any other app (V-23)
 - [ ] Filler QA: re-run the transcriber on each rendered clip's audio; no um/uh left, and list any remaining fillers (kept `like`/`you know` are expected and are listed with reasons in the cut list) in the clip log; cut list and before/after duration report exist (V-28)
 - [ ] Cuts: crossfaded, pauses 120-400 ms, none inside the first 1 s, each video jump cut covered, captions match the new audio
