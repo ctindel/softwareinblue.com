@@ -132,37 +132,29 @@ Cutaway density (owner, V-29, V-34): target **20-30% of the clip's runtime** (no
 
 Beat sheet: Each beat: start-end time (1.5-3 s), the spoken words it covers, the concept metaphor, form (layered sticker animation, kinetic text, or full-frame scene), motion (write-on, word pop, doodle draw, parallax, pop-in or push-in, V-22). Report the cutaway runtime share and the animated share in the clip log. Visuals lead the words by about 6 frames. Keep the hook card's first seconds on the speaker: no cutaway in the first 3 s while the hook card is up.
 
-Every image prompt = ONE locked style block, pasted verbatim, plus a subject line (V-19). Never alter the block per beat. The owner picks one style per clip. Two forms of cutaway: (1) a **transparent sticker** (blocks A or B) placed on a **branded backdrop** inside the video rectangle; (2) a **full-frame scene** (block C) generated at the rectangle's aspect ratio.
+**Style bible, shared prefix, per-layer prompts, Fusion recipes (frame-numbered), fallbacks and lessons: `references/cutaway-animation-recipes.md`.** Read it before planning beats. In short:
 
-**Layers (V-35).** Generate visuals **per layer**: one concept per transparent PNG (1024x1024 or 1536x1024), then animate the layers in Fusion (pop: Transform Size 0 to 110 to 100 over about 8 frames; write-on: a mask on a Merge animated left to right; doodles drawing on by a Paint or Polygon mask; parallax: layers on a Merge3D with Camera3D and Z offsets; wiggle only on emphasis). **Handwritten words are Fusion Text+ in a handwriting font, never baked into the image** (image models misspell); the style blocks stay text-free. Kinetic word pops use Text+ at different positions across the frame, with the key word at about 1.0-1.5 s into its beat. Style bible and lessons from the clip 1 cutaway plan: to be folded in here once the owner confirms it (a Fable art-director plan was requested).
+- Every image prompt = ONE locked **shared prefix [P]**, pasted verbatim, plus a per-layer subject line (V-19). Never alter [P] per beat. The default look is the **hand-drawn marker style** (navy marker outline, flat fills in the SIB blue palette, no die-cut border, no black outline); the earlier flat-vector-sticker block with a white die-cut border looked like clip art and is retired. The balloon caricature (block B below) stays an approved alternative when the owner asks for the show's cover look.
+- A cutaway is a **scene with an idea, not an object**: write the concept metaphor first and reject one-noun subjects.
+- Generate **layers** (scene, character, doodles) as transparent PNGs; build the backdrop, words, arrows, underlines and paths in Fusion. **All words are Fusion Text+ in installed fonts, never baked into images.**
+- Pops lead the aligned word time by 6 frames and are written as frame numbers in the beat sheet. Keep 2.5 s or more of speaker between cutaways and end on the face.
+- Design for both crops (safe area in the recipes file), bottom 30% of each scene empty, one recurring lead character per clip.
 
-**Branded backdrop** for stickers: a solid fill of the video rectangle's exact size in a blue tint or shade that differs from the frame's `#6495ED` so the rectangle's edge stays visible (default a deep navy `#1E3A6E`, light tint `#DCE8FB` as the alternative; owner may change), optionally with the SIB wordmark kept small and away from the center. The sticker pops in on it, centered.
+**Layers (V-35).** Generate visuals **per layer**: one concept per transparent PNG (1024x1024 or 1536x1024), then animate the layers in Fusion (pop: Transform Size 0 to 110 to 100 over about 8 frames; write-on: a mask on a Merge animated left to right; doodles drawing on by a Paint or Polygon mask; parallax: layers on a Merge3D with Camera3D and Z offsets; wiggle only on emphasis). **Handwritten words are Fusion Text+ in a handwriting font, never baked into the image** (image models misspell); the style blocks stay text-free. Kinetic word pops use Text+ at different positions across the frame, with the key word at about 1.0-1.5 s into its beat. The recipes are in `references/cutaway-animation-recipes.md`.
 
-**Style block A, flat vector sticker (default):**
+**Branded backdrop:** a Fusion Background of the video rectangle's exact size in paper tint `#DCE8FB` (deep navy `#1E3A6E` as the alternative; owner may change), always different from the frame's `#6495ED` so the rectangle's edge stays visible. Transparent layers sit on it. Opaque full scenes (a room, a payoff image) cover it.
 
-```
-Flat vector sticker illustration, bold flat colors, clean uniform outlines, thick white die-cut border around the subject, no text, no letters, no shadow, no background, single isolated subject centered with generous margin, accent color brand blue #6495ED.
-```
-
-**Style block B, balloon caricature:**
+**Style block B, balloon caricature (alternative):**
 
 ```
 Whimsical balloon-cartoon caricature in the style of the SIB podcast cover: low detail in faces, simple eyes and eyebrows, soft flat shading, bright sky-blue and white palette with brand blue #6495ED accent, thick white die-cut border, no text, no shadow, single isolated subject centered with generous margin.
 ```
 
-**Style block C, full-frame scene (for cutaways that are not stickers):**
-
-```
-Full-frame flat vector illustration scene, bold flat colors, clean uniform outlines, brand blue #6495ED and white palette with one warm accent, simple uncluttered composition with the main subject centered and generous margin on all sides, no text, no letters, no logos, no watermark.
-```
-
-Format for block C: generate at the video rectangle's aspect ratio for the orientation, 16:9 for H and about 3:4 portrait for V (the V rectangle is full width by about 0.743 of the frame height, 1080x1427). If the image tool offers fixed sizes, generate the nearest ratio larger than needed and crop to fill, keeping the subject in the middle 70% so the crop never cuts it. Generate separate scenes per orientation; do not stretch one to the other.
-
-Prompt = `<style block> Subject: <what the speaker literally describes>.` Do not use the words "transparent backdrop" or "grid pattern" (V-20). For guests as characters in style B, follow `design/balloon-prompt.md` (attach the cover and the guest's background-removed headshot, keep the short explicit "don't change the hosts, low detail" wording).
+For guests as characters in style B, follow `design/balloon-prompt.md` (attach the cover and the guest's background-removed headshot, keep the short explicit "don't change the hosts, low detail" wording). In marker-style art, characters are simple and generic; never a likeness of a real person.
 
 Generation goes through chatgpt.com in the owner's signed-in Chrome (see `claude-in-chrome`), the same way the balloon images are made. Save each result under a scratch folder, not the repo, until the owner approves the set.
 
-**Test transparent-PNG support first** (V-21): generate one layer and check the alpha channel. `gpt-image-1` with `background=transparent` and PNG output is documented to return alpha (a prompt-only "transparent" is unreliable); gpt-image-2 transparency is conflicting in the docs, so check the current model page. The ChatGPT app route in Chrome may not expose that parameter: if no alpha comes back, ask the owner whether to use the API. If transparency is not delivered, regenerate on a flat solid background color and remove it with `rembg`, or a chroma key in Resolve. Check edges against dark and light frames.
+**Test transparent-PNG support first** (V-21): generate one layer and check the alpha channel. `gpt-image-1` with `background=transparent` and PNG output is documented to return alpha (a prompt-only "transparent" is unreliable and "transparent backdrop" can draw a fake checkerboard); gpt-image-2 transparency is conflicting in the docs, so check the current model page. The ChatGPT app route in Chrome may not expose that parameter: if no alpha comes back, either ask the owner whether to use the API, or regenerate each layer on a flat `#00FF00` background and key it (or remove the background with `rembg`). Check edges against dark and light frames.
 
 ## e. Assembly in DaVinci Resolve
 
