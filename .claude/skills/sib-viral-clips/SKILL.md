@@ -84,6 +84,34 @@ A cut list for the chosen moment:
 - Text hook on screen by 1 s (V-05).
 - No shot static over about 7 s and no speaker alone over about 8 s without a visual change (V-15, V-16).
 
+## c2. Filler removal
+
+Owner requirement (V-28): remove as many filler words as possible from each clip. The edited Final mp4 already had fillers cut, but the StreamYard local feeds are raw and still contain them, so do this on the feeds, after the shot plan fixes which feed plays when and before assembly.
+
+**Detection.** Use the existing filler timecode work for the guest track (e.g. `Episode47/editor/output/fillers/SIB_E47_<Guest>_fillers.csv`; the model is CrisperWhisper 2, `nyralabs/CrisperWhisper2.0_large`, venv and scripts in the scratchpad `crisper` folder, see its README). For clips, run it on the host tracks too and on every feed that speaks in the clip. Keep that CSV's columns: `start,end,start_frame,end_frame,start_s,end_s,text,category,likely_filler,confidence,possible_other_mic,context` (`um_uh.csv` is the um/uh-only subset). Make these two columns explicit in the cut list:
+
+- `category`: `um`, `uh`, `er`, `ah`, `hmm/backchannel`, `you know`, `like`, `kind of`, `sort of`, `I mean`, `so yeah`, `basically`, `cut-off word` (false start), `repetition (first copy)` (repeated word; the first copy is the filler).
+- `likely_filler`: `yes` (clearly a filler, e.g. um, uh, cut-off word, repetition), `maybe` (a word that is a filler only some of the time: like, you know, kind of, sort of, I mean, so yeah, basically; review in context), `no` (a real word, never cut). `confidence` is the model's 0-1 score. `possible_other_mic` = yes means the sound may be bleed from another speaker's mic; do not cut it from this feed.
+
+**Modes.** Conservative: um, uh, er, ah only (`likely_filler` = yes). Aggressive: all candidates with `yes` or `maybe` and confidence at or above 0.6. Default is conservative; the owner picks aggressive. Never cut a `no`.
+
+**Cut rules.**
+- Cut only the filler word plus the nearest silence on one side; snap every cut to a zero crossing.
+- Apply a 20-40 ms audio crossfade at each cut.
+- Cut audio and video of the same feed together (never cut audio alone) so lip-sync cannot drift.
+- Leave a pause of about 120 to 400 ms where the filler was; never shorter than 120 ms, never longer than 400 ms.
+- Never cut inside the first 1 s of the clip (the hook, V-05).
+- Cover each video jump cut with a punch-in (the 100-108% scale change) or a b-roll beat, reusing the V-16 and V-17 pacing rules, so cuts do not look like glitches. Where a cut falls on a speaker switch, put the cut on the switch.
+
+**Cut list.** Write every cut to a cut list file beside the clip log (`SIB_E<NN>_viral<K>_cuts.csv`: feed, original start and end, category, likely_filler, confidence, mode, cover used, new timeline time). The owner can review it. Produce a before/after duration report (clip length before and after, number of cuts, seconds removed, per mode).
+
+**Risks.**
+- "like" and "you know" are real words as often as fillers. In conservative mode they are never cut; in aggressive mode cut only `likely_filler` = yes or a reviewed `maybe`, and check the sentence still reads right.
+- Word timings from the speech model are off by tens of milliseconds. Verify each cut by listening or by checking the waveform at the cut point; adjust before the crossfade, not after.
+- Cuts change timing, so the offsets from section a still apply to the feed, but every timestamp after a cut moves.
+
+**Captions after cuts.** Regenerate captions from the new timeline's word timestamps (re-run word timing on the cut audio or shift the original words by the cumulative cut amount and re-check). Never reuse the original caption timing.
+
 ## d. Illustration plan
 
 Beat sheet: one illustration beat every 3-8 s, placed beside the speaker and off the face (V-17), illustrating the speaker's literal words (V-18). Each beat: start-end time, the spoken words it covers, subject, placement, treatment (small overlay by default; full-frame only 3-8 s, opening and closing on the speaker). Visuals lead the words by about 6 frames.
@@ -115,7 +143,7 @@ Use the Resolve scripting MCP (`run_script`; `get_docs` for the scripting skills
 1. Build the edit once in a master timeline at 1080x1920 (frame rate from the Final timeline). Duplicate it, set the copy to 1920x1080, and re-lay the brand frame, crops, overlays and captions per the Brand frame table. Cuts, speaker switches, timing and caption text must stay identical between the two.
 2. Place the feeds per the cut list with the offsets inside the Brand frame video rectangle; apply Transform crop and position per the face-tracking plan (Resolve's Smart Reframe or keyframed crop checked frame by frame).
 3. Overlays on upper video tracks with a 6-10 frame pop-in (scale from 80% to 100% with ease-out) and slow scale during hold (V-22).
-4. **Captions, word-by-word karaoke (V-10 to V-12).** Generate from the transcript's word-level timestamps. Approach: a Fusion Text+ per caption block of 1-3 words, with the spoken word highlighted by a per-word color keyframe; generate the .comp or Text+ clips by script. Fallback: build an ASS/SRT subtitle with per-word highlight (karaoke tags), burn it in via ffmpeg on the rendered video, or import it as a subtitle track. Limits: Resolve's native subtitle track styles whole captions, not single words, so word highlight needs Text+ or the ffmpeg burn; Text+ per word means many clips and slower timelines; ffmpeg burn re-encodes once. Record which approach was used. Line length at most 42 characters, bold sans-serif, white or yellow with dark stroke, contrast 4.5:1 or better, lower third above platform buttons.
+4. **Captions, word-by-word karaoke (V-10 to V-12).** Generate from the word-level timestamps of the post-cut timeline (section c2), never the originals. Approach: a Fusion Text+ per caption block of 1-3 words, with the spoken word highlighted by a per-word color keyframe; generate the .comp or Text+ clips by script. Fallback: build an ASS/SRT subtitle with per-word highlight (karaoke tags), burn it in via ffmpeg on the rendered video, or import it as a subtitle track. Limits: Resolve's native subtitle track styles whole captions, not single words, so word highlight needs Text+ or the ffmpeg burn; Text+ per word means many clips and slower timelines; ffmpeg burn re-encodes once. Record which approach was used. Line length at most 42 characters, bold sans-serif, white or yellow with dark stroke, contrast 4.5:1 or better, lower third above platform buttons.
 5. Build the brand frame (blue background, handle, name tab, hook card) as reusable Fusion/Text+ items so both ratios stay consistent.
 6. Render both timelines H.264 (V 1080x1920, H 1920x1080) to a scratch path, then verify both per section f.
 
@@ -136,6 +164,8 @@ Check against the table before handing over:
 - [ ] Both exports exist: V is 1080x1920, H is 1920x1080, same cuts and captions (V-23)
 - [ ] Brand frame on both: handle `@softwareinblue` visible for the whole clip, correct speaker name tab, hook card with at most 8 words and one red phrase, positions within the Brand frame table
 - [ ] No watermark from any other app (V-23)
+- [ ] Filler QA: re-run the transcriber on each rendered clip's audio; no um/uh left, and list any remaining fillers (and any `like`/`you know` kept) in the clip log; cut list and before/after duration report exist (V-28)
+- [ ] Cuts: crossfaded, pauses 120-400 ms, none inside the first 1 s, each video jump cut covered, captions match the new audio
 - [ ] Verbatim hook quote matches the transcript
 
 Any failure: fix it, re-render, re-check. Do not hand over with an open item; if one stays open, list it.
@@ -143,6 +173,7 @@ Any failure: fix it, re-render, re-check. Do not hand over with an open item; if
 ## g. Outputs
 
 - Render both drafts to `<episode>/editor/output/viral/`: `SIB_E<NN>_viral<K>H.mp4` (16:9, 1920x1080) and `SIB_E<NN>_viral<K>V.mp4` (9:16, 1080x1920), K the clip number, NN the two-digit episode number (e.g. `SIB_E46_viral1H.mp4`). They are drafts until the owner approves.
+- Write the filler cut list and duration report beside it (section c2).
 - Write a short clip log beside it: chosen moment and timestamps, offsets, V-rules and style used, caption approach, any QA exceptions. `sib-viral-trends` uses these logs to compare results by rule.
 - Never publish or schedule; the owner decides, then `sib-publish-clips` and `sib-social` apply.
 - Delete scratch intermediates (see Disk rule).
