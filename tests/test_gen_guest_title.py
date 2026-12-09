@@ -19,8 +19,8 @@ sys.path.insert(0, str(REPO / "design"))
 
 @pytest.fixture(scope="module")
 def gct():
-    if not Path("/System/Library/Fonts/SFNS.ttf").exists():
-        pytest.skip("SF Pro (SFNS.ttf) is macOS-only")
+    # No font skip: importing the generator loads no font (fonts load lazily in font()), so these title
+    # checks run on any OS and cannot pass silently by being skipped.
     import gen_clip_thumbnails
     return gen_clip_thumbnails
 
@@ -46,3 +46,25 @@ def test_metadata_guest_title_wins_over_the_hugo_title(gct) -> None:
     exp = gct.load_exports("45", "robertakang")
     assert exp.GUEST_TITLE == exp.EPISODE_META.guest.full_title
     assert exp.GUEST_TITLE_SHORT == exp.EPISODE_META.guest.short_title
+
+
+def _meta_with_guest(tmp_path: Path, **extra):
+    import yaml
+    from scripts.podcast_lib.episode_meta import load_episode_meta
+    guest = {"full_name": "Rory Trifon", "short_title": "President", "company": "Estate", **extra}
+    p = tmp_path / "SIB_E20_metadata.yaml"
+    p.write_text(yaml.safe_dump({"schema_version": 1, "episode": {
+        "number": 20, "tagline": "I hate the term NFT", "guest": guest}}), encoding="utf-8")
+    return load_episode_meta(p)
+
+
+def test_optional_guest_fields_are_normalized_like_the_others(tmp_path: Path) -> None:
+    g = _meta_with_guest(tmp_path, slug=" rorytrifon ", full_title="President of\n  the Estate").guest
+    assert (g.slug, g.full_title) == ("rorytrifon", "President of the Estate")
+
+
+def test_malformed_full_title_warns_and_drops_the_block(tmp_path: Path, caplog) -> None:
+    # Why: a typo such as `full_title: 123` must not quietly print the short title on the thumbnails;
+    # like the required guest fields, it drops the block with a WARNING naming the key.
+    assert _meta_with_guest(tmp_path, full_title=123).guest is None
+    assert "episode.guest.full_title" in caplog.text
