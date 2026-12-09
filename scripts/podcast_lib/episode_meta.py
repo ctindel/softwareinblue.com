@@ -66,8 +66,9 @@ def load_episode_meta(path: Path, expected_number: str | None = None) -> Episode
     absent or empty; or when episode.number differs from `expected_number`.
 
     A highlight that the renderer cannot match (see highlight_pattern) is logged as a WARNING and kept.
-    A malformed guest block is logged as a WARNING and dropped (guest=None); it never fails the load,
-    because the renderer takes guest name and title from Hugo .md, not from this file.
+    A malformed guest block is logged as a WARNING and dropped (guest=None); it never fails the load:
+    the renderer takes the guest name from Hugo .md and falls back to the Hugo title parse when there is
+    no usable guest block (design/gen_sib_exports.py; tests/test_gen_guest_title.py).
 
     Enforced by test_missing_or_empty_tagline_fails_loudly, test_file_over_the_cap_is_refused_before_it_is_parsed,
     test_unreadable_file_raises_an_episode_meta_error_naming_the_file,
@@ -200,6 +201,9 @@ def _guest(path: Path, raw: Any) -> Guest | None:
             log.warning("WARNING: guest metadata ignored: %s", exc)
             return None
     for name in ("slug", "full_title"):
-        value = raw.get(name)
-        fields[name] = value.strip() if isinstance(value, str) else ""
+        try:
+            fields[name] = _text(path, f"episode.guest.{name}", raw.get(name), required=False)
+        except EpisodeMetaError as exc:
+            log.warning("WARNING: guest metadata ignored: %s", exc)
+            return None
     return Guest(**fields)
