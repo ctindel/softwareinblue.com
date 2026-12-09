@@ -22,7 +22,7 @@ Shared elements, visible for the whole clip:
 - **Background:** solid cornflower blue `#6495ED`.
 - **Handle `@softwareinblue`:** the same condensed display font as the Ep 45 clips, black, centered horizontally, vertical center at y 0.07, height about 0.05 of frame height. Always visible, never covered by overlays.
 - **Speaker video:** a framed rectangle on the blue, from the active speaker's feed (switches per V-14).
-- **Speaker-name tab (owner rule, replaces the Ep 45 reference style):** the speaker's name (guest or host, e.g. "Chad Tindel") in the Futurama font, white, on a cornflower-blue `#6495ED` box laid over the lower-left corner of that speaker's video. Same tab for hosts and guests; it follows the active speaker. Font files: `design/fonts/Futurama-*.ttf` in the repo (Bold or SemiBold for legibility), originals in `/Users/ctindel/Documents/Business/Software_in_Blue/Fonts/Futurama/T12644-TT`. The box sits on the video's left edge and bottom edge, height about 0.06 of frame height. White on `#6495ED` is about 3:1, under V-10's 4.5:1 caption rule; a name tab is not a caption, but use the Bold weight at a size readable on a phone (see open question 1).
+- **Speaker-name tab (owner rule, replaces the Ep 45 reference style):** the speaker's name (guest or host, e.g. "Chad Tindel") in the Futurama font, white, on a cornflower-blue `#6495ED` box laid over the lower-left corner of that speaker's video. Same tab for hosts and guests; it follows the active speaker. Font files: `design/fonts/Futurama-*.ttf` in the repo (Bold or SemiBold for legibility), originals in `/Users/ctindel/Documents/Business/Software_in_Blue/Fonts/Futurama/T12644-TT`. The box sits on the video's left edge and bottom edge and is sized to the text plus padding. Font size is about 1.4x the Ep 45 reference (owner): text height (ascender to baseline) about 0.06 of frame height in 16:9 and about 0.043 in 9:16 (reference measured about 0.044 and 0.031; estimates from the frames, check visually in the first build and adjust to keep the 1.4x). White on `#6495ED` is about 3:1, under V-10's 4.5:1 caption rule; a name tab is not a caption, but use the Bold weight at a size readable on a phone (see open question 1).
 - **Hook card:** white box, black bold text, one phrase in red (`#E8290B` or similar), at most 8 words (V-03), on screen from 1 s (V-05). Shown for the first part of the clip (about 3-6 s), then removed so it does not cover the speaker.
 - **Captions:** word-by-word karaoke (V-10 to V-12): white text, the spoken word in yellow, dark outline and soft shadow, 1-3 words at a time.
 
@@ -32,8 +32,8 @@ Shared elements, visible for the whole clip:
 |---|---|
 | Handle | centered, y 0.07 |
 | Video rectangle | x 0.13 to 0.87, y 0.127 to 0.87 (16:9, wide blue margins) |
-| Name tab | x 0.13 to 0.275, y 0.81 to 0.87 |
-| Hook card | x 0.256 to 0.744, y 0.65 to 0.80, over the lower video area |
+| Name tab | x from 0.13, width = text + padding (about 0.20 for "Chad Tindel"), y 0.79 to 0.87; text height about 0.06 |
+| Hook card | x 0.256 to 0.744, y 0.62 to 0.77, over the lower video area (moved up from the reference to clear the larger tab) |
 | Captions | centered, y about 0.93, below the video, on the blue |
 
 **9:16 (1080x1920, 506x900 reference proportions):**
@@ -42,7 +42,7 @@ Shared elements, visible for the whole clip:
 |---|---|
 | Handle | centered, y 0.07 |
 | Video rectangle | full width, x 0 to 1, y 0.127 to 0.87, face-tracked crop (V-13) |
-| Name tab | x 0 to 0.27, y 0.81 to 0.87 |
+| Name tab | x from 0, width = text + padding (about 0.40 for "Chad Tindel"), y 0.805 to 0.87; text height about 0.043 |
 | Hook card | full width less 0.06 margins, in the video's lower area, y about 0.62 to 0.76 (the reference frame shows none, this is our placement) |
 | Captions | centered, over the video, y about 0.77 |
 
