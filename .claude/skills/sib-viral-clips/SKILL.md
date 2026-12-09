@@ -25,7 +25,7 @@ Shared elements, visible for the whole clip:
 - **Speaker-name tab (owner rule, replaces the Ep 45 reference style):** the speaker's name (guest or host, e.g. "Chad Tindel") in the Futurama font, white, on a cornflower-blue `#6495ED` box laid over the lower-left corner of that speaker's video. Same tab for hosts and guests; it follows the active speaker. Font files: `design/fonts/Futurama-*.ttf` in the repo (Bold or SemiBold for legibility), originals in `/Users/ctindel/Documents/Business/Software_in_Blue/Fonts/Futurama/T12644-TT`. The box sits on the video's left edge and bottom edge. **It is sized from the measured text, not a fixed box:** measure the name's rendered width and height in Futurama at the chosen size (Text+ bounding box or a font-metrics call), then box width = text width + 2 x padding and box height = text height + 2 x padding, padding about 0.012 of frame height (at least 0.01), so the name always fits inside with margin. The widths in the tables below are examples for "Chad Tindel" only. Test with a long name (for example a 20+ character guest name such as "Christopher Montgomery-Smith") and confirm it still fits and the box stays inside the video. Font size is about 1.4x the Ep 45 reference (owner): text height (ascender to baseline) about 0.06 of frame height in 16:9 and about 0.043 in 9:16 (reference measured about 0.044 and 0.031; estimates from the frames, check visually in the first build and adjust to keep the 1.4x). White on `#6495ED` is about 3:1, under V-10's 4.5:1 caption rule; a name tab is not a caption, but use the Bold weight at a size readable on a phone (see open question 1).
 - **Hook card must never overlap the name tab.** The y ranges below are disjoint, with at least 0.02 of frame height of gap between the card's bottom edge and the tab's top edge; if a longer name makes the tab taller or wider into the card, shrink or move the card up, never the other way around.
 - **Hook card:** white box, black bold text, one phrase in red (`#E8290B` or similar), at most 8 words (V-03), on screen from 1 s (V-05). Shown for the first part of the clip (about 3-6 s), then removed so it does not cover the speaker.
-- **Captions:** word-by-word karaoke (V-10 to V-12): white text, the spoken word in yellow, dark outline and soft shadow, 1-3 words at a time.
+- **Captions (owner, V-30):** word-by-word karaoke (V-10, V-11): white text with a 4-6 px dark stroke at 1080 wide, the spoken word in yellow, 1-3 words at a time (default 3), 2 lines at most, bold sans-serif about 64-72 px at 1080 wide (our choice, no source gives sizes), synced within about 150 ms of the spoken word. Captions go **inside the video rectangle, in its lower third, never in the blue border**. On the 1080x1920 canvas the caption block's **bottom edge is at or above Y 1248** and its X range is the core **60 to 885**, so the right 192 px stay clear of the platform button column. On 16:9, captions sit in the lower third of the video rectangle with a 48 px margin to its edges.
 
 **16:9 (1920x1080, 1600x900 reference proportions):**
 
@@ -34,8 +34,8 @@ Shared elements, visible for the whole clip:
 | Handle | centered, vertical center y 0.0635 (middle of the band above the video) |
 | Video rectangle | x 0.13 to 0.87, y 0.127 to 0.87 (16:9, wide blue margins) |
 | Name tab | x from 0.13, width = text + padding (about 0.20 for "Chad Tindel"), y 0.79 to 0.87; text height about 0.06 |
-| Hook card | x 0.256 to 0.744, y 0.62 to 0.77, over the lower video area (moved up from the reference to clear the larger tab) |
-| Captions | centered, y about 0.93, below the video, on the blue |
+| Hook card | x 0.256 to 0.744, y 0.49 to 0.62, over the chest area (moved up from the reference to leave the lower third to captions) |
+| Captions | inside the video rectangle, lower third, centered in x 0.13+48 px to 0.87-48 px, y 0.65 to 0.77 (about 130 px of two lines), at least 0.02 above the name tab |
 
 **9:16 (1080x1920, 506x900 reference proportions):**
 
@@ -44,17 +44,19 @@ Shared elements, visible for the whole clip:
 | Handle | centered, vertical center y 0.0635 (middle of the band above the video) |
 | Video rectangle | full width, x 0 to 1, y 0.127 to 0.87, face-tracked crop (V-13) |
 | Name tab | x from 0, width = text + padding (about 0.40 for "Chad Tindel"), y 0.805 to 0.87; text height about 0.043 |
-| Hook card | full width less 0.06 margins, in the video's lower area, y about 0.62 to 0.76 (the reference frame shows none, this is our placement) |
-| Captions | centered, over the video, y about 0.77 |
+| Hook card | x 60 to 885 px (0.056 to 0.82), y 0.40 to 0.54 (768 to 1037 px), kept in the safe core; at least 0.02 above the caption block |
+| Captions | inside the video rectangle, X 60 to 885 px (centered on that core, so left of frame center), y 0.567 to 0.65 (1088 to 1248 px, bottom edge at or above Y 1248) |
 
-The 9:16 frame leaves blue bars above (to y 0.127) and below (y 0.87 to 1). Platform buttons and description overlap the bottom part of a Short, so keep nothing essential below y 0.87.
+**9:16 safe zones (V-30).** From the ad-format specs, platform UI covers roughly the top 270-290 px, the bottom 672 px (so Y 1248 is the last safe row) and the right 192 px on Shorts and TikTok; a conservative core is X 60-885, Y 270-1248. These are ad specs, not organic specs and vary by device; test on a real phone. All text except the brand items marked in open question 3 stays inside the core. Cutaways may use the whole video rectangle (they are images, not text).
+
+The 9:16 frame leaves blue bars above
 
 **Open questions for the owner** (the references and the table conflict; provisional defaults are marked and stay until you answer):
 
-1. **Caption contrast (V-10).** White on `#6495ED` is about 3.0:1 and yellow on it about 2.8:1, both under the 4.5:1 rule. Provisional: keep the reference position, add a dark stroke plus shadow (and a dark pill behind captions in 16:9 if the stroke is not enough). Alternative: captions on a dark box. Which?
-2. **Caption position, 9:16 (V-12).** The reference puts captions on the video at y 0.77, inside the clear zone, which agrees with the rule. But the 16:9 reference puts captions below the video, outside the "lower third above buttons" wording. Provisional: as in the references. Accept?
-3. **Hook card versus name tab and captions.** In 16:9 the card sits just above the name tab, and in both ratios it can cover the speaker's chest or hands. Provisional: card shown only 1 to about 6 s. Right length?
-4. **Hook card placement, 9:16.** No reference frame; the placement above is ours.
+1. **Caption contrast (V-10).** The captions now sit on the video, not on the blue, so the contrast problem is the stroke against the footage. Provisional: 4-6 px dark stroke plus soft shadow; add a dark pill behind captions if a frame grab shows weak contrast. The name tab (white on `#6495ED`, about 3:1) is unchanged. OK?
+2. **"Lower third" versus the Y 1248 limit (9:16).** The video rectangle's lower third starts at about Y 1195 and runs to 1670, but the bottom UI zone begins at 1248, so only about 50 px of that third is both inside the rectangle's lower third and safe. Provisional: the caption block sits at Y 1088-1248, the lowest safe place (it reaches into the rectangle's middle third). Accept?
+3. **Brand items in platform UI zones (9:16).** The handle (center about Y 122) is inside the top 270 px zone and the name tab (Y 1546-1670) inside the bottom 672 px zone, both outside the Y 270-1248 core, as in the Ep 45 reference. Provisional: keep both where the owner set them; the handle and tab may be partly covered by Shorts and TikTok UI. Move them in or accept?
+4. **Hook card placement.** No reference frame in 9:16; the card now sits mid-frame (V Y 768-1037, H y 0.49-0.62) over the chest so captions own the lower third. It can still cover hands or chin. Provisional: show 1 to about 6 s only. Right length and position?
 
 ## a. Inputs
 
@@ -126,9 +128,13 @@ Owner requirement (V-28): remove as many filler words as possible from each clip
 
 **Placement rule (owner, V-29; replaces the retired V-17 "beside the speaker").** Illustrations and animations are **full-video-frame cutaways**: each one temporarily **replaces the talking head inside the main video rectangle** (the rectangle in the Brand frame tables). Audio, captions, handle, name tab and the blue frame continue unchanged. The **blue borders and margins stay empty**: only the handle in the top band, the name tab on the video, the hook card and the captions. No stickers or art on the borders, in either ratio.
 
-Beat sheet: one cutaway about every 3-8 s, each lasting about 2-4 s, opening and closing on the speaker (never back to back), illustrating the speaker's literal words (V-18). Each beat: start-end time, the spoken words it covers, subject, form (sticker on backdrop or full-frame scene), motion (pop-in or slow push-in, V-22). Visuals lead the words by about 6 frames. Keep the hook card's first seconds on the speaker: no cutaway in the first 3 s while the hook card is up.
+Cutaway density (owner, V-29, V-34): target **20-30% of the clip's runtime** (not more), each cutaway **1.5-3 s**, at most one per about 8-10 s, opening and closing on the speaker, never back to back; the talking head stays the base layer. Start from one visual change every 4-6 s (a cut, a 105-110% punch-in or a text pop, V-36) and use a full cutaway only on flat stretches. **At least half of the cutaways are animated** (handwriting write-on, kinetic word pops at different positions, doodles drawing on, parallax) and the rest are static art with a pop-in or push-in. Prefer **concept metaphors** to literal objects (a plain photo of a microphone for "mic" is weak); art still follows the speaker's actual words (V-18).
+
+Beat sheet: Each beat: start-end time (1.5-3 s), the spoken words it covers, the concept metaphor, form (layered sticker animation, kinetic text, or full-frame scene), motion (write-on, word pop, doodle draw, parallax, pop-in or push-in, V-22). Report the cutaway runtime share and the animated share in the clip log. Visuals lead the words by about 6 frames. Keep the hook card's first seconds on the speaker: no cutaway in the first 3 s while the hook card is up.
 
 Every image prompt = ONE locked style block, pasted verbatim, plus a subject line (V-19). Never alter the block per beat. The owner picks one style per clip. Two forms of cutaway: (1) a **transparent sticker** (blocks A or B) placed on a **branded backdrop** inside the video rectangle; (2) a **full-frame scene** (block C) generated at the rectangle's aspect ratio.
+
+**Layers (V-35).** Generate visuals **per layer**: one concept per transparent PNG (1024x1024 or 1536x1024), then animate the layers in Fusion (pop: Transform Size 0 to 110 to 100 over about 8 frames; write-on: a mask on a Merge animated left to right; doodles drawing on by a Paint or Polygon mask; parallax: layers on a Merge3D with Camera3D and Z offsets; wiggle only on emphasis). **Handwritten words are Fusion Text+ in a handwriting font, never baked into the image** (image models misspell); the style blocks stay text-free. Kinetic word pops use Text+ at different positions across the frame, with the key word at about 1.0-1.5 s into its beat. Style bible and lessons from the clip 1 cutaway plan: to be folded in here once the owner confirms it (a Fable art-director plan was requested).
 
 **Branded backdrop** for stickers: a solid fill of the video rectangle's exact size in a blue tint or shade that differs from the frame's `#6495ED` so the rectangle's edge stays visible (default a deep navy `#1E3A6E`, light tint `#DCE8FB` as the alternative; owner may change), optionally with the SIB wordmark kept small and away from the center. The sticker pops in on it, centered.
 
@@ -156,7 +162,7 @@ Prompt = `<style block> Subject: <what the speaker literally describes>.` Do not
 
 Generation goes through chatgpt.com in the owner's signed-in Chrome (see `claude-in-chrome`), the same way the balloon images are made. Save each result under a scratch folder, not the repo, until the owner approves the set.
 
-**Test transparent-PNG support first** (V-21): generate one sticker and check the alpha channel. If transparency is not delivered, regenerate on a flat solid background color and remove it with `rembg`, or a chroma key in Resolve. Check edges against dark and light frames.
+**Test transparent-PNG support first** (V-21): generate one layer and check the alpha channel. `gpt-image-1` with `background=transparent` and PNG output is documented to return alpha (a prompt-only "transparent" is unreliable); gpt-image-2 transparency is conflicting in the docs, so check the current model page. The ChatGPT app route in Chrome may not expose that parameter: if no alpha comes back, ask the owner whether to use the API. If transparency is not delivered, regenerate on a flat solid background color and remove it with `rembg`, or a chroma key in Resolve. Check edges against dark and light frames.
 
 ## e. Assembly in DaVinci Resolve
 
@@ -166,8 +172,9 @@ Use the Resolve scripting MCP (`run_script`; `get_docs` for the scripting skills
 2. Place the feeds per the cut list with the offsets inside the Brand frame video rectangle; apply Transform crop and position per the face-tracking plan (Resolve's Smart Reframe or keyframed crop checked frame by frame).
 3. Cutaways on the video track above the speaker, cropped to the video rectangle (a mask or crop to the exact rectangle so no illustration pixel can fall outside it), with a 6-10 frame pop-in (scale from 80% to 100% with ease-out) or a slow 100-108% push-in during the hold (V-22). Sticker cutaways sit on the branded backdrop. The handle, name tab, hook card and captions stay on tracks above the cutaway.
 4. **Captions, word-by-word karaoke (V-10 to V-12).** Generate from the word-level timestamps of the post-cut timeline (section c2), never the originals. Approach: a Fusion Text+ per caption block of 1-3 words, with the spoken word highlighted by a per-word color keyframe; generate the .comp or Text+ clips by script. Fallback: build an ASS/SRT subtitle with per-word highlight (karaoke tags), burn it in via ffmpeg on the rendered video, or import it as a subtitle track. Limits: Resolve's native subtitle track styles whole captions, not single words, so word highlight needs Text+ or the ffmpeg burn; Text+ per word means many clips and slower timelines; ffmpeg burn re-encodes once. Record which approach was used. Line length at most 42 characters, bold sans-serif, white or yellow with dark stroke, contrast 4.5:1 or better, lower third above platform buttons.
-5. Build the brand frame (blue background, handle, name tab, hook card) as reusable Fusion/Text+ items so both ratios stay consistent.
-6. Render both timelines H.264 (V 1080x1920, H 1920x1080) to a scratch path, then verify both per section f.
+5. **Ending (V-31 to V-33).** 9:16: no fade to silence, hard cut at the last word plus 0.1 s of room tone, no end card, last frame is the speaker. 16:9 and LinkedIn: 0.3 s audio fade-out after the last word and an optional 1.0 s end frame (logo, `@softwareinblue`, website) after it; build with and without so the owner can A/B. No spoken sign-off, no "thanks for watching", no on-screen CTA over 1 s. All untested defaults.
+6. Build the brand frame (blue background, handle, name tab, hook card) as reusable Fusion/Text+ items so both ratios stay consistent.
+7. Render both timelines H.264 (V 1080x1920, H 1920x1080) to a scratch path, then verify both per section f.
 
 ## f. QA checklist
 
@@ -178,10 +185,12 @@ Check against the table before handing over:
 - [ ] Length matches the plan; 30-45 s default (V-08)
 - [ ] Last 3 s carry the consequence, no outro (V-06)
 - [ ] Caption contrast at least 4.5:1, highlighted word follows the spoken word, 1-3 words, at most 42 characters per line (V-10 to V-12)
-- [ ] Captions clear of platform buttons on a phone-size preview (V-12); run every check on both V and H
+- [ ] Captions inside the video rectangle, lower third, never on the blue; in 9:16 the caption bottom edge is at or above Y 1248 and its X range is within 60-885 (V-30); on 16:9 a 48 px margin; checked on a phone-size preview (V-12); run every check on both V and H
 - [ ] Face upper-middle in every shot; switch to the active speaker (V-13, V-14)
 - [ ] No static shot over about 7 s, no speaker alone over about 8 s (V-15, V-16)
-- [ ] Cutaways: each 2-4 s, opens and closes on the speaker, fully inside the video rectangle; no illustration pixels outside the rectangle (the blue borders and margins hold only the handle, name tab, hook card and captions; check frame grabs of every cutaway in V and H); no text inside art, no invented facts (V-18, V-29)
+- [ ] Cutaway budget: 20-30% of runtime, each 1.5-3 s, at least half animated, concept metaphors rather than literal objects, handwritten words are Text+ not baked into images (V-29, V-34, V-35)
+- [ ] Ending matches V-31 to V-33 (9:16 hard cut plus 0.1 s room tone and no end card; 16:9 0.3 s fade and optional 1.0 s end frame; no spoken sign-off)
+- [ ] Cutaways: each 1.5-3 s, opens and closes on the speaker, fully inside the video rectangle; no illustration pixels outside the rectangle (the blue borders and margins hold only the handle, name tab, hook card and captions; check frame grabs of every cutaway in V and H); no text inside art, no invented facts (V-18, V-29)
 - [ ] Audio about -14 LUFS integrated, no clipping, works muted (V-24)
 - [ ] No timeline named "Timeline N" remains in the project; the clip's timelines are `SIB_E<NN>_clip<K>V` and `SIB_E<NN>_clip<K>H`
 - [ ] Both exports exist, named `SIB_E<NN>_clip<K>V.mp4` and `SIB_E<NN>_clip<K>H.mp4` in `editor/output/viral/`: V is 1080x1920, H is 1920x1080, same cuts and captions (V-23)
