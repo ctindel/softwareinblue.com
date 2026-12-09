@@ -112,7 +112,7 @@ Owner requirement (V-28): remove as many filler words as possible from each clip
 - Never cut inside the first 1 s of the clip (the hook, V-05).
 - Cover each video jump cut with a punch-in (the 100-108% scale change) or a b-roll beat, reusing the V-16 and V-17 pacing rules, so cuts do not look like glitches. Where a cut falls on a speaker switch, put the cut on the switch.
 
-**Cut list.** Write every cut to a cut list file beside the clip log (`SIB_E<NN>_viral<K>_cuts.csv`: feed, original start and end, category, likely_filler, confidence, mode, cover used, new timeline time). Every like and you know candidate is listed, cut or kept, with its decision (`cut` or `keep`), the surrounding sentence and a one-line reason. The owner can review it. Produce a before/after duration report (clip length before and after, number of cuts, seconds removed, per mode).
+**Cut list.** Write every cut to a cut list file beside the clip log (`SIB_E<NN>_clip<K>_cuts.csv`: feed, original start and end, category, likely_filler, confidence, mode, cover used, new timeline time). Every like and you know candidate is listed, cut or kept, with its decision (`cut` or `keep`), the surrounding sentence and a one-line reason. The owner can review it. Produce a before/after duration report (clip length before and after, number of cuts, seconds removed, per mode).
 
 **Risks.**
 - "like" and "you know" are real words as often as fillers. Only the context judgment cuts them, and the cut list shows every decision so the owner can review the keeps and the cuts. Conservative mode never cuts them.
@@ -147,9 +147,9 @@ Generation goes through chatgpt.com in the owner's signed-in Chrome (see `claude
 
 ## e. Assembly in DaVinci Resolve
 
-Use the Resolve scripting MCP (`run_script`; `get_docs` for the scripting skills). Open the existing `SIB_46` project (the episode's project) and create a **new timeline** for the clip; never alter the Final timeline.
+Use the Resolve scripting MCP (`run_script`; `get_docs` for the scripting skills). Open the existing `SIB_46` project (the episode's project) and create new timelines for the clip; never alter the Final timeline. Every clip and orientation gets its own timeline named `SIB_E<NN>_clip<K>V` (9:16) or `SIB_E<NN>_clip<K>H` (16:9), e.g. `SIB_E46_clip1V`. Never leave a default name such as "Timeline 1"; rename right after creating (`timeline.SetName`) and check the timeline list at the end.
 
-1. Build the edit once in a master timeline at 1080x1920 (frame rate from the Final timeline). Duplicate it, set the copy to 1920x1080, and re-lay the brand frame, crops, overlays and captions per the Brand frame table. Cuts, speaker switches, timing and caption text must stay identical between the two.
+1. Build the edit once in the `SIB_E<NN>_clip<K>V` timeline at 1080x1920 (frame rate from the Final timeline). Duplicate it, rename the copy `SIB_E<NN>_clip<K>H`, set it to 1920x1080, and re-lay the brand frame, crops, overlays and captions per the Brand frame table. Cuts, speaker switches, timing and caption text must stay identical between the two.
 2. Place the feeds per the cut list with the offsets inside the Brand frame video rectangle; apply Transform crop and position per the face-tracking plan (Resolve's Smart Reframe or keyframed crop checked frame by frame).
 3. Overlays on upper video tracks with a 6-10 frame pop-in (scale from 80% to 100% with ease-out) and slow scale during hold (V-22).
 4. **Captions, word-by-word karaoke (V-10 to V-12).** Generate from the word-level timestamps of the post-cut timeline (section c2), never the originals. Approach: a Fusion Text+ per caption block of 1-3 words, with the spoken word highlighted by a per-word color keyframe; generate the .comp or Text+ clips by script. Fallback: build an ASS/SRT subtitle with per-word highlight (karaoke tags), burn it in via ffmpeg on the rendered video, or import it as a subtitle track. Limits: Resolve's native subtitle track styles whole captions, not single words, so word highlight needs Text+ or the ffmpeg burn; Text+ per word means many clips and slower timelines; ffmpeg burn re-encodes once. Record which approach was used. Line length at most 42 characters, bold sans-serif, white or yellow with dark stroke, contrast 4.5:1 or better, lower third above platform buttons.
@@ -170,7 +170,8 @@ Check against the table before handing over:
 - [ ] No static shot over about 7 s, no speaker alone over about 8 s (V-15, V-16)
 - [ ] Overlays off the face, no text inside art, no invented facts (V-17, V-18)
 - [ ] Audio about -14 LUFS integrated, no clipping, works muted (V-24)
-- [ ] Both exports exist: V is 1080x1920, H is 1920x1080, same cuts and captions (V-23)
+- [ ] No timeline named "Timeline N" remains in the project; the clip's timelines are `SIB_E<NN>_clip<K>V` and `SIB_E<NN>_clip<K>H`
+- [ ] Both exports exist, named `SIB_E<NN>_clip<K>V.mp4` and `SIB_E<NN>_clip<K>H.mp4` in `editor/output/viral/`: V is 1080x1920, H is 1920x1080, same cuts and captions (V-23)
 - [ ] Handle is white, centered in the band above the video: the gap above and below the handle is about equal (within about 10%) in both V and H, and it does not touch the video edge
 - [ ] Brand frame on both: handle `@softwareinblue` visible for the whole clip, correct speaker name tab (Futurama, white on `#6495ED`, lower-left of the video), hook card with at most 8 words and one red phrase, positions within the Brand frame table
 - [ ] No watermark from any other app (V-23)
@@ -182,7 +183,8 @@ Any failure: fix it, re-render, re-check. Do not hand over with an open item; if
 
 ## g. Outputs
 
-- Render both drafts to `<episode>/editor/output/viral/`: `SIB_E<NN>_viral<K>H.mp4` (16:9, 1920x1080) and `SIB_E<NN>_viral<K>V.mp4` (9:16, 1080x1920), K the clip number, NN the two-digit episode number (e.g. `SIB_E46_viral1H.mp4`). They are drafts until the owner approves.
+- Render both drafts to `<episode>/editor/output/viral/`: `SIB_E<NN>_clip<K>H.mp4` (16:9, 1920x1080) and `SIB_E<NN>_clip<K>V.mp4` (9:16, 1080x1920), K the clip number, NN the two-digit episode number (e.g. `SIB_E46_clip1H.mp4`). The `viral/` folder keeps them separate from the editor's delivered clips. They are drafts until the owner approves.
+- **Clip numbering.** K counts viral clips in the order they are made in `editor/output/viral/` (the next free number there). Before choosing K, read the episode's clips sheet and the metadata YAML `clips[].number` and the editor's delivered clips: if a clip number K already exists there, do not reuse the same file name in a way that could be confused with it; tell the owner. Open question for the owner: should viral clips share the clips sheet's numbering (so `clip3` is the same moment everywhere) or keep their own sequence in the `viral/` folder? Provisional: own sequence, and the clip log records the sheet clip number when a viral clip is a re-cut of a sheet clip.
 - Write the filler cut list and duration report beside it (section c2).
 - Write a short clip log beside it: chosen moment and timestamps, offsets, V-rules and style used, caption approach, any QA exceptions. `sib-viral-trends` uses these logs to compare results by rule.
 - Never publish or schedule; the owner decides, then `sib-publish-clips` and `sib-social` apply.
