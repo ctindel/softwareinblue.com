@@ -35,6 +35,8 @@ class Guest:
     full_name: str
     short_title: str
     company: str
+    slug: str = ""         # optional; which guest of a multi-guest episode this block describes
+    full_title: str = ""   # optional; the long title the A/C/W thumbnails print under the name
 
 
 @dataclass(frozen=True)
@@ -197,4 +199,7 @@ def _guest(path: Path, raw: Any) -> Guest | None:
         except EpisodeMetaError as exc:
             log.warning("WARNING: guest metadata ignored: %s", exc)
             return None
+    for name in ("slug", "full_title"):
+        value = raw.get(name)
+        fields[name] = value.strip() if isinstance(value, str) else ""
     return Guest(**fields)

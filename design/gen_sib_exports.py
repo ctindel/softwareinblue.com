@@ -158,6 +158,13 @@ EPISODE_META = load_episode_meta(
     expected_number=EPISODE_DISPLAY,
 )
 QUOTE_TAGLINE = EPISODE_META.tagline
+# episode.guest in the metadata, when it describes this guest (no slug, or the same slug), is the curated
+# title source and wins over the Hugo title parse. Pinned by tests/test_gen_guest_title.py.
+_meta_guest = EPISODE_META.guest
+if _meta_guest and _meta_guest.slug in ("", GUEST_SLUG):
+    GUEST_TITLE = _meta_guest.full_title or _meta_guest.short_title
+    GUEST_TITLE_SHORT = _meta_guest.short_title
+    print(f"Guest title from metadata: {GUEST_TITLE!r} / {GUEST_TITLE_SHORT!r}")
 # Optional red pill top-left on D1/D2 (youtube.thumbnail_badge, e.g. "NEW" or "EP 46"); "" = no pill.
 # Pinned by tests/test_thumbnail_badge.py.
 BADGE_TEXT = EPISODE_META.thumbnail_badge
