@@ -5,13 +5,57 @@ description: Use when making a vertical 9:16 viral clip from a finished SIB epis
 
 # sib-viral-clips
 
-Turns a finished "Can I get that software in blue?" episode into vertical clips with a text hook, active-speaker switching, illustration overlays and word-by-word karaoke captions. Rules live in `references/virality-table.md` (IDs V-01 and up); this skill cites them by ID and does not copy them. Rules change through `sib-viral-trends`. Copy for the post itself: `sib-social`.
+Turns a finished "Can I get that software in blue?" episode into clips, always exported in both 16:9 and 9:16, with a text hook, active-speaker switching, illustration overlays and word-by-word karaoke captions. Rules live in `references/virality-table.md` (IDs V-01 and up); this skill cites them by ID and does not copy them. Rules change through `sib-viral-trends`. Copy for the post itself: `sib-social`.
 
-Output is always a **DRAFT** in the episode's `editor/output/viral/` folder for owner review. Never publish, schedule or post anything.
+Every clip is exported in **both** aspect ratios from the same timeline and edit (see Brand frame and section g). Output is always a **DRAFT** in the episode's `editor/output/viral/` folder for owner review. Never publish, schedule or post anything.
 
 ## Disk rule
 
 Disk is tight. Never copy the source video. Reference sources in place. Write intermediates (cut audio, frames, generated PNGs) to a scratch folder and delete them when the clip is done. Keep only the final render and the clip log.
+
+## Brand frame
+
+Every clip, both ratios, carries the same frame. Derived from the owner's Episode 45 clips (reference frames: `/private/tmp/claude-501/s/030431507006/scratchpad/viral/ref/e45_clip1H.png`, `e45_clip1V_b.png`); the owner asked to keep their information, not copy them exactly. Positions are fractions of frame width (x) and height (y), measured from the top left.
+
+Shared elements, visible for the whole clip:
+
+- **Background:** solid cornflower blue `#6495ED`.
+- **Handle `@softwareinblue`:** the same condensed display font as the Ep 45 clips, black, centered horizontally, vertical center at y 0.07, height about 0.05 of frame height. Always visible, never covered by overlays.
+- **Speaker video:** a framed rectangle on the blue, from the active speaker's feed (switches per V-14).
+- **Speaker-name tab:** a lower-third tab at the bottom left of the video rectangle, text in the same condensed font (e.g. "Chad Tindel"), light text on a dark tab; updates when the active speaker changes. Tab spans the video's left edge, height about 0.06 of frame height, ending on the video's bottom edge.
+- **Hook card:** white box, black bold text, one phrase in red (`#E8290B` or similar), at most 8 words (V-03), on screen from 1 s (V-05). Shown for the first part of the clip (about 3-6 s), then removed so it does not cover the speaker.
+- **Captions:** word-by-word karaoke (V-10 to V-12): white text, the spoken word in yellow, dark outline and soft shadow, 1-3 words at a time.
+
+**16:9 (1920x1080, 1600x900 reference proportions):**
+
+| Element | Position |
+|---|---|
+| Handle | centered, y 0.07 |
+| Video rectangle | x 0.13 to 0.87, y 0.127 to 0.87 (16:9, wide blue margins) |
+| Name tab | x 0.13 to 0.275, y 0.81 to 0.87 |
+| Hook card | x 0.256 to 0.744, y 0.65 to 0.80, over the lower video area |
+| Captions | centered, y about 0.93, below the video, on the blue |
+
+**9:16 (1080x1920, 506x900 reference proportions):**
+
+| Element | Position |
+|---|---|
+| Handle | centered, y 0.07 |
+| Video rectangle | full width, x 0 to 1, y 0.127 to 0.87, face-tracked crop (V-13) |
+| Name tab | x 0 to 0.27, y 0.81 to 0.87 |
+| Hook card | full width less 0.06 margins, in the video's lower area, y about 0.62 to 0.76 (the reference frame shows none, this is our placement) |
+| Captions | centered, over the video, y about 0.77 |
+
+The 9:16 frame leaves blue bars above (to y 0.127) and below (y 0.87 to 1). Platform buttons and description overlap the bottom part of a Short, so keep nothing essential below y 0.87.
+
+**Open questions for the owner** (the references and the table conflict; provisional defaults are marked and stay until you answer):
+
+1. **Caption contrast (V-10).** White on `#6495ED` is about 3.0:1 and yellow on it about 2.8:1, both under the 4.5:1 rule. Provisional: keep the reference position, add a dark stroke plus shadow (and a dark pill behind captions in 16:9 if the stroke is not enough). Alternative: captions on a dark box. Which?
+2. **Caption position, 9:16 (V-12).** The reference puts captions on the video at y 0.77, inside the clear zone, which agrees with the rule. But the 16:9 reference puts captions below the video, outside the "lower third above buttons" wording. Provisional: as in the references. Accept?
+3. **Hook card versus name tab and captions.** In 16:9 the card sits just above the name tab, and in both ratios it can cover the speaker's chest or hands. Provisional: card shown only 1 to about 6 s. Right length?
+4. **Hook card placement, 9:16.** No reference frame; the placement above is ours.
+5. **Overlay illustrations (V-17).** Overlays go beside the speaker, off the face; the framed layout leaves little room in 16:9 outside the video. Provisional: overlays sit on the video's side areas and on the blue margins in 16:9, inside the video in 9:16. Okay?
+6. **Handle contrast.** Black on `#6495ED` is about 7:1, fine; noted only so the font stays condensed and legible at phone size.
 
 ## a. Inputs
 
@@ -35,7 +79,7 @@ A cut list for the chosen moment:
 
 - Start on the guest's strongest word (V-02); remove dead air with jump cuts (V-15).
 - Use each speaker's own camera feed, with the per-person offset applied.
-- Face-tracked 9:16 crop per feed, face upper-middle (V-13). A fixed center crop is not acceptable.
+- Face-tracked crop per feed, face upper-middle (V-13), done once for the 9:16 video rectangle and once for the 16:9 rectangle (the 16:9 crop can be the full feed). A fixed center crop is not acceptable in 9:16.
 - Switch to the active speaker, all feeds cut at the same frames (V-14).
 - Text hook on screen by 1 s (V-05).
 - No shot static over about 7 s and no speaker alone over about 8 s without a visual change (V-15, V-16).
@@ -68,11 +112,12 @@ Generation goes through chatgpt.com in the owner's signed-in Chrome (see `claude
 
 Use the Resolve scripting MCP (`run_script`; `get_docs` for the scripting skills). Open the existing `SIB_46` project (the episode's project) and create a **new timeline** for the clip; never alter the Final timeline.
 
-1. Set the timeline to 1080x1920, frame rate from the Final timeline.
-2. Place the feeds per the cut list with the offsets; apply Transform crop and position per the face-tracking plan (Resolve's Smart Reframe or keyframed crop checked frame by frame).
+1. Build the edit once in a master timeline at 1080x1920 (frame rate from the Final timeline). Duplicate it, set the copy to 1920x1080, and re-lay the brand frame, crops, overlays and captions per the Brand frame table. Cuts, speaker switches, timing and caption text must stay identical between the two.
+2. Place the feeds per the cut list with the offsets inside the Brand frame video rectangle; apply Transform crop and position per the face-tracking plan (Resolve's Smart Reframe or keyframed crop checked frame by frame).
 3. Overlays on upper video tracks with a 6-10 frame pop-in (scale from 80% to 100% with ease-out) and slow scale during hold (V-22).
 4. **Captions, word-by-word karaoke (V-10 to V-12).** Generate from the transcript's word-level timestamps. Approach: a Fusion Text+ per caption block of 1-3 words, with the spoken word highlighted by a per-word color keyframe; generate the .comp or Text+ clips by script. Fallback: build an ASS/SRT subtitle with per-word highlight (karaoke tags), burn it in via ffmpeg on the rendered video, or import it as a subtitle track. Limits: Resolve's native subtitle track styles whole captions, not single words, so word highlight needs Text+ or the ffmpeg burn; Text+ per word means many clips and slower timelines; ffmpeg burn re-encodes once. Record which approach was used. Line length at most 42 characters, bold sans-serif, white or yellow with dark stroke, contrast 4.5:1 or better, lower third above platform buttons.
-5. Render vertical 1080x1920 H.264 to a scratch path, then verify per section f.
+5. Build the brand frame (blue background, handle, name tab, hook card) as reusable Fusion/Text+ items so both ratios stay consistent.
+6. Render both timelines H.264 (V 1080x1920, H 1920x1080) to a scratch path, then verify both per section f.
 
 ## f. QA checklist
 
@@ -83,19 +128,21 @@ Check against the table before handing over:
 - [ ] Length matches the plan; 30-45 s default (V-08)
 - [ ] Last 3 s carry the consequence, no outro (V-06)
 - [ ] Caption contrast at least 4.5:1, highlighted word follows the spoken word, 1-3 words, at most 42 characters per line (V-10 to V-12)
-- [ ] Captions clear of platform buttons on a phone-size preview (V-12)
+- [ ] Captions clear of platform buttons on a phone-size preview (V-12); run every check on both V and H
 - [ ] Face upper-middle in every shot; switch to the active speaker (V-13, V-14)
 - [ ] No static shot over about 7 s, no speaker alone over about 8 s (V-15, V-16)
 - [ ] Overlays off the face, no text inside art, no invented facts (V-17, V-18)
 - [ ] Audio about -14 LUFS integrated, no clipping, works muted (V-24)
-- [ ] 1080x1920, no watermark from any other app (V-23)
+- [ ] Both exports exist: V is 1080x1920, H is 1920x1080, same cuts and captions (V-23)
+- [ ] Brand frame on both: handle `@softwareinblue` visible for the whole clip, correct speaker name tab, hook card with at most 8 words and one red phrase, positions within the Brand frame table
+- [ ] No watermark from any other app (V-23)
 - [ ] Verbatim hook quote matches the transcript
 
 Any failure: fix it, re-render, re-check. Do not hand over with an open item; if one stays open, list it.
 
 ## g. Outputs
 
-- Render the draft to `<episode>/editor/output/viral/` as `SIB_E<N>_Viral_<clip-number>_DRAFT.mp4`. Draft status stays until the owner approves.
+- Render both drafts to `<episode>/editor/output/viral/`: `SIB_E<NN>_viral<K>H.mp4` (16:9, 1920x1080) and `SIB_E<NN>_viral<K>V.mp4` (9:16, 1080x1920), K the clip number, NN the two-digit episode number (e.g. `SIB_E46_viral1H.mp4`). They are drafts until the owner approves.
 - Write a short clip log beside it: chosen moment and timestamps, offsets, V-rules and style used, caption approach, any QA exceptions. `sib-viral-trends` uses these logs to compare results by rule.
 - Never publish or schedule; the owner decides, then `sib-publish-clips` and `sib-social` apply.
 - Delete scratch intermediates (see Disk rule).
