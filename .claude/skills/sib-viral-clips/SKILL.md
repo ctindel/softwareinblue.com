@@ -55,7 +55,6 @@ The 9:16 frame leaves blue bars above (to y 0.127) and below (y 0.87 to 1). Plat
 2. **Caption position, 9:16 (V-12).** The reference puts captions on the video at y 0.77, inside the clear zone, which agrees with the rule. But the 16:9 reference puts captions below the video, outside the "lower third above buttons" wording. Provisional: as in the references. Accept?
 3. **Hook card versus name tab and captions.** In 16:9 the card sits just above the name tab, and in both ratios it can cover the speaker's chest or hands. Provisional: card shown only 1 to about 6 s. Right length?
 4. **Hook card placement, 9:16.** No reference frame; the placement above is ours.
-5. **Overlay illustrations (V-17).** Overlays go beside the speaker, off the face; the framed layout leaves little room in 16:9 outside the video. Provisional: overlays sit on the video's side areas and on the blue margins in 16:9, inside the video in 9:16. Okay?
 
 ## a. Inputs
 
@@ -125,9 +124,13 @@ Owner requirement (V-28): remove as many filler words as possible from each clip
 
 ## d. Illustration plan
 
-Beat sheet: one illustration beat every 3-8 s, placed beside the speaker and off the face (V-17), illustrating the speaker's literal words (V-18). Each beat: start-end time, the spoken words it covers, subject, placement, treatment (small overlay by default; full-frame only 3-8 s, opening and closing on the speaker). Visuals lead the words by about 6 frames.
+**Placement rule (owner, V-29; replaces the retired V-17 "beside the speaker").** Illustrations and animations are **full-video-frame cutaways**: each one temporarily **replaces the talking head inside the main video rectangle** (the rectangle in the Brand frame tables). Audio, captions, handle, name tab and the blue frame continue unchanged. The **blue borders and margins stay empty**: only the handle in the top band, the name tab on the video, the hook card and the captions. No stickers or art on the borders, in either ratio.
 
-Every image prompt = ONE locked style block, pasted verbatim, plus a subject line (V-19). Never alter the block per beat. The owner picks one style per clip.
+Beat sheet: one cutaway about every 3-8 s, each lasting about 2-4 s, opening and closing on the speaker (never back to back), illustrating the speaker's literal words (V-18). Each beat: start-end time, the spoken words it covers, subject, form (sticker on backdrop or full-frame scene), motion (pop-in or slow push-in, V-22). Visuals lead the words by about 6 frames. Keep the hook card's first seconds on the speaker: no cutaway in the first 3 s while the hook card is up.
+
+Every image prompt = ONE locked style block, pasted verbatim, plus a subject line (V-19). Never alter the block per beat. The owner picks one style per clip. Two forms of cutaway: (1) a **transparent sticker** (blocks A or B) placed on a **branded backdrop** inside the video rectangle; (2) a **full-frame scene** (block C) generated at the rectangle's aspect ratio.
+
+**Branded backdrop** for stickers: a solid fill of the video rectangle's exact size in a blue tint or shade that differs from the frame's `#6495ED` so the rectangle's edge stays visible (default a deep navy `#1E3A6E`, light tint `#DCE8FB` as the alternative; owner may change), optionally with the SIB wordmark kept small and away from the center. The sticker pops in on it, centered.
 
 **Style block A, flat vector sticker (default):**
 
@@ -141,6 +144,14 @@ Flat vector sticker illustration, bold flat colors, clean uniform outlines, thic
 Whimsical balloon-cartoon caricature in the style of the SIB podcast cover: low detail in faces, simple eyes and eyebrows, soft flat shading, bright sky-blue and white palette with brand blue #6495ED accent, thick white die-cut border, no text, no shadow, single isolated subject centered with generous margin.
 ```
 
+**Style block C, full-frame scene (for cutaways that are not stickers):**
+
+```
+Full-frame flat vector illustration scene, bold flat colors, clean uniform outlines, brand blue #6495ED and white palette with one warm accent, simple uncluttered composition with the main subject centered and generous margin on all sides, no text, no letters, no logos, no watermark.
+```
+
+Format for block C: generate at the video rectangle's aspect ratio for the orientation, 16:9 for H and about 3:4 portrait for V (the V rectangle is full width by about 0.743 of the frame height, 1080x1427). If the image tool offers fixed sizes, generate the nearest ratio larger than needed and crop to fill, keeping the subject in the middle 70% so the crop never cuts it. Generate separate scenes per orientation; do not stretch one to the other.
+
 Prompt = `<style block> Subject: <what the speaker literally describes>.` Do not use the words "transparent backdrop" or "grid pattern" (V-20). For guests as characters in style B, follow `design/balloon-prompt.md` (attach the cover and the guest's background-removed headshot, keep the short explicit "don't change the hosts, low detail" wording).
 
 Generation goes through chatgpt.com in the owner's signed-in Chrome (see `claude-in-chrome`), the same way the balloon images are made. Save each result under a scratch folder, not the repo, until the owner approves the set.
@@ -153,7 +164,7 @@ Use the Resolve scripting MCP (`run_script`; `get_docs` for the scripting skills
 
 1. Build the edit once in the `SIB_E<NN>_clip<K>V` timeline at 1080x1920 (frame rate from the Final timeline). Duplicate it, rename the copy `SIB_E<NN>_clip<K>H`, set it to 1920x1080, and re-lay the brand frame, crops, overlays and captions per the Brand frame table. Cuts, speaker switches, timing and caption text must stay identical between the two.
 2. Place the feeds per the cut list with the offsets inside the Brand frame video rectangle; apply Transform crop and position per the face-tracking plan (Resolve's Smart Reframe or keyframed crop checked frame by frame).
-3. Overlays on upper video tracks with a 6-10 frame pop-in (scale from 80% to 100% with ease-out) and slow scale during hold (V-22).
+3. Cutaways on the video track above the speaker, cropped to the video rectangle (a mask or crop to the exact rectangle so no illustration pixel can fall outside it), with a 6-10 frame pop-in (scale from 80% to 100% with ease-out) or a slow 100-108% push-in during the hold (V-22). Sticker cutaways sit on the branded backdrop. The handle, name tab, hook card and captions stay on tracks above the cutaway.
 4. **Captions, word-by-word karaoke (V-10 to V-12).** Generate from the word-level timestamps of the post-cut timeline (section c2), never the originals. Approach: a Fusion Text+ per caption block of 1-3 words, with the spoken word highlighted by a per-word color keyframe; generate the .comp or Text+ clips by script. Fallback: build an ASS/SRT subtitle with per-word highlight (karaoke tags), burn it in via ffmpeg on the rendered video, or import it as a subtitle track. Limits: Resolve's native subtitle track styles whole captions, not single words, so word highlight needs Text+ or the ffmpeg burn; Text+ per word means many clips and slower timelines; ffmpeg burn re-encodes once. Record which approach was used. Line length at most 42 characters, bold sans-serif, white or yellow with dark stroke, contrast 4.5:1 or better, lower third above platform buttons.
 5. Build the brand frame (blue background, handle, name tab, hook card) as reusable Fusion/Text+ items so both ratios stay consistent.
 6. Render both timelines H.264 (V 1080x1920, H 1920x1080) to a scratch path, then verify both per section f.
@@ -170,7 +181,7 @@ Check against the table before handing over:
 - [ ] Captions clear of platform buttons on a phone-size preview (V-12); run every check on both V and H
 - [ ] Face upper-middle in every shot; switch to the active speaker (V-13, V-14)
 - [ ] No static shot over about 7 s, no speaker alone over about 8 s (V-15, V-16)
-- [ ] Overlays off the face, no text inside art, no invented facts (V-17, V-18)
+- [ ] Cutaways: each 2-4 s, opens and closes on the speaker, fully inside the video rectangle; no illustration pixels outside the rectangle (the blue borders and margins hold only the handle, name tab, hook card and captions; check frame grabs of every cutaway in V and H); no text inside art, no invented facts (V-18, V-29)
 - [ ] Audio about -14 LUFS integrated, no clipping, works muted (V-24)
 - [ ] No timeline named "Timeline N" remains in the project; the clip's timelines are `SIB_E<NN>_clip<K>V` and `SIB_E<NN>_clip<K>H`
 - [ ] Both exports exist, named `SIB_E<NN>_clip<K>V.mp4` and `SIB_E<NN>_clip<K>H.mp4` in `editor/output/viral/`: V is 1080x1920, H is 1920x1080, same cuts and captions (V-23)
