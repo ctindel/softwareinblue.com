@@ -29,9 +29,11 @@ Checks, per sampled frame (every --step seconds, every caption start, every cuta
   b) hook card keeps `margin` px clear of the tab while it is up
   c) the cutaway art zone keeps `margin` px clear of the tab while a cutaway is up
   d) end-card elements (layout end_card_boxes) lie above the tab top by `margin`
-  e) tab pixels intact (measured on the render): every tab pixel is the tab fill (100,149,237), white text, or an
-     anti-aliased blend of the two; any other colour is a foreign object, halo or wrong fill. At least 1% of the pixels
-     must be near white (the name). It does not depend on the name, so a speaker change does not fail it.
+  e) tab pixels intact (measured on the render): at most 4% of tab pixels off the fill-to-white blend line (so a foreign
+     colour, halo or wrong fill fails), at least 60% of the pixels are the tab fill (100,149,237) itself, and between 1% and 35%
+     are near white (the name; a white or light card over the tab fails). It does not depend on the name, so a speaker change
+     does not fail it. A small foreign patch under 4% of the tab can pass: the tolerance has to absorb anti-aliasing and
+     chroma subsampling in real renders.
 """
 import sys, os, io, json, csv, subprocess, argparse
 import numpy as np
@@ -42,11 +44,23 @@ WHITE = np.array([255, 255, 255], dtype=np.float32)
 TOL = 60.0          # RGB distance allowed from the fill-white blend line (encoder noise, chroma subsampling)
 FOREIGN_MAX = 0.04  # share of tab pixels allowed off that line
 TEXT_MIN = 0.01     # share of tab pixels that must be near white (the name)
+WHITE_MAX = 0.35    # share of tab pixels that may be near white: a white card over the tab is not a name
+FILL_MIN = 0.60     # share of tab pixels that must be the tab fill itself (within FILL_TOL of it)
+FILL_TOL = 30.0
 
 
 def die(msg):
     print("ERROR: " + msg, file=sys.stderr)
     sys.exit(2)
+
+
+def _unexpected(etype, value, tb):
+    """any uncaught exception is an operational error (exit 2), never exit 1, which is reserved for a failed QA check"""
+    print("ERROR: unexpected %s: %s" % (etype.__name__, value), file=sys.stderr)
+    os._exit(2)
+
+
+sys.excepthook = _unexpected
 
 
 ap = argparse.ArgumentParser()
@@ -80,6 +94,11 @@ for k in ("font", "words_json", "cx", "bottom_talk", "bottom_cut", "maxw", "fs")
 hook = need(L, "hook"); need(hook, "bbox", "layout.hook"); need(hook, "frames", "layout.hook")
 cws = need(L, "cutaway_windows"); art = need(L, "art_zone")
 segs = L.get("tab_segments") or [[0, 10 ** 9, tab]]
+if not (FPS > 0):
+    die("fps must be greater than 0")
+for _box in [tab] + [s[2] for s in segs]:
+    if len(_box) != 4 or not (0 <= _box[0] < _box[2] <= W and 0 <= _box[1] < _box[3] <= H):
+        die("tab box %s is empty or outside the %dx%d frame" % (_box, W, H))
 
 
 def tab_at(fr):
@@ -166,12 +185,13 @@ def grab(t):
 
 
 def tab_pixels(crop):
-    """(share of pixels off the fill-white blend line, share near white) for a tab crop (uint8 HxWx3)"""
+    """(share off the fill-white blend line, share near white, share that is the fill) for a tab crop (uint8 HxWx3)"""
     d = crop.astype(np.float32) - FILL
     v = WHITE - FILL
     tt = np.clip((d @ v) / float(v @ v), 0.0, 1.0)
     dist = np.linalg.norm(d - tt[..., None] * v, axis=2)
-    return float((dist > TOL).mean()), float(((tt > 0.85) & (dist <= TOL)).mean())
+    near_fill = np.linalg.norm(d, axis=2) <= FILL_TOL
+    return float((dist > TOL).mean()), float(((tt > 0.85) & (dist <= TOL)).mean()), float(near_fill.mean())
 
 
 rows = []
@@ -201,10 +221,10 @@ for t in ts:
             rows.append((t, fr, "d_end_card_clear_of_tab", "PASS" if worst >= M else "FAIL", "lowest end-card element clears the tab top by %.0fpx (need %d)" % (worst, M)))
     else:
         # e) tab pixels, measured on the render
-        foreign, white = tab_pixels(im[ty0:ty1, tx0:tx1])
-        ok = foreign <= FOREIGN_MAX and white >= TEXT_MIN
+        foreign, white, fill = tab_pixels(im[ty0:ty1, tx0:tx1])
+        ok = foreign <= FOREIGN_MAX and TEXT_MIN <= white <= WHITE_MAX and fill >= FILL_MIN
         rows.append((t, fr, "e_tab_pixels_intact", "PASS" if ok else "FAIL",
-                     "%.2f%% of tab pixels are not fill/white/blend (max %.0f%%); %.2f%% near white (min %.0f%%)" % (100 * foreign, 100 * FOREIGN_MAX, 100 * white, 100 * TEXT_MIN)))
+                     "%.2f%% not fill/white/blend (max %.0f%%); %.2f%% near white (%.0f%% to %.0f%%); %.1f%% fill (min %.0f%%)" % (100 * foreign, 100 * FOREIGN_MAX, 100 * white, 100 * TEXT_MIN, 100 * WHITE_MAX, 100 * fill, 100 * FILL_MIN)))
 
 expected = {"a_caption_clear_of_tab": True, "b_hook_clear_of_tab": True,
             "c_art_zone_clear_of_tab": bool(cws), "d_end_card_clear_of_tab": endc is not None,
