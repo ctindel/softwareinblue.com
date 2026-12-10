@@ -8,6 +8,7 @@ worse than no gate. Needs ffmpeg and ffprobe on PATH, numpy and Pillow. Syntheti
 Exit codes under test: 0 all pass, 1 a QA check failed, 2 operational error or nothing checked.
 """
 import json, os, subprocess, sys, tempfile, unittest
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "qa_name_overlap.py")
@@ -18,17 +19,23 @@ W, H, FPS = 320, 568, 30
 FILL = "0x6495ED"
 
 
-def make_clip(path, filters=""):
-    """3 s clip: grey background, a blue tab box with a white 'name' bar at (0,500)-(120,568)."""
-    vf = ("drawbox=x=0:y=500:w=120:h=68:color=%s:t=fill,drawbox=x=10:y=520:w=70:h=14:color=white:t=fill" % FILL) + filters
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x303030:s=%dx%d:d=3:r=%d" % (W, H, FPS),
+CARD = "0x102040"
+
+
+def make_clip(path, filters="", card_seconds=2.5, card=CARD):
+    """3 s of speech (grey background, blue tab box with a white 'name' bar at (0,500)-(120,568)) then a 2.5 s end card."""
+    vf = ("drawbox=x=0:y=500:w=120:h=68:color=%s:t=fill,drawbox=x=10:y=520:w=70:h=14:color=white:t=fill" % FILL) + filters + ",drawbox=x=0:y=0:w=%d:h=%d:color=%s:t=fill:enable='gte(t,3)'" % (W, H, card)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x303030:s=%dx%d:d=%s:r=%d" % (W, H, 3 + card_seconds, FPS),
                     "-vf", vf, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "12", path], check=True)
 
 
 def layout(tmp, words, **over):
     wj = os.path.join(tmp, "words.json")
     with open(wj, "w") as f: json.dump(words, f)
-    L = {"fps": FPS, "margin": 24, "fmt": "V", "W": W, "H": H, "duration_frames": 90, "end_card_start_frame": None,
+    card_png = os.path.join(tmp, "card.png")
+    Image.new("RGB", (W, H), "#102040").save(card_png)
+    L = {"fps": FPS, "margin": 24, "fmt": "V", "W": W, "H": H, "duration_frames": 90, "end_card_start_frame": 90,
+         "end_card_image": card_png,
          "tab": [0, 500, 120, 568], "cutaway_windows": [[30, 60]],
          "caption": {"font": FONT, "pad_x": 4, "pad_y": 3, "words_json": wj, "cx": 160, "bottom_talk": 440,
                      "bottom_cut": 440, "maxw": 200, "fs": 16},
@@ -177,12 +184,27 @@ class T(unittest.TestCase):
         r = run(self.clip, layout(self.tmp, WORDS, art_zone=[10, 60, 310, 520]), "--step", "0.5")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
-    def test_end_card_element_overlapping_tab_fails_and_clean_one_passes(self):
+    def test_missing_end_card_in_layout_fails(self):
+        # owner rule: BOTH ratios end on the full-frame end card; a layout that has none must fail, not skip
         make_clip(self.clip)
-        bad = run(self.clip, layout(self.tmp, WORDS, end_card_start_frame=60, end_card_boxes=[[10, 480, 300, 540]]), "--step", "0.5")
-        self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
-        ok = run(self.clip, layout(self.tmp, WORDS, end_card_start_frame=60, end_card_boxes=[[10, 100, 300, 300]]), "--step", "0.5")
-        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        r = run(self.clip, layout(self.tmp, WORDS, end_card_start_frame=None), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_wrong_end_card_image_fails(self):
+        make_clip(self.clip, card="0x802020")
+        r = run(self.clip, layout(self.tmp, WORDS), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_one_second_end_card_fails(self):
+        # the old 16:9 rule was 1.0 s; the card must now last 2.5 s
+        make_clip(self.clip, card_seconds=1.0)
+        r = run(self.clip, layout(self.tmp, WORDS), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_unreadable_end_card_image_is_operational_error(self):
+        make_clip(self.clip)
+        r = run(self.clip, layout(self.tmp, WORDS, end_card_image="/nonexistent.png"), "--step", "0.5")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
 
     def test_tab_segments_box_per_speaker(self):
         # the tab is 120 wide until 1.5 s and 120 wide after (same box): segments must be honoured, a wrong segment box must fail
