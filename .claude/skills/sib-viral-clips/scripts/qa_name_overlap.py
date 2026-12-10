@@ -13,7 +13,8 @@ Keep the layout in step with the real build (re-measure the boxes on a frame gra
 by frame grabs: this script only knows the art zone.
 
 LAYOUT.json (pixel numbers in the clip's own resolution):
-  fmt, W, H, fps, duration_frames (speech + hold, before an end card), end_card_start_frame (null if none),
+  fmt, W, H, fps, duration_frames (speech + hold, before the end card), end_card_start_frame (required),
+  end_card_image                      the end card PNG for this ratio
   tab [x0,y0,x1,y1]                    the name tab box (flush with the video's bottom-left corner)
   tab_segments (optional)              [[first_frame, last_frame, [x0,y0,x1,y1]], ...] when the box changes with the active speaker
   margin                               minimum clear gap between the tab and any overlay (px)
@@ -22,13 +23,14 @@ LAYOUT.json (pixel numbers in the clip's own resolution):
   hook {bbox [x0,y0,x1,y1], frames [first,last]}
   cutaway_windows [[start,end],...]    frames
   art_zone [x0,y0,x1,y1]               area reserved for cutaway art and words
-  end_card_boxes (optional)            [[x0,y0,x1,y1], ...] end-card elements
 
 Checks, per sampled frame (every --step seconds, every caption start, every cutaway start and end, the last frame):
   a) caption box (recomputed from the words json) lies entirely ABOVE the tab top edge by `margin` px, across the full width
   b) hook card keeps `margin` px clear of the tab while it is up
   c) the cutaway art zone keeps `margin` px clear of the tab while a cutaway is up
-  d) end-card elements (layout end_card_boxes) lie above the tab top by `margin`
+  d) the clip ends on the full-frame end card: the layout has end_card_start_frame, the clip runs 2.5 s (+/- 0.1 s) past it,
+     and every sampled frame after the 0.3 s fade in matches end_card_image (the tab is gone, so nothing can cover a name).
+     The audio fade after the last word is not checked here: listen to it
   e) tab pixels intact (measured on the render): at most 4% of tab pixels off the fill-to-white blend line (so a foreign
      colour, halo or wrong fill fails), at least 65% of the pixels are the tab fill (100,149,237) itself, and between 1% and 30%
      are near white (the name; a white or light card over the tab fails). It does not depend on the name, so a speaker change
@@ -47,6 +49,9 @@ TEXT_MIN = 0.01     # share of tab pixels that must be near white (the name)
 WHITE_MAX = 0.30    # share of tab pixels that may be near white: a white card over the tab is not a name
 FILL_MIN = 0.65     # share of tab pixels that must be the tab fill itself (within FILL_TOL of it)
 FILL_TOL = 30.0
+CARD_SECONDS = 2.5
+CARD_FADE = 0.3
+CARD_TOL = 8.0      # mean absolute RGB difference allowed between a card frame and the card image (encoder noise)
 
 
 def die(msg):
@@ -88,6 +93,12 @@ W, H = need(L, "W"), need(L, "H")
 FPS = L.get("fps", 30)
 tab = need(L, "tab"); M = L.get("margin", 24)
 endc = L.get("end_card_start_frame")
+card = None
+if endc is not None:
+    try:
+        card = np.array(Image.open(need(L, "end_card_image")).convert("RGB").resize((need(L, "W"), need(L, "H"))), dtype=np.float32)
+    except (OSError, ValueError) as e:
+        die("cannot load end_card_image: %s" % e)
 cap = need(L, "caption")
 for k in ("font", "words_json", "cx", "bottom_talk", "bottom_cut", "maxw", "fs"):
     need(cap, k, "layout.caption")
@@ -168,6 +179,8 @@ ts = set(round(float(t), 3) for t in np.arange(0, dur - 0.05, a.step))
 for t0, t1, ci in states: ts.add(round(t0 + 0.02, 3))
 for s, e in cws: ts.update([round(s / FPS + 0.01, 3), round((e - 1) / FPS, 3)])
 ts.add(round(max(dur - 0.1, 0), 3))
+if endc is not None:
+    ts.add(round(endc / FPS + CARD_FADE + 0.05, 3))
 ts = sorted(t for t in ts if 0 <= t < dur - 0.02)
 if not ts:
     die("no frames to sample (clip %.3f s)" % dur)
@@ -195,6 +208,11 @@ def tab_pixels(crop):
 
 
 rows = []
+if endc is None:
+    rows.append((0, 0, "d_end_card", "FAIL", "layout has no end_card_start_frame: every clip must end on the %.1f s end card" % CARD_SECONDS))
+else:
+    shown = dur - endc / FPS
+    rows.append((0, endc, "d_end_card", "PASS" if abs(shown - CARD_SECONDS) <= 0.1 else "FAIL", "end card lasts %.2f s (need %.1f)" % (shown, CARD_SECONDS)))
 for t in ts:
     fr = int(round(t * FPS)); im = grab(t)
     tb = tab_at(fr); tx0, ty0, tx1, ty1 = tb
@@ -214,11 +232,9 @@ for t in ts:
         g = above(tuple(art), tb)
         rows.append((t, fr, "c_art_zone_clear_of_tab", "PASS" if g >= M else "FAIL", "clearance above the tab top %.0fpx" % g))
     if is_end:
-        # the tab is gone on an end card; check the end-card elements would still clear the tab so a tab can never collide
-        boxes = L.get("end_card_boxes") or []
-        if boxes:
-            worst = min(above(tuple(bx_), tb) for bx_ in boxes)
-            rows.append((t, fr, "d_end_card_clear_of_tab", "PASS" if worst >= M else "FAIL", "lowest end-card element clears the tab top by %.0fpx (need %d)" % (worst, M)))
+        if t >= endc / FPS + CARD_FADE:
+            diff = float(np.abs(im.astype(np.float32) - card).mean())
+            rows.append((t, fr, "d_end_card", "PASS" if diff <= CARD_TOL else "FAIL", "frame differs from the end card by %.1f (max %.0f)" % (diff, CARD_TOL)))
     else:
         # e) tab pixels, measured on the render
         foreign, white, fill = tab_pixels(im[ty0:ty1, tx0:tx1])
@@ -227,7 +243,7 @@ for t in ts:
                      "%.2f%% not fill/white/blend (max %.0f%%); %.2f%% near white (%.0f%% to %.0f%%); %.1f%% fill (min %.0f%%)" % (100 * foreign, 100 * FOREIGN_MAX, 100 * white, 100 * TEXT_MIN, 100 * WHITE_MAX, 100 * fill, 100 * FILL_MIN)))
 
 expected = {"a_caption_clear_of_tab": True, "b_hook_clear_of_tab": True,
-            "c_art_zone_clear_of_tab": bool(cws), "d_end_card_clear_of_tab": endc is not None,
+            "c_art_zone_clear_of_tab": bool(cws), "d_end_card": True,
             "e_tab_pixels_intact": True}
 by = {}
 for r in rows:
@@ -236,7 +252,7 @@ skipped = [k for k, need_ in expected.items() if need_ and k not in by]
 fails = [r for r in rows if r[3] == "FAIL"]
 print("%s: %d frames sampled" % (a.clip, len(ts)))
 for k in sorted(by): print("  %-34s pass %4d  fail %3d" % (k, by[k][0], by[k][1]))
-for k in skipped: print("  SKIPPED: %s produced no rows (empty words, hook frames outside the clip, no cutaway frame sampled, or no end-card frame)" % k)
+for k in skipped: print("  SKIPPED: %s produced no rows (empty words, hook frames outside the clip, or no cutaway frame sampled)" % k)
 if fails:
     print("FAILURES (first 25):")
     for r in fails[:25]: print("  t=%.2fs frame %d %s: %s" % (r[0], r[1], r[2], r[4]))

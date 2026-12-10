@@ -31,7 +31,7 @@
  "W": 1080,
  "H": 1920,
  "duration_frames": 1574,
- "end_card_start_frame": null,
+ "end_card_start_frame": 1574,
  "tab": [
   0,
   1326,
@@ -67,5 +67,6 @@
   1050,
   1070
  ],
- "_note": "Ep 46 clip 1 template. Replace caption.words_json. caption.bottom_talk/bottom_cut are text-block bottoms; the backdrop box ends a few px higher."
+ "_note": "Ep 46 clip 1 template. Replace caption.words_json. caption.bottom_talk/bottom_cut are text-block bottoms; the backdrop box ends a few px higher. Also replace end_card_image; end_card_start_frame is where the 2.5 s card begins.",
+ "end_card_image": "path/to/SIB_EndCard_9x16_1080x1920.png"
 }
