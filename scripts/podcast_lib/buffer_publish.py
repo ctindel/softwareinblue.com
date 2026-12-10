@@ -362,8 +362,12 @@ def execute(*, gate: Callable[[], None], planned: list[Planned], org_keys: tuple
         except BufferError as e:
             raise PublishRefused(redact(str(e))) from e
 
-        for p in todo:
-            _create_one(client, p, meta_path=meta_path, locate=locate, result=result, sleep=sleep, force=force)
+        try:
+            for p in todo:
+                _create_one(client, p, meta_path=meta_path, locate=locate, result=result, sleep=sleep, force=force)
+        except PublishFailed as e:
+            e.result = result  # the posts created before this failure stay known to the caller (logged, summarised)
+            raise
     finally:
         client.close()
     return result
@@ -382,7 +386,8 @@ def execute_accounts(*, gate: Callable[[], None], planned: list[Planned], meta_p
     _gate(gate)
     hosted = _run_once(before_writes) if before_writes else None
     outcomes: list[AccountOutcome] = []
-    for account, group in group_by_account(planned).items():
+    groups = group_by_account(planned)
+    for index, (account, group) in enumerate(groups.items()):
         try:
             result = execute(gate=lambda: None, planned=group, org_keys=tuple(p.channel_key for p in group),
                              meta_path=meta_path, locate=locate, client_factory=lambda a=account: client_factory(a),
@@ -392,7 +397,12 @@ def execute_accounts(*, gate: Callable[[], None], planned: list[Planned], meta_p
         except PublishRefused as e:
             outcomes.append(AccountOutcome(account, refused=str(e)))
         except PublishFailed as e:
-            outcomes.append(AccountOutcome(account, failed=str(e)))
+            outcomes.append(AccountOutcome(account, result=getattr(e, "result", None), failed=str(e)))
+            # An outcome unknown: the post may exist. Nothing else is posted in this run, on any account.
+            for later in list(groups)[index + 1:]:
+                outcomes.append(AccountOutcome(later, refused=f"not attempted: account {account} failed with an "
+                                                              "unknown outcome; check Buffer, then rerun"))
+            break
         except (BufferError, ValueError) as e:
             outcomes.append(AccountOutcome(account, failed=redact(str(e))))
     return outcomes

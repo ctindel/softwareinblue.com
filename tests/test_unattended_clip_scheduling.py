@@ -14,7 +14,7 @@ import pytest
 from typer.testing import CliRunner
 
 from podcast import app
-from scripts.podcast_lib import clip_files, unattended as ua
+from scripts.podcast_lib import unattended as ua
 from scripts.podcast_lib.drive_share import ClipRef
 from tests.test_buffer_commands import CLIP_SOCIAL, set_yaml, world, yaml_of  # noqa: F401 (world is a fixture)
 from tests.test_episode_and_topup_commands import TOPUP, three_clips  # noqa: F401 (three_clips is a fixture)
@@ -77,17 +77,13 @@ def test_a_pending_marker_from_an_earlier_run_refuses_the_run(three_clips):
     assert r.exit_code == 2 and "pending marker" in r.output and creates(three_clips) == []
 
 
-def test_a_platform_over_its_limit_refuses_the_run_not_just_the_platform(three_clips):
-    """Why: attended runs skip a platform and post the rest. Unattended, a skipped platform is a clip nobody checked,
-    so the whole run stops and the owner sees why."""
-    three_clips.probe["value"] = clip_files.VideoInfo(1080, 1920, 1300.0)  # over X's and Instagram's limits
-    r = run(*TOPUP, *UNATTENDED)
-    assert r.exit_code == 2 and "platform skipped" in r.output and creates(three_clips) == []
-
-
-def test_more_posts_than_the_cap_refuses_the_run(three_clips):
+def test_more_posts_than_the_cap_schedules_only_whole_clips_that_fit(three_clips):
+    """Why: the cap is a budget for the run. Clip 1 needs 8 posts, the cap is 3: nothing fits, so nothing is posted and
+    the run says why. It does not refuse, and it does not split a clip."""
     r = run(*TOPUP, *UNATTENDED, "--max-posts", "3")
-    assert r.exit_code == 2 and "unattended cap is 3" in r.output and creates(three_clips) == []
+    assert r.exit_code == 0, r.output
+    assert "unattended cap of 3 posts per run is reached" in r.output
+    assert creates(three_clips) == []
 
 
 def test_a_file_name_that_is_not_the_exact_pattern_is_refused():
@@ -106,13 +102,11 @@ def test_a_drive_file_this_account_does_not_own_is_refused_and_the_owner_is_name
 
 
 def test_clip_reasons_collects_every_reason_at_once():
+    """Why: the owner must see all the reasons a clip is held, not only the first."""
     meta = {"episode": {"drafts_pending": {"a": "b"}}, "clips": [{"number": 1}]}
     ref = ClipRef(name="wrong.mov", size=1, md5="m", modified=None, owned_by_me=True)
-    reasons = ua.clip_reasons(meta=meta, episode=46, clip=1, variants={"V": ref}, skipped=["X clip 1 V: too long"],
-                              markers={"b_x_V": {}})
-    assert len(reasons) == 4
-
-
+    reasons = ua.clip_reasons(meta=meta, episode=46, clip=1, variants={"V": ref}, markers={"b_x_V": {}})
+    assert len(reasons) == 3  # draft text, file name, pending marker
 # ---- an unknown outcome stops the run and leaves a marker for a person --------------------------
 
 def test_an_unknown_outcome_stops_the_run_and_leaves_its_marker(three_clips):

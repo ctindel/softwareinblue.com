@@ -22,7 +22,8 @@ from typing import Any, Iterable, Optional
 
 from scripts.podcast_lib import clip_files
 
-DEFAULT_MAX_POSTS = 8
+# A clip on every channel is two variants on five channels: 10 posts. The default must fit one such clip.
+DEFAULT_MAX_POSTS = 10
 LOG_ENV = "SIB_UNATTENDED_LOG"
 
 
@@ -68,16 +69,16 @@ def ownership_reason(ref: Any) -> Optional[str]:
     return f"{ref.name} is not owned by this account (owner: {owner}); unattended posting never overrides that"
 
 
-def clip_reasons(*, meta: dict[str, Any], episode: int, clip: int, variants: dict[str, Any], skipped: list[str],
+def clip_reasons(*, meta: dict[str, Any], episode: int, clip: int, variants: dict[str, Any],
                  markers: dict[str, Any]) -> list[str]:
-    """Every reason one clip must not be scheduled unattended. Empty means it may be."""
+    """Every reason one clip must not be scheduled unattended. Empty means it may be. A platform that skips the clip
+    (an unconnected channel, a variant it cannot take, a limit it breaks) is a skip, not a reason here: it is printed
+    and the other platforms still post."""
     reasons = pending_draft_reasons(meta, clip)
     for v, ref in sorted(variants.items()):
         for r in (naming_reason(episode, clip, v, ref.name), ownership_reason(ref)):
             if r:
                 reasons.append(f"clip {clip} {v}: {r}")
-    for s in skipped:
-        reasons.append(f"clip {clip} platform skipped: {s}")
     if markers:
         reasons.append(f"clip {clip} has a pending marker from an earlier run ({', '.join(sorted(markers))}); "
                        "check Buffer by hand")
@@ -85,9 +86,17 @@ def clip_reasons(*, meta: dict[str, Any], episode: int, clip: int, variants: dic
 
 
 def cap_reasons(posts: int, cap: int) -> list[str]:
+    """Used where a clip cannot be split (one clip, publish-clip-socials): more posts than the cap refuses it."""
     if posts > cap:
-        return [f"this run would create {posts} posts; the unattended cap is {cap} per run"]
+        return [f"this clip needs {posts} posts; the unattended cap is {cap} per run; raise --max-posts"]
     return []
+
+
+def marker_reasons(clips: dict[int, dict[str, Any]]) -> list[str]:
+    """Pending markers on any clip, whatever --channels and --variants select: a marker says an earlier run may have
+    created a post."""
+    return [f"clip {n} has a pending marker from an earlier run ({', '.join(sorted(m))}); check Buffer by hand"
+            for n, m in sorted(clips.items()) if m]
 
 
 def require(reasons: Iterable[str]) -> None:

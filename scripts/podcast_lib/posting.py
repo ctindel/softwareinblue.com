@@ -36,7 +36,7 @@ class _TBDFormatter(string.Formatter):
             v = kwargs.get(key, _Missing)
             if v is _Missing:
                 return f"<TBD: {key}>"
-            if v == "":
+            if v is None or (isinstance(v, str) and not v.strip()):  # an empty or null YAML field is never "None"
                 return f"<TBD: {key}>"
             return v
         return super().get_value(key, args, kwargs)

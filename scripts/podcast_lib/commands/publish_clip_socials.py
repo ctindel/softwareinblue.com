@@ -90,8 +90,9 @@ def run(
     max_posts: int = typer.Option(ua.DEFAULT_MAX_POSTS, "--max-posts", help="Unattended: most posts per run."),
     post: bool = typer.Option(False, "--post", help="Really share publicly and schedule. Default: dry run."),
 ) -> None:
-    if unattended and (not post or force or allow_foreign_owner):
-        typer.echo("refused: --unattended needs --post and never takes --force or --allow-foreign-owner", err=True)
+    if unattended and (not post or force or allow_foreign_owner or allow_fallback_account):
+        typer.echo("refused: --unattended needs --post and never takes --force, --allow-foreign-owner or "
+                   "--allow-fallback-account", err=True)
         raise typer.Exit(2)
     try:
         meta = load_metadata(episode)
@@ -133,7 +134,7 @@ def run(
             typer.echo("refused, unattended (nothing was created): " + "; ".join(unread), err=True)
             raise typer.Exit(2)
         planned = [p for p in planned if p.channel is not None]
-        reasons = ua.clip_reasons(meta=meta, episode=episode, clip=clip, variants=refs, skipped=skipped, markers=markers)
+        reasons = ua.clip_reasons(meta=meta, episode=episode, clip=clip, variants=refs, markers=markers)
         reasons += ua.cap_reasons(len(planned), max_posts)
         if reasons:
             typer.echo("refused, unattended (nothing was created): " + "; ".join(reasons), err=True)

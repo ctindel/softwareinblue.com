@@ -192,6 +192,18 @@ def run(
         dt_of[n] = at.local_instant(dates[n], time)
     clips = [(w.number, Counter(p.account for p in w.planned)) for w in pending]
     scheduled_nums, pending_nums = cs.fill_in_order(clips, free)
+    cut_by_cap: set[int] = set()
+    if unattended:  # the cap trims to whole clips: what fits in the run goes, the rest waits for a later run
+        kept, total = [], 0
+        for n in scheduled_nums:
+            size = len(next(w for w in pending if w.number == n).planned)
+            if total + size > max_posts:
+                break
+            kept.append(n)
+            total += size
+        cut_by_cap = set(scheduled_nums[len(kept):])
+        pending_nums = sorted(cut_by_cap | set(pending_nums))
+        scheduled_nums = kept
     by_number = {w.number: w for w in works}
     now = datetime.now(SHOW_ZONE)
     for n in scheduled_nums:
@@ -221,6 +233,8 @@ def run(
         why = "waits for free slots on every account it needs"
         if n in blocked:
             why = "waits: an account that cannot be read"
+        if n in cut_by_cap:
+            why = f"waits: the unattended cap of {max_posts} posts per run is reached"
         typer.echo(f"clip {n}: pending, planned for {dt_of[n].isoformat(timespec='minutes')} ({why})")
     if not pending:
         typer.echo("nothing to schedule: every clip is recorded or was skipped on every platform")
@@ -252,11 +266,10 @@ def run(
     # --- post ---
     s_works = [by_number[n] for n in scheduled_nums if by_number[n].planned]
     if unattended:
-        reasons: list[str] = []
+        reasons: list[str] = ua.marker_reasons({w.number: w.markers for w in works})  # whatever the filters select
         for w in s_works:
             reasons += ua.clip_reasons(meta=meta, episode=episode, clip=w.number,
-                                       variants={v: w.refs[v] for v in wanted}, skipped=w.skipped, markers=w.markers)
-        reasons += ua.cap_reasons(sum(len(w.planned) for w in s_works), max_posts)
+                                       variants={v: w.refs[v] for v in wanted}, markers={})
         if refused:
             reasons += [f"account {a} cannot be read: {bp.terminal_text(m)}" for a, m in refused.items()]
         if reasons:
