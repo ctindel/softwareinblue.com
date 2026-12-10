@@ -38,6 +38,7 @@ python3 podcast.py publish-episode-socials <EPISODE> --publish-at <ISO> [--chann
 - Not announced, on purpose: YouTube (published separately) and LinkedIn. The owner schedules the full-episode LinkedIn posts by hand in LinkedIn (`sib-social` formats 4 and 5); a Buffer post would post the episode twice. Do not add LinkedIn here without the owner's decision on which path owns it.
 - Refuses while the YouTube or Spotify link is unset in the metadata YAML. `--allow-missing-links` posts without the lines that hold a `<TBD>` placeholder; say so to the owner when using it.
 - Instagram is skipped unless the image's aspect is between 4:5 and 1.91:1.
+- No unattended mode: a person at a terminal approves it.
 - Recorded under `episode.links.buffer` (`b_x_E`, `b_instagram_E`, `b_facebook_E`, each with its account). A rerun posts nothing twice.
 
 ## Exit codes

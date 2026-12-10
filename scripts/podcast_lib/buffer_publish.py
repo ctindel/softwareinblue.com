@@ -29,8 +29,8 @@ from scripts.podcast_lib import buffer_client as bc
 from scripts.podcast_lib import human_gate, platform_limits
 from scripts.podcast_lib.clip_files import sha256_of
 from scripts.podcast_lib.buffer_client import (
-    BufferClient, BufferError, BufferRateLimited, BufferRefused, Capacity, Channel, DuplicatePost, OutcomeUnknown,
-    capacity, check_capacity, check_not_duplicate, post_id_of, resolve_channels, resolve_org,
+    BufferClient, BufferError, BufferRateLimited, BufferRefused, Capacity, Channel, OutcomeUnknown,
+    capacity, check_capacity, existing_post, post_id_of, resolve_channels, resolve_org,
 )
 from scripts.podcast_lib.release.redact import redact
 from scripts.podcast_lib.yaml_io import load_mapping, locked_yaml, update_yaml
@@ -83,6 +83,12 @@ def group_by_account(planned: list[Planned]) -> dict[str, list[Planned]]:
 def show(text: str) -> str:
     """Text as shown for approval: every non-printable (controls, bidi, zero-width) as \\uXXXX."""
     return "".join(ch if ch.isprintable() else f"\\u{ord(ch):04x}" for ch in text)
+
+
+def terminal_text(value: Any, limit: int = 240) -> str:
+    """A value from Buffer (post id, link, error, message) as it may be shown on a terminal: escaped, one line, short."""
+    text = show(str(value))
+    return text if len(text) <= limit else text[:limit - 3] + "..."
 
 
 def print_payloads(planned: list[Planned]) -> None:
@@ -260,11 +266,23 @@ def _text_digest(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def _record_existing(meta_path: Path, locate: Callable[[dict[str, Any]], dict[str, Any]], p: Planned,
+                     node: dict[str, Any]) -> None:
+    """Ledger entry for a post Buffer already holds (found by channel, text and time), so a rerun skips it."""
+    def record(data: dict[str, Any], links: dict[str, Any]) -> None:
+        links.setdefault("buffer", {})[p.record_key] = {
+            "post_id": str(node.get("id")), "account": p.account, "channel": p.channel.name,
+            "due_at": p.payload["dueAt"], "reconciled": True}
+        _pop_pending(links, p.record_key)
+    update_yaml(meta_path, lambda data: record(data, locate(data)))
+
+
 def execute(*, gate: Callable[[], None], planned: list[Planned], org_keys: tuple[str, ...], meta_path: Path,
             locate: Callable[[dict[str, Any]], dict[str, Any]], client_factory: Callable[[], BufferClient],
             handles: Iterable[str] = (), allowed_links: Iterable[str] = (),
             before_writes: Optional[Callable[[], None]] = None,
-            sleep: Callable[[float], None] = time.sleep, force: bool = False) -> Result:
+            sleep: Callable[[float], None] = time.sleep, force: bool = False,
+            record_existing: bool = False) -> Result:
     """The real run. Gate first. The YAML lock is held only for each short read-decide-write step (M4/G): never
     across the Drive hosting, a Buffer call or a status poll. Every step re-reads the YAML under the lock."""
     _gate(gate)
@@ -322,12 +340,25 @@ def execute(*, gate: Callable[[], None], planned: list[Planned], org_keys: tuple
     try:
         try:
             org_id, _ = resolve_org(client)
+            keep: list[Planned] = []
             for p in todo:
-                check_not_duplicate(client, org_id, channel_id=p.channel.id, text=p.payload["text"],
-                                    due_at=p.payload["dueAt"], media=bc.media_marker(p.payload),
-                                    strict=p.record_key in stuck)
-        except DuplicatePost as e:
-            raise PublishRefused(redact(str(e))) from e
+                node = existing_post(client, org_id, channel_id=p.channel.id, text=p.payload["text"],
+                                     due_at=p.payload["dueAt"], media=bc.media_marker(p.payload),
+                                     strict=p.record_key in stuck)
+                if node is None:
+                    keep.append(p)
+                    continue
+                shown = terminal_text(node.get("id"))
+                if not record_existing:
+                    raise PublishRefused(redact(f"a post with the same channel, text and time already exists "
+                                                f"(id {shown}, status {terminal_text(node.get('status'))}); "
+                                                "not creating another"))
+                _record_existing(meta_path, locate, p, node)  # Buffer already holds it: record it, never post it
+                result.skipped.append(p.record_key)
+                print(f"recorded {p.label}: already on Buffer as {shown}; not posted again")
+            todo = keep
+            if not todo:
+                return result
         except BufferError as e:
             raise PublishRefused(redact(str(e))) from e
 
@@ -342,7 +373,8 @@ def execute_accounts(*, gate: Callable[[], None], planned: list[Planned], meta_p
                      locate: Callable[[dict[str, Any]], dict[str, Any]],
                      client_factory: Callable[[str], BufferClient], handles: Iterable[str] = (),
                      allowed_links: Iterable[str] = (), before_writes: Optional[Callable[[], None]] = None,
-                     sleep: Callable[[float], None] = time.sleep, force: bool = False) -> list[AccountOutcome]:
+                     sleep: Callable[[float], None] = time.sleep, force: bool = False,
+                     record_existing: bool = False) -> list[AccountOutcome]:
     """Run each Buffer account's posts on its own, in account order. The gate runs once, before any account.
     The clip files are hosted once, by the first account that gets past its read checks. A refusal or failure on one
     account is recorded and the next account still runs; the ledger (links.buffer, per record key) means a rerun
@@ -355,7 +387,7 @@ def execute_accounts(*, gate: Callable[[], None], planned: list[Planned], meta_p
             result = execute(gate=lambda: None, planned=group, org_keys=tuple(p.channel_key for p in group),
                              meta_path=meta_path, locate=locate, client_factory=lambda a=account: client_factory(a),
                              handles=handles, allowed_links=allowed_links, before_writes=hosted, sleep=sleep,
-                             force=force)
+                             force=force, record_existing=record_existing)
             outcomes.append(AccountOutcome(account, result=result))
         except PublishRefused as e:
             outcomes.append(AccountOutcome(account, refused=str(e)))
@@ -392,7 +424,8 @@ def report(outcomes: list[AccountOutcome]) -> None:
         elif o.failed:
             print(f"account {o.account}: failed: {o.failed}", file=sys.stderr)
         else:
-            made = ", ".join(f"{k}={v}" for k, v in o.result.created) if o.result and o.result.created else "none"
+            made = (", ".join(f"{k}={terminal_text(v)}" for k, v in o.result.created)
+                    if o.result and o.result.created else "none")
             print(f"account {o.account}: done. Created: {made}")
 
 
@@ -416,7 +449,7 @@ def _create_one(client: BufferClient, p: Planned, *, meta_path: Path, locate: Ca
         if p.record_key in pending and not force:
             raise PublishRefused(f"{p.label} has a pending marker from an earlier run; check Buffer, then --force")
         links.setdefault("buffer_pending", {})[p.record_key] = {
-            "channel": p.channel.name, "text_sha256": _text_digest(p.payload["text"]),
+            "channel": p.channel.name, "text_sha256": _text_digest(p.payload["text"]), "due_at": p.payload["dueAt"],
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     update_yaml(meta_path, lambda data: mark(data, locate(data)))
 
@@ -448,10 +481,12 @@ def _create_one(client: BufferClient, p: Planned, *, meta_path: Path, locate: Ca
                             f"{redact(str(e))}") from e
     try:
         status = _poll_status(client, post_id, sleep)
-        print(f"{p.label}: post {post_id} status={status['status']} link={status['externalLink'] or 'pending'}"
-              + (f" error={show(str(status['error']))}" if status.get("error") else ""))
+        print(f"{p.label}: post {terminal_text(post_id)} status={terminal_text(status['status'])} "
+              f"link={terminal_text(status['externalLink'] or 'pending')}"
+              + (f" error={terminal_text(status['error'])}" if status.get("error") else ""))
     except (BufferError, ValueError) as e:
-        print(f"{p.label}: post {post_id} created and recorded; status unknown ({redact(str(e))})")
+        print(f"{p.label}: post {terminal_text(post_id)} created and recorded; status unknown "
+              f"({terminal_text(redact(str(e)))})")
 
 
 def clip_of(meta: dict[str, Any], number: int) -> dict[str, Any]:

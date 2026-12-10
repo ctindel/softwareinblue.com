@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import email.utils
 import json
+import math
 import re
 import os
 import random
@@ -154,9 +155,11 @@ def retry_after_seconds(value: Optional[str], now: Optional[datetime] = None) ->
     if not value:
         return 0
     try:
-        return max(0, int(float(value)))
+        seconds = float(value)
     except ValueError:
         pass
+    else:
+        return max(0, int(seconds)) if math.isfinite(seconds) else 0  # "inf" and "nan" are unknown, not a crash
     try:
         when = email.utils.parsedate_to_datetime(value)
     except (TypeError, ValueError, IndexError):
@@ -271,6 +274,17 @@ class BufferClient:
         raise AssertionError("unreachable")  # pragma: no cover
 
     def _unwrap(self, tool: str, msg: Any, *, write: bool = False) -> Any:
+        """The tool's payload. A shape we do not read is an OutcomeUnknown on a write (it may have been created) and a
+        BufferError on a read; never a bare AttributeError or TypeError."""
+        try:
+            return self._unwrap_answer(tool, msg, write=write)
+        except (AttributeError, TypeError, KeyError, IndexError) as e:
+            if write:
+                raise OutcomeUnknown(f"{tool}: Buffer's answer has a shape this client does not read; the post may or "
+                                     "may not exist. Check list_posts before trying again") from e
+            raise BufferError(f"{tool}: Buffer's answer has a shape this client does not read") from e
+
+    def _unwrap_answer(self, tool: str, msg: Any, *, write: bool = False) -> Any:
         result = (msg or {}).get("result") if isinstance(msg, dict) else None
         if result is None:
             if write:
@@ -329,7 +343,12 @@ class BufferClient:
             if after:
                 args["after"] = after
             page = self.call("list_posts", args)
-            posts.extend(e["node"] for e in page.get("edges", []))
+            if not isinstance(page, dict) or not isinstance(page.get("edges", []), list):
+                raise BufferError("list_posts: Buffer's answer has a shape this client does not read")
+            try:
+                posts.extend(e["node"] for e in page.get("edges", []))
+            except (TypeError, KeyError) as e:
+                raise BufferError("list_posts: Buffer's answer has a shape this client does not read") from e
             info = page.get("pageInfo") or {}
             if not info.get("hasNextPage"):
                 return posts

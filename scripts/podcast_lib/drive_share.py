@@ -240,6 +240,7 @@ class ClipRef:
     drive_id: Optional[str] = None
     mime: Optional[str] = None
     owned_by_me: Optional[bool] = None
+    owner: Optional[str] = None  # the first owner's email, as Drive reports it
 
     @property
     def expect(self) -> dict[str, Any]:
@@ -256,7 +257,7 @@ def _drive_meta(file_id: str) -> dict[str, Any]:
         "fields": "id,name,mimeType,size,md5Checksum,modifiedTime,ownedByMe,videoMediaMetadata"})])
 
 
-def drive_clip(episode: int, clip: int, variant: str) -> ClipRef:
+def drive_clip(episode: int, clip: int, variant: str, *, allow_foreign_owner: bool = False) -> ClipRef:
     """The clip file already in Drive under Episode<NN> (no upload, no local copy needed).
 
     Exactly one video file named SIB_E<N>_clip<I><V|H>.<ext> must exist there, at most 1 GB."""
@@ -267,7 +268,7 @@ def drive_clip(episode: int, clip: int, variant: str) -> ClipRef:
     data = _gws(["drive", "files", "list", "--params", json.dumps({
         "q": f"'{_q(folder)}' in parents and name contains '{_q(f'SIB_E{episode}_clip{clip}{variant}.')}' "
              "and trashed = false",
-        "fields": "files(id,name,mimeType,size,md5Checksum,modifiedTime,ownedByMe)"})])
+        "fields": "files(id,name,mimeType,size,md5Checksum,modifiedTime,ownedByMe,owners(emailAddress))"})])
     hits = [f for f in data.get("files", []) if pattern.fullmatch(f.get("name", ""))]
     if not hits:
         raise clip_files.ClipFileError(f"no local file and no Drive file for clip {clip} {variant} of episode "
@@ -282,17 +283,23 @@ def drive_clip(episode: int, clip: int, variant: str) -> ClipRef:
         raise clip_files.ClipFileError(f"{name} in Drive is not a video file (mimeType {f.get('mimeType')})")
     size = int(f.get("size") or 0)
     clip_files.check_size_bytes(size, name)
+    owners = [o.get("emailAddress") for o in f.get("owners") or [] if isinstance(o, dict)]
+    owner = owners[0] if owners else None
+    if f.get("ownedByMe") is not True and not allow_foreign_owner:
+        raise clip_files.ClipFileError(
+            f"{name} in Drive is owned by {owner or 'someone else'}, not by this gws account; it is refused. "
+            "Pass --allow-foreign-owner to use it anyway (it becomes public under that owner's Drive)")
     return ClipRef(name=name, size=size, md5=f.get("md5Checksum"), modified=f.get("modifiedTime"),
-                   drive_id=_check_id(f["id"]), mime=f.get("mimeType"), owned_by_me=f.get("ownedByMe"))
+                   drive_id=_check_id(f["id"]), mime=f.get("mimeType"), owned_by_me=f.get("ownedByMe"), owner=owner)
 
 
-def clip_ref(episode: int, clip: int, variant: str) -> ClipRef:
+def clip_ref(episode: int, clip: int, variant: str, *, allow_foreign_owner: bool = False) -> ClipRef:
     """The local file when there is one (uploaded later if needed), else the Drive file. Ambiguous or
     symlinked local files fail here; they are never silently replaced by the Drive copy."""
     try:
         path = clip_file(episode, clip, variant)
     except clip_files.ClipMissingError:
-        return drive_clip(episode, clip, variant)
+        return drive_clip(episode, clip, variant, allow_foreign_owner=allow_foreign_owner)
     clip_files.require_buffer_format(path)
     size = clip_files.check_upload_size(path)
     return ClipRef(name=path.name, size=size, md5=clip_files.md5_of(path), modified=None, local=path)
@@ -381,7 +388,8 @@ def _check_unchanged(file_id: str, expect: dict[str, Any]) -> None:
                              f"now {now.get(key)}); nothing shared. Re-run the plan and approve again")
 
 
-def share(file_id: str, *, expect: Optional[dict[str, Any]] = None, allow_fallback: bool = False) -> SharedFile:
+def share(file_id: str, *, expect: Optional[dict[str, Any]] = None, allow_fallback: bool = False,
+          approved_unattended: bool = False) -> SharedFile:
     """Make a file anyone-with-the-link reader, discovery off. Gated. Idempotent: a recorded share is returned.
 
     `expect` (size, md5Checksum, modifiedTime from the approved plan) is checked against Drive FIRST, before the
@@ -396,8 +404,9 @@ def share(file_id: str, *, expect: Optional[dict[str, Any]] = None, allow_fallba
     if entry is not None:
         _verify_permission_exists(file_id, entry)
         return SharedFile(file_id, entry["permission_id"], entry.get("url") or direct_url(file_id))
-    outbound.require_approval(f"making Drive file {file_id} public (anyone with the link), via gws account "
-                              f"{share_account()}")
+    if not approved_unattended:
+        outbound.require_approval(f"making Drive file {file_id} public (anyone with the link), via gws account "
+                                  f"{share_account()}")
     url = direct_url(file_id)
     _ledger_put({"file_id": file_id, "permission_id": None, "url": url, "created_at": _now(),
                  "expect": expect or {}})
@@ -470,7 +479,7 @@ class HostedButUnplayable(DriveError):
         self.url = url
 
 
-def host_ref(ref: ClipRef, episode: int, *, allow_fallback: bool = False) -> str:
+def host_ref(ref: ClipRef, episode: int, *, allow_fallback: bool = False, approved_unattended: bool = False) -> str:
     """The direct URL for a clip ref, verified playable before any Buffer post uses it (E).
 
     A local file must still have the md5 the person approved (D); it is uploaded if needed and shared. A Drive file
@@ -479,9 +488,11 @@ def host_ref(ref: ClipRef, episode: int, *, allow_fallback: bool = False) -> str
         if ref.md5 and clip_files.md5_of(ref.local) != ref.md5:
             raise DriveError(f"{ref.local.name} changed since the approval (md5 approved {ref.md5}); nothing shared. "
                              "Re-run the plan and approve again")
-        url = shared_url(ref.local, episode, expect_md5=ref.md5, allow_fallback=allow_fallback)
+        url = shared_url(ref.local, episode, expect_md5=ref.md5, allow_fallback=allow_fallback,
+                         approved_unattended=approved_unattended)
     else:
-        url = share(ref.drive_id or "", expect=ref.expect, allow_fallback=allow_fallback).url
+        url = share(ref.drive_id or "", expect=ref.expect, allow_fallback=allow_fallback,
+                    approved_unattended=approved_unattended).url
     try:
         verify_playable(url)
     except DriveError as e:
@@ -518,15 +529,19 @@ def unshare(file_id: str, *, i_know: bool = False) -> None:
     _ledger_drop(file_id)
 
 
-def shared_url(local: Path, episode: int, *, expect_md5: Optional[str] = None, allow_fallback: bool = False) -> str:
-    """Gate first, then upload if needed, share if needed, return the direct URL."""
-    outbound.require_approval(f"hosting {local.name} publicly on {HOST_OWNER}'s Drive for Buffer, via gws account "
-                              f"{share_account()}")
+def shared_url(local: Path, episode: int, *, expect_md5: Optional[str] = None, allow_fallback: bool = False,
+               approved_unattended: bool = False) -> str:
+    """Gate first, then upload if needed, share if needed, return the direct URL. `approved_unattended` is only
+    for the unattended clip commands, which have run their own fail-closed checks (unattended.py)."""
+    if not approved_unattended:
+        outbound.require_approval(f"hosting {local.name} publicly on {HOST_OWNER}'s Drive for Buffer, via gws account "
+                                  f"{share_account()}")
     folder = ensure_episode_folder(episode, create=True)
     if folder is None:  # pragma: no cover - create=True always returns an id
         raise DriveError("episode folder missing")
     file_id = ensure_uploaded(local, folder, expect_md5=expect_md5)
     return share(file_id, expect={"md5Checksum": expect_md5} if expect_md5 else None,
+                 approved_unattended=approved_unattended,
                  allow_fallback=allow_fallback).url
 
 

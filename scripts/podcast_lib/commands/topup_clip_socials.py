@@ -1,25 +1,32 @@
 """`podcast top-up-clip-socials EPISODE [--start YYYY-MM-DD] [--time HH:MM] [--variants V,H] [--channels ...]
-[--force] [--no-asana] [--post]`.
+[--force] [--no-asana] [--allow-foreign-owner] [--unattended --max-posts N] [--post]`.
 
-The idempotent top-up for clip posts, for Hermes and other recurring runs. It is safe to run again at any time:
-- Posts already recorded under clips[].links.buffer are never planned again.
-- Each Buffer account is read live: its plan cap and its scheduled count. Free slots are filled in clip order
-  (clip_schedule.fill_in_order); a clip goes out on every channel together or waits. A full plan is not an error:
-  the rest stay pending with a planned date.
-- Pending clips keep the Monday/Wednesday cadence from --start (default: tomorrow, America/New_York), and never a
-  date on or before the last recorded clip. A clip that moves is shifted with the later ones.
-- Before a post is created, Buffer is asked whether the same post already exists (channel, text and time). If it
-  does, the ledger records it as already there and nothing is posted.
-- The Asana clip tasks made by the tracking plan (ep<N>/clip<n> and their subtasks) get the new due dates, old -> new
-  shown in the dry run. A task in Scheduled or Posted, or completed, is never moved. Nothing is ever marked complete
-  here: a clip task closes only when a person (or record-url after verify) confirms the post is published.
+The idempotent top-up for clip posts (Hermes and other recurring runs). Safe to run again:
+- Posts recorded under clips[].links.buffer are never planned again. A post Buffer already holds (same channel, text
+  and time) is recorded in the ledger, not posted and not refused.
+- Each account is read live (plan cap, scheduled count). Free slots fill in clip order (clip_schedule.fill_in_order);
+  a clip goes out on every channel together or waits. A full plan is not an error.
+- A clip with a pending marker keeps the time its marker stored, so a forced rerun posts at the same instant.
+  Other pending clips keep the Monday/Wednesday cadence from --start (default: tomorrow, America/New_York).
+- Asana: only clips with nothing recorded and nothing pending before this run move. A clip scheduled in this run moves
+  to its post time (also after a later failure, from the ledger). A pending clip's planned date moves only with the
+  approval (the typed digest covers the Asana moves as well as the posts). Tasks in Scheduled, Posted or completed never
+  move. Nothing is marked complete.
+- An account that cannot be read does nothing: its clips stay pending, no date moves for them, and --post exits 2.
 
-Dry run is the default and writes nothing (it does read Buffer and Asana). --post needs a person at a terminal who types
-the confirmation digest for the posts it schedules. Exit codes: 0 done or dry run; 1 failed (something may have been
-created; the message says what); 2 refused (nothing was created).
+Dry run is the default and writes nothing (it reads Buffer and Asana, and shows the text, payloads and file details).
+
+--post needs a person at a terminal who types the confirmation digest, unless --unattended is given (see
+scripts/podcast_lib/unattended.py): then nothing is asked, and the run fails closed (refused entirely) on any check:
+promoted text only, Drive files owned by this account, exact file names, every platform within its limits, no pending
+marker, no --force, no ownership override, at most --max-posts posts. Every post is logged and summarised.
+
+Exit codes: 0 done or dry run; 1 failed (something may have been created: the message lists it, and the shared URLs
+are printed); 2 refused (nothing was created).
 """
 from __future__ import annotations
 
+import hashlib
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -27,25 +34,32 @@ from typing import Any, Optional
 
 import typer
 
-from scripts.podcast_lib import asana_client, asana_tracking as at
+from scripts.podcast_lib import asana_client
+from scripts.podcast_lib import asana_tracking as at
 from scripts.podcast_lib import buffer_client as bc
 from scripts.podcast_lib import buffer_publish as bp
 from scripts.podcast_lib import clip_schedule as cs
-from scripts.podcast_lib import drive_share, outbound
+from scripts.podcast_lib import clip_files, drive_share, outbound, unattended as ua
 from scripts.podcast_lib.clip_artifacts import handles_from_meta
 from scripts.podcast_lib.commands.publish_clip_socials import CHANNELS, plan_clip
 from scripts.podcast_lib.posting import load_metadata, metadata_path, render_clip_post
 from scripts.podcast_lib.release.timeutil import SHOW_ZONE
+from scripts.podcast_lib.yaml_io import load_mapping
 
 
 @dataclass
 class ClipWork:
     number: int
-    planned: list[bp.Planned]          # pending posts (not recorded) that pass the platform limits
+    planned: list[bp.Planned]                       # pending posts that pass the platform limits
     skipped: list[str]
     refs: dict[str, Any]
     recorded: dict[str, Any] = field(default_factory=dict)
-    scheduled: bool = False
+    markers: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def touched(self) -> bool:
+        """Something for this clip is on Buffer or may be (a recorded post or a pending marker) before this run."""
+        return bool(self.recorded or self.markers)
 
 
 def _ny_date(iso: str) -> date:
@@ -53,10 +67,12 @@ def _ny_date(iso: str) -> date:
 
 
 def clip_work(meta: dict[str, Any], episode: int, number: int, wanted: tuple[str, ...],
-              keys: tuple[str, ...]) -> ClipWork:
+              keys: tuple[str, ...], *, allow_foreign_owner: bool) -> ClipWork:
     clip = bp.clip_of(meta, number)
-    recorded = dict((clip.get("links") or {}).get("buffer") or {})
-    refs = {v: drive_share.clip_ref(episode, number, v) for v in wanted}
+    links = clip.get("links") or {}
+    recorded = dict(links.get("buffer") or {})
+    markers = dict(links.get("buffer_pending") or {})
+    refs = {v: drive_share.clip_ref(episode, number, v, allow_foreign_owner=allow_foreign_owner) for v in wanted}
     probed = {v: drive_share.video_info(refs[v]) for v in wanted}
     text = render_clip_post(meta, number)
     short = render_clip_post(meta, number, short=True)
@@ -65,12 +81,42 @@ def clip_work(meta: dict[str, Any], episode: int, number: int, wanted: tuple[str
     planned, skipped = plan_clip(clip=number, wanted=wanted, keys=keys, refs=refs, probed=probed, text=text,
                                  short_text=short, due="")
     return ClipWork(number=number, planned=[p for p in planned if p.record_key not in recorded], skipped=skipped,
-                    refs=refs, recorded=recorded)
+                    refs=refs, recorded=recorded, markers=markers)
+
+
+def _marker_due(work: ClipWork) -> Optional[datetime]:
+    """The time a pending marker stored. Several markers for one clip must agree, or the run refuses."""
+    dues = {m.get("due_at") for m in work.markers.values() if m.get("due_at")}
+    if len(dues) > 1:
+        raise bp.PublishRefused(f"clip {work.number}: its pending markers name different times {sorted(dues)}; "
+                                "check Buffer and fix the ledger by hand")
+    return datetime.fromisoformat(dues.pop()) if dues else None
 
 
 def recorded_dates(works: list[ClipWork]) -> Optional[date]:
-    days = [_ny_date(entry["due_at"]) for w in works for entry in w.recorded.values() if entry.get("due_at")]
+    days = [_ny_date(e["due_at"]) for w in works for e in w.recorded.values() if e.get("due_at")]
     return max(days) if days else None
+
+
+def plan_digest(posts_digest: str, moves: list[at.DueMove]) -> str:
+    """The digest the person types: the posts' digest plus every Asana date that will move."""
+    body = posts_digest + "|" + "|".join(f"{m.key}={m.new.isoformat()}" for m in sorted(moves, key=lambda m: m.key)
+                                         if m.action is not None)
+    return hashlib.sha256(body.encode()).hexdigest()[:8]
+
+
+def host_clip(episode: int, work: ClipWork, wanted: tuple[str, ...], shared: list[str], *,
+              unattended: bool = False) -> None:
+    """Host this clip's variants (once each) and point its planned posts at the public URLs. Each URL is kept in
+    `shared` so a failure can say which files became public."""
+    for v in wanted:
+        if not any(p.record_key.endswith(f"_{v}") for p in work.planned):
+            continue
+        url = drive_share.host_ref(work.refs[v], episode, approved_unattended=unattended)
+        shared.append(url)
+        for p in work.planned:
+            if p.record_key.endswith(f"_{v}"):
+                p.payload["assets"] = bc.linkedin_video_assets(url)
 
 
 def run(
@@ -81,23 +127,28 @@ def run(
     channels: str = typer.Option("", "--channels", help="Any of: linkedin_page, linkedin_profile, x, instagram, facebook."),
     force: bool = typer.Option(False, "--force", help="Rerun after a run that may have created a post (check Buffer first)."),
     no_asana: bool = typer.Option(False, "--no-asana", help="Do not read or move the Asana due dates."),
+    allow_foreign_owner: bool = typer.Option(False, "--allow-foreign-owner",
+                                             help="Use a Drive file this account does not own (not in unattended mode)."),
+    unattended: bool = typer.Option(False, "--unattended", help="No typed digest; fail closed on every check. Needs --post."),
+    max_posts: int = typer.Option(ua.DEFAULT_MAX_POSTS, "--max-posts", help="Unattended: most posts per run."),
     post: bool = typer.Option(False, "--post", help="Really schedule the free slots and move the Asana dates."),
 ) -> None:
+    if unattended and (not post or force or allow_foreign_owner):
+        typer.echo("refused: --unattended needs --post and never takes --force or --allow-foreign-owner", err=True)
+        raise typer.Exit(2)
     try:
         meta = load_metadata(episode)
         wanted = bp.parse_variants(variants)
         keys = bp.parse_channels(channels, CHANNELS)
-        today = datetime.now(SHOW_ZONE).date()
-        first = date.fromisoformat(start) if start else today + timedelta(days=1)
-        numbers = sorted(c["number"] for c in meta["clips"])
-        works = [clip_work(meta, episode, n, wanted, keys) for n in numbers]
+        first = date.fromisoformat(start) if start else datetime.now(SHOW_ZONE).date() + timedelta(days=1)
+        works = [clip_work(meta, episode, n, wanted, keys, allow_foreign_owner=allow_foreign_owner)
+                 for n in sorted(c["number"] for c in meta["clips"])]
     except (bp.PublishRefused, bc.BufferRefused, at.TrackingError, KeyError, ValueError, TypeError,
-            FileNotFoundError) as e:
+            FileNotFoundError, clip_files.ClipFileError) as e:
         typer.echo(f"refused: {e}", err=True)
         raise typer.Exit(2)
 
-    # Live Buffer state, per account: channels, plan cap and scheduled count. Read only. An account that cannot be
-    # read has no free slots, so its clips stay pending; a channel that is not connected is reported and left out.
+    # Live Buffer state, per account. Read only. An account that cannot be read has no free slots, so its clips wait.
     free: dict[str, int] = {}
     refused: dict[str, str] = {}
     chans_by_account: dict[str, dict[str, bc.Channel]] = {}
@@ -108,12 +159,11 @@ def run(
         except bp.PublishRefused as e:
             refused[account] = str(e)
             free[account] = 0
+            typer.echo(f"account {account}: refused, nothing is done for it: {bp.terminal_text(e)}", err=True)
             continue
         chans_by_account[account] = chans
         free[account] = cap.free
         typer.echo(f"account {account}: {cap.scheduled} of {cap.cap} scheduled, {cap.free} free")
-    for account, msg in refused.items():
-        typer.echo(f"account {account}: refused, its clips stay pending: {msg}", err=True)
     for w in works:
         kept = []
         for p in w.planned:
@@ -127,49 +177,66 @@ def run(
         w.planned = kept
 
     pending = [w for w in works if w.planned]
-    start_eff = cs.start_after(recorded_dates(works), first)
-    dates = cs.planned_clip_dates([w.number for w in pending], start=start_eff)
+    blocked = {w.number for w in pending if any(p.account in refused for p in w.planned)}
+    try:
+        fixed = {w.number: d for w in pending if (d := _marker_due(w)) is not None}
+    except bp.PublishRefused as e:
+        typer.echo(f"refused: {e}", err=True)
+        raise typer.Exit(2)
+    anchors = [d for d in [recorded_dates(works), *(f.date() for f in fixed.values())] if d]
+    start_eff = cs.start_after(max(anchors) if anchors else None, first)
+    cadence = [w.number for w in pending if w.number not in fixed]
+    dates = cs.planned_clip_dates(cadence, start=start_eff)
+    dt_of: dict[int, datetime] = dict(fixed)
+    for n in cadence:
+        dt_of[n] = at.local_instant(dates[n], time)
     clips = [(w.number, Counter(p.account for p in w.planned)) for w in pending]
     scheduled_nums, pending_nums = cs.fill_in_order(clips, free)
     by_number = {w.number: w for w in works}
-    for n in scheduled_nums:
-        by_number[n].scheduled = True
-
-    dt_of: dict[int, datetime] = {n: at.local_instant(dates[n], time) for n in dates}
     now = datetime.now(SHOW_ZONE)
     for n in scheduled_nums:
         if dt_of[n] <= now:
             typer.echo(f"refused: clip {n} is planned for {dt_of[n].isoformat()}, which is not in the future; "
                        "pass a later --start", err=True)
             raise typer.Exit(2)
-    for w in pending:
-        due_iso = dt_of[w.number].isoformat(timespec="seconds")
-        for p in w.planned:
-            p.payload["dueAt"] = due_iso
-    for w in works:
-        if w.skipped:
-            for s in w.skipped:
-                typer.echo(f"skipped {s}")
-
-    for n in scheduled_nums:
-        channels_now = ", ".join(sorted({p.channel_key for p in by_number[n].planned}))
-        typer.echo(f"clip {n}: schedule now for {dt_of[n].isoformat(timespec='minutes')} on {channels_now}")
+        for p in by_number[n].planned:
+            p.payload["dueAt"] = dt_of[n].isoformat(timespec="seconds")
     for n in pending_nums:
-        typer.echo(f"clip {n}: pending, planned for {dt_of[n].isoformat(timespec='minutes')} "
-                   "(waits for free slots on every account it needs)")
+        for p in by_number[n].planned:
+            p.payload["dueAt"] = dt_of[n].isoformat(timespec="seconds")
+    for w in works:
+        for s in w.skipped:
+            typer.echo(f"skipped {s}")
+
+    # Plan: what would be sent, and the file details, for every clip scheduled now.
+    for n in scheduled_nums:
+        w = by_number[n]
+        typer.echo(f"clip {n}: schedule now for {dt_of[n].isoformat(timespec='minutes')}")
+        bp.print_post_details({v: w.refs[v] for v in wanted if any(p.record_key.endswith(f"_{v}") for p in w.planned)})
+        for p in w.planned:
+            typer.echo(f"  {p.label} -> {bp.show(p.channel.name) if p.channel else p.channel_key} "
+                       f"(account {p.account}) at {p.payload['dueAt']}")
+        bp.print_payloads(w.planned)
+    for n in pending_nums:
+        why = "waits for free slots on every account it needs"
+        if n in blocked:
+            why = "waits: an account that cannot be read"
+        typer.echo(f"clip {n}: pending, planned for {dt_of[n].isoformat(timespec='minutes')} ({why})")
     if not pending:
         typer.echo("nothing to schedule: every clip is recorded or was skipped on every platform")
 
-    # Asana due dates: clip tasks this tool made. Read only unless --post.
+    # Asana: the moves. Clips untouched before this run; a clip needing an unreadable account never moves.
     moves: list[at.DueMove] = []
     if not no_asana and pending:
         try:
-            client = asana_client.AsanaClient(asana_client.load_token(), writes_enabled=post)
+            client = asana_client.AsanaClient(asana_client.load_token(), writes_enabled=False)
             remote = at.load_remote(client)
-            new_due = {k: dt_of[w.number] for w in pending for k in at.clip_keys_for(episode, w.number)}
+            new_due = {k: dt_of[w.number] for w in pending if not w.touched and w.number not in blocked
+                       and (not unattended or w.number in scheduled_nums)
+                       for k in at.clip_keys_for(episode, w.number)}
             moves = at.plan_due_moves(remote, new_due)
         except (at.TrackingError, asana_client.AsanaError, OSError, ValueError) as e:
-            typer.echo(f"asana: not read, no due dates moved ({e})", err=True)
+            typer.echo(f"asana: not read, no due dates moved ({bp.terminal_text(e)})", err=True)
             moves = []
         for m in moves:
             old = m.old.isoformat(timespec="minutes") if m.old else "none"
@@ -182,60 +249,100 @@ def run(
         typer.echo("dry run: nothing scheduled and no Asana date moved. Add --post to do it.")
         raise typer.Exit(2 if refused else 0)
 
-    # --post: schedule the free slots, one clip at a time, in order. A failure stops the run.
-    scheduled_work = [by_number[n] for n in scheduled_nums if by_number[n].planned]
-    if not scheduled_work:
-        typer.echo("nothing to schedule now (no free slots)")
-    else:
-        digest_refs = {f"clip{w.number}_{v}": w.refs[v] for w in scheduled_work for v in wanted
-                       if any(p.record_key.endswith(f"_{v}") for p in w.planned)}
-        s_planned = [p for w in scheduled_work for p in w.planned]
-        digest = bp.approval_digest(s_planned, digest_refs)
-        typer.echo(f"confirmation digest {digest} for {len(s_planned)} post(s) in clips "
-                   f"{', '.join(str(w.number) for w in scheduled_work)}")
+    # --- post ---
+    s_works = [by_number[n] for n in scheduled_nums if by_number[n].planned]
+    if unattended:
+        reasons: list[str] = []
+        for w in s_works:
+            reasons += ua.clip_reasons(meta=meta, episode=episode, clip=w.number,
+                                       variants={v: w.refs[v] for v in wanted}, skipped=w.skipped, markers=w.markers)
+        reasons += ua.cap_reasons(sum(len(w.planned) for w in s_works), max_posts)
+        if refused:
+            reasons += [f"account {a} cannot be read: {bp.terminal_text(m)}" for a, m in refused.items()]
+        if reasons:
+            typer.echo("refused, unattended (nothing was created): " + "; ".join(reasons), err=True)
+            raise typer.Exit(2)
+    s_planned = [p for w in s_works for p in w.planned]
+    digest_refs = {f"clip{w.number}_{v}": w.refs[v] for w in s_works for v in wanted
+                   if any(p.record_key.endswith(f"_{v}") for p in w.planned)}
+    posts_digest = bp.approval_digest(s_planned, digest_refs) if s_planned else "none"
+    digest = plan_digest(posts_digest, moves)
+    if not unattended:
+        typer.echo(f"confirmation digest {digest} for {len(s_planned)} post(s) and "
+                   f"{sum(1 for m in moves if m.action)} Asana date(s)")
         try:
             bp.require_typed_digest(digest)
-            outbound.require_approval(
-                f"scheduling clip posts for episode {episode} via Buffer (top-up; the clip files become public)")
-            handles = handles_from_meta(meta)
-            allowed = bp.link_allowlist(meta)
-            for w in scheduled_work:
-                host_clip(episode, w, wanted)
-                outcomes = bp.execute_accounts(
-                    gate=lambda: None, planned=w.planned, meta_path=metadata_path(episode),
-                    locate=bp.clip_locator(w.number), client_factory=lambda a: bc.BufferClient(bc.load_key(account=a)),
-                    handles=handles, allowed_links=allowed, force=force)
-                bp.report(outcomes)
-                if bp.exit_code(outcomes):
-                    typer.echo(f"stopped after clip {w.number}: fix the account named above, then rerun (posts already "
-                               "created are recorded and will not be posted again)", err=True)
-                    raise typer.Exit(bp.exit_code(outcomes))
+            bp._gate(lambda: outbound.require_approval(
+                f"scheduling clip posts for episode {episode} via Buffer (top-up; the clip files become public)"))
         except bp.PublishRefused as e:
             typer.echo(f"refused: {e}", err=True)
             raise typer.Exit(2)
-        except (bp.PublishFailed, drive_share.DriveError, bc.BufferError, ValueError) as e:
-            typer.echo(f"failed: {e}", err=True)
-            raise typer.Exit(1)
 
-    if moves and not no_asana:
+    code = 0
+    shared: list[str] = []
+    created: list[dict[str, Any]] = []
+    handles = handles_from_meta(meta)
+    allowed = bp.link_allowlist(meta)
+    for w in s_works:
+        try:
+            outcomes = bp.execute_accounts(
+                gate=lambda: None, planned=w.planned, meta_path=metadata_path(episode),
+                locate=bp.clip_locator(w.number), client_factory=lambda a: bc.BufferClient(bc.load_key(account=a)),
+                handles=handles, allowed_links=allowed,
+                before_writes=lambda w=w: host_clip(episode, w, wanted, shared, unattended=unattended),
+                force=force, record_existing=True)
+        except bp.PublishRefused as e:
+            typer.echo(f"refused: {bp.terminal_text(e)}", err=True)
+            code = 2
+            break
+        except (bp.PublishFailed, drive_share.DriveError, bc.BufferError, ValueError) as e:
+            typer.echo(f"failed: {bp.terminal_text(e)}", err=True)
+            code = 1
+            break
+        bp.report(outcomes)
+        by_key = {p.record_key: p for p in w.planned}
+        for o in outcomes:
+            for rk, post_id in (o.result.created if o.result else []):
+                p = by_key[rk]
+                created.append(ua.entry(episode=episode, clip=w.number, channel=p.channel.name, account=p.account,
+                                        due_at=p.payload["dueAt"], file=w.refs[rk.split("_")[-1]].name,
+                                        text=p.payload["text"], post_id=post_id))
+        if bp.exit_code(outcomes):
+            code = bp.exit_code(outcomes)
+            typer.echo(f"stopped after clip {w.number}: fix the account named above, then rerun (posts already "
+                       "created are recorded and will not be posted again)", err=True)
+            break
+
+    # Asana, after the posts: reconcile from the ledger, so a clip recorded before a later failure still moves.
+    asana_code = 0
+    if not no_asana and (created or moves):
         try:
             client = asana_client.AsanaClient(asana_client.load_token(), writes_enabled=True)
             remote = at.load_remote(client)
-            actions = [m.action for m in at.plan_due_moves(remote, {m.key: m.new for m in moves}) if m.action]
+            ledger = load_mapping(metadata_path(episode))
+            recorded_now = {w.number for w in s_works if (bp.clip_of(ledger, w.number).get("links") or {}).get("buffer")}
+            due_now = {k: dt_of[w.number] for w in s_works if not w.touched and w.number in recorded_now
+                       for k in at.clip_keys_for(episode, w.number)}
+            if not unattended:
+                due_now.update({m.key: m.new for m in moves if m.action is not None and m.key not in due_now})
+            actions = [m.action for m in at.plan_due_moves(remote, due_now) if m.action]
             counts = at.execute(client, [], actions, remote)
             typer.echo(f"asana: {counts.updated} due date(s) moved; no task was marked complete")
         except (at.TrackingError, asana_client.AsanaError, OSError, ValueError) as e:
-            typer.echo(f"failed: Asana due dates not moved ({e}); the Buffer posts above are unaffected", err=True)
-            raise typer.Exit(1)
-    typer.echo("done. Recorded under clips[].links.buffer; pending clips are planned, not posted.")
+            typer.echo(f"failed: Asana due dates not moved ({bp.terminal_text(e)}); the Buffer posts above are "
+                       "unaffected", err=True)
+            asana_code = 1
 
-
-def host_clip(episode: int, work: ClipWork, wanted: tuple[str, ...]) -> None:
-    """Host this clip's variants (once each) and point its planned posts at the public URLs."""
-    for v in wanted:
-        if not any(p.record_key.endswith(f"_{v}") for p in work.planned):
-            continue
-        url = drive_share.host_ref(work.refs[v], episode)
-        for p in work.planned:
-            if p.record_key.endswith(f"_{v}"):
-                p.payload["assets"] = bc.linkedin_video_assets(url)
+    if shared:
+        typer.echo("shared (public) URLs from this run: " + " ".join(shared))
+    if created:
+        for line in ua.summary_lines(created):
+            typer.echo(bp.terminal_text(line, limit=2000))
+    if unattended and created:
+        ua.log_entries(created)
+    if refused:
+        code = max(code, 2)
+    code = max(code, asana_code)
+    if code == 0:
+        typer.echo("done. Recorded under clips[].links.buffer; pending clips are planned, not posted.")
+    raise typer.Exit(code)

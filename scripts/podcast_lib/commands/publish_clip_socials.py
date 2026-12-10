@@ -28,7 +28,7 @@ import typer
 
 from scripts.podcast_lib import buffer_client as bc
 from scripts.podcast_lib import buffer_publish as bp
-from scripts.podcast_lib import clip_files, drive_share, outbound, platform_limits
+from scripts.podcast_lib import clip_files, drive_share, outbound, platform_limits, unattended as ua
 from scripts.podcast_lib.clip_artifacts import handles_from_meta
 from scripts.podcast_lib.posting import load_metadata, metadata_path, render_clip_post
 
@@ -84,15 +84,22 @@ def run(
     force: bool = typer.Option(False, "--force", help="Rerun after a run that may have created a post (check Buffer first)."),
     allow_fallback_account: bool = typer.Option(False, "--allow-fallback-account",
                                                 help="If the first gws account is refused, try the next one."),
+    allow_foreign_owner: bool = typer.Option(False, "--allow-foreign-owner",
+                                             help="Use a Drive file this account does not own (not in unattended mode)."),
+    unattended: bool = typer.Option(False, "--unattended", help="No typed digest; fail closed on every check. Needs --post."),
+    max_posts: int = typer.Option(ua.DEFAULT_MAX_POSTS, "--max-posts", help="Unattended: most posts per run."),
     post: bool = typer.Option(False, "--post", help="Really share publicly and schedule. Default: dry run."),
 ) -> None:
+    if unattended and (not post or force or allow_foreign_owner):
+        typer.echo("refused: --unattended needs --post and never takes --force or --allow-foreign-owner", err=True)
+        raise typer.Exit(2)
     try:
         meta = load_metadata(episode)
         info = bp.clip_of(meta, clip)
         due = bc.eastern_due_at(publish_at)
         wanted = bp.parse_variants(variants)
         keys = bp.parse_channels(channels, CHANNELS)
-        refs = {v: drive_share.clip_ref(episode, clip, v) for v in wanted}
+        refs = {v: drive_share.clip_ref(episode, clip, v, allow_foreign_owner=allow_foreign_owner) for v in wanted}
         probed = {v: drive_share.video_info(refs[v]) for v in wanted}
         text = render_clip_post(meta, clip)
         short_text = render_clip_post(meta, clip, short=True)
@@ -119,6 +126,18 @@ def run(
         typer.echo("refused: every platform was skipped for these clips (see the reasons above); nothing was created",
                    err=True)
         raise typer.Exit(2)
+    if unattended:
+        markers = dict((clip_entry(meta, clip).get("links") or {}).get("buffer_pending") or {})
+        unread = bp.dry_preview(planned)  # channels are read first: a channel that is not connected sends nothing
+        if unread:
+            typer.echo("refused, unattended (nothing was created): " + "; ".join(unread), err=True)
+            raise typer.Exit(2)
+        planned = [p for p in planned if p.channel is not None]
+        reasons = ua.clip_reasons(meta=meta, episode=episode, clip=clip, variants=refs, skipped=skipped, markers=markers)
+        reasons += ua.cap_reasons(len(planned), max_posts)
+        if reasons:
+            typer.echo("refused, unattended (nothing was created): " + "; ".join(reasons), err=True)
+            raise typer.Exit(2)
 
     typer.echo(f"Clip {clip} of episode {episode} ({bp.show(str(info.get('overlay_text', '')))!r}) on "
                f"{', '.join(keys)}")
@@ -143,7 +162,8 @@ def run(
     def host_files() -> None:
         for v, ref in refs.items():
             try:
-                url = drive_share.host_ref(ref, episode, allow_fallback=allow_fallback_account)
+                url = drive_share.host_ref(ref, episode, allow_fallback=allow_fallback_account,
+                                           approved_unattended=unattended)
             except drive_share.HostedButUnplayable as e:
                 shared.append(e.url)
                 raise
@@ -152,11 +172,16 @@ def run(
                 if p.record_key.endswith(f"_{v}"):
                     p.payload["assets"] = bc.linkedin_video_assets(url)
 
+    def approve() -> None:
+        if not unattended:
+            bp.require_typed_digest(digest)
+            bp._gate(lambda: outbound.require_approval(
+                f"publishing clip {clip} of episode {episode} to social channels via Buffer (files become public on Drive)"))
+
     try:
-        bp.require_typed_digest(digest)
+        approve()
         outcomes = bp.execute_accounts(
-            gate=lambda: outbound.require_approval(
-                f"publishing clip {clip} of episode {episode} to social channels via Buffer (files become public on Drive)"),
+            gate=lambda: None,
             planned=planned, meta_path=metadata_path(episode), locate=bp.clip_locator(clip),
             client_factory=lambda account: bc.BufferClient(bc.load_key(account=account)),
             handles=handles, allowed_links=allowed, before_writes=host_files, force=force)
@@ -172,8 +197,22 @@ def run(
         raise typer.Exit(1)
     bp.report(outcomes)
     code = bp.exit_code(outcomes)
+    if unattended:
+        by_key = {p.record_key: p for p in planned}
+        made = [ua.entry(episode=episode, clip=clip, channel=by_key[rk].channel.name, account=by_key[rk].account,
+                         due_at=by_key[rk].payload["dueAt"], file=refs[rk.split("_")[-1]].name,
+                         text=by_key[rk].payload["text"], post_id=pid)
+                for o in outcomes for rk, pid in (o.result.created if o.result else [])]
+        for line in ua.summary_lines(made):
+            typer.echo(bp.terminal_text(line, limit=2000))
+        if made:
+            ua.log_entries(made)
     if code and shared:
         typer.echo(drive_share.hint_after_failure(shared), err=True)
     if code:
         raise typer.Exit(code)
     typer.echo("scheduled. Recorded under clips[].links.buffer.")
+
+
+def clip_entry(meta: dict, number: int) -> dict:
+    return bp.clip_of(meta, number)

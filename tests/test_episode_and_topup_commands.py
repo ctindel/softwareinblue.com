@@ -216,8 +216,9 @@ def test_a_rerun_plans_nothing_recorded_and_never_posts_twice(three_clips):
     assert after == before
 
 
-def test_a_post_already_in_buffer_is_refused_not_duplicated(three_clips):
-    """Why: if Buffer already holds the same clip post (say a run that timed out), the top-up must not post it again."""
+def test_a_post_already_in_buffer_is_recorded_not_posted_again(three_clips):
+    """Why: if Buffer already holds the same clip post (say a run that timed out), the top-up records it and does not
+    post it again. The rest of the clip still goes out."""
     three_clips.fake_b.scheduled(5, due="2030-06-01T09:00:00-04:00")
     person(three_clips)
     from scripts.podcast_lib.posting import render_clip_post
@@ -226,9 +227,9 @@ def test_a_post_already_in_buffer_is_refused_not_duplicated(three_clips):
     three_clips.fake_b.posts.append({"id": "already1", "channelId": CH_X, "text": short,
                                      "dueAt": "2031-01-06T12:00:00+00:00", "status": "scheduled", "assets": []})
     r = run(*TOPUP, "--post")
-    assert r.exit_code == 1, r.output  # account a made clip 1's four posts; account b refused its X post as a duplicate
-    assert "a post with the same channel, text and time already exists" in r.output
-    assert all(p["text"] != short for p in three_clips.fake_b.tool_calls("create_post"))
+    assert r.exit_code == 0, r.output
+    assert yaml_of(three_clips)["clips"][0]["links"]["buffer"]["b_x_V"]["post_id"] == "already1"
+    assert all(p["text"] != short or p["dueAt"] != "2031-01-06T07:00:00-05:00" for p in three_clips.fake_b.tool_calls("create_post"))
 
 
 def test_the_top_up_never_marks_an_asana_task_complete(three_clips):
