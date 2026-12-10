@@ -36,7 +36,7 @@ Fixed formats are kept exactly. Only the parts marked *episode-specific* are wri
 
 ### 3. LinkedIn clip post
 
-The VA posts the same clip text to YouTube, TikTok and LinkedIn (VA sheet column "YouTube / TikTok / LinkedIn Text"). So a LinkedIn clip post is format 2's description, unchanged, with the clip video attached. Posted Mon/Wed through Buffer (`sib-publish-clips`), tracked in Asana (`sib-asana-tracking`).
+The VA posts the same clip text to YouTube, TikTok and LinkedIn (VA sheet column "YouTube / TikTok / LinkedIn Text"). So a LinkedIn clip post is format 2's description, unchanged, with the clip video attached. Posted Mon/Wed through Buffer (`sib-publish-clips`), tracked in Asana (`sib-asana-tracking`). X gets the short `clip_twitter` text instead (`render_clip_post(..., short=True)`): X counts it in weighted characters, 280 at most, and Instagram captions are at most 2200 characters. A text over a platform's limit is skipped for that platform, not shortened by the tool, so the copy is the one to fix.
 
 ### 4. LinkedIn full episode, SIB showcase page
 

@@ -137,7 +137,8 @@ def hermetic_secrets_and_paths(request: pytest.FixtureRequest, monkeypatch: pyte
                                tmp_path: Path) -> None:
     """No test reads a real key, writes a real ledger or log, or starts a real process.
 
-    - BUFFER_API_KEY, ASANA_PAT and SIB_RELEASE_CHILD are removed from the environment for every test.
+    - Every Buffer key name (both accounts, and the legacy one), ASANA_PAT and SIB_RELEASE_CHILD are removed from
+      the environment for every test.
     - The Drive ledger, the Buffer and Asana .env paths, the Asana write log and the grants directory point into
       tmp_path, so even a leak cannot touch ~/.config or ~/.cache.
     - HOME points into tmp_path, so ~/.cache and ~/.config resolve there.
@@ -148,7 +149,9 @@ def hermetic_secrets_and_paths(request: pytest.FixtureRequest, monkeypatch: pyte
 
     from scripts.podcast_lib import asana_client, buffer_client, drive_share
 
-    for name in ("BUFFER_API_KEY", "ASANA_PAT", "SIB_RELEASE_CHILD", "SIB_UNATTENDED"):
+    from scripts.podcast_lib.secrets_env import BUFFER_KEY_NAMES
+
+    for name in (*BUFFER_KEY_NAMES, "ASANA_PAT", "SIB_RELEASE_CHILD", "SIB_UNATTENDED"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(drive_share, "LEDGER_PATH", tmp_path / "guard-cfg" / "shares.json")
     monkeypatch.setattr(buffer_client, "ENV_PATH", tmp_path / "guard.env")

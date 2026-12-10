@@ -72,7 +72,7 @@ podcast release EPISODE ...    # end-to-end release engine; see the sib-release-
 podcast publish-episode-spotify EPISODE [--video PATH] [--cover PATH] [--publish-at ISO] [--test-login]
 podcast publish-episode-youtube EPISODE [--video PATH] [--video-root DIR] [--thumbnail PATH] [--visibility public|unlisted|private] [--publish-at ISO] [--upload]   # dry run unless --upload; --video-root (or SIB_VIDEO_ROOT) admits one folder outside episodes/ for a Final .mp4/.mov
 podcast publish-clip-youtube    EPISODE CLIP --publish-at ISO [--privacy P] [--post]   # dry run unless --post (Buffer, YouTube Short)
-podcast publish-clip-socials    EPISODE CLIP --publish-at ISO [--variants V,H] [--post] # dry run unless --post (Buffer, LinkedIn)
+podcast publish-clip-socials    EPISODE CLIP --publish-at ISO [--variants V,H] [--post] # dry run unless --post (Buffer: LinkedIn, X, Instagram)
 python3 -m scripts.podcast_lib.drive_share plan|share|unshare|probe ...     # Drive hosting; share needs --share
 
 # Clips, copy, thumbnails, and episode text (see "Clip and copy pipeline" below):
@@ -308,7 +308,7 @@ Spotify. Every thumbnail and cover uses the blue highlight, never red.
 | Step | Command | What it does |
 |------|---------|--------------|
 | B1 | `publish-clip-youtube <N> <CLIP> --publish-at ISO` | Buffer posts the vertical clip (`SIB_E<N>_clip<I>V.mov`, hosted on Drive) as a YouTube Short (≤ 3 min, categoryId 22 unless the YAML says otherwise, not made for kids). |
-| B2 | `publish-clip-socials <N> <CLIP> --publish-at ISO [--variants V,H]` | Each clip variant (`…V.mov` and `…H.mov`) → a LinkedIn video post on the page and on Chad's profile. Which variant goes where is not decided yet; the default posts both. |
+| B2 | `publish-clip-socials <N> <CLIP> --publish-at ISO [--variants V,H]` | Each clip variant (`…V.mov` and `…H.mov`) → a video post on each connected social channel: LinkedIn page and Chad's profile (Buffer account a), X and Instagram (account b), Facebook once connected. A variant that breaks a platform's length, size, aspect or text limit is skipped for that platform with the reason (`scripts/podcast_lib/platform_limits.py`). |
 
 B1 and B2 can run on different `--publish-at` dates — e.g. YT Shorts
 Monday, social cross-post Wednesday — or both at the same time. Each
@@ -323,17 +323,20 @@ half a year.
 
 Before any `publish-*` command will work:
 
-1. **Buffer key and channels** (clips B1/B2): `BUFFER_API_KEY` in
-   `scripts/podcast_lib/.env` (see `.env.example`). The channels must be connected in Buffer:
-   YouTube `softwareinblue`, LinkedIn page `softwareinblue`, and the LinkedIn personal profile
-   for Chad. Channels are matched by service, type and name, never by a hard-coded id; a
-   missing or ambiguous channel is an error that names it. Check with
-   `python3 -m scripts.smoke_buffer_readonly --run` (two read-only calls, prints names only).
+1. **Buffer keys and channels** (clips B1/B2): two accounts, one key each, in
+   `scripts/podcast_lib/.env` (see `.env.example`). Account a: `CHAD_TINDEL_NET_BUFFER_API_KEY`
+   (`BUFFER_API_KEY` is a legacy fallback). Account b: `CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY`.
+   Account a's channels must be connected in Buffer: YouTube `softwareinblue`, LinkedIn page
+   `softwareinblue`, and the LinkedIn personal profile for Chad. Account b's: X `softwareinblue` and
+   Instagram `softwareinblue`. Facebook (account b) is optional: when it is not connected the run
+   says "not connected" and carries on. Channels are matched by service, type and name, never by a
+   hard-coded id; a missing required or ambiguous channel refuses that account and names it. Check
+   with `python3 -m scripts.smoke_buffer_readonly --run` (two read-only calls on account a, prints names only).
 2. **Drive hosting** (clips B1/B2 only): the `gws` CLI; the account chain is `SIB_DRIVE_GWS_CONFIGS` (default gmail, then elastic; the next one only with `--allow-fallback-account`)
    (`~/.config/gws-elastic-ctindel`) must be signed in. Clip files go to the `Software_in_Blue`
    folder, owned by ctindel@elastic.co, under `Episode<NN>/`. Sharing makes a file public for good.
 3. **`.env` populated**: copy `scripts/podcast_lib/.env.example` →
-   `scripts/podcast_lib/.env` and fill `BUFFER_API_KEY`, `SPOTIFY_EMAIL`, `SPOTIFY_PASSWORD`.
+   `scripts/podcast_lib/.env` and fill the two Buffer keys, `SPOTIFY_EMAIL`, `SPOTIFY_PASSWORD`.
 4. **Spotify profile logged in** (Spotify only): the uploader uses cloakbrowser and the saved profile
    `~/.cloak-profiles/spotify-creators`. Check with
    `python3 podcast.py publish-episode-spotify <N> --test-login` (headless); if it says the profile is not
@@ -368,6 +371,13 @@ It uses its own browser profile at `~/.config/sib-youtube/profile` (0700).
 gate, the channels, whether the YAML already holds an id, the scheduled-post cap, and
 duplicates. An id is written to the YAML only after Buffer returns one, and an existing id is
 never overwritten. The key never leaves the process.
+
+Each Buffer account is a separate client with its own key, plan cap and channels. `publish-clip-socials`
+runs them one after the other (`buffer_publish.execute_accounts`): a refusal or failure on one account is
+reported and the other still runs. Ledger keys are per channel and variant: account a keeps the names
+recorded before (`linkedin_page_V`), account b is prefixed (`b_x_V`), and each entry records its account.
+A rerun skips every recorded post on both accounts; a pending marker stops only the account it belongs to.
+`drive_share` checks scheduled posts on both accounts before it unshares a file.
 
 `scripts/podcast_lib/drive_share.py` hosts clip files. `plan` lists what would be uploaded and
 made public (dry run). `share EPISODE --clips N --variants V,H --share` uploads and makes them

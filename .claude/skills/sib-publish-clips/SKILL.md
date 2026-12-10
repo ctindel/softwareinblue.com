@@ -1,6 +1,6 @@
 ---
 name: sib-publish-clips
-description: SIB sub-workflow: publish cut clips of an episode through Buffer (YouTube Shorts and LinkedIn), hosting the clip files on Drive. Use when the editor has delivered clip files and the user wants clips scheduled or posted.
+description: SIB sub-workflow: publish cut clips of an episode through Buffer (YouTube Shorts, LinkedIn, X and Instagram across two Buffer accounts), hosting the clip files on Drive. Use when the editor has delivered clip files and the user wants clips scheduled or posted.
 ---
 
 # sib-publish-clips
@@ -27,9 +27,11 @@ python3 -m scripts.podcast_lib.drive_share plan <EPISODE> --clips <CLIP>
 - **Account chain.** `SIB_DRIVE_GWS_CONFIGS` is a comma list of gws config dir names under `~/.config`, default `gws-gmail-ctindel,gws-elastic-ctindel`. The first account shares. The approval names it. A 403 from it stops the run unless the person passes `--allow-fallback-account`, which then tries the next account and prints which one did it.
 - **Unshare.** `drive_share unshare <FILE_ID>` refuses while scheduled Buffer posts use the file, and when Buffer cannot be asked, unless `--i-know`. With no recorded permission id it removes each anyone-permission with the account that lists it. `drive_share sweep` lists ledger entries whose Buffer posts are all published (dry run; `--apply` unshares them).
 - The YouTube Short is only a vertical or square V file of 3 minutes or less. Every H file is a regular video. A file over 15 minutes is refused.
-- Each `--variants` entry is its own LinkedIn post on each channel. Whether LinkedIn and YouTube get both variants is not decided; the default posts both.
-- Posts are recorded under `clips[].links.buffer`. A clip already recorded is skipped with a notice (`skipped ...: already recorded`), never posted twice. `--force` reruns after a run that may have created a post; check Buffer first.
-- Options: `--channels linkedin_page,linkedin_profile` narrows the channels, `--variants V` or `--variants H` narrows the variants, and `--variant V|H --privacy public` are the YouTube options.
+- **Two Buffer accounts.** Account a (`CHAD_TINDEL_NET_BUFFER_API_KEY`) has the LinkedIn page, the LinkedIn profile and YouTube. Account b (`CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY`) has X and Instagram; Facebook is reported as "not connected" until it is added in Buffer. `publish-clip-socials` posts to all of them; `publish-clip-youtube` posts to account a only. Each account has its own plan cap and is run on its own: a refusal or failure on one is reported and the other still runs.
+- **Per-platform limits, checked before anything is shared.** A variant that breaks one platform's limit is skipped for that platform only, with the reason printed (for example `skipped X clip 1 V: 1300 s is over X's 1200 s limit`). Limits and their sources are in `scripts/podcast_lib/platform_limits.py`: X video 20 min and 512 MB, X text 280 weighted characters; Instagram Reel 3 s to 15 min, 300 MB, caption 2200 characters; Facebook Reel 3 to 90 s and 9:16; LinkedIn 3 s to 30 min. The X video aspect, Facebook file size and LinkedIn aspect were not confirmed in the docs and are not enforced.
+- **Variants.** Each `--variants` entry is its own video post on each connected channel. X uses its short (`clip_twitter`) text; the rest use the long text. A horizontal (H) clip is not a Facebook Reel, so it is skipped there.
+- Posts are recorded under `clips[].links.buffer`, one key per channel and variant (`linkedin_page_V`, and `b_x_V`, `b_instagram_H` for account b), each with its account. A post already recorded is skipped with a notice (`skipped ...: already recorded`), never posted twice, on either account. `--force` reruns after a run that may have created a post on one account; check Buffer for that account first. The other account is not posted again.
+- Options: `--channels linkedin_page,linkedin_profile,x,instagram,facebook` narrows the channels, `--variants V` or `--variants H` narrows the variants, and `--variant V|H --privacy public` are the YouTube options.
 
 ## Checking a shared link
 
@@ -43,7 +45,7 @@ Only the `drive.usercontent.google.com` form is used. `drive.google.com/uc` retu
 
 ## Exit codes
 
-0 = posted/scheduled, or a dry run. 2 = refused (nothing created; the message says why, including a missing person at the terminal). 1 = failed; relay the output verbatim and stop. Needs `BUFFER_API_KEY` in `scripts/podcast_lib/.env`, a gws config in the chain signed in (the gmail one by default), and the channels connected in Buffer.
+0 = posted/scheduled, or a dry run with every account readable. 2 = refused (nothing created; the message says why, including a missing person at the terminal; a dry run where an account cannot be read also exits 2). 1 = failed, or something was created on one account while another was refused or failed: relay the per-account lines (`account a: done`, `account b: failed`) verbatim and stop. Needs `CHAD_TINDEL_NET_BUFFER_API_KEY` (account a; `BUFFER_API_KEY` is a legacy fallback) and `CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY` (account b) in `scripts/podcast_lib/.env`, a gws config in the chain signed in (the gmail one by default), and the channels connected in Buffer.
 
 ## Next step
 

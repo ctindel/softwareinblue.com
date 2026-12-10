@@ -33,7 +33,16 @@ from scripts.podcast_lib.secrets_env import read_env_file
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ENV_PATH = REPO_ROOT / "scripts" / "podcast_lib" / ".env"
-KEY_NAME = "BUFFER_API_KEY"
+# Two Buffer accounts. Each account's key names, in the order they are read. Account a's legacy name is a fallback
+# only (kept for whatever still reads BUFFER_API_KEY, e.g. the Hermes deployment's own .env); new setups use the
+# first name. Account b is the softwareinblue.com login (X and Instagram).
+LEGACY_KEY_NAME = "BUFFER_API_KEY"
+ACCOUNT_KEYS: dict[str, tuple[str, ...]] = {
+    "a": ("CHAD_TINDEL_NET_BUFFER_API_KEY", LEGACY_KEY_NAME),
+    "b": ("CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY",),
+}
+ACCOUNTS = tuple(ACCOUNT_KEYS)
+KEY_NAMES = frozenset(name for names in ACCOUNT_KEYS.values() for name in names)
 PROFILE_ENV = "SIB_BUFFER_LINKEDIN_PROFILE"
 DEFAULT_PROFILE_NAME = "ctindel"  # the personal LinkedIn profile's name in Buffer (exact match)
 MCP_URL = "https://mcp.buffer.com/mcp"
@@ -85,19 +94,31 @@ class OutcomeUnknown(BufferError):
     Look with list_posts before trying again."""
 
 
-def load_key(env_path: Optional[Path] = None) -> str:
-    """BUFFER_API_KEY from the process environment (an explicit export), else from the .env file. Never printed.
-    The path is read at call time, so a test that patches ENV_PATH is honoured."""
+def key_names(account: str) -> tuple[str, ...]:
+    if account not in ACCOUNT_KEYS:
+        raise BufferError(f"unknown Buffer account {account!r}; use one of {', '.join(ACCOUNTS)}")
+    return ACCOUNT_KEYS[account]
+
+
+def load_key(env_path: Optional[Path] = None, account: str = "a") -> str:
+    """The account's key from the process environment (an explicit export), else from the .env file. Never printed.
+    The first of the account's names that has a value wins. The path is read at call time, so a test that patches
+    ENV_PATH is honoured."""
+    names = key_names(account)
     env_path = ENV_PATH if env_path is None else env_path
-    value = os.environ.get(KEY_NAME, "").strip()
-    if not value:
-        try:
-            value = (read_env_file(env_path).get(KEY_NAME) or "").strip()
-        except OSError as e:
-            raise BufferError(f"{env_path.name} is unsafe to read ({e}); it must be a 0600 file you own") from None
-    if not value:
-        raise BufferError(f"{KEY_NAME} is not set in scripts/podcast_lib/.env")
-    return value
+    for name in names:
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value
+    try:
+        from_file = read_env_file(env_path)
+    except OSError as e:
+        raise BufferError(f"{env_path.name} is unsafe to read ({e}); it must be a 0600 file you own") from None
+    for name in names:
+        value = (from_file.get(name) or "").strip()
+        if value:
+            return value
+    raise BufferError(f"{' or '.join(names)} is not set in scripts/podcast_lib/.env (Buffer account {account})")
 
 
 def _scrub(text: str, key: Optional[str]) -> str:
@@ -482,6 +503,8 @@ class ChannelSpec:
     service: str
     type_: Optional[str]
     matches: Callable[[Channel], bool]
+    account: str = "a"
+    required: bool = True  # an optional channel that is not connected is reported as such, never an error
 
 
 def linkedin_profile_name() -> str:
@@ -497,25 +520,59 @@ def _exact_name(name_fn: Callable[[], str]) -> Callable[[Channel], bool]:
     return lambda c: c.name.strip() == name_fn()
 
 
+def _any(_: Channel) -> bool:
+    return True
+
+
 CHANNEL_SPECS: tuple[ChannelSpec, ...] = (
     ChannelSpec("youtube", "YouTube channel softwareinblue", "youtube", None, _named("softwareinblue")),
     ChannelSpec("linkedin_page", "LinkedIn page softwareinblue", "linkedin", "page", _named("softwareinblue")),
     ChannelSpec("linkedin_profile", "LinkedIn profile", "linkedin", "profile", _exact_name(linkedin_profile_name)),
+    # Account b. Live listing 2026-12-10: instagram (business) and twitter (profile), both named softwareinblue.
+    ChannelSpec("x", "X profile softwareinblue", "twitter", None, _named("softwareinblue"), account="b"),
+    ChannelSpec("instagram", "Instagram softwareinblue", "instagram", None, _named("softwareinblue"), account="b"),
+    # Not connected yet (the Facebook page is added to account b later): missing is reported, not an error.
+    ChannelSpec("facebook", "Facebook page", "facebook", "page", _any, account="b", required=False),
 )
+CHANNEL_KEYS: tuple[str, ...] = tuple(s.key for s in CHANNEL_SPECS)
+
+
+def account_of(channel_key: str) -> str:
+    """The Buffer account a channel belongs to. Unknown channel is an error, never a default."""
+    for spec in CHANNEL_SPECS:
+        if spec.key == channel_key:
+            return spec.account
+    raise BufferError(f"unknown channel {channel_key!r}")
+
+
+def record_key(channel_key: str, variant: str) -> str:
+    """The ledger key of one clip post under clips[].links.buffer. Account a keeps the names recorded before the
+    second account existed (linkedin_page_V); account b is prefixed (b_x_V), so the same channel key can never
+    collide across accounts."""
+    account = account_of(channel_key)
+    prefix = "" if account == "a" else f"{account}_"
+    return f"{prefix}{channel_key}_{variant}"
 
 
 def resolve_org(client: BufferClient) -> tuple[str, dict[str, Any]]:
-    """The one organization on the account, with its plan limits. Two organizations is refused as ambiguous."""
+    """The one organization on the account, with its plan limits. Two organizations is refused as ambiguous.
+    The id field is `organizationId` on account b's live answer and `id` in the fakes: both are read."""
     acct = client.get_account()
     orgs = acct.get("organizations") or []
     if len(orgs) != 1:
         raise ChannelError(f"expected exactly one Buffer organization, found {len(orgs)}")
-    return orgs[0]["id"], orgs[0]
+    org = orgs[0]
+    org_id = org.get("organizationId") or org.get("id")
+    if not org_id:
+        raise ChannelError("the Buffer organization has no id in the account answer")
+    return org_id, org
 
 
 def resolve_channels(client: BufferClient, org_id: str,
                      keys: Optional[tuple[str, ...]] = None) -> dict[str, Channel]:
-    """Match each wanted channel by service, type and name. Missing or ambiguous is an error naming the channel."""
+    """Match each wanted channel by service, type and name. A missing required channel or an ambiguous match is an
+    error naming the channel. A missing optional channel is left out of the result: the caller reports it as
+    not connected (see not_connected)."""
     channels = client.list_channels(org_id)
     out: dict[str, Channel] = {}
     for spec in CHANNEL_SPECS:
@@ -524,6 +581,8 @@ def resolve_channels(client: BufferClient, org_id: str,
         found = [c for c in channels if c.service == spec.service
                  and (spec.type_ is None or c.type == spec.type_) and spec.matches(c)]
         if not found:
+            if not spec.required:
+                continue
             hint = f" (exact name {linkedin_profile_name()!r})" if spec.key == "linkedin_profile" else ""
             raise ChannelError(f"{spec.label}{hint} is not connected in Buffer (service {spec.service}); connect it "
                                "at publish.buffer.com and try again")

@@ -592,13 +592,23 @@ def _parse_variants(text: str) -> list[str]:
     return out
 
 
+def _posts_on_every_account(statuses: list[str]) -> list[dict]:
+    """Posts with these statuses on every Buffer account. A Drive file may be scheduled on either account, so a
+    missing key or an unreadable account raises BufferError: the caller must not guess that nothing uses the file."""
+    posts: list[dict] = []
+    for account in bc.ACCOUNTS:
+        with bc.BufferClient(bc.load_key(account=account)) as client:
+            org_id, _ = bc.resolve_org(client)
+            posts += client.list_posts(org_id, status=statuses)
+    return posts
+
+
 def _scheduled_refs(file_id: str) -> Optional[list[str]]:
-    """Ids of scheduled Buffer posts whose media is this file's direct URL. None when Buffer could not be asked."""
+    """Ids of scheduled Buffer posts (either account) whose media is this file's direct URL. None when Buffer could
+    not be asked."""
     url = direct_url(file_id)
     try:
-        with bc.BufferClient(bc.load_key()) as client:
-            org_id, _ = bc.resolve_org(client)
-            posts = client.list_posts(org_id, status=["scheduled"])
+        posts = _posts_on_every_account(["scheduled"])
     except bc.BufferError as e:
         print(f"warning: could not check Buffer for scheduled posts ({redact(str(e))})", file=sys.stderr)
         return None
@@ -614,10 +624,8 @@ def sweep(*, apply: bool = False) -> list[str]:
         print("ledger is empty; nothing to sweep")
         return []
     try:
-        with bc.BufferClient(bc.load_key()) as client:
-            org_id, _ = bc.resolve_org(client)
-            sent = client.list_posts(org_id, status=["sent"])
-            scheduled = client.list_posts(org_id, status=["scheduled"])
+        sent = _posts_on_every_account(["sent"])
+        scheduled = _posts_on_every_account(["scheduled"])
     except bc.BufferError as e:
         raise DriveError(f"could not ask Buffer which posts use these files: {redact(str(e))}") from None
     candidates: list[str] = []

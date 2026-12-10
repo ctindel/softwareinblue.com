@@ -28,6 +28,19 @@ CHANNELS = [
 ]
 
 
+# Account b (softwareinblue.com login): X and Instagram, as listed live on 2026-12-10. Facebook is not connected.
+ORG_B = "65b9457bf5c1ac6d38341f0b"
+CH_X = "65b945d33769a83b9642f0a1"
+CH_IG = "65b945d33769a83b9642f0a2"
+KEY_B = "bfr-test-KEYB-0123456789abcdef"
+CHANNELS_B = [
+    {"id": CH_X, "name": "softwareinblue", "displayName": "softwareinblue", "service": "twitter",
+     "type": "profile", "isDisconnected": False, "isLocked": False},
+    {"id": CH_IG, "name": "softwareinblue", "displayName": "softwareinblue", "service": "instagram",
+     "type": "business", "isDisconnected": False, "isLocked": False},
+]
+
+
 class FakeBuffer:
     """Routes MCP tools/call to Python callables. Records every call. Scripts 429s and errors per tool.
 
