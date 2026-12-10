@@ -20,43 +20,45 @@ Every clip, both ratios, carries the same frame. Derived from the owner's Episod
 Shared elements, visible for the whole clip:
 
 - **Background:** solid cornflower blue `#6495ED`.
-- **Handle `@softwareinblue`:** black text (as in the Ep 45 reference) in the same condensed display font, centered horizontally and vertically centered in the blue band between the top of the frame and the top edge of the video (band y 0 to 0.127, so center at y 0.0635 in both ratios), height about 0.05 of frame height, so about 0.0385 of blue above and below it; it never touches the video edge. Always visible, never covered by overlays.
+- **Handle `@softwareinblue`:** black text (as in the Ep 45 reference) in the same condensed display font, centered horizontally and vertically centered in the blue band between the top of the frame and the top edge of the video rectangle (V: band Y 0 to 270, center Y 135, y 0.0703; H: band Y 0 to 112, center Y 56, y 0.052), height about 0.05 of frame height, so equal blue above and below it; it never touches the video edge. Always visible, never covered by overlays.
 - **Speaker video:** a framed rectangle on the blue, from the active speaker's feed (switches per V-14).
 - **Speaker-name tab (owner rule, replaces the Ep 45 reference style):** the speaker's name (guest or host, e.g. "Chad Tindel") in the Futurama font, white, on a cornflower-blue `#6495ED` box laid over the lower-left corner of that speaker's video. Same tab for hosts and guests; it follows the active speaker. Font files: `design/fonts/Futurama-*.ttf` in the repo (Bold or SemiBold for legibility), originals in `/Users/ctindel/Documents/Business/Software_in_Blue/Fonts/Futurama/T12644-TT`. The box sits on the video's left edge and bottom edge. **It is sized from the measured text, not a fixed box:** measure the name's rendered width and height in Futurama at the chosen size (Text+ bounding box or a font-metrics call), then box width = text width + 2 x padding and box height = text height + 2 x padding, padding about 0.012 of frame height (at least 0.01), so the name always fits inside with margin. The widths in the tables below are examples for "Chad Tindel" only. Test with a long name (for example a 20+ character guest name such as "Christopher Montgomery-Smith") and confirm it still fits and the box stays inside the video. Font size is about 1.4x the Ep 45 reference (owner): text height (ascender to baseline) about 0.06 of frame height in 16:9 and about 0.043 in 9:16 (reference measured about 0.044 and 0.031; estimates from the frames, check visually in the first build and adjust to keep the 1.4x). White on `#6495ED` is about 3:1, under V-10's 4.5:1 caption rule; a name tab is not a caption, but use the Bold weight at a size readable on a phone (see open question 1).
 - **Hook card must never overlap the name tab.** The y ranges below are disjoint, with at least 0.02 of frame height of gap between the card's bottom edge and the tab's top edge; if a longer name makes the tab taller or wider into the card, shrink or move the card up, never the other way around.
 - **Hook card:** white box, black bold text, one phrase in red (`#E8290B` or similar), at most 8 words (V-03), on screen from 1 s (V-05). Shown for the first part of the clip (about 3-6 s), then removed so it does not cover the speaker.
 - **Captions (owner, V-30):** word-by-word karaoke (V-10, V-11): white text with a 4-6 px dark stroke at 1080 wide, the spoken word in yellow, 1-3 words at a time (default 3), 2 lines at most, bold sans-serif about 64-72 px at 1080 wide (our choice, no source gives sizes), synced within about 150 ms of the spoken word. Captions go **inside the video rectangle, in its lower third, never in the blue border**. On the 1080x1920 canvas the caption block's **bottom edge is at or above Y 1248** and its X range is the core **60 to 885**, so the right 192 px stay clear of the platform button column. On 16:9, captions sit in the lower third of the video rectangle with a 48 px margin to its edges.
 
-**16:9 (1920x1080, 1600x900 reference proportions):**
+**One H number (decision).** The video rectangle for 16:9 is **1520x855** (the size the clip builder actually built), centered in the 1920x1080 frame: x 200 to 1720, y 112 to 967. The earlier figure of about 1421x799 (measured from the Ep 45 reference frame) is dropped. The positions below follow from 1520x855 centered; the vertical placement is derived, so confirm it against the built timeline.
+
+**16:9 (1920x1080):**
 
 | Element | Position |
 |---|---|
-| Handle | centered, vertical center y 0.0635 (middle of the band above the video) |
-| Video rectangle | x 0.13 to 0.87, y 0.127 to 0.87 (16:9, wide blue margins) |
-| Name tab | x from 0.13, width = text + padding (about 0.20 for "Chad Tindel"), y 0.79 to 0.87; text height about 0.06 |
-| Hook card | x 0.256 to 0.744, y 0.49 to 0.62, over the chest area (moved up from the reference to leave the lower third to captions) |
-| Captions | inside the video rectangle, lower third, centered in x 0.13+48 px to 0.87-48 px, y 0.65 to 0.77 (about 130 px of two lines), at least 0.02 above the name tab |
+| Handle | centered, vertical center y 0.052 (Y 56, middle of the band above the video) |
+| Video rectangle | 1520x855, x 0.104 to 0.896, y 0.104 to 0.896 (16:9, wide blue margins) |
+| Name tab | inside the video, lower-left corner, x from 0.104, width = text + padding (about 0.16 for "Chad Tindel"), y 0.811 to 0.896; text height about 0.06 |
+| Hook card | x 0.256 to 0.744, y 0.53 to 0.65, over the chest area; at least 0.02 above the captions |
+| Captions | inside the video rectangle, lower third, centered in x 248 to 1672 px (48 px margin), y 0.67 to 0.79 (about 130 px of two lines), at least 0.02 above the name tab |
 
-**9:16 (1080x1920, 506x900 reference proportions):**
+**9:16 (1080x1920), owner-approved taller layout:** the video rectangle is **1080x980 at Y 270 to 1248**, exactly the platform-safe zone, full width. The top band (Y 0 to 270) holds the handle; **the bottom band (Y 1248 to 1920) stays empty blue**. The old 1080x1428 figure (Ep 45 reference proportions) is dropped.
 
 | Element | Position |
 |---|---|
-| Handle | centered, vertical center y 0.0635 (middle of the band above the video) |
-| Video rectangle | full width, x 0 to 1, y 0.127 to 0.87, face-tracked crop (V-13) |
-| Name tab | x from 0, width = text + padding (about 0.40 for "Chad Tindel"), y 0.805 to 0.87; text height about 0.043 |
-| Hook card | x 60 to 885 px (0.056 to 0.82), y 0.40 to 0.54 (768 to 1037 px), kept in the safe core; at least 0.02 above the caption block |
-| Captions | inside the video rectangle, X 60 to 885 px (centered on that core, so left of frame center), y 0.567 to 0.65 (1088 to 1248 px, bottom edge at or above Y 1248) |
+| Handle | centered, vertical center Y 135 (y 0.0703, middle of the top band) |
+| Video rectangle | 1080x980, x 0 to 1, Y 270 to 1248 (y 0.1406 to 0.65) |
+| Name tab | inside the video, lower-left corner, x from 0, width = text + padding (about 0.40 for "Chad Tindel"), Y 1119 to 1248 (y 0.583 to 0.65); text height about 0.043 |
+| Hook card | X 60 to 885 (0.056 to 0.82), Y 783 to 913 (y 0.408 to 0.476); at least 38 px above the captions |
+| Captions | inside the video rectangle, lower third (Y 923 to 1248), X 60 to 885, Y 951 to 1081 (y 0.495 to 0.563, two lines of about 130 px); bottom edge at or above Y 1248 and at least 38 px above the name tab |
+| Bottom band | Y 1248 to 1920: empty |
 
-**9:16 safe zones (V-30).** From the ad-format specs, platform UI covers roughly the top 270-290 px, the bottom 672 px (so Y 1248 is the last safe row) and the right 192 px on Shorts and TikTok; a conservative core is X 60-885, Y 270-1248. These are ad specs, not organic specs and vary by device; test on a real phone. All text except the brand items marked in open question 3 stays inside the core. Cutaways may use the whole video rectangle (they are images, not text).
+**Source crop (9:16).** The feeds are 1280x720. The V rectangle is about 1.10:1, so crop the feed to about **795x720** (face-tracked, V-13) and scale about **1.36** to 1080x980. Run a **sharpness test first** on a frame: if the 1.36 upscale looks soft, use the fallback of about **1080x900** (crop about 864x720, scale 1.25) and say so in the clip log. The 16:9 rectangle also upscales the feed (1520 / 1280 = 1.19).
 
-The 9:16 frame leaves blue bars above
+**9:16 safe zones (V-30).** From the ad-format specs, platform UI covers roughly the top 270-290 px, the bottom 672 px (so Y 1248 is the last safe row) and the right 192 px on Shorts and TikTok; a conservative core is X 60-885, Y 270-1248. These are ad specs, not organic specs and vary by device; test on a real phone. The video rectangle now equals that core vertically, so all text except the handle (open question 2) stays inside it. Cutaways may fill the whole video rectangle (they are images, not text).
 
-**Open questions for the owner** (the references and the table conflict; provisional defaults are marked and stay until you answer):
+**Open questions for the owner** (provisional defaults are marked and stay until you answer):
 
-1. **Caption contrast (V-10).** The captions now sit on the video, not on the blue, so the contrast problem is the stroke against the footage. Provisional: 4-6 px dark stroke plus soft shadow; add a dark pill behind captions if a frame grab shows weak contrast. The name tab (white on `#6495ED`, about 3:1) is unchanged. OK?
-2. **"Lower third" versus the Y 1248 limit (9:16).** The video rectangle's lower third starts at about Y 1195 and runs to 1670, but the bottom UI zone begins at 1248, so only about 50 px of that third is both inside the rectangle's lower third and safe. Provisional: the caption block sits at Y 1088-1248, the lowest safe place (it reaches into the rectangle's middle third). Accept?
-3. **Brand items in platform UI zones (9:16).** The handle (center about Y 122) is inside the top 270 px zone and the name tab (Y 1546-1670) inside the bottom 672 px zone, both outside the Y 270-1248 core, as in the Ep 45 reference. Provisional: keep both where the owner set them; the handle and tab may be partly covered by Shorts and TikTok UI. Move them in or accept?
-4. **Hook card placement.** No reference frame in 9:16; the card now sits mid-frame (V Y 768-1037, H y 0.49-0.62) over the chest so captions own the lower third. It can still cover hands or chin. Provisional: show 1 to about 6 s only. Right length and position?
+1. **Caption contrast (V-10).** Captions sit on the video, so the contrast problem is the stroke against the footage. Provisional: 4-6 px dark stroke plus soft shadow; add a dark pill behind captions if a frame grab shows weak contrast. The name tab (white on `#6495ED`, about 3:1) is unchanged. OK?
+2. **Handle in the top UI zone (9:16).** The handle (center Y 135) sits in the top 270 px that platform UI can cover, as in the Ep 45 reference. Provisional: keep it centered in the top band. Accept?
+3. **Hook card placement.** No reference frame in 9:16; the card sits mid-rectangle above the captions (V Y 783-913, H y 0.53-0.65) over the chest. It can still cover hands or chin. Provisional: show 1 to about 6 s only. Right length and position?
 
 ## a. Inputs
 
@@ -138,7 +140,8 @@ Beat sheet: Each beat: start-end time (1.5-3 s), the spoken words it covers, the
 - A cutaway is a **scene with an idea, not an object**: write the concept metaphor first and reject one-noun subjects.
 - Generate **layers** (scene, character, doodles) as transparent PNGs; build the backdrop, words, arrows, underlines and paths in Fusion. **All words are Fusion Text+ in installed fonts, never baked into images.**
 - Pops lead the aligned word time by 6 frames and are written as frame numbers in the beat sheet. Keep 2.5 s or more of speaker between cutaways and end on the face.
-- Design for both crops (safe area in the recipes file), bottom 30% of each scene empty, one recurring lead character per clip.
+- Design for both crops. The 9:16 rectangle is 1080x980, so generate its scenes **portrait (about 1024x1536) or crop-safe** per the recipes file; the 16:9 rectangle is 1520x855. Keep the lower third of the visible window empty and use one recurring lead character per clip.
+- Verify each cutaway's text is fully written (no truncation) before render.
 
 **Layers (V-35).** Generate visuals **per layer**: one concept per transparent PNG (1024x1024 or 1536x1024), then animate the layers in Fusion (pop: Transform Size 0 to 110 to 100 over about 8 frames; write-on: a mask on a Merge animated left to right; doodles drawing on by a Paint or Polygon mask; parallax: layers on a Merge3D with Camera3D and Z offsets; wiggle only on emphasis). **Handwritten words are Fusion Text+ in a handwriting font, never baked into the image** (image models misspell); the style blocks stay text-free. Kinetic word pops use Text+ at different positions across the frame, with the key word at about 1.0-1.5 s into its beat. The recipes are in `references/cutaway-animation-recipes.md`.
 
@@ -180,6 +183,7 @@ Check against the table before handing over:
 - [ ] Captions inside the video rectangle, lower third, never on the blue; in 9:16 the caption bottom edge is at or above Y 1248 and its X range is within 60-885 (V-30); on 16:9 a 48 px margin; checked on a phone-size preview (V-12); run every check on both V and H
 - [ ] Face upper-middle in every shot; switch to the active speaker (V-13, V-14)
 - [ ] No static shot over about 7 s, no speaker alone over about 8 s (V-15, V-16)
+- [ ] Cutaway text complete: every Fusion text and write-on in each cutaway is fully written (no truncated word, no unfinished stroke) before the render; scrub the last frames of each cutaway at full size
 - [ ] Cutaway budget: 20-30% of runtime, each 1.5-3 s, at least half animated, concept metaphors rather than literal objects, handwritten words are Text+ not baked into images (V-29, V-34, V-35)
 - [ ] Ending matches V-31 to V-33 (9:16 hard cut plus 0.1 s room tone and no end card; 16:9 0.3 s fade and optional 1.0 s end frame; no spoken sign-off)
 - [ ] Cutaways: each 1.5-3 s, opens and closes on the speaker, fully inside the video rectangle; no illustration pixels outside the rectangle (the blue borders and margins hold only the handle, name tab, hook card and captions; check frame grabs of every cutaway in V and H); no text inside art, no invented facts (V-18, V-29)

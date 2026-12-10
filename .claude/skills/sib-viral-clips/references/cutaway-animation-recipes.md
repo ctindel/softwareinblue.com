@@ -1,11 +1,11 @@
 # Cutaway animation recipes
 
-Style bible, prompt pattern and Fusion recipes for the full-frame cutaways in `sib-viral-clips` section d (V-29, V-34, V-35). Source: the art-director cutaway plan for Episode 46 clip 1 (2026-12-09). **Nothing here has been built yet; the recipes are a plan until the first clip is assembled.** Frame numbers assume 30 fps; `f` = clip frame, `L` = frame counted from the cutaway's start.
+Style bible, prompt pattern and Fusion recipes for the full-frame cutaways in `sib-viral-clips` section d (V-29, V-34, V-35). Source: the art-director cutaway plan for Episode 46 clip 1 (2026-12-09). The Ep 46 numbers below (windows, positions as fractions, sizes used in the plan) are a worked example only; positions are fractions of the video rectangle, not of the whole frame. **Nothing here has been built yet; the recipes are a plan until the first clip is assembled.** Frame numbers assume 30 fps; `f` = clip frame, `L` = frame counted from the cutaway's start.
 
 ## Unverified items (confirm in the first build)
 
 - The exact Fusion control name for the draw-on or write-on of a mask or line (the plan calls it "Write On End 0 to 1" on a Polygon/BSpline mask and on Text+). **Unverified: the clip builder must confirm the control name** and replace this note with the verified name.
-- Video rectangle sizes. The plan used H 1520x855 and V 1080x860. The Brand frame tables in `SKILL.md` give about 1421x799 for H and 1080x1428 (about 3:4 portrait) for V. **Confirm which rectangle is final before generating scenes**, and use the real sizes below wherever "the rectangle" is meant.
+- Rectangle sizes are now settled in the Brand frame (decision, owner-approved): **H 1520x855** (centered, the size built for the Ep 46 clip) and **V 1080x980 at Y 270-1248**. The Ep 46 plan's V figure of 1080x860 and the old Brand frame figures (1421x799 and 1080x1428) are superseded. Confirm the V sharpness test result (source crop about 795x720 scaled 1.36, fallback about 1080x900) before generating scenes.
 - Whether the ChatGPT app route returns transparent PNGs (V-21), and whether "Transparent background" in the prompt draws a checkerboard (the research warns it can). If it does, use the green-key fallback (lesson 9).
 
 ## Style bible
@@ -14,7 +14,7 @@ Style bible, prompt pattern and Fusion recipes for the full-frame cutaways in `s
 - **Line:** navy marker outline, about 6 px at 1536 wide, slightly wobbly, round caps. No black outlines, no white die-cut border (clip-art look).
 - **Fill and texture:** flat fills with marker-stroke texture, slightly off-register; no gradients, 3D or shadows.
 - **Characters:** simple people with varied hair and body shapes, dot eyes, small smile, no detailed faces, no likeness of any real person. One recurring lead character per clip, fixed outfit (the Ep 46 example: navy blazer, hair in a bun, yellow scarf).
-- **Composition:** every scene 1536x1024. Key content stays in the centre area that survives every crop, and out of the bottom 30% (captions and the name tab sit there). The plan's centre 1280x864 survives a 16:9 crop; a 3:4 portrait rectangle crops a 1536x1024 scene to about 770 px wide, so for V either generate portrait scenes or keep key content within the central 770 px.
+- **Composition and crops.** 16:9 rectangle 1520x855 (1.78:1): a 1536x1024 scene covers it with about 84% of its height visible. 9:16 rectangle 1080x980 (1.10:1): generate **portrait scenes, about 1024x1536**, scaled to cover the width (about 1.05x, so about 1620 px tall) with the middle band shown, which keeps about 60% of the scene's height, so key content stays within the middle 60% of the height (roughly 20% to 80%) and out of the outer 20% top and bottom. **Crop-safe alternative:** one 1536x1024 scene for both, key content inside the central 1126x1024 (the 1.10:1 crop of it), which also survives the 16:9 crop vertically if kept in its central 864 px height. Keep the lower third of the visible window empty (captions, hook card and the name tab sit there). Before the first scenes, confirm the sizes with a crop overlay.
 - **Backdrop:** Fusion Background `#DCE8FB`; scenes are transparent PNG layers over it.
 - **Fonts (Fusion Text+, check they are installed):** Bradley Hand Bold for handwriting, Marker Felt Wide for popped caps. No text is baked into any image.
 
