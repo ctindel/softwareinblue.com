@@ -1216,3 +1216,51 @@ def _render_status(out: TextIO, remote: Remote) -> None:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ---- due-date moves for clip tasks (top-up) -----------------------------------------------------
+
+@dataclass(frozen=True)
+class DueMove:
+    key: str
+    name: str
+    old: Optional[datetime]
+    new: datetime
+    action: Optional[Action]   # None: nothing to do
+    reason: str                # why nothing is done; "" when the task moves
+
+
+def clip_keys_for(ep: int, n: int) -> list[str]:
+    """The clip task key and its subtask keys (the ones the tracking plan creates)."""
+    key = clip_parent_key(ep, n)
+    return [key] + [f"{key}/{s.slug}" for s in CLIP_SUBTASKS]
+
+
+def plan_due_moves(remote: Remote, new_due: dict[str, datetime]) -> list[DueMove]:
+    """Due-date moves for clip tasks this tool created: keys ep<N>/clip<n> and their subtasks only. A task in
+    Scheduled or Posted, or completed, is never moved (the owner approved it, or it is done). A key with no task is
+    reported, never created: creating tasks is the tracking plan's job."""
+    gid_to_name = {gid: name for name, gid in remote.sections.items()}
+    out: list[DueMove] = []
+    for key, due in sorted(new_due.items()):
+        if not CLIP_KEY_RE.fullmatch(key):
+            raise TrackingError(f"{key!r} is not a clip task key (ep<N>/clip<n>[/<subtask>])")
+        existing = remote.by_key.get(key)
+        if existing is None:
+            out.append(DueMove(key, "", None, due, None, "no task in Asana for this key"))
+            continue
+        frozen = frozen_reason(existing, gid_to_name)
+        if frozen:
+            out.append(DueMove(key, existing.name, existing.due, due, None, f"not moved ({frozen})"))
+            continue
+        if existing.due == due:
+            out.append(DueMove(key, existing.name, existing.due, due, None, "already due then"))
+            continue
+        kind = "parent" if "/" not in key.split("/clip", 1)[1] else "subtask"
+        action = Action("update", Task(key=key, name=existing.name, notes="", due=due), kind, gid=existing.gid,
+                        changes={"due_at": to_wire(due)})
+        out.append(DueMove(key, existing.name, existing.due, due, action, ""))
+    return out
+
+
+CLIP_KEY_RE = re.compile(r"ep\d+/clip\d+(?:/[a-z0-9-]+)?")

@@ -38,6 +38,9 @@ _URL_RE = re.compile(r"https?://\S+")
 
 # ---- Instagram caption (characters; counted as UTF-16 units here, which is never fewer than characters) ----
 INSTAGRAM_CAPTION_MAX = 2200
+# ---- Instagram feed image (announcements): width / height inclusive. Source: the ig-user media page above,
+# 'Image Specifications: aspect ratio must be within a 4:5 to 1.91:1 range', JPEG, 8 MB maximum.
+INSTAGRAM_IMAGE_ASPECT = (0.8, 1.91)
 
 
 @dataclass(frozen=True)

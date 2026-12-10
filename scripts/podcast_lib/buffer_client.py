@@ -626,18 +626,27 @@ def check_capacity(client: BufferClient, org_id: str, org: dict[str, Any], new_p
     return cap
 
 
-def check_not_duplicate(client: BufferClient, org_id: str, *, channel_id: str, text: str, due_at: str,
-                        media: str = "", strict: bool = False) -> None:
-    """Refuse when Buffer already holds the post (any status, any age). `strict` is for a rerun after a run that
-    may have created the post: then media is ignored, because Buffer may have rewritten the URL, and only the
-    channel, text and time decide (zero matches, or refuse)."""
+def existing_post(client: BufferClient, org_id: str, *, channel_id: str, text: str, due_at: str,
+                  media: str = "", strict: bool = False) -> Optional[dict[str, Any]]:
+    """The node Buffer already holds for this post (any status, any age), or None. `strict` is for a rerun after a run
+    that may have created the post: then media is ignored, because Buffer may have rewritten the URL, and only the
+    channel, text and time decide."""
     due = _as_utc(due_at)
     recent = client.list_posts(org_id, channel_ids=[channel_id], due_at=(due - DEDUP_WINDOW, due + DEDUP_WINDOW))
     for node in recent:
         hit = (_same_text_and_time(node, channel_id=channel_id, text=text, due_at=due_at) if strict
                else same_post(node, channel_id=channel_id, text=text, due_at=due_at, media=media))
         if hit:
-            raise DuplicatePost(f"a post with the same channel, text and time already exists "
-                                f"(id {node.get('id')}, status {node.get('status')}); not creating another")
+            return node
+    return None
+
+
+def check_not_duplicate(client: BufferClient, org_id: str, *, channel_id: str, text: str, due_at: str,
+                        media: str = "", strict: bool = False) -> None:
+    """Refuse when Buffer already holds the post (see existing_post)."""
+    node = existing_post(client, org_id, channel_id=channel_id, text=text, due_at=due_at, media=media, strict=strict)
+    if node is not None:
+        raise DuplicatePost(f"a post with the same channel, text and time already exists "
+                            f"(id {node.get('id')}, status {node.get('status')}); not creating another")
 
 

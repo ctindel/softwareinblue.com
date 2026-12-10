@@ -21,6 +21,21 @@ python3 -m scripts.podcast_lib.drive_share plan <EPISODE> --clips <CLIP>
 
 3. Only after the user's explicit yes for that clip **and** that the files becoming public on Drive is acceptable, run the same command with `--post`. A person at a terminal is required; this skill cannot pass that gate. The dry run prints a confirmation digest (8 hex digits) for the exact plan (text, time, file names, sizes, md5s). The person types that digest, not the episode number. A file that changed after the dry run changes the digest and is refused. Tell the user to run it in a normal terminal window.
 
+## Top-up for unattended runs (Hermes)
+
+Buffer's plan caps the scheduled posts per account (account b reports 10 on 2026-12-10; the code reads the live number, never a fixed one). When the plan is full, the clips that do not fit stay pending. Run the top-up on a schedule:
+
+```bash
+python3 podcast.py top-up-clip-socials <EPISODE> [--start YYYY-MM-DD] [--time HH:MM]          # dry run
+python3 podcast.py top-up-clip-socials <EPISODE> [--start YYYY-MM-DD] [--time HH:MM] --post   # a person types the digest
+```
+
+- Reads each account live (`scheduled of cap, free`), fills the free slots in clip order, and leaves the rest pending on the Monday/Wednesday cadence. A full plan is not an error. A clip goes out on every channel together, or waits.
+- Idempotent: recorded posts are never planned again; a post already in Buffer (same channel, text and time) is refused rather than duplicated.
+- Asana due dates for the clip tasks (`ep<N>/clip<n>` and their subtasks) move to the new dates, old -> new in the dry run. Tasks in Scheduled or Posted, and completed ones, never move. Nothing is marked complete: a clip task closes only after its post is published and recorded.
+- What to report to the owner after each run: the per-account line (`account b: N of 10 scheduled, F free`), each clip scheduled (with its planned time), each clip pending (with its planned time), each skipped platform and its reason, each Asana date that moved, and any `refused` or `failed` line verbatim. A `failed` line means something may exist on Buffer: stop and tell the owner; do not rerun with `--force` on your own.
+- Hermes needs a person at a terminal for `--post` (the digest). Unattended, it may run the dry run and report; it must not type the digest.
+
 ## Things to know
 
 - **Files stay public.** Sharing a clip makes it anyone-with-the-link for good. Nothing revokes it after posting. `drive_share unshare <FILE_ID>` is the only way back. It deletes the permission with the **same gws account that created it**, which the ledger records. A ledger entry without an account is refused, not guessed.

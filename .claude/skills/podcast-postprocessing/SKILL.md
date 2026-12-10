@@ -73,6 +73,8 @@ podcast publish-episode-spotify EPISODE [--video PATH] [--cover PATH] [--publish
 podcast publish-episode-youtube EPISODE [--video PATH] [--video-root DIR] [--thumbnail PATH] [--visibility public|unlisted|private] [--publish-at ISO] [--upload]   # dry run unless --upload; --video-root (or SIB_VIDEO_ROOT) admits one folder outside episodes/ for a Final .mp4/.mov
 podcast publish-clip-youtube    EPISODE CLIP --publish-at ISO [--privacy P] [--post]   # dry run unless --post (Buffer, YouTube Short)
 podcast publish-clip-socials    EPISODE CLIP --publish-at ISO [--variants V,H] [--post] # dry run unless --post (Buffer: LinkedIn, X, Instagram)
+podcast top-up-clip-socials EPISODE [--start DATE] [--time HH:MM] [--post]  # fill free Buffer slots; idempotent; dry run unless --post
+podcast publish-episode-socials EPISODE --publish-at ISO [--channels x,instagram,facebook] [--post]  # announcement: image + link, no video; not LinkedIn, not YouTube
 python3 -m scripts.podcast_lib.drive_share plan|share|unshare|probe ...     # Drive hosting; share needs --share
 
 # Clips, copy, thumbnails, and episode text (see "Clip and copy pipeline" below):

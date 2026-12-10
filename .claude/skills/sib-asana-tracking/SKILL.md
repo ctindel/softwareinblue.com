@@ -112,3 +112,11 @@ Every write attempt and its result is appended to `~/.config/sib-asana/writes.js
 - 0: success, or a dry run.
 - 1: refused, a checkpoint mismatch, or an Asana error. Messages go to stderr, except verify, which prints to stdout.
 - 2: a usage error, such as a missing required schedule flag.
+
+## Clip due dates moved by the top-up
+
+`top-up-clip-socials` moves due dates through `asana_tracking.plan_due_moves` and `execute`, for clip tasks only (`ep<N>/clip<n>` and `ep<N>/clip<n>/<subtask>`). Rules, each enforced in code:
+- A task in Scheduled or Posted, or completed, is never moved. Those are approved or done: changing their date is the owner's call.
+- A key with no task in Asana is reported, never created. Creating clip tasks stays the tracking plan's job.
+- The top-up never sets `completed`. A clip task closes only through the existing `record-url` / `complete-step` path, and only once a person has confirmed the post is published with its link. Nothing in the top-up checks Buffer's `sent` status; that check is still manual.
+- Dry run shows old -> new for every move; `--post` applies them after the Buffer posts.

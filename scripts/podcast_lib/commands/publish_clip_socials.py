@@ -52,6 +52,28 @@ def _metadata(channel_key: str) -> Optional[dict[str, Any]]:
     return None
 
 
+def plan_clip(*, clip: int, wanted: tuple[str, ...], keys: tuple[str, ...], refs: dict, probed: dict,
+              text: str, short_text: str, due: str) -> tuple[list[bp.Planned], list[str]]:
+    """The create_post plan for one clip: every variant on every channel it fits. Returns (planned, skipped reasons).
+    Shared by publish-clip-socials and top-up-clip-socials, so both apply the same limits and labels."""
+    planned: list[bp.Planned] = []
+    skipped: list[str] = []
+    for v in wanted:
+        for ch in keys:
+            body = short_text if ch == "x" else text
+            label = _label(ch, clip, v)
+            reasons = platform_limits.skip_reasons(ch, probed[v], refs[v].size, body)
+            if reasons:
+                skipped.append(f"{label}: {'; '.join(reasons)}")
+                continue
+            planned.append(bp.Planned(
+                channel_key=ch, record_key=bc.record_key(ch, v), label=label, channel=None,
+                account=bc.account_of(ch),
+                payload=bc.build_create_args(channel_id="", text=body, due_at=due, metadata=_metadata(ch),
+                                             assets=bc.linkedin_video_assets(PLACEHOLDER))))
+    return planned, skipped
+
+
 def run(
     episode: int = typer.Argument(..., help="Episode number, e.g. 46"),
     clip: int = typer.Argument(..., help="Clip number, e.g. 1"),
@@ -83,21 +105,8 @@ def run(
         typer.echo(f"refused: {e}", err=True)
         raise typer.Exit(2)
 
-    planned: list[bp.Planned] = []
-    skipped: list[str] = []
-    for v in wanted:
-        for ch in keys:
-            body = short_text if ch == "x" else text
-            label = _label(ch, clip, v)
-            reasons = platform_limits.skip_reasons(ch, probed[v], refs[v].size, body)
-            if reasons:
-                skipped.append(f"{label}: {'; '.join(reasons)}")
-                continue
-            planned.append(bp.Planned(
-                channel_key=ch, record_key=bc.record_key(ch, v), label=label, channel=None,
-                account=bc.account_of(ch),
-                payload=bc.build_create_args(channel_id="", text=body, due_at=due, metadata=_metadata(ch),
-                                             assets=bc.linkedin_video_assets(PLACEHOLDER))))
+    planned, skipped = plan_clip(clip=clip, wanted=wanted, keys=keys, refs=refs, probed=probed, text=text,
+                                 short_text=short_text, due=due)
     try:
         bp.validate_payloads(planned, handles, allowed)
     except bp.PublishRefused as e:

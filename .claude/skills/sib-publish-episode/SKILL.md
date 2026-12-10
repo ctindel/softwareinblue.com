@@ -25,6 +25,21 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --only publish-episode 
 3. Act on the exit code. On exit 3, run the same command again after `wake_in` seconds (under `/loop`: `ScheduleWakeup` with `delaySeconds = wake_in` and this skill as the prompt).
 4. When the run ends (exit 0, 1, or 5 with nobody to answer), run `sib-retrospective`.
 
+## Episode announcement (Buffer, X and Instagram; Facebook once connected)
+
+Not part of the release engine (no socials step exists there). Run by hand, after the site and the YouTube link exist:
+
+```bash
+python3 podcast.py publish-episode-socials <EPISODE> --publish-at <ISO> [--channels x,instagram,facebook]
+```
+
+- Dry run by default. It prints each account's channels and plan cap, the payloads, and every skipped platform. `--post` needs a person at a terminal who types the confirmation digest.
+- Image and link only. The full episode video is never uploaded. The image is `https://softwareinblue.com/img/episode/default-social.jpg` and must already be live.
+- Not announced, on purpose: YouTube (published separately) and LinkedIn. The owner schedules the full-episode LinkedIn posts by hand in LinkedIn (`sib-social` formats 4 and 5); a Buffer post would post the episode twice. Do not add LinkedIn here without the owner's decision on which path owns it.
+- Refuses while the YouTube or Spotify link is unset in the metadata YAML. `--allow-missing-links` posts without the lines that hold a `<TBD>` placeholder; say so to the owner when using it.
+- Instagram is skipped unless the image's aspect is between 4:5 and 1.91:1.
+- Recorded under `episode.links.buffer` (`b_x_E`, `b_instagram_E`, `b_facebook_E`, each with its account). A rerun posts nothing twice.
+
 ## Exit codes
 
 | Exit | Meaning | What to do |
