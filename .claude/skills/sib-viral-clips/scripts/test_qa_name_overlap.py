@@ -147,6 +147,21 @@ class T(unittest.TestCase):
         r = self._fails(",drawbox=x=0:y=500:w=120:h=40:color=0xC8C8C8:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
+    def test_fifth_white_card_over_tab_fails(self):
+        # N-1: a white card over a fifth of the tab (white share about 32%, fill about 68%) must fail; passes under WHITE_MAX 0.35, fails under 0.30
+        r = self._fails(",drawbox=x=96:y=500:w=24:h=68:color=white:t=fill:enable='gte(t,1.2)'")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_near_white_grey_card_over_tab_fails(self):
+        # N-2: a near-white grey card (0xF0F0F0) over the whole tab: fails on the white and fill guards, not on 'no text'
+        r = self._fails(",drawbox=x=0:y=500:w=120:h=68:color=0xF0F0F0:t=fill:enable='gte(t,1.2)',drawbox=x=10:y=520:w=70:h=14:color=white:t=fill:enable='gte(t,1.2)'")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_mid_grey_cover_over_nearly_half_the_tab_fails(self):
+        # N-2: grey (200,200,200) over 45% of the tab: not near white, so only the minimum fill share (FILL_MIN) can catch it, text stays visible
+        r = self._fails(",drawbox=x=0:y=500:w=120:h=31:color=0xC8C8C8:t=fill:enable='gte(t,1.2)'")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
     def test_hook_card_overlapping_tab_fails(self):
         make_clip(self.clip)
         r = run(self.clip, layout(self.tmp, WORDS, hook={"bbox": [20, 400, 300, 520], "frames": [0, 60]}), "--step", "0.5")
