@@ -30,10 +30,10 @@ Checks, per sampled frame (every --step seconds, every caption start, every cuta
   c) the cutaway art zone keeps `margin` px clear of the tab while a cutaway is up
   d) end-card elements (layout end_card_boxes) lie above the tab top by `margin`
   e) tab pixels intact (measured on the render): at most 4% of tab pixels off the fill-to-white blend line (so a foreign
-     colour, halo or wrong fill fails), at least 60% of the pixels are the tab fill (100,149,237) itself, and between 1% and 35%
+     colour, halo or wrong fill fails), at least 65% of the pixels are the tab fill (100,149,237) itself, and between 1% and 30%
      are near white (the name; a white or light card over the tab fails). It does not depend on the name, so a speaker change
-     does not fail it. A small foreign patch under 4% of the tab can pass: the tolerance has to absorb anti-aliasing and
-     chroma subsampling in real renders.
+     does not fail it. Known blind spot: the tolerances must absorb anti-aliasing and chroma subsampling in real renders, so a
+     foreign patch under 4% of the tab, a thin halo, or a light card over up to about a fifth of the tab can still pass.
 """
 import sys, os, io, json, csv, subprocess, argparse
 import numpy as np
@@ -44,8 +44,8 @@ WHITE = np.array([255, 255, 255], dtype=np.float32)
 TOL = 60.0          # RGB distance allowed from the fill-white blend line (encoder noise, chroma subsampling)
 FOREIGN_MAX = 0.04  # share of tab pixels allowed off that line
 TEXT_MIN = 0.01     # share of tab pixels that must be near white (the name)
-WHITE_MAX = 0.35    # share of tab pixels that may be near white: a white card over the tab is not a name
-FILL_MIN = 0.60     # share of tab pixels that must be the tab fill itself (within FILL_TOL of it)
+WHITE_MAX = 0.30    # share of tab pixels that may be near white: a white card over the tab is not a name
+FILL_MIN = 0.65     # share of tab pixels that must be the tab fill itself (within FILL_TOL of it)
 FILL_TOL = 30.0
 
 

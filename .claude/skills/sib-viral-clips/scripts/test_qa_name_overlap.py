@@ -162,6 +162,11 @@ class T(unittest.TestCase):
         r = self._fails(",drawbox=x=0:y=500:w=120:h=31:color=0xC8C8C8:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
+    def test_ten_percent_red_patch_on_tab_fails(self):
+        # N-2: a foreign colour covering 10% leaves 80+% fill and the text, so only the off-blend-line guard (TOL, FOREIGN_MAX) can catch it
+        r = self._fails(",drawbox=x=84:y=530:w=30:h=27:color=red:t=fill:enable='gte(t,1.2)'")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
     def test_hook_card_overlapping_tab_fails(self):
         make_clip(self.clip)
         r = run(self.clip, layout(self.tmp, WORDS, hook={"bbox": [20, 400, 300, 520], "frames": [0, 60]}), "--step", "0.5")
