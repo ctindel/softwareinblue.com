@@ -5,9 +5,11 @@ pass every check schedules nothing (the whole run is refused, not just the clip 
 - the clip text is promoted: no *_pending draft in the metadata YAML for the episode, the clip or the chapters;
 - every Drive file is owned by this account (ownedByMe is true); no ownership override is accepted;
 - every file is named exactly SIB_E<N>_clip<I><V|H>.<ext>;
-- no platform was skipped for a clip (no limit broken), and no pending marker is left by an earlier run;
-- no --force;
-- at most `max_posts` posts per run.
+- no pending marker is left by an earlier run, whatever the --channels and --variants filters;
+- no --force and no --allow-fallback-account;
+- at most `max_posts` posts per run, in whole clips (a cap smaller than one clip is refused).
+A platform that skips a clip (a limit it cannot take, an unconnected channel) is a skip, not a refusal:
+the clip still posts on the other platforms.
 Every scheduled post is appended to the log (JSON lines, mode 0600) and listed in a summary. Anything unknown (an
 OutcomeUnknown or a marker) stops the run; a person decides what happens next.
 """

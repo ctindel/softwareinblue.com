@@ -77,12 +77,12 @@ def test_a_pending_marker_from_an_earlier_run_refuses_the_run(three_clips):
     assert r.exit_code == 2 and "pending marker" in r.output and creates(three_clips) == []
 
 
-def test_more_posts_than_the_cap_schedules_only_whole_clips_that_fit(three_clips):
-    """Why: the cap is a budget for the run. Clip 1 needs 8 posts, the cap is 3: nothing fits, so nothing is posted and
-    the run says why. It does not refuse, and it does not split a clip."""
+def test_a_cap_smaller_than_one_clip_says_so_and_exits_nonzero(three_clips):
+    """Why: clip 1 needs 8 posts and the cap is 3. No whole clip can ever fit, so the run is misconfigured: it must say
+    so clearly and exit non-zero, not quietly do nothing. It never splits a clip."""
     r = run(*TOPUP, *UNATTENDED, "--max-posts", "3")
-    assert r.exit_code == 0, r.output
-    assert "unattended cap of 3 posts per run is reached" in r.output
+    assert r.exit_code == 2, r.output
+    assert "--max-posts 3 is smaller than one clip" in r.output and "clip 1 needs 8 posts" in r.output
     assert creates(three_clips) == []
 
 

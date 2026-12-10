@@ -18,8 +18,10 @@ Dry run is the default and writes nothing (it reads Buffer and Asana, and shows 
 
 --post needs a person at a terminal who types the confirmation digest, unless --unattended is given (see
 scripts/podcast_lib/unattended.py): then nothing is asked, and the run fails closed (refused entirely) on any check:
-promoted text only, Drive files owned by this account, exact file names, every platform within its limits, no pending
-marker, no --force, no ownership override, at most --max-posts posts. Every post is logged and summarised.
+promoted text only, Drive files owned by this account, exact file names, pending
+marker, no --force, no ownership override, at most --max-posts posts (whole clips only; a cap smaller
+than one clip is refused). A platform that skips a clip (a limit it cannot take, an unconnected channel)
+is a skip, not a refusal: the clip still posts on the other platforms. Every post is logged and summarised.
 
 Exit codes: 0 done or dry run; 1 failed (something may have been created: the message lists it, and the shared URLs
 are printed); 2 refused (nothing was created).
@@ -202,6 +204,12 @@ def run(
             kept.append(n)
             total += size
         cut_by_cap = set(scheduled_nums[len(kept):])
+        if scheduled_nums and not kept:  # not even the first clip fits: a misconfigured cap, not a full plan
+            first_cut = scheduled_nums[0]
+            size = len(next(w for w in pending if w.number == first_cut).planned)
+            typer.echo(f"refused: --max-posts {max_posts} is smaller than one clip: clip {first_cut} needs {size} "
+                       "posts; raise --max-posts (a clip is never split). Nothing was created.", err=True)
+            raise typer.Exit(2)
         pending_nums = sorted(cut_by_cap | set(pending_nums))
         scheduled_nums = kept
     by_number = {w.number: w for w in works}
