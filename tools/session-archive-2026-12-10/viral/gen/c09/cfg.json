@@ -1,0 +1,92 @@
+{
+ "n": 9,
+ "hook": [
+  "WHY NOT A PROGRAM",
+  "FOR MEN?"
+ ],
+ "segs": [
+  [
+   "chad",
+   1601.56,
+   1606.15,
+   "So your program is just just all women. Yes. Is there a similar thing for men"
+  ],
+  [
+   "jenny",
+   1619.85,
+   1634.43,
+   "there's a couple of reasons actually why we've stuck with the women's model. Men's prisons are much more political, and by that I mean you know what I mean by that, right? Like it's harder for them to coexist and co- and cohabitate than it is in the women's facility,"
+  ],
+  [
+   "jenny",
+   1636.44,
+   1645.43,
+   "And there's greater chances of men's prisons getting locked down for major incidences than there is in women's prisons, and so it's a disruption to our business when that happens."
+  ],
+  [
+   "jenny",
+   1654.49,
+   1665.76,
+   "But the other reason is men's programs, to your point, Chad, do have a tremendous amount of opportunity by programming for trades for s- this all of these different things, and the women don't really have that many."
+  ],
+  [
+   "jenny",
+   1667.25,
+   1675.86,
+   "as Jim Hooker was continuing to grow the company and he learned more about the prison system and more about what was offered, he was like, well, the men have all of this and what do the women have?"
+  ]
+ ],
+ "cutaways": [
+  {
+   "at": "Men's prisons are",
+   "dur": 2.6,
+   "kind": "reveal",
+   "img": "buildings",
+   "seq": []
+  },
+  {
+   "at": "locked down for",
+   "dur": 2.1,
+   "kind": "reveal",
+   "img": "padlock",
+   "seq": [
+    "LOCKDOWN"
+   ]
+  },
+  {
+   "at": "tremendous amount of",
+   "dur": 4.8,
+   "kind": "reveal",
+   "img": "tools",
+   "seq": [
+    "TRADES"
+   ]
+  },
+  {
+   "at": "don't really have",
+   "dur": 1.6,
+   "kind": "art",
+   "img": "toolbox",
+   "seq": []
+  },
+  {
+   "at": "continuing to grow",
+   "dur": 2.4,
+   "kind": "art",
+   "img": "tree",
+   "seq": []
+  }
+ ],
+ "images": {
+  "buildings": "Two simple buildings side by side with a tangle of scribbled lines above the left one",
+  "padlock": "A big padlock snapping shut on a door with a desk telephone beside it",
+  "tools": "A fan of trade tools: a hammer, an electric plug, a wrench and a hard hat",
+  "toolbox": "A nearly empty open toolbox with one small item and a woman with her hair in a bun, navy blazer and yellow scarf looking into it",
+  "tree": "A small sprout growing into a young tree with tiny desks sitting on its branches"
+ },
+ "facex": {
+  "jenny": 660,
+  "chad": 480,
+  "steve": 625
+ }
+}

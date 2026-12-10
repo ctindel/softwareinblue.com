@@ -1,0 +1,115 @@
+{
+ "n": 10,
+ "hook": [
+  "HUMAN SDR QUALITY",
+  "WITH AI PRICES"
+ ],
+ "segs": [
+  [
+   "jenny",
+   1792.87,
+   1799.29,
+   "Do I think AI SDRs are real today? I think that they exist today. I don't think that they're worth a shit today."
+  ],
+  [
+   "jenny",
+   1804.37,
+   1808.15,
+   "I don't want to be sold to by a bot for anything,"
+  ],
+  [
+   "jenny",
+   1810.14,
+   1822.92,
+   "it blows my mind when companies come to us and talk about having a complex B to B business conversation and they w- that they would trust an AI bot to do it. Like it just doesn't make any sense to me."
+  ],
+  [
+   "jenny",
+   1854.99,
+   1865.22,
+   "I just don't see it as possible because the SDR job, in my opinion, is the hardest job in the sales organization. It's all day long rejection,"
+  ],
+  [
+   "jenny",
+   1874.32,
+   1884.99,
+   "It is the hardest job in the sales org, which I think is why everybody's like, oh, let a bot do it. But then they wonder why they're not getting the qualified meetings that they were used to seeing when they were actually using a person to do it."
+  ],
+  [
+   "jenny",
+   1895.38,
+   1910.46,
+   "So nobody really wants to spend the money to get the qualified leads, but they still want the qualified leads. So they're they want SDR, human SDR quality leads at AI prices. That's what I am running into almost every day in my role."
+  ]
+ ],
+ "cutaways": [
+  {
+   "at": "sold to by",
+   "dur": 2.8,
+   "kind": "reveal",
+   "img": "robotflyer",
+   "seq": [
+    "NO BOTS"
+   ]
+  },
+  {
+   "at": "complex B to",
+   "dur": 3.0,
+   "kind": "reveal",
+   "img": "knot",
+   "seq": [
+    "COMPLEX"
+   ]
+  },
+  {
+   "at": "all day long",
+   "dur": 3.0,
+   "kind": "reveal",
+   "img": "phone",
+   "seq": [
+    "REJECTION"
+   ]
+  },
+  {
+   "at": "let a bot",
+   "dur": 1.6,
+   "kind": "art",
+   "img": "robotchair",
+   "seq": []
+  },
+  {
+   "at": "qualified meetings that",
+   "dur": 2.6,
+   "kind": "reveal",
+   "img": "stars",
+   "seq": [
+    "MEETINGS"
+   ]
+  },
+  {
+   "at": "leads at AI",
+   "dur": 2.5,
+   "kind": "reveal",
+   "img": "seesaw",
+   "seq": [
+    "AI PRICES"
+   ]
+  }
+ ],
+ "images": {
+  "robotflyer": "A friendly robot holding out a blank flyer and a human hand raised to stop it",
+  "knot": "Two office people connected by a big knotted ball of lines, a small robot tugging at the knot",
+  "phone": "A desk telephone with a long queue of speech bubbles, each crossed with an X",
+  "robotchair": "A small friendly robot sitting in an office chair wearing a headset at an empty desk",
+  "stars": "A wall calendar with yellow stars falling off it one by one",
+  "seesaw": "A seesaw with a tiny price tag on one end and a huge gold star on the other"
+ },
+ "facex": {
+  "jenny": 630,
+  "chad": 480,
+  "steve": 625
+ },
+ "bleep": [
+  "shit"
+ ]
+}

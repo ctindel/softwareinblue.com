@@ -1,0 +1,1 @@
+Snapshot of working scripts, layout configs, plans, briefs and research notes from a temporary session scratchpad (2026-12-10). Reference only: paths point at the original temporary location, and some names and IDs are redacted. No media or transcripts.

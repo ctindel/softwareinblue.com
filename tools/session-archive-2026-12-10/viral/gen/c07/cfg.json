@@ -1,0 +1,100 @@
+{
+ "n": 7,
+ "hook": [
+  "SALES TRAINING",
+  "BEHIND BARS"
+ ],
+ "segs": [
+  [
+   "steve",
+   1305.01,
+   1312.15,
+   "Like how do you learn when you're incarcerated about like the industry and trends in the industry and learn about technology?"
+  ],
+  [
+   "jenny",
+   1326.71,
+   1331.09,
+   "So there are massive restrictions around the technologies that we can use."
+  ],
+  [
+   "jenny",
+   1341.13,
+   1345.57,
+   "Arizona is tough. They have very, very strict rules about internet access."
+  ],
+  [
+   "jenny",
+   1357.81,
+   1363.85,
+   "At Televerde, the entire internet is blacklisted, and we have to whitelist specific links to get information access."
+  ],
+  [
+   "jenny",
+   1363.85,
+   1369.41,
+   "So when a client comes to work with us, we have to whitelist their entire website and any links that would navigate them through their website."
+  ],
+  [
+   "jenny",
+   1374.29,
+   1375.57,
+   "But for personal learning,"
+  ],
+  [
+   "jenny",
+   1376.43,
+   1392.91,
+   "our alumni network and our executive leadership team is constantly supplying the call centers with books about business, sales acumen, a- any topic really that's going to be for professional and personal development. So we get a ton of donations. I read more than I've ever read in my life while I was locked up."
+  ]
+ ],
+ "cutaways": [
+  {
+   "at": "massive restrictions",
+   "dur": 3.1,
+   "kind": "art",
+   "img": "laptop",
+   "seq": [
+    "RESTRICTED"
+   ]
+  },
+  {
+   "at": "internet is blacklisted",
+   "dur": 1.8,
+   "kind": "reveal",
+   "img": "globex",
+   "seq": [
+    "BLOCKED"
+   ]
+  },
+  {
+   "at": "whitelist their entire",
+   "dur": 3.1,
+   "kind": "reveal",
+   "img": "checks",
+   "seq": [
+    "APPROVED"
+   ]
+  },
+  {
+   "at": "books about business",
+   "dur": 3.3,
+   "kind": "reveal",
+   "img": "books",
+   "seq": [
+    "BOOKS"
+   ]
+  }
+ ],
+ "images": {
+  "laptop": "A laptop wrapped in a loose chain with a padlock",
+  "globex": "A simple globe of the Earth with a big red X drawn across it (use red for the X only)",
+  "checks": "Several blank web page cards in a queue, each with a big yellow check mark, and a small gate opening",
+  "books": "A tall stack of books next to a woman with her hair in a bun, navy blazer and yellow scarf reading one"
+ },
+ "facex": {
+  "jenny": 600,
+  "chad": 480,
+  "steve": 625
+ }
+}

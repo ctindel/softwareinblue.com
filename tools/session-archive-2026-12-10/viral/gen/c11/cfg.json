@@ -1,0 +1,94 @@
+{
+ "n": 11,
+ "hook": [
+  "STEVE STUMPS AN",
+  "AI SDR SALESMAN"
+ ],
+ "segs": [
+  [
+   "steve",
+   2012.5,
+   2045.91,
+   "a human reached out to me on LinkedIn like six months after ChatGPT came out, maybe a little longer. And he was trying to sell me this AI SDR service, and I was very curious, so I engaged him as if I was interested. And he wanted to get on the phone, so I got on the phone and I said, if you're selling me an AI SDR, why am I not talking to an AI SDR right now? And he had no comeback. He had no comeback. I was like, this makes no sense. You're trying to sell me the automation of exactly what you're doing, and you're not confident enough to use that to sell me on this this service."
+  ],
+  [
+   "chad",
+   2046.2,
+   2050.18,
+   "But did did he reach out to you in an automated fashion at least?"
+  ],
+  [
+   "steve",
+   2050.89,
+   2054.47,
+   "I don't know exactly how he reached out. Like, I just got an email in my inbox"
+  ],
+  [
+   "auto",
+   2062.41,
+   2067.19,
+   "Well, so I wonder if that email came from his bot. If it did, like, that's something. At least he got a call out of it."
+  ],
+  [
+   "steve",
+   2071.3,
+   2072.93,
+   "I was in the mood to mess with someone."
+  ]
+ ],
+ "cutaways": [
+  {
+   "at": "six months after",
+   "dur": 1.8,
+   "kind": "art",
+   "img": "cal6",
+   "seq": []
+  },
+  {
+   "at": "sell me this",
+   "dur": 1.8,
+   "kind": "reveal",
+   "img": "poster",
+   "seq": [
+    "AI SDR"
+   ]
+  },
+  {
+   "at": "why am I",
+   "dur": 3.8,
+   "kind": "reveal",
+   "img": "point",
+   "seq": [
+    "WHY NOT?"
+   ]
+  },
+  {
+   "at": "trying to sell me the automation",
+   "dur": 3.3,
+   "kind": "reveal",
+   "img": "crank",
+   "seq": []
+  },
+  {
+   "at": "came from his bot",
+   "dur": 1.9,
+   "kind": "reveal",
+   "img": "botsend",
+   "seq": [
+    "BOT?"
+   ]
+  }
+ ],
+ "images": {
+  "cal6": "A desk calendar with several pages flipping and a speech bubble with a small spark",
+  "poster": "A salesman unrolling a poster that shows a smiling robot",
+  "point": "A salesman pointing at a small robot beside an empty office chair, a big curved arrow from the chair back to the salesman",
+  "crank": "A salesman turning a hand crank on a big clunky machine",
+  "botsend": "A small robot secretly pressing a button while an envelope flies away"
+ },
+ "facex": {
+  "jenny": 600,
+  "chad": 480,
+  "steve": 625
+ }
+}

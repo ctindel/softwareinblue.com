@@ -1,0 +1,94 @@
+{
+ "n": 12,
+ "hook": [
+  "TOP SELLER. MISSED HER AWARD.",
+  "IN PRISON."
+ ],
+ "segs": [
+  [
+   "jenny",
+   2514.12,
+   2531.66,
+   "have a friend who, it's so funny, she was supporting one of our clients and she was killing it. I mean, absolutely killing it. So much so that at their, like, President's Club meeting, the CRO h- had a plaque and an award with her name on it. And she's incarcerated, she can't go,"
+  ],
+  [
+   "jenny",
+   2539.85,
+   2542.84,
+   "And our stakeholder had to be like, hey man, like,"
+  ],
+  [
+   "jenny",
+   2544.28,
+   2549.65,
+   "she's a Televerde employee. She she's incarcerated and he was like, wait, what?"
+  ],
+  [
+   "jenny",
+   2549.69,
+   2554.98,
+   "And those kinds of stories come out of our programs all the time,"
+  ],
+  [
+   "jenny",
+   2555.9,
+   2565.64,
+   "because we're working for something different. It might be a little bit of a chip on our shoulder because we feel like we have so much to prove. But it works. It works."
+  ]
+ ],
+ "cutaways": [
+  {
+   "at": "killing it I mean",
+   "dur": 3.5,
+   "kind": "reveal",
+   "img": "chart",
+   "seq": [
+    "KILLING IT"
+   ]
+  },
+  {
+   "at": "plaque and an award",
+   "dur": 2.2,
+   "kind": "reveal",
+   "img": "plaque",
+   "seq": [
+    "AWARD"
+   ]
+  },
+  {
+   "at": "she can't go",
+   "dur": 1.8,
+   "kind": "art",
+   "img": "chairaward",
+   "seq": []
+  },
+  {
+   "at": "was like wait",
+   "dur": 1.8,
+   "kind": "reveal",
+   "img": "surprised",
+   "seq": [
+    "WAIT, WHAT?"
+   ]
+  },
+  {
+   "at": "chip on our",
+   "dur": 1.9,
+   "kind": "reveal",
+   "img": "wings",
+   "seq": []
+  }
+ ],
+ "images": {
+  "chart": "A hand-drawn sales chart line shooting upward past the frame next to a woman with her hair in a bun, navy blazer and yellow scarf wearing a headset",
+  "plaque": "A blank award plaque popping out with a burst of sparkles",
+  "chairaward": "A gold trophy standing on an empty chair at a banquet table",
+  "surprised": "A surprised man in a suit with question marks around his head",
+  "wings": "a woman with her hair in a bun, navy blazer and yellow scarf with a small pair of wings growing from the shoulders"
+ },
+ "facex": {
+  "jenny": 580,
+  "chad": 480,
+  "steve": 625
+ }
+}

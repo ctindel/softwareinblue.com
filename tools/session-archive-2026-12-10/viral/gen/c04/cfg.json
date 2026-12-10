@@ -1,0 +1,68 @@
+{
+ "n": 4,
+ "hook": [
+  "YOU WERE WEARING",
+  "ORANGE"
+ ],
+ "segs": [
+  [
+   "jenny",
+   773.07,
+   784.37,
+   "during New Hire, women that have spent time where we were sitting will come in and share their story and share their career trajectory. And those moments are so incredibly inspiring"
+  ],
+  [
+   "jenny",
+   785.77,
+   810.49,
+   "it's crazy because you're sitting there and you're like, wait, you sat here, you were wearing orange, you started right here in this New Hire class, and now you're on the executive leadership team and you've purchased homes and gotten married and done all of these things that when you're incarcerated are all the daydreams that you're having, but you have no freaking clue how you're gonna get there. And Televerde shows you that there's a way if you wanna grind and get there."
+  ]
+ ],
+ "cutaways": [
+  {
+   "at": "share their career",
+   "dur": 2.0,
+   "kind": "art",
+   "img": "classroom",
+   "seq": []
+  },
+  {
+   "at": "sat here you",
+   "dur": 2.0,
+   "kind": "reveal",
+   "img": "shirt",
+   "seq": [
+    "ORANGE"
+   ]
+  },
+  {
+   "at": "executive leadership team",
+   "dur": 2.4,
+   "kind": "reveal",
+   "img": "stones",
+   "seq": [
+    "EXECUTIVE TEAM"
+   ]
+  },
+  {
+   "at": "daydreams that you're",
+   "dur": 3.8,
+   "kind": "reveal",
+   "img": "clouds",
+   "seq": [
+    "DAYDREAMS"
+   ]
+  }
+ ],
+ "images": {
+  "classroom": "A woman standing at the front of a small classroom with a few seated people, a dotted path rising behind her",
+  "shirt": "An empty chair with a bright orange sweatshirt draped over it (use orange for the sweatshirt only)",
+  "stones": "A path of stepping stones leading from a small classroom chair up to a boardroom table with chairs",
+  "clouds": "A seated woman looking up at several thought clouds containing a house, rings, a car and a heart"
+ },
+ "facex": {
+  "jenny": 555,
+  "chad": 480,
+  "steve": 625
+ }
+}

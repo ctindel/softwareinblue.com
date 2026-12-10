@@ -1,0 +1,60 @@
+# Retro: first real run, clip G (SIB E46)
+
+Skill wrong or missing:
+1. Video rectangle: the skill's 9:16 table (full-width, y 0.127-0.87, face-tracked crop) conflicts with the 1280x720 feeds. We used a 1080x607 uncropped rectangle (about 1:1) and put illustrations and the hook card on the blue above and below it. The skill needs a "framed, no crop" 9:16 layout with slots for hook card, stickers and captions on the blue.
+2. Font: the Ep 45 condensed handle font is not installed; DIN Condensed (system) was used. Name the font and install location in the skill.
+3. ffmpeg on this Mac has no libass/subtitles filter, so the "ASS burn" fallback does not exist. Used PIL word-highlight PNGs plus a numpy/ffmpeg pipe (post.py). The skill should name that fallback or require a libass build.
+4. Resolve Insert*IntoTimeline (titles, generators) ripple-insert on V1 and split the video; AppendToTimeline trackIndex only works for media pool clips. Working method: compound clip of the cut, then ONE clip-level Fusion comp (background, video transform with stepped zoom, rectangle-masked name tab and hook card, Text+, Loader stickers, keyframed Merge Size/Blend). Add to the skill.
+5. Fusion gotchas to document: Loader AddTool opens a modal Open File dialog that blocks scripting and get_image ("Resolve refused the export") unless comp.Lock()/Unlock() wraps AddTool; PNGs named ..._01.png ... _05.png are read as ONE image sequence (use non-numeric endings); Transform Center on a small image moves inside its own canvas, so position stickers with Merge Center/Size; Text+ Size is NOT proportional to frame height (same Size gives the same pixel size in both formats); a zoom above 100% must be clipped with a rectangle mask or it covers handle and stickers; AddRenderJob crashes, use RenderWithQuickExport (writes .mov, "H.264 Master").
+6. run_script takes `script`, not `code`; a wrong parameter name runs an empty script silently.
+7. Captions: Text+ has UpdateWordAnimation(HighlightStyle table) in 21.2.1 but the table schema is undocumented; not tried. Worth testing before PIL burn.
+8. Word timing: CrisperWhisper word starts after pauses are off by up to 0.4 s (e.g. "scenarios", "vividly"); it also drifts on re-transcription ("detailed" became "deep" once "th-" was cut). Use forced alignment (whisperx wav2vec2) of the known text for caption timing; keep CrisperWhisper for detecting fillers.
+9. Filler detection on a clip from the Final-edited range found only one clear filler (the "th-" false start); the Final had already been cleaned. The skill should say conservative mode may yield 0-2 cuts and that long mid-sentence pauses (up to 1.4 s) are a separate dead-air decision (V-15).
+10. Downloads: after 3 programmatic downloads Chrome silently blocked more from chatgpt.com until the owner allowed them; ChatGPT image gen delivers real transparent PNG (alpha 0 in corners), so V-21 can be "supported, verified 2026-12-09", no rembg needed. A chat can create two images per prompt (draft + edited); take the last one.
+11. Loudness: raw feed is about -24 LUFS with +0.3 dBTP peaks after sum; needs compressor + loudnorm to reach -14 without clipping; add the filter chain to the skill.
+12. Table: V-12 caption position below the video on the blue (V and H) is our placement; V-17 "beside the face" is satisfied by sticker slots on the blue; V-05 hook card from 1.0 s (frame 30) not before.
+
+Update (round 2, owner changes):
+13. Smooth Cut: AddTransition({"type":"Smooth Cut","category":"simple","position":"start","alignment":"center","duration":1}) works (category "ofx" fails); 1 frame is the minimum accepted. Transitions need separate clips, so the cut segments go on V1 first, then a compound clip, then the Fusion comp on the compound (CreateCompoundClip keeps the transitions). Whether the effect visibly changed anything at 1 frame could not be told from frames.
+14. Name tab font Futurama Bold is already in ~/Library/Fonts and Resolve sees it as Font "Futurama", Style "Bold". Text+ Size scales with canvas WIDTH, not height (about 4 px of text width per 0.001 Size per 1000 px of width), so the tab box must be sized per format; hook card in H must sit above the tab.
+15. Handle centered: use band = video top / 2; measured gaps 308/308 px (V) and 34/33 px (H).
+16. Naming: timelines SIB_E46_clip1V/H, files SIB_E46_clip1V.mp4 / clip1H.mp4 in output/viral. Old viral1 timelines and files were deleted.
+17. Cutting "like": local word boundaries from forced alignment were off by up to 0.1 s versus energy dips; boundaries were set from 10-20 ms energy dips, then checked by re-transcription. Original gaps around discourse "like" can be under 50 ms, so the 120-400 ms pause rule cannot be met without adding silence.
+
+Update (round 3):
+18. Owner clarification: illustrations are full-rectangle cutaways on a backdrop, never margin stickers; borders stay empty. The cornflower name box on a cornflower border read as a "gap" in the video, so the tab gets a white outline and sits inset.
+19. Text+ placement: Center is the middle of the line box (ascent+descent), so text looks high in a box; a dy of +20 px (V, P=80) and +16 px (H, P=72) centers Futurama visually. Size P = 0.867 x canvas width x Size.
+20. The 9:16 layout with a 16:9 feed: crop the video to 1080x860 (about 1.19x source) and use the rest for hook card and captions; 1:1 letterbox left too much blue.
+
+Update (clip 1 v2, story cutaways):
+21. Fact check before art: "Televerti" (ASR spelling) is Televerde; fixed in captions. Check names against the episode page and guest page before burning text.
+22. The plan's Fusion positions are y-up fractions of the video rectangle, and its "bottom 30% empty" rule collides with captions now placed inside the rectangle's lower third; text in cutaways must sit above y_up 0.38 (A was moved to 0.40 with a highlight bar behind it).
+23. ChatGPT image gen: a chat produces a draft and a corrected final per prompt (and an "illustration check" subagent), 2-4 min per image; take the LAST new image after the Stop button disappears (button[aria-label*=Stop]). It honored "transparent background" (alpha verified) and 1536x1024, but ignored "bottom third empty" for C1 (notebook page fills only the top 55%) and drew detailed faces in F1. Opaque scenes (D1, F1) have no alpha.
+24. Fusion: files whose names differ only by a trailing number (cut_B1.png, cut_B2.png) are loaded as one image sequence; use non-numeric endings (_img.png). A Write On control is the Text+ inputs "Start"/"End"; XYPath on a mask Center plus BezierSpline on Width gives a left-to-right wipe; Merge Pivot scales a canvas-size text group about its own position; Merge Size on a small cropped PNG scales about its centre.
+25. Sync check on Jenny's feed alone: the rendered audio against the video's own embedded audio, segment by segment, shows a constant +7.0 ms (AAC priming) in all five segments, so cuts stay in sync. Caption timing: forced alignment vs a silence-end detector on 9 words after pauses: median -52 ms, max 127 ms (within 150 ms); the other words are not independently verified (CrisperWhisper starts differ from the forced alignment by a median of 92 ms and up to 764 ms).
+26. Contrast: white caption text against the dark stroke is 18.1:1 and yellow 13.9:1; white against the bare background is only 1.3-4.0:1, so the legibility rests on the 5 px stroke (worst on the light cutaway backdrops).
+
+Update (V v3):
+27. Brand-frame numbers for the skill: V video rectangle 1080x980 at y 270-1248 (scale 1.36 of a 1280x720 feed, crop about 795x720), handle band 0-270, safe zone ends at y 1248; name tab inside the video bottom-left; captions in the video's lower third above the tab row. A 1536x1024 scene covers this rectangle only with 13% cropped per side; square scenes (1254x1254) fit it with a 5% top/bottom crop.
+28. Resolve get_image with roi_* gives a real-resolution crop, handy for sharpness comparisons.
+
+Update (v4):
+29. Sharpness test result for the skill: with a 1280x720 feed, V video 1080x1350 (1.875x) is visibly worse (blocky hair edges, streaks), 1080x1200 (1.67x) is acceptable, 1080x980 (1.36x) is crisp. Quantitative edge metrics were inconclusive on compressed frames; compare crops at full size (get_image roi_*).
+30. Keep the "art rectangle" (where overlays and cutaway art live, y <= 1248) separate from the "video rectangle" (can extend under the platform UI); cutaway backdrops and opaque scenes cover the video rectangle, art and words stay in the art rectangle.
+31. Caption box: draw it in the same PIL layer under the text (rounded_rectangle with alpha), size it from the measured text block, limit MAXW so box + padding stays inside the X range. Contrast on a translucent box depends on the background: compute the blended worst case (white background) as well as sampling frames, and sample only inside the box.
+32. With 0.65 opacity the worst measured pair was white 4.3:1 / yellow 3.3:1; 0.75 gives 7.3:1 / 5.6:1 worst case.
+
+Update (v5):
+33. Hook card rule: size and hold are limited by the face. Measure her head box (top row and left edge) over the whole hold from a no-overlay render, then size the card to the free area; a banner may straddle the video's top edge if the head leaves less room than two big lines need. Hold the card past the first sentence (here 7.6 s) with a 6-frame pop/fade out. Never shift the picture down to make room without raising the scale (the shift uncovers the top edge of the source).
+34. Cut padding rule: a cut boundary must be checked against the next/previous word's plosive bursts, not only its voiced part (the "d" release of "detailed" and the "k" release of "like" sit 30-80 ms after the voiced energy). Procedure: rebuild the edit for 3-6 candidate frames, transcribe each with 6 s of context, view a spectrogram with the cut lines, pick the candidate in the middle of the passing range; the aligner's word times are not precise enough (it ended "there" 40 ms too late and "detailed" 80 ms too early). The ASR is flaky on short windows: a boundary that reads right at 2 s of context may not at 6 s or in the full clip.
+35. Re-run the full-clip transcription after any cut change; the check that caught "detailed" was a human listening, not the first QA pass.
+
+Update (v6):
+36. Hook card on frame 0: the thumbnail/still is frame 0, so the hook card must be at full size and opacity from the first frame; any entrance animation starts at full state. Check by extracting frame 0 from the final file (ffmpeg -i f.mp4 -frames:v 1) and viewing it. Choose the start frame for a usable still (eyes open) only within the word padding of the first word.
+37. The ASR sometimes hallucinates a "th-" fragment over silence after "detailed" (also on the uncut audio); a false start proposed by the ASR must be confirmed against forced alignment and the spectrogram before it is cut.
+38. Cutaway art must be fitted by the alpha bounding box of the content (contain) into the free area above the caption box, not by the scene canvas; ChatGPT scenes put content within 1% of the canvas top. Wipe-bar masks need a Blend keyframe too, otherwise a minimum-width sliver shows before the start.
+39. H hook card: a single-line banner (two colours on one line) is the biggest card that fits above her head in 16:9; two lines would have to shrink. Measure the top margin of every cutaway frame numerically (first non-backdrop row below the video top), not only by eye.
+
+Update (v8):
+40. Name-tab rule: captions, hook card, cutaway art and end-card elements must lie entirely above the tab's top edge (margin 24 px) across the full width, not just beside it; keep the tab's top fixed by shrinking long names to fit one line (min font about 38 px V / 41 px H) instead of letting the tab grow taller. qa_name_overlap.py checks this on every 0.25 s frame plus caption starts and cutaway edges.
+41. In 16:9 the caption-above-tab rule costs cutaway art height (H art about 445 px of an 855 px video); a taller video rectangle or the tab outside the cutaway would be the way to get it back.

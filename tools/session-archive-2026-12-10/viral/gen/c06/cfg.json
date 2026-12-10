@@ -1,0 +1,80 @@
+{
+ "n": 6,
+ "hook": [
+  "HER PROGRAM MANAGER",
+  "IS INCARCERATED."
+ ],
+ "segs": [
+  [
+   "jenny",
+   1183.0,
+   1190.11,
+   "Most of the time when they find out, they're shocked. I just took a client out to the Indiana call center. We're supporting her program from that call center."
+  ],
+  [
+   "jenny",
+   1190.57,
+   1211.29,
+   "And when we were talking about the dinner we were gonna go have that night when we were driving to the call center, she was like, well, wait, why is Julie not coming to dinner with us? Well, Julie is her project coordinator, her program manager. And she had no clue that she was an inmate. And I was like, well, she can't go with us, Marianne. She's incarcerated. And she was like, wait, what?"
+  ],
+  [
+   "jenny",
+   1212.61,
+   1216.03,
+   "it's kind of a cool mic drop moment when people realize that,"
+  ],
+  [
+   "jenny",
+   1218.09,
+   1220.75,
+   "is operating a critical function of their business,"
+  ]
+ ],
+ "cutaways": [
+  {
+   "at": "dinner we were",
+   "dur": 2.0,
+   "kind": "reveal",
+   "img": "table",
+   "seq": []
+  },
+  {
+   "at": "no clue that",
+   "dur": 2.2,
+   "kind": "art",
+   "img": "emptychair",
+   "seq": [
+    "?"
+   ]
+  },
+  {
+   "at": "She's incarcerated",
+   "dur": 1.4,
+   "kind": "reveal",
+   "img": "plate",
+   "seq": [
+    "?!"
+   ]
+  },
+  {
+   "at": "mic drop moment",
+   "dur": 2.6,
+   "kind": "reveal",
+   "img": "mic",
+   "seq": [
+    "MIC DROP"
+   ]
+  }
+ ],
+ "images": {
+  "table": "A set dinner table seen from slightly above with three chairs, two with friendly seated people and one empty chair",
+  "emptychair": "One empty dining chair with a yellow outline at a set dinner table",
+  "plate": "A dinner plate with a fork and knife, a few small surprise lines around it",
+  "mic": "A handheld microphone falling and bouncing off the floor with small motion lines"
+ },
+ "facex": {
+  "jenny": 640,
+  "chad": 480,
+  "steve": 625
+ }
+}

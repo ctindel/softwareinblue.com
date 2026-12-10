@@ -1,0 +1,85 @@
+{
+ "fmt": "H",
+ "W": 1920,
+ "H": 1080,
+ "fps": 30,
+ "margin": 24,
+ "duration_frames": 1390,
+ "end_card_start_frame": 1390,
+ "tab": [
+  200,
+  845,
+  601,
+  975
+ ],
+ "tabs": [
+  {
+   "name": "Jenny White",
+   "frames": [
+    0,
+    1000000
+   ],
+   "bbox": [
+    200,
+    845,
+    601,
+    975
+   ]
+  }
+ ],
+ "tab_fill": [
+  100,
+  149,
+  237
+ ],
+ "caption": {
+  "font": "/System/Library/Fonts/Supplemental/Arial Black.ttf",
+  "pad_x": 16,
+  "pad_y": 10,
+  "words_json": "/private/tmp/claude-501/s/030431507006/scratchpad/viral/gen/c03/words.json",
+  "cx": 960,
+  "bottom_talk": 827,
+  "bottom_cut": 827,
+  "maxw": 640,
+  "fs": 50,
+  "bottom_override": []
+ },
+ "hook": {
+  "bbox": [
+   602,
+   93,
+   1319,
+   256
+  ],
+  "frames": [
+   0,
+   228
+  ]
+ },
+ "cutaway_windows": [
+  [
+   252,
+   336
+  ],
+  [
+   406,
+   511
+  ],
+  [
+   840,
+   912
+  ],
+  [
+   1075,
+   1171
+  ]
+ ],
+ "art_zone": [
+  230,
+  175,
+  1690,
+  720
+ ],
+ "video_center_x": 960,
+ "end_card_png": "/Users/ctindel/Documents/Business/Software_in_Blue/IntroOutroTransitions/SIB_EndCard_16x9_1920x1080.png"
+}

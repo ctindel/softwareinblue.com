@@ -1,0 +1,96 @@
+{
+ "n": 2,
+ "hook": [
+  "SDRS WHO STAY",
+  "FOUR AND A HALF YEARS"
+ ],
+ "segs": [
+  [
+   "chad",
+   451.53,
+   454.99,
+   "Why does a big tech company need to work with an organization like this?"
+  ],
+  [
+   "jenny",
+   462.47,
+   482.89,
+   "There's reasons all across the board, but the reality of the SDR BDR role is it's a super high attrition seat, right? Even if it's building a pipeline to the sales team, it's positive attrition, but it's still attrition. Nobody goes out to be a SDR for their entire life. It's not a long-term career choice."
+  ],
+  [
+   "jenny",
+   483.31,
+   496.23,
+   "So it's a high attrition seat, and one of the draws of Televerde because of our business model, one of the many, is we have a four and a half year tenure in our SDR role because of where our staff is located."
+  ],
+  [
+   "jenny",
+   498.01,
+   510.0,
+   "And we also have, I mean, we experience maybe eleven percent unplanned attrition every year because all the rest of it we're prepared for because we know everybody's release date, what we like to refer to as graduation"
+  ]
+ ],
+ "cutaways": [
+  {
+   "at": "super high attrition",
+   "dur": 2.4,
+   "img": "chair",
+   "kind": "reveal",
+   "seq": [
+    "HIGH ATTRITION"
+   ]
+  },
+  {
+   "at": "Nobody goes out",
+   "dur": 3.6,
+   "img": "road",
+   "kind": "reveal",
+   "seq": [
+    "NOT FOREVER"
+   ]
+  },
+  {
+   "at": "four and a half",
+   "dur": 2.4,
+   "img": "calendar",
+   "kind": "count",
+   "seq": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "4.5 YEARS"
+   ]
+  },
+  {
+   "at": "eleven percent",
+   "dur": 3.4,
+   "img": "seats",
+   "kind": "art",
+   "seq": [
+    "11% UNPLANNED"
+   ]
+  },
+  {
+   "at": "know everybody's release",
+   "dur": 2.4,
+   "img": "gradcal",
+   "kind": "art",
+   "seq": [
+    "GRADUATION"
+   ]
+  }
+ ],
+ "images": {
+  "chair": "An empty blue office desk chair in front of a small desk, with three simple friendly figures around it, one walking in, one sitting down, one walking away, with a curved navy arrow looping around the chair",
+  "road": "A winding road seen from slightly above with a small office desk as one stop along it, a simple woman walking past the desk toward blank signposts further along the road",
+  "calendar": "A woman with a headset smiling at her desk next to a large wall calendar with its pages flipping, no numbers or letters on the calendar",
+  "seats": "A neat group of many simple office chairs seen from above, most are blue and a few are yellow, with no numbers",
+  "gradcal": "A wall calendar grid with several squares circled in yellow and tiny graduation caps sitting on them, no numbers or letters"
+ },
+ "facex": {
+  "jenny": 690,
+  "chad": 480,
+  "steve": 625
+ }
+}

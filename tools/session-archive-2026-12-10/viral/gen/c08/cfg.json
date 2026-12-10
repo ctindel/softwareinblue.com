@@ -1,0 +1,95 @@
+{
+ "n": 8,
+ "hook": [
+  "PRISON IS A",
+  "FOR-PROFIT BUSINESS"
+ ],
+ "segs": [
+  [
+   "jenny",
+   1530.65,
+   1532.52,
+   "I mean, the prison, especially in this"
+  ],
+  [
+   "jenny",
+   1533.4,
+   1547.26,
+   "which attributes to their recidivism rate and why they don't offer real rehabilitative programs is it's a for-profit business. No matter how you slice it, the prison system in the United States is a for-profit business."
+  ],
+  [
+   "jenny",
+   1547.64,
+   1552.36,
+   "So if they're going to continue to make money on it, then why improve it to make less people go to prison?"
+  ],
+  [
+   "chad",
+   1552.36,
+   1557.96,
+   "Well, is there any data showing that people who work in your program are less likely to be recidivists?"
+  ],
+  [
+   "jenny",
+   1557.96,
+   1559.19,
+   "Tons of data."
+  ],
+  [
+   "jenny",
+   1560.6,
+   1567.07,
+   "Women that graduate the Televerde program have a less than six percent chance of returning to prison once they graduate,"
+  ]
+ ],
+ "cutaways": [
+  {
+   "at": "their recidivism rate",
+   "dur": 2.3,
+   "kind": "reveal",
+   "img": "door",
+   "seq": []
+  },
+  {
+   "at": "continue to make",
+   "dur": 2.3,
+   "kind": "reveal",
+   "img": "coinjar",
+   "seq": [
+    "FOR PROFIT"
+   ]
+  },
+  {
+   "at": "data showing that",
+   "dur": 2.0,
+   "kind": "reveal",
+   "img": "magnify",
+   "seq": [
+    "DATA"
+   ]
+  },
+  {
+   "at": "less than six",
+   "dur": 2.0,
+   "kind": "count",
+   "img": "grid",
+   "seq": [
+    "50%",
+    "25%",
+    "10%",
+    "UNDER 6%"
+   ]
+  }
+ ],
+ "images": {
+  "door": "A revolving door in a plain wall with the same simple figure walking out and coming straight back in, a curved arrow looping",
+  "coinjar": "Coins dropping into a jar shaped like a small building with barred windows",
+  "magnify": "A big magnifying glass over a paper chart with a rising line",
+  "grid": "A grid of many tiny simple blue people with just a few of them yellow"
+ },
+ "facex": {
+  "jenny": 665,
+  "chad": 480,
+  "steve": 625
+ }
+}

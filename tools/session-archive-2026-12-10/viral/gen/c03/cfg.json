@@ -1,0 +1,126 @@
+{
+ "n": 3,
+ "hook": [
+  "UNDER 6%",
+  "GO BACK TO PRISON"
+ ],
+ "segs": [
+  [
+   "jenny",
+   512.23,
+   514.16,
+   "I came across Televerde while I was serving a twelve and a half year prison sentence at Perryville Correctional facility in Arizona."
+  ],
+  [
+   "jenny",
+   514.4,
+   520.47,
+   ""
+  ],
+  [
+   "jenny",
+   545.67,
+   547.23,
+   "One, it's the highest paying job"
+  ],
+  [
+   "jenny",
+   547.79,
+   551.8,
+   "within the facility. So you have the opportunity to put money away for your release because the way that the pay is structured is a small percentage of it goes towards your spendable account."
+  ],
+  [
+   "jenny",
+   552.02,
+   556.66,
+   ""
+  ],
+  [
+   "jenny",
+   556.78,
+   559.09,
+   ""
+  ],
+  [
+   "jenny",
+   563.69,
+   568.55,
+   "The vast majority of the money that you earn is put into an account that you can't touch until you're released,"
+  ],
+  [
+   "jenny",
+   581.79,
+   587.67,
+   "the Department of Corrections kicks you out of there with a two hundred fifty dollar check and a prison ID and says, have a good day,"
+  ],
+  [
+   "jenny",
+   633.79,
+   642.35,
+   "I think the national recidivism rate is somewhere between forty-five and sixty percent. Televerde graduates have less than six percent chance of returning to prison."
+  ],
+  [
+   "jenny",
+   657.77,
+   661.91,
+   "opportunity to work for Televerde, I went for the money, not gonna lie."
+  ],
+  [
+   "jenny",
+   685.65,
+   688.0,
+   "but that changed pretty quickly once I started."
+  ]
+ ],
+ "cutaways": [
+  {
+   "at": "highest paying job",
+   "dur": 2.8,
+   "kind": "art",
+   "img": "envelope",
+   "seq": [
+    "HIGHEST PAYING JOB"
+   ]
+  },
+  {
+   "at": "put money away",
+   "dur": 3.5,
+   "kind": "reveal",
+   "img": "jar",
+   "seq": [
+    "FOR RELEASE"
+   ]
+  },
+  {
+   "at": "two hundred fifty",
+   "dur": 2.4,
+   "kind": "count",
+   "img": "check",
+   "seq": [
+    "$50",
+    "$100",
+    "$250"
+   ]
+  },
+  {
+   "at": "Televerde graduates have",
+   "dur": 3.2,
+   "kind": "reveal",
+   "img": "bars",
+   "seq": [
+    "UNDER 6%"
+   ]
+  }
+ ],
+ "images": {
+  "envelope": "A pay envelope with a yellow ribbon and a few yellow coins beside it",
+  "jar": "Coins dropping one by one into a glass jar that has a small padlock on it",
+  "check": "A blank paper bank check and a blank ID card with a simple face silhouette lying side by side on a small table",
+  "bars": "A simple bar chart with one very tall blue bar and one very short yellow bar, no axis labels"
+ },
+ "facex": {
+  "jenny": 600,
+  "chad": 480,
+  "steve": 625
+ }
+}
