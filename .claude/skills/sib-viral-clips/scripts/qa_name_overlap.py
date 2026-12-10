@@ -1,42 +1,101 @@
 #!/usr/bin/env python3
 """QA: nothing may overlap or cover the speaker-name tab in a rendered SIB clip.
 
-usage: python3 qa_name_overlap.py CLIP.mp4 LAYOUT.json [--csv out.csv] [--step 0.25]
+usage: python3 -I qa_name_overlap.py CLIP.mp4 LAYOUT.json [--csv out.csv] [--step 0.25]
 
-LAYOUT.json (all pixel numbers in the clip's own resolution):
+Exit codes: 0 = every expected check ran and passed; 1 = at least one QA check FAILED;
+            2 = operational error (bad layout or arguments, ffmpeg or ffprobe failure, frame size not W x H)
+                or an expected check produced no rows (printed as SKIPPED). A check that did not run is never a pass.
+
+What is measured where: checks a to d compute geometry from LAYOUT.json (and the words json for caption boxes);
+they verify the layout the renderer was told to use, not pixels of the render. Check e measures the rendered frames.
+Keep the layout in step with the real build (re-measure the boxes on a frame grab) and verify cutaway words in Fusion
+by frame grabs: this script only knows the art zone.
+
+LAYOUT.json (pixel numbers in the clip's own resolution):
   fmt, W, H, fps, duration_frames (speech + hold, before an end card), end_card_start_frame (null if none),
   tab [x0,y0,x1,y1]                    the name tab box (flush with the video's bottom-left corner)
+  tab_segments (optional)              [[first_frame, last_frame, [x0,y0,x1,y1]], ...] when the box changes with the active speaker
   margin                               minimum clear gap between the tab and any overlay (px)
-  caption {cx, bottom_talk, bottom_cut, maxw, fs, font, pad_x, pad_y, words_json}   caption box geometry (same as post2.py)
+  caption {cx, bottom_talk, bottom_cut, maxw, fs, font, pad_x, pad_y, words_json}   text-block geometry used by the renderer
+                                       (the backdrop box bottom is slightly above bottom_talk / bottom_cut)
   hook {bbox [x0,y0,x1,y1], frames [first,last]}
   cutaway_windows [[start,end],...]    frames
   art_zone [x0,y0,x1,y1]               area reserved for cutaway art and words
+  end_card_boxes (optional)            [[x0,y0,x1,y1], ...] end-card elements
 
-Checks, per sampled frame (every --step seconds plus every caption start and cutaway start/end):
+Checks, per sampled frame (every --step seconds, every caption start, every cutaway start and end, the last frame):
   a) caption box (recomputed from the words json) lies entirely ABOVE the tab top edge by `margin` px, across the full width
   b) hook card keeps `margin` px clear of the tab while it is up
-  c) the cutaway art zone keeps `margin` px clear of the tab
-  d) end-card elements (layout end_card_boxes) lie above the tab top by `margin`, so even a tab drawn there could not collide
-  e) tab pixels intact: on every other frame the tab crop equals the clip's median tab crop (no foreign pixels),
-     and the crop contains the tab fill plus white text pixels
-Exit code 0 = all pass, 1 = any fail.
+  c) the cutaway art zone keeps `margin` px clear of the tab while a cutaway is up
+  d) end-card elements (layout end_card_boxes) lie above the tab top by `margin`
+  e) tab pixels intact (measured on the render): every tab pixel is the tab fill (100,149,237), white text, or an
+     anti-aliased blend of the two; any other colour is a foreign object, halo or wrong fill. At least 1% of the pixels
+     must be near white (the name). It does not depend on the name, so a speaker change does not fail it.
 """
-import sys, json, csv, subprocess, argparse
+import sys, os, io, json, csv, subprocess, argparse
 import numpy as np
 from PIL import Image, ImageFont
+
+FILL = np.array([100, 149, 237], dtype=np.float32)
+WHITE = np.array([255, 255, 255], dtype=np.float32)
+TOL = 60.0          # RGB distance allowed from the fill-white blend line (encoder noise, chroma subsampling)
+FOREIGN_MAX = 0.04  # share of tab pixels allowed off that line
+TEXT_MIN = 0.01     # share of tab pixels that must be near white (the name)
+
+
+def die(msg):
+    print("ERROR: " + msg, file=sys.stderr)
+    sys.exit(2)
+
 
 ap = argparse.ArgumentParser()
 ap.add_argument("clip"); ap.add_argument("layout")
 ap.add_argument("--csv", default=None); ap.add_argument("--step", type=float, default=0.25)
 a = ap.parse_args()
-L = json.load(open(a.layout))
-W, H, FPS = L["W"], L["H"], L.get("fps", 30)
-tab = L["tab"]; M = L.get("margin", 24)
-nspeech = L["duration_frames"]; endc = L.get("end_card_start_frame")
-cap = L["caption"]; hook = L["hook"]; cws = L["cutaway_windows"]; art = L["art_zone"]
+if not (a.step > 0):
+    die("--step must be greater than 0")
+if not os.path.isfile(a.clip):
+    die("clip not found: " + a.clip)
+try:
+    with open(a.layout) as f:
+        L = json.load(f)
+except (OSError, ValueError) as e:
+    die("cannot read layout %s: %s" % (a.layout, e))
+
+
+def need(d, key, where="layout"):
+    if not isinstance(d, dict) or key not in d:
+        die("missing key '%s' in %s" % (key, where))
+    return d[key]
+
+
+W, H = need(L, "W"), need(L, "H")
+FPS = L.get("fps", 30)
+tab = need(L, "tab"); M = L.get("margin", 24)
+endc = L.get("end_card_start_frame")
+cap = need(L, "caption")
+for k in ("font", "words_json", "cx", "bottom_talk", "bottom_cut", "maxw", "fs"):
+    need(cap, k, "layout.caption")
+hook = need(L, "hook"); need(hook, "bbox", "layout.hook"); need(hook, "frames", "layout.hook")
+cws = need(L, "cutaway_windows"); art = need(L, "art_zone")
+segs = L.get("tab_segments") or [[0, 10 ** 9, tab]]
+
+
+def tab_at(fr):
+    for s, e, box in segs:
+        if s <= fr <= e:
+            return box
+    return tab
+
 
 # ---- caption chunks and states (same logic as the renderer) ----
-words = json.load(open(cap["words_json"]))
+try:
+    with open(cap["words_json"]) as f:
+        words = [w for w in json.load(f) if w.get("word")]
+    font = ImageFont.truetype(cap["font"], cap["fs"])
+except (OSError, ValueError) as e:
+    die("cannot load words_json or font (replace the template paths): %s" % e)
 chunks, cur = [], []
 for i, w in enumerate(words):
     cur.append(i); nxt = words[i + 1] if i + 1 < len(words) else None
@@ -51,7 +110,9 @@ for ci, ch in enumerate(chunks):
         t0 = words[wi]["start"]
         t1 = words[ch[k + 1]]["start"] if k + 1 < len(ch) else min(words[wi]["end"] + 0.25, nxt_start)
         states.append((t0, max(t1, t0 + 0.08), ci))
-font = ImageFont.truetype(cap["font"], cap["fs"]); sp = font.getlength(" ")
+sp = font.getlength(" ")
+
+
 def caption_box(ci, frame):
     parts = [words[j]["word"] for j in chunks[ci]]
     lines, cl, cw = [], [], 0
@@ -68,72 +129,102 @@ def caption_box(ci, frame):
     bot = y0 + 12 + lh * len(lines) - (lh - cap["fs"] * 1.15) / 2 + cap.get("pad_y", 10)
     half = wd / 2 + cap.get("pad_x", 16)
     return (cap["cx"] - half, top, cap["cx"] + half, bot)
+
+
 def above(box, tabbox):
-    """vertical clearance of `box` above the tab top edge (the whole width of the frame counts: a box beside the tab but on its level fails)"""
+    """vertical clearance of `box` above the tab top edge (the whole width counts: a box beside the tab but on its level fails)"""
     return tabbox[1] - box[3]
-def gap(a_, b_):
-    """clear distance between two boxes (negative = overlap depth)"""
-    dx = max(b_[0] - a_[2], a_[0] - b_[2]); dy = max(b_[1] - a_[3], a_[1] - b_[3])
-    return max(dx, dy) if (dx > 0 or dy > 0) else -min(a_[2] - b_[0], b_[2] - a_[0], a_[3] - b_[1], b_[3] - a_[1])
+
 
 # ---- sample times ----
-dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", a.clip]).decode())
-ts = set(round(t, 3) for t in np.arange(0, dur - 0.05, a.step))
+try:
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", a.clip],
+                         capture_output=True, text=True)
+    dur = float(out.stdout.strip())
+except (OSError, ValueError):
+    die("ffprobe could not read the duration of %s (is ffprobe installed and the file a video?)" % a.clip)
+if out.returncode != 0 or not dur > 0:
+    die("ffprobe failed on %s: %s" % (a.clip, out.stderr.strip()[:200]))
+ts = set(round(float(t), 3) for t in np.arange(0, dur - 0.05, a.step))
 for t0, t1, ci in states: ts.add(round(t0 + 0.02, 3))
 for s, e in cws: ts.update([round(s / FPS + 0.01, 3), round((e - 1) / FPS, 3)])
-ts = sorted(t for t in ts if t < dur - 0.02)
+ts.add(round(max(dur - 0.1, 0), 3))
+ts = sorted(t for t in ts if 0 <= t < dur - 0.02)
+if not ts:
+    die("no frames to sample (clip %.3f s)" % dur)
 
-rows = []; crops = {}
+
 def grab(t):
-    p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", a.clip, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True)
-    import io; return np.array(Image.open(io.BytesIO(p.stdout)).convert("RGB")).astype(int)
-tx0, ty0, tx1, ty1 = tab
+    p = subprocess.run(["ffmpeg", "-v", "error", "-ss", "%.3f" % t, "-i", a.clip, "-frames:v", "1",
+                        "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True)
+    if p.returncode != 0 or not p.stdout:
+        die("ffmpeg could not decode a frame at %.3f s: %s" % (t, p.stderr.decode(errors="replace").strip()[:200]))
+    im = np.array(Image.open(io.BytesIO(p.stdout)).convert("RGB"))
+    if im.shape[0] != H or im.shape[1] != W:
+        die("frame is %dx%d but the layout says %dx%d (wrong layout for this clip?)" % (im.shape[1], im.shape[0], W, H))
+    return im
+
+
+def tab_pixels(crop):
+    """(share of pixels off the fill-white blend line, share near white) for a tab crop (uint8 HxWx3)"""
+    d = crop.astype(np.float32) - FILL
+    v = WHITE - FILL
+    tt = np.clip((d @ v) / float(v @ v), 0.0, 1.0)
+    dist = np.linalg.norm(d - tt[..., None] * v, axis=2)
+    return float((dist > TOL).mean()), float(((tt > 0.85) & (dist <= TOL)).mean())
+
+
+rows = []
 for t in ts:
     fr = int(round(t * FPS)); im = grab(t)
+    tb = tab_at(fr); tx0, ty0, tx1, ty1 = tb
     is_end = endc is not None and fr >= endc
     # a) caption vs tab
     for s, e, ci in states:
         if s <= t < e and not is_end:
-            bx = caption_box(ci, fr); g = above(bx, (tx0, ty0, tx1, ty1))
-            rows.append((t, fr, "a_caption_clear_of_tab", "PASS" if g >= M else "FAIL", f"clearance above the tab top {g:.0f}px (need {M}); box {tuple(round(v) for v in bx)}"))
+            bx = caption_box(ci, fr); g = above(bx, tb)
+            rows.append((t, fr, "a_caption_clear_of_tab", "PASS" if g >= M else "FAIL", "clearance above the tab top %.0fpx (need %d); box %s" % (g, M, tuple(round(v) for v in bx))))
             break
     # b) hook card vs tab
     if hook["frames"][0] <= fr <= hook["frames"][1]:
-        g = above(tuple(hook["bbox"]), (tx0, ty0, tx1, ty1))
-        rows.append((t, fr, "b_hook_clear_of_tab", "PASS" if g >= M else "FAIL", f"clearance above the tab top {g:.0f}px"))
+        g = above(tuple(hook["bbox"]), tb)
+        rows.append((t, fr, "b_hook_clear_of_tab", "PASS" if g >= M else "FAIL", "clearance above the tab top %.0fpx" % g))
     # c) art zone vs tab, while a cutaway is up
     if any(s <= fr < e for s, e in cws):
-        g = above(tuple(art), (tx0, ty0, tx1, ty1))
-        rows.append((t, fr, "c_art_zone_clear_of_tab", "PASS" if g >= M else "FAIL", f"clearance above the tab top {g:.0f}px"))
-    crop = im[ty0:ty1, tx0:tx1]
+        g = above(tuple(art), tb)
+        rows.append((t, fr, "c_art_zone_clear_of_tab", "PASS" if g >= M else "FAIL", "clearance above the tab top %.0fpx" % g))
     if is_end:
-        # the tab is gone on an end card; check the end-card elements would still clear the (worst-case) tab, so a tab can never collide with them
-        worst = min(above(tuple(bx_), (tx0, ty0, tx1, ty1)) for bx_ in L.get("end_card_boxes", [])) if L.get("end_card_boxes") else None
-        if worst is not None:
-            rows.append((t, fr, "d_end_card_clear_of_tab", "PASS" if worst >= M else "FAIL", f"lowest end-card element clears the tab top by {worst:.0f}px (need {M})"))
+        # the tab is gone on an end card; check the end-card elements would still clear the tab so a tab can never collide
+        boxes = L.get("end_card_boxes") or []
+        if boxes:
+            worst = min(above(tuple(bx_), tb) for bx_ in boxes)
+            rows.append((t, fr, "d_end_card_clear_of_tab", "PASS" if worst >= M else "FAIL", "lowest end-card element clears the tab top by %.0fpx (need %d)" % (worst, M)))
     else:
-        crops[t] = crop
-# e) tab pixel integrity against the clip's median tab crop
-if crops:
-    stack = np.stack(list(crops.values())); ref = np.median(stack, axis=0)
-    fill = np.median(ref.reshape(-1, 3), axis=0)
-    white = int(((ref.min(axis=2)) > 225).sum())
-    ok_ref = white > 200
-    rows.append((0, 0, "e_tab_has_fill_and_white_text", "PASS" if ok_ref else "FAIL", f"fill {fill.round(0).tolist()}, white text px {white}"))
-    for t, crop in crops.items():
-        bad = float((np.abs(crop - ref).sum(axis=2) > 90).mean())
-        rows.append((t, int(round(t * FPS)), "e_tab_pixels_intact", "PASS" if bad < 0.02 else "FAIL", f"{100*bad:.2f}% of tab pixels differ from the median tab"))
-fails = [r for r in rows if r[3] == "FAIL"]
+        # e) tab pixels, measured on the render
+        foreign, white = tab_pixels(im[ty0:ty1, tx0:tx1])
+        ok = foreign <= FOREIGN_MAX and white >= TEXT_MIN
+        rows.append((t, fr, "e_tab_pixels_intact", "PASS" if ok else "FAIL",
+                     "%.2f%% of tab pixels are not fill/white/blend (max %.0f%%); %.2f%% near white (min %.0f%%)" % (100 * foreign, 100 * FOREIGN_MAX, 100 * white, 100 * TEXT_MIN)))
+
+expected = {"a_caption_clear_of_tab": True, "b_hook_clear_of_tab": True,
+            "c_art_zone_clear_of_tab": bool(cws), "d_end_card_clear_of_tab": endc is not None,
+            "e_tab_pixels_intact": True}
 by = {}
-for r in rows: by.setdefault(r[2], [0, 0]); by[r[2]][r[3] == "FAIL"] += 1
-print(f"{a.clip}: {len(ts)} frames sampled")
-for k in sorted(by): print(f"  {k:34s} pass {by[k][0]:4d}  fail {by[k][1]:3d}")
+for r in rows:
+    by.setdefault(r[2], [0, 0]); by[r[2]][r[3] == "FAIL"] += 1
+skipped = [k for k, need_ in expected.items() if need_ and k not in by]
+fails = [r for r in rows if r[3] == "FAIL"]
+print("%s: %d frames sampled" % (a.clip, len(ts)))
+for k in sorted(by): print("  %-34s pass %4d  fail %3d" % (k, by[k][0], by[k][1]))
+for k in skipped: print("  SKIPPED: %s produced no rows (empty words, hook frames outside the clip, no cutaway frame sampled, or no end-card frame)" % k)
 if fails:
     print("FAILURES (first 25):")
-    for r in fails[:25]: print(f"  t={r[0]:.2f}s frame {r[1]} {r[2]}: {r[4]}")
+    for r in fails[:25]: print("  t=%.2fs frame %d %s: %s" % (r[0], r[1], r[2], r[4]))
+elif skipped:
+    print("NOT A PASS: %d expected check(s) did not run" % len(skipped))
 else:
     print("ALL PASS")
 if a.csv:
     with open(a.csv, "w", newline="") as f:
         w = csv.writer(f); w.writerow(["t_s", "frame", "check", "result", "detail"]); w.writerows(rows)
-sys.exit(1 if fails else 0)
+sys.exit(1 if fails else (2 if skipped else 0))

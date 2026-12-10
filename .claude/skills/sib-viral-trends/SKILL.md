@@ -22,7 +22,7 @@ Keeps `.claude/skills/sib-viral-clips/references/virality-table.md` current. The
 
 ## How to search
 
-1. WebSearch in extended mode for recent items; restrict to the last 90 days (state the date window in the proposal). Run searches per area of the table (hook, length, captions, framing, pacing, illustrations, audio, export, copy), plus "algorithm change" per platform.
+1. WebSearch in extended mode (the tool's deeper multi-query mode if the session has one; otherwise run many specific queries, at least one per table area and per platform) for recent items; restrict to the last 90 days (state the date window in the proposal). Run searches per area of the table (hook, length, captions, framing, pacing, illustrations, audio, export, copy), plus "algorithm change" per platform.
 2. WebFetch each promising source and read it in full. Do not score from a search snippet.
 3. Record URL, publication date and the exact figure or statement.
 
@@ -47,6 +47,8 @@ When analytics exist (Buffer `get_aggregated_post_metrics` and per-post data, Yo
    - rejected claims and why.
 2. Show it to the owner and **wait for approval**, item by item.
 3. Only after approval: update `virality-table.md` for the approved items, append a changelog line (date, change, why), and set Last verified on every rule re-checked. Commit through a normal PR.
+
+**Owner-directed changes.** When the owner directs a rule change outside a survey (a layout or style decision), add or change the row directly with the owner's request as the source, mark the evidence `untested` unless a source was read in full, set status `testing`, and append a changelog line with the owner's reason. New rules take the next free V number; IDs are never reused and retired rows stay in the table with status `retired` and the reason.
 
 Rules not re-checked keep their old Last verified date; a rule not verified for 6 months is flagged in the proposal.
 

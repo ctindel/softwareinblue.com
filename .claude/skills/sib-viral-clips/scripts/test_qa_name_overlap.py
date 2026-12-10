@@ -25,7 +25,7 @@ def make_clip(path, filters=""):
 
 def layout(tmp, words, **over):
     wj = os.path.join(tmp, "words.json")
-    json.dump(words, open(wj, "w"))
+    with open(wj, "w") as f: json.dump(words, f)
     L = {"fps": FPS, "margin": 24, "fmt": "V", "W": W, "H": H, "duration_frames": 90, "end_card_start_frame": None,
          "tab": [0, 500, 120, 568], "cutaway_windows": [[30, 60]],
          "caption": {"font": FONT, "pad_x": 4, "pad_y": 3, "words_json": wj, "cx": 160, "bottom_talk": 440,
@@ -33,7 +33,7 @@ def layout(tmp, words, **over):
          "hook": {"bbox": [20, 100, 300, 160], "frames": [0, 60]}, "art_zone": [10, 60, 310, 300]}
     L.update(over)
     p = os.path.join(tmp, "layout.json")
-    json.dump(L, open(p, "w"))
+    with open(p, "w") as f: json.dump(L, f)
     return p
 
 
@@ -49,6 +49,16 @@ class T(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.clip = os.path.join(self.tmp, "c.mp4")
+
+    def write(self, obj, name):
+        p = os.path.join(self.tmp, name)
+        with open(p, "w") as f:
+            json.dump(obj, f)
+        return p
+
+    def load(self, p):
+        with open(p) as f:
+            return json.load(f)
 
     def test_clean_clip_passes(self):
         make_clip(self.clip)
@@ -76,10 +86,10 @@ class T(unittest.TestCase):
 
     def test_caption_overlapping_tab_fails(self):
         make_clip(self.clip)
-        lay = json.load(open(layout(self.tmp, WORDS)))
+        lay = self.load(layout(self.tmp, WORDS))
         lay["caption"]["bottom_talk"] = 520  # caption box bottom below the tab top (500)
         lay["caption"]["bottom_cut"] = 520
-        p = os.path.join(self.tmp, "l2.json"); json.dump(lay, open(p, "w"))
+        p = self.write(lay, "l2.json")
         r = run(self.clip, p, "--step", "0.5")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
@@ -96,9 +106,9 @@ class T(unittest.TestCase):
 
     def test_missing_layout_key_is_operational_error(self):
         make_clip(self.clip)
-        lay = json.load(open(layout(self.tmp, WORDS)))
+        lay = self.load(layout(self.tmp, WORDS))
         del lay["hook"]
-        p = os.path.join(self.tmp, "l3.json"); json.dump(lay, open(p, "w"))
+        p = self.write(lay, "l3.json")
         r = run(self.clip, p)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertNotIn("Traceback", r.stderr)
