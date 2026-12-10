@@ -1,0 +1,91 @@
+schema_version: 1
+episode:
+  number: 48
+  posting_date: ''
+  recorded_on: ''
+  duration: ''
+  hugo_title: ''
+  tagline: ''
+  tagline_highlight: ''
+  guest:
+    slug: melanienabar
+    full_name: Melanie Nabar
+    full_title: Principal at Volition Capital
+    short_title: Principal at Volition Capital
+    company: Volition Capital
+    headshot_original: hugosite/static/img/guest/melanienabar.jpg
+    headshot_bg_removed: ''
+    twitter_handle: ''
+    twitter_title: ''
+    linkedin: https://www.linkedin.com/in/melaniejordannabar/
+    website: https://www.volitioncapital.com/team/melanie-nabar/
+    bio: Melanie Nabar is Principal at Volition Capital, where she joined in fall 2022 on the Software team. Previously she was an investment banking analyst at Aeris Partners and a technology investor at Summit Partners. She holds a BS in Business Management from Babson College, summa cum laude. She is a board member of Digital Onboarding and a board observer at ABCS Insights, HAAS Alert, HALO and Zenarate.
+  hosts: []
+  long_description: ''
+  links_mentioned: []
+  show_notes:
+  - heading: What advice have you been offering to college students? I saw that the UC system had a 6% decline in enrollment for Computer Science Majors
+    urls:
+    - https://techcrunch.com/2026/02/15/the-great-computer-science-exodus-and-where-students-are-going-instead/
+  links:
+    youtube_full: ''
+    spotify: ''
+    apple_podcasts: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_youtube_text: ''
+clips: []
+templates:
+  footer: 'Subscribe to us on your favorite social media platforms to get notified about new episodes!
+
+
+    Our website: https://softwareinblue.com
+
+
+    Twitter: https://twitter.com/softwareinblue
+
+
+    LinkedIn: https://linkedin.com/company/softwareinblue
+
+
+    Youtube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg
+
+
+    TikTok: https://www.tiktok.com/@softwareinblue
+
+
+    Apple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125
+
+
+    Spotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2
+
+    '
+  clip_long: 'In this short clip, {guest_name}, {guest_title}, joins Chad Tindel and Steve Mayzak to discuss {clip_description}.
+
+
+    View the full episode here:
+
+
+    {episode_youtube_full}
+
+
+    {footer}
+
+    '
+  clip_twitter: In this short clip {guest_twitter_or_name}, {twitter_title}, tells @ctindel and @smayzak {clip_description}.
+  episode_long: '{long_description}
+
+
+    Episode #{episode_number} of "Can I get that software in blue?", a podcast hosted by Chad Tindel and Steve Mayzak for people engaged in technology sales. If you are in the technology presales, solution architecture, sales, support or professional services career paths then this show is for you!
+
+
+    {footer}
+
+
+    Links mentioned in the episode:
+
+
+    {links_mentioned_block}
+
+    '
+  episode_twitter: In ep. {episode_number}, {guest_twitter_or_name}, {twitter_title}, joins @ctindel and @smayzak to discuss {twitter_topic}.
