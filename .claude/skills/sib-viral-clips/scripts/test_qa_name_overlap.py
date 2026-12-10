@@ -11,7 +11,9 @@ import json, os, subprocess, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "qa_name_overlap.py")
-FONT = "/System/Library/Fonts/Supplemental/Arial Black.ttf"
+FONT_CANDIDATES = ["/System/Library/Fonts/Supplemental/Arial Black.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
+                   "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf"]
+FONT = next((f for f in FONT_CANDIDATES if os.path.isfile(f)), FONT_CANDIDATES[0])
 W, H, FPS = 320, 568, 30
 FILL = "0x6495ED"
 
@@ -47,6 +49,8 @@ def run(*args):
 
 class T(unittest.TestCase):
     def setUp(self):
+        if not os.path.isfile(FONT):
+            self.skipTest("no usable TrueType font found (set one in FONT_CANDIDATES)")
         self.tmp = tempfile.mkdtemp()
         self.clip = os.path.join(self.tmp, "c.mp4")
 
@@ -128,6 +132,65 @@ class T(unittest.TestCase):
         make_clip(self.clip)
         r = run(self.clip, layout(self.tmp, WORDS, W=640, H=1136), "--step", "0.5")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+
+    def _fails(self, filters, **over):
+        make_clip(self.clip, filters)
+        r = run(self.clip, layout(self.tmp, WORDS, **over), "--step", "0.5")
+        return r
+
+    def test_white_card_with_small_text_over_tab_fails(self):
+        # N-1: a white card (like the hook card) covering the tab with a little black text must not pass as 'white text'
+        r = self._fails(",drawbox=x=0:y=500:w=120:h=68:color=white:t=fill:enable='gte(t,1.2)',drawbox=x=20:y=520:w=20:h=6:color=black:t=fill:enable='gte(t,1.2)'")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_light_grey_cover_over_tab_fails(self):
+        r = self._fails(",drawbox=x=0:y=500:w=120:h=40:color=0xC8C8C8:t=fill:enable='gte(t,1.2)'")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_hook_card_overlapping_tab_fails(self):
+        make_clip(self.clip)
+        r = run(self.clip, layout(self.tmp, WORDS, hook={"bbox": [20, 400, 300, 520], "frames": [0, 60]}), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_art_zone_overlapping_tab_fails(self):
+        make_clip(self.clip)
+        r = run(self.clip, layout(self.tmp, WORDS, art_zone=[10, 60, 310, 520]), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_end_card_element_overlapping_tab_fails_and_clean_one_passes(self):
+        make_clip(self.clip)
+        bad = run(self.clip, layout(self.tmp, WORDS, end_card_start_frame=60, end_card_boxes=[[10, 480, 300, 540]]), "--step", "0.5")
+        self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
+        ok = run(self.clip, layout(self.tmp, WORDS, end_card_start_frame=60, end_card_boxes=[[10, 100, 300, 300]]), "--step", "0.5")
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+
+    def test_tab_segments_box_per_speaker(self):
+        # the tab is 120 wide until 1.5 s and 120 wide after (same box): segments must be honoured, a wrong segment box must fail
+        make_clip(self.clip)
+        ok = run(self.clip, layout(self.tmp, WORDS, tab_segments=[[0, 44, [0, 500, 120, 568]], [45, 90, [0, 500, 120, 568]]]), "--step", "0.5")
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        bad = run(self.clip, layout(self.tmp, WORDS, tab_segments=[[0, 44, [0, 500, 120, 568]], [45, 90, [150, 500, 300, 568]]]), "--step", "0.5")
+        self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
+
+    def test_tab_outside_frame_is_operational_error(self):
+        make_clip(self.clip)
+        for box in ([0, 600, 120, 700], [0, 500, 120, 900], [50, 500, 50, 568]):
+            r = run(self.clip, layout(self.tmp, WORDS, tab=box), "--step", "0.5")
+            self.assertEqual(r.returncode, 2, "%s: %s" % (box, r.stdout + r.stderr))
+
+    def test_malformed_input_never_exits_1_with_traceback(self):
+        make_clip(self.clip)
+        for name, kw, words in (("fps0", {"fps": 0}, WORDS), ("word_without_start", {}, [{"word": "x"}]),
+                                ("words_not_dicts", {}, ["a", "b"])):
+            r = run(self.clip, layout(self.tmp, words, **kw), "--step", "0.5")
+            self.assertEqual(r.returncode, 2, "%s: %s" % (name, r.stdout + r.stderr))
+            self.assertNotIn("Traceback", r.stderr, name)
+
+    def test_failure_plus_skip_exits_1(self):
+        make_clip(self.clip, ",drawbox=x=0:y=500:w=120:h=40:color=red:t=fill:enable='gte(t,1.2)'")
+        r = run(self.clip, layout(self.tmp, [], hook={"bbox": [20, 100, 300, 160], "frames": [0, 60]}), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("SKIPPED", r.stdout)
 
 
 if __name__ == "__main__":
