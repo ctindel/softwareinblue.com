@@ -539,10 +539,6 @@ def _exact_name(name_fn: Callable[[], str]) -> Callable[[Channel], bool]:
     return lambda c: c.name.strip() == name_fn()
 
 
-def _any(_: Channel) -> bool:
-    return True
-
-
 CHANNEL_SPECS: tuple[ChannelSpec, ...] = (
     ChannelSpec("youtube", "YouTube channel softwareinblue", "youtube", None, _named("softwareinblue")),
     ChannelSpec("linkedin_page", "LinkedIn page softwareinblue", "linkedin", "page", _named("softwareinblue")),
@@ -550,8 +546,10 @@ CHANNEL_SPECS: tuple[ChannelSpec, ...] = (
     # Account b. Live listing 2026-12-10: instagram (business) and twitter (profile), both named softwareinblue.
     ChannelSpec("x", "X profile softwareinblue", "twitter", None, _named("softwareinblue"), account="b"),
     ChannelSpec("instagram", "Instagram softwareinblue", "instagram", None, _named("softwareinblue"), account="b"),
-    # Not connected yet (the Facebook page is added to account b later): missing is reported, not an error.
-    ChannelSpec("facebook", "Facebook page", "facebook", "page", _any, account="b", required=False),
+    # Not connected yet (the Facebook page is added to account b later): missing is reported, not an error. Matched by
+    # name like the others: a page that is not the show's is not picked (it is reported as not connected).
+    ChannelSpec("facebook", "Facebook page", "facebook", "page", _named("softwareinblue"), account="b",
+                required=False),
 )
 CHANNEL_KEYS: tuple[str, ...] = tuple(s.key for s in CHANNEL_SPECS)
 
