@@ -380,9 +380,11 @@ def execute_accounts(*, gate: Callable[[], None], planned: list[Planned], meta_p
                      sleep: Callable[[float], None] = time.sleep, force: bool = False,
                      record_existing: bool = False) -> list[AccountOutcome]:
     """Run each Buffer account's posts on its own, in account order. The gate runs once, before any account.
-    The clip files are hosted once, by the first account that gets past its read checks. A refusal or failure on one
-    account is recorded and the next account still runs; the ledger (links.buffer, per record key) means a rerun
-    skips what was already created, on either account. A hosting failure stops the whole run (DriveError)."""
+    The clip files are hosted once, by the first account that gets past its read checks. A refusal on one account is
+    recorded and the next account still runs. A failure with an unknown state (PublishFailed, or a BufferError or
+    ValueError after a write may have started) stops the accounts after it: nothing is posted on top of an outcome
+    nobody has checked. The ledger (links.buffer, per record key) means a rerun skips what was already created, on
+    either account. A hosting failure stops the whole run (DriveError)."""
     _gate(gate)
     hosted = _run_once(before_writes) if before_writes else None
     outcomes: list[AccountOutcome] = []
@@ -404,7 +406,12 @@ def execute_accounts(*, gate: Callable[[], None], planned: list[Planned], meta_p
                                                               "unknown outcome; check Buffer, then rerun"))
             break
         except (BufferError, ValueError) as e:
+            # The same unknown state as PublishFailed: the later accounts are not attempted either.
             outcomes.append(AccountOutcome(account, failed=redact(str(e))))
+            for later in list(groups)[index + 1:]:
+                outcomes.append(AccountOutcome(later, refused=f"not attempted: account {account} failed; check "
+                                                              "Buffer, then rerun"))
+            break
     return outcomes
 
 
