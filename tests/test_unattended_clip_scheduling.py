@@ -155,3 +155,26 @@ def test_unattended_never_moves_asana_dates_for_pending_clips(three_clips):
     r = run(*TOPUP, *UNATTENDED)
     assert r.exit_code == 0, r.output
     assert three_clips.asana["executed"] == []
+
+
+def _one_entry() -> dict:
+    return ua.entry(episode=46, clip=1, channel="X", account="b", due_at="2031-01-06T07:00:00-05:00", file="f.mov",
+                    text="a post", post_id="p1")
+
+
+def test_an_existing_log_file_is_tightened_to_0600_on_the_next_write(tmp_path):
+    """Why: the log holds the full text of every scheduled post. A log that already exists at 0644 (from an earlier
+    run, a copy, a restore) must not keep its open mode and let other users on the machine read the posts."""
+    target = tmp_path / "unattended.jsonl"
+    target.write_text("earlier line\n")
+    target.chmod(0o644)
+    ua.log_entries([_one_entry()], path=target)
+    assert stat.S_IMODE(os.stat(target).st_mode) == 0o600
+
+
+def test_a_new_log_folder_is_created_0700(tmp_path):
+    """Why: the folder is the default ~/.config/sib-buffer, which holds only this log. A new one is private."""
+    target = tmp_path / "sib-buffer" / "unattended.jsonl"
+    ua.log_entries([_one_entry()], path=target)
+    assert stat.S_IMODE(os.stat(target.parent).st_mode) == 0o700
+    assert stat.S_IMODE(os.stat(target).st_mode) == 0o600
