@@ -320,3 +320,13 @@ def test_a_part_posted_clip_whose_recorded_day_has_passed_does_not_stop_the_othe
     assert r.exit_code == 0, r.output
     assert "clip 1: its recorded time" in r.output and "has passed" in r.output
     assert "clip 2: schedule now for" in r.output
+
+
+def test_the_top_up_dry_run_refuses_a_draft_that_the_live_post_would_refuse(three_clips):
+    """Why (owner request): the link check ran only on --post, so a draft could pass the dry run and fail live. The dry
+    run must apply the same checks and refuse the same draft."""
+    set_yaml(three_clips, lambda m: m["templates"].__setitem__(
+        "clip_long", m["templates"]["clip_long"] + " See https://example.org/nope"))
+    r = run(*TOPUP)
+    assert r.exit_code == 2, r.output
+    assert "example.org" in r.output

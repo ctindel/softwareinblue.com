@@ -649,3 +649,36 @@ def test_a_post_whose_video_was_never_hosted_is_refused_before_any_create(tmp_pa
         bp.execute(gate=lambda: None, planned=[p], org_keys=("x",), meta_path=meta_path,
                    locate=lambda d: d, client_factory=lambda: _client_for_fake(fake), sleep=lambda s: None)
     assert fake.tool_calls("create_post") == []
+
+
+STANDARD_FOOTER = (
+    "Subscribe to us on your favorite social media platforms to get notified about new episodes!\n\n"
+    "Our website: https://softwareinblue.com\n\n"
+    "Twitter: https://twitter.com/softwareinblue\n\n"
+    "LinkedIn: https://linkedin.com/company/softwareinblue\n\n"
+    "Youtube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\n"
+    "TikTok: https://www.tiktok.com/@softwareinblue\n\n"
+    "Apple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\n"
+    "Spotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2")
+
+
+def test_the_standard_footer_passes_the_link_check_and_an_unlisted_link_does_not(world):
+    """Why (owner request): every clip post ends with the show's footer, whose links come from the template in the
+    metadata YAML. They must pass the link check; a link that is in no template and no link field must still fail."""
+    meta = yaml_of(world)
+    meta["templates"]["footer"] = STANDARD_FOOTER
+    allowed = bp.link_allowlist(meta)
+    bc.validate_public_text("Clip 1 text\n" + STANDARD_FOOTER, field="t", allowed_links=allowed,
+                            handles=("softwareinblue",))
+    with pytest.raises(bc.BufferRefused, match="raw URL not allowed"):
+        bc.validate_public_text("Clip 1 text https://example.org/nope\n" + STANDARD_FOOTER, field="t",
+                                allowed_links=allowed, handles=("softwareinblue",))
+
+
+def test_the_publish_dry_run_with_the_standard_footer_is_not_refused(world):
+    """Why: the footer is in every clip post. A dry run that refuses it shows the owner a failure a live run would
+    also hit (the check ran in the live path only before)."""
+    set_yaml(world, lambda m: m["templates"].__setitem__("footer", STANDARD_FOOTER))
+    r = run(*CLIP_SOCIAL)
+    assert r.exit_code == 0, r.output
+    assert world.fake.tool_calls("create_post") == [] and world.fake_b.tool_calls("create_post") == []
