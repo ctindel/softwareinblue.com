@@ -34,7 +34,9 @@ from scripts.podcast_lib.clip_files import VideoInfo
 X_TEXT_MAX_WEIGHTED = 280
 X_URL_WEIGHT = 23
 X_WEIGHT_ONE_RANGES = ((0, 4351), (8192, 8205), (8208, 8223), (8242, 8247))
-_URL_RE = re.compile(r"https?://\S+")
+# A link: a scheme URL, or a bare dotted domain with a letter tail (X counts those as links too). Over-matching is the
+# safe side here: a token counted as a link is 23, the most it can be, so the check never lets a long post through.
+_URL_RE = re.compile(r"https?://\S+|(?<![\w@.-])(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![\w-])(?:/\S*)?")
 
 # ---- Instagram caption (characters; counted as UTF-16 units here, which is never fewer than characters) ----
 INSTAGRAM_CAPTION_MAX = 2200
