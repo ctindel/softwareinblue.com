@@ -615,3 +615,14 @@ def test_the_approval_digest_changes_when_a_post_image_url_changes():
                                    "assets": [{"image": {"url": url}}]})
     assert bp.approval_digest([planned("https://softwareinblue.com/img/a.jpg")], {}) != \
         bp.approval_digest([planned("https://softwareinblue.com/img/b.jpg")], {})
+
+
+def test_a_clip_whose_only_channel_is_not_connected_schedules_nothing_and_shares_nothing(world):
+    """Why: --channels facebook with Facebook not connected printed 'scheduled.' and exited 0 with nothing created. The
+    run must refuse, and it must not make the clip public on Drive for a post that was never planned."""
+    person(world)
+    r = run(*CLIP_SOCIAL, "--post", "--channels", "facebook")
+    assert r.exit_code == 2, r.output
+    assert "scheduled." not in r.output
+    assert world.gws.count("drive", "permissions", "create") == 0
+    assert world.fake_b.tool_calls("create_post") == []
