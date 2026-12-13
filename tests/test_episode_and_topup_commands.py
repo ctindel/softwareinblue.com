@@ -17,6 +17,8 @@ from typer.testing import CliRunner
 from podcast import app
 from scripts.podcast_lib import asana_client
 from scripts.podcast_lib import asana_tracking as at
+from scripts.podcast_lib import buffer_client as bc
+from scripts.podcast_lib import clip_files
 from scripts.podcast_lib.commands import publish_episode_socials as pes
 from tests.buffer_fakes import CH_IG, CH_X
 from tests.test_buffer_commands import person, set_yaml, world, yaml_of  # noqa: F401 (world is a fixture)
@@ -270,3 +272,27 @@ def test_the_rest_of_a_part_posted_clip_keeps_the_day_its_recorded_post_has(thre
     assert r.exit_code == 0, r.output
     h_line = next(line for line in r.output.splitlines() if "X clip 1 H" in line)
     assert h_line.endswith("at 2031-01-06T07:00:00-05:00"), h_line
+
+
+def test_posts_on_one_account_with_the_other_unreadable_exit_1_because_something_was_created(three_clips, monkeypatch):
+    """Why: exit 2 means nothing was created. Clip 1 is long enough that only LinkedIn takes it, so account a posts it,
+    while account b cannot be read and its clips wait. The run must say something was created: exit 1 (the same rule
+    as a run where one account posts and another is refused in publish-clip-socials)."""
+    real_probe = clip_files.probe_video
+
+    def per_clip(path, **kw):
+        if "clip1" in path.name:
+            return clip_files.VideoInfo(1080, 1920, 1300.0)  # over X's and Instagram's limits, under LinkedIn's
+        return real_probe(path, **kw)
+    monkeypatch.setattr(clip_files, "probe_video", per_clip)
+    real_load = bc.load_key
+
+    def no_b(*a, account="a", **k):
+        if account == "b":
+            raise bc.BufferError("CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY is not set in scripts/podcast_lib/.env")
+        return real_load(*a, account=account, **k)
+    monkeypatch.setattr(bc, "load_key", no_b)
+    person(three_clips)
+    r = run(*TOPUP, "--post", "--no-asana")
+    assert len(three_clips.fake.tool_calls("create_post")) == 4, r.output
+    assert r.exit_code == 1, r.output
