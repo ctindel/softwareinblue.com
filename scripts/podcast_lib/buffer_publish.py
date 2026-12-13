@@ -107,13 +107,14 @@ def print_post_details(refs: dict[str, Any]) -> None:
 
 
 def approval_digest(planned: list[Planned], refs: dict[str, Any]) -> str:
-    """Eight hex digits over what the person approves: each post's channel, label, text, time and metadata, and each
-    clip file's name, size and md5 (or Drive id). The public URL is left out: hosting assigns it after approval.
-    A file that changed, or a text that changed, between the dry run and --post changes the digest (SEC-L4/CR-M1)."""
+    """Eight hex digits over what the person approves: each post's channel, label, text, time, metadata and assets
+    (the image URL of an announcement; the clip's placeholder until hosting), and each clip file's name, size and md5
+    (or Drive id). The public Drive URL is left out: hosting assigns it after approval, and the placeholder stands in
+    for it. A file, text or image that changed between the dry run and --post changes the digest (SEC-L4/CR-M1)."""
     body = {
         "posts": [{"channel": p.channel_key, "label": p.label, "text": p.payload.get("text"),
                    "dueAt": p.payload.get("dueAt"), "mode": p.payload.get("mode"),
-                   "metadata": p.payload.get("metadata")} for p in planned],
+                   "metadata": p.payload.get("metadata"), "assets": p.payload.get("assets")} for p in planned],
         "files": {v: {"name": r.name, "size": r.size, "md5": r.md5, "drive_id": r.drive_id}
                   for v, r in sorted(refs.items())},
     }
