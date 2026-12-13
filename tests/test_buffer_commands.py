@@ -604,3 +604,14 @@ def test_an_unknown_state_failure_on_one_account_stops_the_other_account(tmp_pat
     assert outcomes[0].failed is not None
     assert outcomes[1].refused is not None and "not attempted" in outcomes[1].refused
     assert bp.exit_code(outcomes) == 1
+
+
+def test_the_approval_digest_changes_when_a_post_image_url_changes():
+    """Why: the person approves what Buffer will receive. The image (or video) URL is part of what is sent, so a
+    changed URL between the dry run and --post must change the digest the person types, as a changed text does."""
+    def planned(url: str) -> bp.Planned:
+        return bp.Planned(channel_key="x", record_key="b_x_E", label="X episode 46", channel=None, account="b",
+                          payload={"text": "t", "dueAt": "2031-01-10T10:00:00-05:00", "mode": "customScheduled",
+                                   "assets": [{"image": {"url": url}}]})
+    assert bp.approval_digest([planned("https://softwareinblue.com/img/a.jpg")], {}) != \
+        bp.approval_digest([planned("https://softwareinblue.com/img/b.jpg")], {})
