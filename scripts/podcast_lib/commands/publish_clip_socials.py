@@ -34,7 +34,7 @@ from scripts.podcast_lib.posting import load_metadata, metadata_path, render_cli
 
 CHANNELS = ("linkedin_page", "linkedin_profile", "x", "instagram", "facebook")
 LABELS = {"x": "X", "instagram": "Instagram Reel", "facebook": "Facebook Reel"}
-PLACEHOLDER = "<Drive direct URL, assigned on upload>"
+PLACEHOLDER = bp.UNHOSTED_VIDEO
 
 
 def _label(channel_key: str, clip: int, variant: str) -> str:

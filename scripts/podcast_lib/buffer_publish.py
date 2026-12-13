@@ -37,6 +37,8 @@ from scripts.podcast_lib.yaml_io import load_mapping, locked_yaml, update_yaml
 
 POLL_ATTEMPTS = 3
 POLL_WAIT_S = 20
+# The video URL a planned clip post carries until its file is hosted. Never sent: execute refuses it (F-18).
+UNHOSTED_VIDEO = "<Drive direct URL, assigned on upload>"
 
 
 class PublishRefused(Exception):
@@ -364,6 +366,10 @@ def execute(*, gate: Callable[[], None], planned: list[Planned], org_keys: tuple
         except BufferError as e:
             raise PublishRefused(redact(str(e))) from e
 
+        for p in todo:
+            if UNHOSTED_VIDEO in str(p.payload.get("assets") or ""):
+                raise PublishRefused(f"{p.label}: its video was never hosted (a placeholder URL); nothing was created "
+                                     "for it. Run the clip command again so the file is hosted first")
         try:
             for p in todo:
                 _create_one(client, p, meta_path=meta_path, locate=locate, result=result, sleep=sleep, force=force)

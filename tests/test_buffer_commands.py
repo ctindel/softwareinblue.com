@@ -645,7 +645,7 @@ def test_a_post_whose_video_was_never_hosted_is_refused_before_any_create(tmp_pa
                    payload=bc.build_create_args(channel_id="", text="t", due_at=FAR_FUTURE,
                                                 assets=bc.linkedin_video_assets(
                                                     "<Drive direct URL, assigned on upload>")))
-    with pytest.raises(bp.PublishRefused, match="not hosted"):
+    with pytest.raises(bp.PublishRefused, match="never hosted"):
         bp.execute(gate=lambda: None, planned=[p], org_keys=("x",), meta_path=meta_path,
                    locate=lambda d: d, client_factory=lambda: _client_for_fake(fake), sleep=lambda s: None)
     assert fake.tool_calls("create_post") == []
