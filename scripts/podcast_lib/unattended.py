@@ -112,10 +112,12 @@ def text_digest(text: str) -> str:
 
 
 def log_entries(entries: list[dict[str, Any]], path: Optional[Path] = None) -> Path:
-    """Append one JSON line per scheduled post. The file and its folder are private (0700 / 0600)."""
+    """Append one JSON line per scheduled post. The file is set to 0600 on every write, whatever it was before. A
+    folder this creates is 0700; an existing folder keeps its mode (it may be shared, so it is not changed)."""
     target = path or log_path()
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    os.fchmod(fd, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as f:
         for e in entries:
             f.write(json.dumps(e, sort_keys=True, ensure_ascii=True) + "\n")
