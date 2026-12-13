@@ -329,4 +329,4 @@ def test_the_top_up_dry_run_refuses_a_draft_that_the_live_post_would_refuse(thre
         "clip_long", m["templates"]["clip_long"] + " See https://example.org/nope"))
     r = run(*TOPUP)
     assert r.exit_code == 2, r.output
-    assert "example.org" in r.output
+    assert "refused: " in r.output and "raw URL not allowed" in r.output

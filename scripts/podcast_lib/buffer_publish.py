@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 import time
 from dataclasses import dataclass, field
@@ -211,13 +212,19 @@ def pending_keys(links: dict[str, Any]) -> list[str]:
     return sorted((links.get("buffer_pending") or {}).keys())
 
 
+_TEMPLATE_LINK = re.compile(r"https?://[^\s<>\"']+")
+
+
 def link_allowlist(meta: dict[str, Any]) -> tuple[str, ...]:
-    """Every link the metadata YAML supplies (episode and clip links). Only these may appear in a post's text."""
+    """Every link the metadata YAML supplies: the episode and clip link fields, and the links in the footer template
+    (the show's footer is in every clip post; the template is the one source). Only these may appear in a post."""
     found: list[str] = []
     for source in [(meta.get("episode") or {}).get("links") or {}] + [
             c.get("links") or {} for c in meta.get("clips") or []]:
         found += [str(v) for v in source.values() if isinstance(v, str) and v.strip()]
-    return tuple(found)
+    footer = str((meta.get("templates") or {}).get("footer") or "")
+    found += [m.rstrip(".,;:)") for m in _TEMPLATE_LINK.findall(footer)]
+    return tuple(dict.fromkeys(found))
 
 
 def validate_payloads(planned: list[Planned], handles: Iterable[str] = (),

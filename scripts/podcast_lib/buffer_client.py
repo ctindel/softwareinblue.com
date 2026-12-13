@@ -470,7 +470,8 @@ def validate_public_text(text: str, *, field: str, handles: Iterable[str] = (), 
             # Whole tokens only: "softwareinblue.com" inside "x.softwareinblue.com.evil.io" is not the show's link.
             scan = re.sub(rf"(?<![\w.-]){re.escape(link)}(?![\w.-])", " ", scan, flags=re.IGNORECASE)
         problems += clip_llm._url_errors(field, scan, handles)
-        problems += clip_llm._handle_errors(field, text, handles)
+        # Handles are checked outside the allowed links: a footer link such as tiktok.com/@softwareinblue is a link.
+        problems += clip_llm._handle_errors(field, scan, handles)
         if limit is not None and utf16_len(text) > limit:
             problems.append(f"{field} is {utf16_len(text)} UTF-16 units; the limit is {limit}")
     if problems:

@@ -205,6 +205,14 @@ def run(
             kept.append(p)
         w.planned = kept
 
+    # The same text checks as the live post, dry run included: a draft that would be refused must fail here.
+    handles = handles_from_meta(meta)
+    allowed = bp.link_allowlist(meta)
+    try:
+        bp.validate_payloads([p for w in works for p in w.planned], handles, allowed)
+    except bp.PublishRefused as e:
+        typer.echo(f"refused: {e}", err=True)
+        raise typer.Exit(2)
     pending = [w for w in works if w.planned]
     blocked = {w.number for w in pending if any(p.account in refused for p in w.planned)}
     try:
@@ -334,8 +342,6 @@ def run(
     code = 0
     shared: list[str] = []
     created: list[dict[str, Any]] = []
-    handles = handles_from_meta(meta)
-    allowed = bp.link_allowlist(meta)
     for w in s_works:
         try:
             outcomes = bp.execute_accounts(
