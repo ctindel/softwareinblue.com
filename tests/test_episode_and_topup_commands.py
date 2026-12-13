@@ -296,3 +296,13 @@ def test_posts_on_one_account_with_the_other_unreadable_exit_1_because_something
     r = run(*TOPUP, "--post", "--no-asana")
     assert len(three_clips.fake.tool_calls("create_post")) == 4, r.output
     assert r.exit_code == 1, r.output
+
+
+def test_an_announcement_with_no_connected_channel_refuses_and_does_not_say_scheduled(world, static):
+    """Why (F-5 sweep): the episode announcement printed 'scheduled.' and exited 0 when every planned channel was not
+    connected and nothing was created."""
+    person(world)
+    r = run(*ANNOUNCE, "--post", "--channels", "facebook")
+    assert r.exit_code == 2, r.output
+    assert "scheduled." not in r.output
+    assert world.fake_b.tool_calls("create_post") == []
