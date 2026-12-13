@@ -151,11 +151,12 @@ def parse_variants(text: str, allowed: tuple[str, ...] = ("V", "H")) -> tuple[st
 
 
 def dry_preview(planned: list[Planned]) -> list[str]:
-    """Dry run only: for each account, read its channels and plan cap, print the capacity, and fill in the channel
-    ids so the payloads printed after it are exact. A channel that is not connected is printed as such. An account
-    that cannot be read is reported and the others still are. Returns those account refusals (empty when all read).
-    A real run does not read Buffer here: it shows the payloads, asks the person for the confirmation digest, and
-    only then passes the gate and reads (see execute_accounts)."""
+    """Read-only preview of the planned posts: for each account, read its channels and plan cap, print the capacity,
+    and fill in the channel ids so the payloads printed after it are exact. A channel that is not connected is printed
+    as such. An account that cannot be read is reported and the others still are. Returns those account refusals
+    (empty when all read). Callers: the dry runs, and publish-clip-socials, which calls it before the digest on every
+    run (so it can host only the variants with a connected channel). The other real runs read the channels in
+    execute_accounts, after the gate."""
     refusals: list[str] = []
     for account, group in group_by_account(planned).items():
         try:
