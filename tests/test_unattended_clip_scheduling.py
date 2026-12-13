@@ -178,3 +178,16 @@ def test_a_new_log_folder_is_created_0700(tmp_path):
     ua.log_entries([_one_entry()], path=target)
     assert stat.S_IMODE(os.stat(target.parent).st_mode) == 0o700
     assert stat.S_IMODE(os.stat(target).st_mode) == 0o600
+
+
+def test_every_post_is_logged_even_when_the_summary_fails_after_it(three_clips, log_file, monkeypatch):
+    """Why: the log is the owner's record of what an unattended run posted. A post that reached Buffer must have its
+    line before anything else in the run can fail; a failing summary must not leave posts with no log line."""
+    three_clips.fake_b.scheduled(6, due="2030-06-01T09:00:00-04:00")
+
+    def broken_summary(entries):
+        raise RuntimeError("the summary broke after the posts")
+    monkeypatch.setattr(ua, "summary_lines", broken_summary)
+    run(*TOPUP, *UNATTENDED)
+    assert len(creates(three_clips)) == 8
+    assert log_file.is_file() and len(log_file.read_text().splitlines()) == 8
