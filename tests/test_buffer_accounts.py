@@ -182,3 +182,27 @@ def test_an_unreadable_account_means_drive_cannot_say_nothing_uses_the_file(monk
     monkeypatch.setattr(bc, "BufferClient", lambda key, **kw: REAL_CLIENT(
         key, transport=FakeBuffer().transport(), sleep=lambda s: None))
     assert drive_share._scheduled_refs("FILE1") is None
+
+
+def _facebook_page(name: str, channel_id: str) -> dict:
+    return {"id": channel_id, "name": name, "displayName": name, "service": "facebook", "type": "page",
+            "isDisconnected": False, "isLocked": False}
+
+
+def test_a_facebook_page_that_is_not_the_show_page_is_never_picked():
+    """Why: X and Instagram resolve to the softwareinblue channel by name. Facebook matched any page, so an unrelated
+    page on account b would have been posted to as if it were the show's. It must be reported as not connected."""
+    fake = FakeBuffer()
+    fake.channels = [dict(c) for c in CHANNELS_B] + [_facebook_page("Some Other Page", "fbother")]
+    with _client_for(fake) as c:
+        chans = bc.resolve_channels(c, ORG_B, ("facebook",))
+    assert "facebook" not in chans
+
+
+def test_the_facebook_page_named_softwareinblue_is_the_one_resolved():
+    fake = FakeBuffer()
+    fake.channels = [dict(c) for c in CHANNELS_B] + [_facebook_page("Some Other Page", "fbother"),
+                                                     _facebook_page("softwareinblue", "fbshow")]
+    with _client_for(fake) as c:
+        chans = bc.resolve_channels(c, ORG_B, ("facebook",))
+    assert chans["facebook"].id == "fbshow"
