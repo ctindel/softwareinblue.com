@@ -238,3 +238,22 @@ def test_the_top_up_never_marks_an_asana_task_complete(three_clips):
     person(three_clips)
     run(*TOPUP, "--post")
     assert all("completed" not in (a.changes or {}) for a in three_clips.asana["executed"])
+
+
+RECORDED_ON_EVERY_CHANNEL = ("linkedin_page_V", "linkedin_profile_V", "linkedin_page_H", "linkedin_profile_H",
+                             "b_x_V", "b_x_H", "b_instagram_V", "b_instagram_H")
+
+
+def test_a_fully_posted_clip_whose_file_is_gone_does_not_stop_the_other_clips(three_clips):
+    """Why: a clip already on Buffer on every channel needs no file. The top-up resolved its files anyway, so one
+    missing file exited 2 before any clip was planned, and clips 2 and 3 never went out on any later run."""
+    three_clips.fake_b.scheduled(0, due="2030-06-01T09:00:00-04:00")
+    recorded = {k: {"post_id": f"id-{k}", "account": "b" if k.startswith("b_") else "a",
+                    "channel": "softwareinblue", "due_at": "2031-01-06T07:00:00-05:00"}
+                for k in RECORDED_ON_EVERY_CHANNEL}
+    set_yaml(three_clips, lambda m: m["clips"][0]["links"].__setitem__("buffer", recorded))
+    for v in ("V", "H"):
+        (three_clips.media / f"SIB_E46_clip1{v}.mov").unlink()
+    r = run(*TOPUP)
+    assert r.exit_code == 0, r.output
+    assert "clip 2" in r.output and "clip 3" in r.output
