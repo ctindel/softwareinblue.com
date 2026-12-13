@@ -120,16 +120,23 @@ def run(
     except bp.PublishRefused as e:
         typer.echo(f"refused: {e}", err=True)
         raise typer.Exit(2)
-    refs = {v: r for v, r in refs.items() if any(p.record_key.endswith(f"_{v}") for p in planned)}  # host only what posts
     for s in skipped:
         typer.echo(f"skipped {s}")
     if not planned:
         typer.echo("refused: every platform was skipped for these clips (see the reasons above); nothing was created",
                    err=True)
         raise typer.Exit(2)
+    # Channels are read first (read only; the digest does not cover channel ids). A channel that is not connected
+    # sends nothing, and a variant with no connected channel is not made public.
+    unread = bp.dry_preview(planned)
+    refs = {v: r for v, r in refs.items()
+            if any(p.channel is not None and p.record_key.endswith(f"_{v}") for p in planned)}
+    if not any(p.channel is not None for p in planned):
+        typer.echo("refused: no planned post has a connected channel (see the reasons above); nothing was created",
+                   err=True)
+        raise typer.Exit(2)
     if unattended:
         markers = dict((clip_entry(meta, clip).get("links") or {}).get("buffer_pending") or {})
-        unread = bp.dry_preview(planned)  # channels are read first: a channel that is not connected sends nothing
         if unread:
             typer.echo("refused, unattended (nothing was created): " + "; ".join(unread), err=True)
             raise typer.Exit(2)
@@ -150,12 +157,11 @@ def run(
     digest = bp.approval_digest(planned, refs)
     typer.echo(f"  shared by gws account {drive_share.share_account()}; confirmation digest {digest}")
     if not post:
-        refusals = bp.dry_preview(planned)
         bp.print_payloads([p for p in planned if p.channel is not None])  # only what would be sent
-        for r in refusals:
+        for r in unread:
             typer.echo(f"refused: {r}", err=True)
         typer.echo("dry run: nothing shared or scheduled. Add --post to do it.")
-        raise typer.Exit(2 if refusals else 0)
+        raise typer.Exit(2 if unread else 0)
     bp.print_payloads(planned)
 
     shared: list[str] = []  # every URL made public so far: reported if the run stops after sharing
@@ -212,6 +218,12 @@ def run(
         typer.echo(drive_share.hint_after_failure(shared), err=True)
     if code:
         raise typer.Exit(code)
+    if not any(o.result and o.result.created for o in outcomes):
+        if not any(o.result and o.result.skipped for o in outcomes):
+            typer.echo("refused: nothing was scheduled (see the lines above); nothing was created", err=True)
+            raise typer.Exit(2)
+        typer.echo("nothing new was scheduled: every planned post is already recorded.")
+        raise typer.Exit(0)
     typer.echo("scheduled. Recorded under clips[].links.buffer.")
 
 

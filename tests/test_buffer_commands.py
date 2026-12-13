@@ -517,7 +517,9 @@ def test_the_buffer_session_is_opened_after_the_files_are_hosted(world, monkeypa
     person(world)
     r = run(*CLIP_SOCIAL, "--post", "--variants", "V", "--channels", "linkedin_page")
     assert r.exit_code == 0, r.output
-    assert events == ["session", "host", "session"]  # checks, then hosting, then the write session
+    # Two read-only checks (the channel read before the digest, then the send's own check), then hosting, then the
+    # write session. No session is open while the files upload.
+    assert events == ["session", "session", "host", "session"]
 
 
 # ---- two accounts: per-platform limits, isolation, retry -----------------------------------------
