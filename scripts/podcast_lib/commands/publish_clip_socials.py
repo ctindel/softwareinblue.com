@@ -210,10 +210,10 @@ def run(
                          due_at=by_key[rk].payload["dueAt"], file=refs[rk.split("_")[-1]].name,
                          text=by_key[rk].payload["text"], post_id=pid)
                 for o in outcomes for rk, pid in (o.result.created if o.result else [])]
+        if made:  # logged before the summary: a post in Buffer must have its line
+            ua.log_entries(made)
         for line in ua.summary_lines(made):
             typer.echo(bp.terminal_text(line, limit=2000))
-        if made:
-            ua.log_entries(made)
     if code and shared:
         typer.echo(drive_share.hint_after_failure(shared), err=True)
     if code:
