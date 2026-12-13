@@ -27,7 +27,7 @@ from scripts.podcast_lib import clip_files, drive_share, human_gate, posting
 from scripts.podcast_lib.buffer_client import BufferClient
 from scripts.podcast_lib.release import grants
 from scripts.podcast_lib.release.grants import GrantStore
-from tests.buffer_fakes import (CH_CHAD, CH_PAGE, CHANNELS_B, KEY_B, ORG_B, TEST_KEY, FakeBuffer,
+from tests.buffer_fakes import (CH_CHAD, CH_PAGE, CHANNELS_B, FAR_FUTURE, KEY_B, ORG_B, TEST_KEY, FakeBuffer,
                                 FakeGws)
 from tests.release_fakes import META
 
@@ -628,3 +628,24 @@ def test_a_clip_whose_only_channel_is_not_connected_schedules_nothing_and_shares
     assert "scheduled." not in r.output
     assert world.gws.count("drive", "permissions", "create") == 0
     assert world.fake_b.tool_calls("create_post") == []
+
+
+def _client_for_fake(fake: FakeBuffer) -> bc.BufferClient:
+    return bc.BufferClient(TEST_KEY, transport=fake.transport(), sleep=lambda s: None)
+
+
+def test_a_post_whose_video_was_never_hosted_is_refused_before_any_create(tmp_path):
+    """Why (F-18): a variant can be left unhosted when its account could not be read at the preview. If the account
+    reads at send time, the post must not go out with the placeholder URL as its video: refuse it before the write."""
+    fake = FakeBuffer()
+    fake.channels = [dict(c) for c in CHANNELS_B]
+    meta_path = tmp_path / "SIB_E46_metadata.yaml"
+    meta_path.write_text("links: {}\n")
+    p = bp.Planned(channel_key="x", record_key="b_x_V", label="X clip 1 V", channel=None, account="b",
+                   payload=bc.build_create_args(channel_id="", text="t", due_at=FAR_FUTURE,
+                                                assets=bc.linkedin_video_assets(
+                                                    "<Drive direct URL, assigned on upload>")))
+    with pytest.raises(bp.PublishRefused, match="not hosted"):
+        bp.execute(gate=lambda: None, planned=[p], org_keys=("x",), meta_path=meta_path,
+                   locate=lambda d: d, client_factory=lambda: _client_for_fake(fake), sleep=lambda s: None)
+    assert fake.tool_calls("create_post") == []
