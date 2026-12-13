@@ -310,7 +310,7 @@ Spotify. Every thumbnail and cover uses the blue highlight, never red.
 | Step | Command | What it does |
 |------|---------|--------------|
 | B1 | `publish-clip-youtube <N> <CLIP> --publish-at ISO` | Buffer posts the vertical clip (`SIB_E<N>_clip<I>V.mov`, hosted on Drive) as a YouTube Short (≤ 3 min, categoryId 22 unless the YAML says otherwise, not made for kids). |
-| B2 | `publish-clip-socials <N> <CLIP> --publish-at ISO [--variants V,H]` | Each clip variant (`…V.mov` and `…H.mov`) → a video post on each connected social channel: LinkedIn page and Chad's profile (Buffer account a), X and Instagram (account b), Facebook once connected. A variant that breaks a platform's length, size, aspect or text limit is skipped for that platform with the reason (`scripts/podcast_lib/platform_limits.py`). |
+| B2 | `publish-clip-socials <N> <CLIP> --publish-at ISO [--variants V,H]` | Each clip variant (`…V.mov` and `…H.mov`) → a video post on each connected social channel: the LinkedIn company page only (Buffer account a; the personal profile is posted by hand and is never a clip target), X and Instagram (account b), Facebook once connected. A variant that breaks a platform's length, size, aspect or text limit is skipped for that platform with the reason (`scripts/podcast_lib/platform_limits.py`). |
 
 B1 and B2 can run on different `--publish-at` dates — e.g. YT Shorts
 Monday, social cross-post Wednesday — or both at the same time. Each
@@ -329,7 +329,7 @@ Before any `publish-*` command will work:
    `scripts/podcast_lib/.env` (see `.env.example`). Account a: `CHAD_TINDEL_NET_BUFFER_API_KEY`
    (`BUFFER_API_KEY` is a legacy fallback). Account b: `CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY`.
    Account a's channels must be connected in Buffer: YouTube `softwareinblue`, LinkedIn page
-   `softwareinblue`, and the LinkedIn personal profile for Chad. Account b's: X `softwareinblue` and
+   `softwareinblue`, The LinkedIn personal profile is not a clip channel. Account b's: X `softwareinblue` and
    Instagram `softwareinblue`. Facebook (account b) is optional: when it is not connected the run
    says "not connected" and carries on. Channels are matched by service, type and name, never by a
    hard-coded id; a missing required or ambiguous channel refuses that account and names it. Check
