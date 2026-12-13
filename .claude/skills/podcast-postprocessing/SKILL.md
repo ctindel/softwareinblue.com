@@ -375,8 +375,9 @@ duplicates. An id is written to the YAML only after Buffer returns one, and an e
 never overwritten. The key never leaves the process.
 
 Each Buffer account is a separate client with its own key, plan cap and channels. `publish-clip-socials`
-runs them one after the other (`buffer_publish.execute_accounts`): a refusal or failure on one account is
-reported and the other still runs. Ledger keys are per channel and variant: account a keeps the names
+runs them one after the other (`buffer_publish.execute_accounts`): a refusal on one account is reported and the
+other still runs; a failure with an unknown state (a write that may have happened, or an error after a write began)
+stops the accounts after it, which are reported as not attempted. Ledger keys are per channel and variant: account a keeps the names
 recorded before (`linkedin_page_V`), account b is prefixed (`b_x_V`), and each entry records its account.
 A rerun skips every recorded post on both accounts; a pending marker stops only the account it belongs to.
 `drive_share` checks scheduled posts on both accounts before it unshares a file.
