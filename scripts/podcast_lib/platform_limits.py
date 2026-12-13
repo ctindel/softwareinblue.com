@@ -23,6 +23,10 @@ YouTube Shorts: https://support.google.com/youtube/answer/10059070 (up to 3 minu
   clip_files.youtube_kind, which falls back to a regular video rather than skipping, so it is not repeated here.
 
 UNVERIFIED (not enforced): X video aspect ratio; Facebook file size; LinkedIn aspect ratio; Facebook text length.
+
+ENFORCED BUT NOT RE-CONFIRMED (open, for the owner to check): the X video maximum of 20 minutes is what the cited page
+states for the default account; it was not re-read offline, and a 140 s figure reported for non-Premium accounts was
+not checked against any source. The X video minimum of 0.5 s has no source cited; it is kept as it was.
 """
 from __future__ import annotations
 
@@ -59,6 +63,7 @@ class VideoRule:
 
 
 RULES: dict[str, VideoRule] = {
+    # X: 20 min is the cited default-account figure, not re-confirmed offline; the 0.5 s minimum has no cited source.
     "x": VideoRule("X", 0.5, 20 * 60, 512_000_000, None),
     "instagram": VideoRule("Instagram Reel", 3, 15 * 60, 300_000_000, (0.01, 10.0)),
     "facebook": VideoRule("Facebook Reel", 3, 90, None, (9 / 16 - 0.01, 9 / 16 + 0.01)),
