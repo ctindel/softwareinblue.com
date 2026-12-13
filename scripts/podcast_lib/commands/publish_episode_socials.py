@@ -201,4 +201,11 @@ def run(
     code = bp.exit_code(outcomes)
     if code:
         raise typer.Exit(code)
+    if not any(o.result and o.result.created for o in outcomes):
+        if not any(o.result and o.result.skipped for o in outcomes):
+            typer.echo("refused: nothing was scheduled (see the lines above: no connected channel?); nothing was created",
+                       err=True)
+            raise typer.Exit(2)
+        typer.echo("nothing new was scheduled: every planned announcement is already recorded.")
+        raise typer.Exit(0)
     typer.echo("scheduled. Recorded under episode.links.buffer.")
