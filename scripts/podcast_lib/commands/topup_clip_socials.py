@@ -68,19 +68,42 @@ def _ny_date(iso: str) -> date:
     return datetime.fromisoformat(iso).astimezone(SHOW_ZONE).date()
 
 
+def postable_keys(keys: tuple[str, ...]) -> tuple[str, ...]:
+    """The wanted channels that can still post: connected in Buffer, or on an account that cannot be read (its clips
+    keep needing their files, so that refusal is unchanged). A channel that is not connected (Facebook, until it is
+    added) cannot post, so it does not need a file. Read only."""
+    out: list[str] = []
+    for account in bc.ACCOUNTS:
+        subset = tuple(k for k in keys if bc.account_of(k) == account)
+        if not subset:
+            continue
+        try:
+            with bc.BufferClient(bc.load_key(account=account)) as client:
+                org_id, _ = bc.resolve_org(client)
+                connected = bc.resolve_channels(client, org_id, subset)
+        except (bc.BufferError, ValueError):
+            out += subset  # unknown: treated as postable
+            continue
+        out += [k for k in subset if k in connected]
+    return tuple(out)
+
+
 def clip_work(meta: dict[str, Any], episode: int, number: int, wanted: tuple[str, ...],
-              keys: tuple[str, ...], *, allow_foreign_owner: bool) -> ClipWork:
+              keys: tuple[str, ...], *, allow_foreign_owner: bool, postable: tuple[str, ...]) -> ClipWork:
     clip = bp.clip_of(meta, number)
     links = clip.get("links") or {}
     recorded = dict(links.get("buffer") or {})
     markers = dict(links.get("buffer_pending") or {})
-    refs = {v: drive_share.clip_ref(episode, number, v, allow_foreign_owner=allow_foreign_owner) for v in wanted}
-    probed = {v: drive_share.video_info(refs[v]) for v in wanted}
+    # A variant needs its file only while one of its postable channels is still to post: a clip fully on Buffer, or
+    # whose only missing channel is not connected, needs no file.
+    todo = tuple(v for v in wanted if any(bc.record_key(k, v) not in recorded for k in postable))
+    refs = {v: drive_share.clip_ref(episode, number, v, allow_foreign_owner=allow_foreign_owner) for v in todo}
+    probed = {v: drive_share.video_info(refs[v]) for v in todo}
     text = render_clip_post(meta, number)
     short = render_clip_post(meta, number, short=True)
     bp.check_text(text)
     bp.check_text(short)
-    planned, skipped = plan_clip(clip=number, wanted=wanted, keys=keys, refs=refs, probed=probed, text=text,
+    planned, skipped = plan_clip(clip=number, wanted=todo, keys=keys, refs=refs, probed=probed, text=text,
                                  short_text=short, due="")
     return ClipWork(number=number, planned=[p for p in planned if p.record_key not in recorded], skipped=skipped,
                     refs=refs, recorded=recorded, markers=markers)
@@ -143,7 +166,9 @@ def run(
         wanted = bp.parse_variants(variants)
         keys = bp.parse_channels(channels, CHANNELS)
         first = date.fromisoformat(start) if start else datetime.now(SHOW_ZONE).date() + timedelta(days=1)
-        works = [clip_work(meta, episode, n, wanted, keys, allow_foreign_owner=allow_foreign_owner)
+        postable = postable_keys(keys)
+        works = [clip_work(meta, episode, n, wanted, keys, allow_foreign_owner=allow_foreign_owner,
+                           postable=postable)
                  for n in sorted(c["number"] for c in meta["clips"])]
     except (bp.PublishRefused, bc.BufferRefused, at.TrackingError, KeyError, ValueError, TypeError,
             FileNotFoundError, clip_files.ClipFileError) as e:
@@ -276,8 +301,7 @@ def run(
     if unattended:
         reasons: list[str] = ua.marker_reasons({w.number: w.markers for w in works})  # whatever the filters select
         for w in s_works:
-            reasons += ua.clip_reasons(meta=meta, episode=episode, clip=w.number,
-                                       variants={v: w.refs[v] for v in wanted}, markers={})
+            reasons += ua.clip_reasons(meta=meta, episode=episode, clip=w.number, variants=w.refs, markers={})
         if refused:
             reasons += [f"account {a} cannot be read: {bp.terminal_text(m)}" for a, m in refused.items()]
         if reasons:
