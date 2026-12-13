@@ -94,3 +94,33 @@ def test_a_bare_domain_counts_23_like_any_link_not_by_its_length():
     assert len(text) == 277
     assert pl.weighted_length(text) == 258 + 1 + 23
     assert pl.text_reasons("x", text) == ["X text is 282 weighted characters; the limit is 280"]
+
+
+def test_linkedin_channels_are_checked_against_the_linkedin_video_rule():
+    """Why: plan_clip passes the channel key (linkedin_page, linkedin_profile), and the rule table is keyed "linkedin".
+    The lookup missed, so a 2-second clip or a 40-minute clip went to LinkedIn with no check at all."""
+    assert pl.media_reasons("linkedin_page", VideoInfo(1920, 1080, 2.0), 1) != []
+    assert pl.media_reasons("linkedin_profile", VideoInfo(1920, 1080, 1801.0), 1) != []
+    assert pl.media_reasons("linkedin_page", HORIZONTAL, 1) == []
+
+
+def test_linkedin_text_over_3000_utf16_units_is_a_per_platform_reason():
+    """Why: an over-length LinkedIn text used to fail the whole account's validation after X and Instagram were
+    planned. It must be a skip for LinkedIn only, the same as X and Instagram text limits."""
+    assert pl.text_reasons("linkedin_page", "a" * 3000) == []
+    reasons = pl.text_reasons("linkedin_profile", "a" * 3001)
+    assert reasons == ["LinkedIn text is 3001 UTF-16 units; the limit is 3000"]
+
+
+def test_plan_clip_skips_an_over_length_linkedin_text_and_keeps_x():
+    """Why: the clip's LinkedIn text is too long, its X text is not. The run must plan X and skip only LinkedIn,
+    with the reason printed; it must not refuse the clip or the account."""
+    from types import SimpleNamespace
+
+    from scripts.podcast_lib.commands.publish_clip_socials import plan_clip
+
+    planned, skipped = plan_clip(clip=1, wanted=("V",), keys=("linkedin_page", "x"),
+                                 refs={"V": SimpleNamespace(size=1)}, probed={"V": VERTICAL},
+                                 text="a" * 3001, short_text="short", due="")
+    assert [p.channel_key for p in planned] == ["x"]
+    assert len(skipped) == 1 and skipped[0].startswith("LinkedIn linkedin_page clip 1 V:") and "3000" in skipped[0]
