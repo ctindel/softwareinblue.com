@@ -219,7 +219,14 @@ def run(
     dt_of: dict[int, datetime] = dict(fixed)
     for n in cadence:
         dt_of[n] = at.local_instant(dates[n], time)
-    clips = [(w.number, Counter(p.account for p in w.planned)) for w in pending]
+    now = datetime.now(SHOW_ZONE)
+    # A clip whose fixed time (a pending marker or a recorded post) has passed cannot be planned at that time again.
+    # It waits for a person alone: it must not refuse the run, or every later clip would wait on it (F-17).
+    stranded = {n for n, d in fixed.items() if d <= now}
+    for n in sorted(stranded):
+        typer.echo(f"clip {n}: its recorded time {dt_of[n].isoformat(timespec='minutes')} has passed; its remaining "
+                   "posts are not scheduled: check Buffer by hand, then decide")
+    clips = [(w.number, Counter(p.account for p in w.planned)) for w in pending if w.number not in stranded]
     scheduled_nums, pending_nums = cs.fill_in_order(clips, free)
     cut_by_cap: set[int] = set()
     if unattended:  # the cap trims to whole clips: what fits in the run goes, the rest waits for a later run
@@ -240,7 +247,6 @@ def run(
         pending_nums = sorted(cut_by_cap | set(pending_nums))
         scheduled_nums = kept
     by_number = {w.number: w for w in works}
-    now = datetime.now(SHOW_ZONE)
     for n in scheduled_nums:
         if dt_of[n] <= now:
             typer.echo(f"refused: clip {n} is planned for {dt_of[n].isoformat()}, which is not in the future; "
