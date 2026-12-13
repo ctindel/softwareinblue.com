@@ -306,3 +306,17 @@ def test_an_announcement_with_no_connected_channel_refuses_and_does_not_say_sche
     assert r.exit_code == 2, r.output
     assert "scheduled." not in r.output
     assert world.fake_b.tool_calls("create_post") == []
+
+
+def test_a_part_posted_clip_whose_recorded_day_has_passed_does_not_stop_the_other_clips(three_clips):
+    """Why (F-17): clip 1's V went out on a Monday that is now past and its H failed. Its H was pinned to that past
+    instant, and the future check then refused the whole run on every rerun, so clips 2 and 3 never went out and
+    --start could not help. Only clip 1 may wait for a person; the others keep their cadence."""
+    three_clips.fake_b.scheduled(6, due="2030-06-01T09:00:00-04:00")
+    past = "2026-12-07T07:00:00-05:00"  # a Monday before today
+    recorded = {"b_x_V": {"post_id": "v1", "account": "b", "channel": "softwareinblue", "due_at": past}}
+    set_yaml(three_clips, lambda m: m["clips"][0]["links"].__setitem__("buffer", recorded))
+    r = run(*TOPUP)
+    assert r.exit_code == 0, r.output
+    assert "clip 1: its recorded time" in r.output and "has passed" in r.output
+    assert "clip 2: schedule now for" in r.output
