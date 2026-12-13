@@ -346,14 +346,15 @@ def run(
             typer.echo(f"failed: {bp.terminal_text(e)}", err=True)
             code = 1
             break
-        bp.report(outcomes)
         by_key = {p.record_key: p for p in w.planned}
-        for o in outcomes:
-            for rk, post_id in (o.result.created if o.result else []):
-                p = by_key[rk]
-                created.append(ua.entry(episode=episode, clip=w.number, channel=p.channel.name, account=p.account,
-                                        due_at=p.payload["dueAt"], file=w.refs[rk.split("_")[-1]].name,
-                                        text=p.payload["text"], post_id=post_id))
+        made = [ua.entry(episode=episode, clip=w.number, channel=by_key[rk].channel.name,
+                         account=by_key[rk].account, due_at=by_key[rk].payload["dueAt"],
+                         file=w.refs[rk.split("_")[-1]].name, text=by_key[rk].payload["text"], post_id=post_id)
+                for o in outcomes for rk, post_id in (o.result.created if o.result else [])]
+        created += made
+        if unattended and made:  # logged before anything else: a post in Buffer must have its line
+            ua.log_entries(made)
+        bp.report(outcomes)
         if bp.exit_code(outcomes):
             code = bp.exit_code(outcomes)
             typer.echo(f"stopped after clip {w.number}: fix the account named above, then rerun (posts already "
@@ -385,8 +386,6 @@ def run(
     if created:
         for line in ua.summary_lines(created):
             typer.echo(bp.terminal_text(line, limit=2000))
-    if unattended and created:
-        ua.log_entries(created)
     if refused:
         code = max(code, 2)
     code = max(code, asana_code)
