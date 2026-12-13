@@ -85,3 +85,12 @@ def test_skip_reasons_combine_media_and_text_for_one_platform_only():
     assert pl.skip_reasons("x", long_clip, 1, "short text") == []          # X takes 1000 s
     assert pl.skip_reasons("instagram", long_clip, 1, "short text") != []  # Instagram does not (over 900 s)
     assert pl.skip_reasons("linkedin", long_clip, 1, "short text") == []   # LinkedIn does
+
+
+def test_a_bare_domain_counts_23_like_any_link_not_by_its_length():
+    """Why: X shortens every link, a bare domain included (the footer's softwareinblue.com is one). Counting it by its
+    18 characters let a 277-character post pass here and then X refused it at publish time (282 weighted)."""
+    text = "a" * 258 + " softwareinblue.com"
+    assert len(text) == 277
+    assert pl.weighted_length(text) == 258 + 1 + 23
+    assert pl.text_reasons("x", text) == ["X text is 282 weighted characters; the limit is 280"]
