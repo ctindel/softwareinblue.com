@@ -682,3 +682,44 @@ def test_the_publish_dry_run_with_the_standard_footer_is_not_refused(world):
     r = run(*CLIP_SOCIAL)
     assert r.exit_code == 0, r.output
     assert world.fake.tool_calls("create_post") == [] and world.fake_b.tool_calls("create_post") == []
+
+
+# ---- round 3 (owner decision): clips go to the SIB company page only, never the personal profile ----------------
+
+def test_the_clip_channels_never_include_the_personal_profile():
+    """Why (owner decision): a clip goes to the SIB company page. The personal profile is posted by hand, so no clip
+    command may list it, by default or by name."""
+    from scripts.podcast_lib.commands import publish_clip_socials as pcs
+    from scripts.podcast_lib.commands import topup_clip_socials as tcs
+    assert "linkedin_profile" not in pcs.CHANNELS and "linkedin_profile" not in tcs.CHANNELS
+    assert "linkedin_page" in pcs.CHANNELS
+
+
+def test_a_clip_post_never_targets_the_personal_profile_even_when_it_is_connected(world):
+    """Why: the profile is connected in this account. A clip must still go only to the company page."""
+    person(world)
+    r = run(*CLIP_SOCIAL, "--post")
+    assert r.exit_code == 0, r.output
+    targets = {p["channelId"] for p in world.fake.tool_calls("create_post")}
+    assert CH_PAGE in targets and CH_CHAD not in targets
+
+
+def test_with_only_the_personal_profile_connected_the_clip_is_refused_not_sent_there(world):
+    """Why: when the company page is not connected, the clip must not fall back to the personal profile. The run
+    refuses and names the page; the profile's id never appears in the output."""
+    world.fake.channels = [dict(c) for c in CHANNELS if c["id"] == CH_CHAD]
+    person(world)
+    r = run(*CLIP_SOCIAL, "--post")
+    assert r.exit_code == 2, r.output
+    assert world.fake.tool_calls("create_post") == []
+    assert "LinkedIn page softwareinblue is not connected" in r.output
+    assert CH_CHAD not in r.output and "linkedin_profile" not in r.output
+
+
+def test_the_personal_profile_cannot_be_asked_for_by_name_on_a_clip(world):
+    """Why: --channels linkedin_profile on a clip command is refused with the allowed list, not sent."""
+    person(world)
+    r = run(*CLIP_SOCIAL, "--post", "--channels", "linkedin_profile")
+    assert r.exit_code == 2, r.output
+    assert world.fake.tool_calls("create_post") == []
+    assert "--channels must be a comma list" in r.output
