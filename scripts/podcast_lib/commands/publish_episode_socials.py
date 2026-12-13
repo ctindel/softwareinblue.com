@@ -155,7 +155,8 @@ def run(
         allowed = bp.link_allowlist(meta)
         planned, skipped = plan_episode(episode=episode, keys=keys, due=due, long_text=long_text,
                                         short_text=short_text, image_url=f"{SITE_URL}{IMAGE_REL}", size=size)
-        bp.validate_payloads(planned, handles, allowed) if planned else None
+        if planned:
+            bp.validate_payloads(planned, handles, allowed)
     except (bp.PublishRefused, bc.BufferRefused, KeyError, ValueError, TypeError, FileNotFoundError, OSError) as e:
         typer.echo(f"refused: {e}", err=True)
         raise typer.Exit(2)
