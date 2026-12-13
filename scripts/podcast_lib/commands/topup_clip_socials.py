@@ -151,7 +151,7 @@ def run(
     start: str = typer.Option("", "--start", help="First day the cadence may use (YYYY-MM-DD). Default: tomorrow."),
     time: str = typer.Option(at.DEFAULT_TIME, "--time", help="Time of day in America/New_York (HH:MM)."),
     variants: str = typer.Option("V,H", "--variants", help="V, H or V,H."),
-    channels: str = typer.Option("", "--channels", help="Any of: linkedin_page, linkedin_profile, x, instagram, facebook."),
+    channels: str = typer.Option("", "--channels", help="Any of: linkedin_page, x, instagram, facebook."),
     force: bool = typer.Option(False, "--force", help="Rerun after a run that may have created a post (check Buffer first)."),
     no_asana: bool = typer.Option(False, "--no-asana", help="Do not read or move the Asana due dates."),
     allow_foreign_owner: bool = typer.Option(False, "--allow-foreign-owner",

@@ -1,7 +1,8 @@
 """`podcast publish-clip-socials EPISODE CLIP --publish-at ISO [--variants V,H] [--channels ...] [--force] [--post]`.
 
 A clip on the social channels of both Buffer accounts:
-- account a: LinkedIn page softwareinblue and the personal LinkedIn profile (linkedin_page, linkedin_profile);
+- account a: LinkedIn page softwareinblue only (linkedin_page). The personal LinkedIn profile is posted by hand,
+  so no clip command targets it, by default or by name;
 - account b: X (x), Instagram (instagram) and Facebook (facebook, only once it is connected; until then it is
   reported as not connected).
 Each variant (V = vertical, H = horizontal) is its own video post on each channel, with the same text (X gets its
@@ -32,7 +33,7 @@ from scripts.podcast_lib import clip_files, drive_share, outbound, platform_limi
 from scripts.podcast_lib.clip_artifacts import handles_from_meta
 from scripts.podcast_lib.posting import load_metadata, metadata_path, render_clip_post
 
-CHANNELS = ("linkedin_page", "linkedin_profile", "x", "instagram", "facebook")
+CHANNELS = ("linkedin_page", "x", "instagram", "facebook")  # never linkedin_profile (owner decision)
 LABELS = {"x": "X", "instagram": "Instagram Reel", "facebook": "Facebook Reel"}
 PLACEHOLDER = bp.UNHOSTED_VIDEO
 
@@ -79,7 +80,7 @@ def run(
     clip: int = typer.Argument(..., help="Clip number, e.g. 1"),
     publish_at: str = typer.Option(..., "--publish-at", help="When to publish (ISO). No offset = America/New_York."),
     variants: str = typer.Option("V,H", "--variants", help="Which clip files to post: V, H or V,H."),
-    channels: str = typer.Option("", "--channels", help="Any of: linkedin_page, linkedin_profile, x, instagram, "
+    channels: str = typer.Option("", "--channels", help="Any of: linkedin_page, x, instagram, "
                                                         "facebook. Default: all."),
     force: bool = typer.Option(False, "--force", help="Rerun after a run that may have created a post (check Buffer first)."),
     allow_fallback_account: bool = typer.Option(False, "--allow-fallback-account",

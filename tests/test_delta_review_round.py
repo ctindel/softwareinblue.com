@@ -82,7 +82,7 @@ def test_posts_created_on_account_b_before_its_failure_are_logged_in_the_top_up(
     assert r.exit_code == 1, r.output
     entries = logged(log_file)
     assert sum(1 for e in entries if e["account"] == "b") == 1  # x V was created before instagram V failed
-    assert sum(1 for e in entries if e["account"] == "a") == 4  # account a's four are logged too
+    assert sum(1 for e in entries if e["account"] == "a") == 2  # account a's two are logged too
 
 
 # ---- 3 ------------------------------------------------------------------------------------------
@@ -108,15 +108,15 @@ def test_the_default_cap_fits_one_clip_on_every_channel():
 
 
 def test_the_cap_trims_to_whole_clips_and_schedules_what_fits(three_clips, log_file):
-    """Why: the cap is a budget per run, not a reason to stop. Clip 1 (8 posts) fits 12; clip 2 would make 16, so it
+    """Why: the cap is a budget per run, not a reason to stop. Clip 1 (6 posts) fits 8; clip 2 would make 12, so it
     waits for a later run, with its planned time shown. The run succeeds."""
     three_clips.fake_b.accounts[0]["limits"]["scheduledPosts"] = 20
     three_clips.fake.limit = 20
     three_clips.fake_b.scheduled(0, due="2030-06-01T09:00:00-04:00")
-    r = run(*TOPUP, *UNATTENDED, "--max-posts", "12")
+    r = run(*TOPUP, *UNATTENDED, "--max-posts", "8")
     assert r.exit_code == 0, r.output
     assert "clip 2: pending" in r.output and "cap" in r.output
-    assert len(logged(log_file)) == 8
+    assert len(logged(log_file)) == 6
 
 
 # ---- 5 ------------------------------------------------------------------------------------------

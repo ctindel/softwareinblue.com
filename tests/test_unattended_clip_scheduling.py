@@ -78,11 +78,11 @@ def test_a_pending_marker_from_an_earlier_run_refuses_the_run(three_clips):
 
 
 def test_a_cap_smaller_than_one_clip_says_so_and_exits_nonzero(three_clips):
-    """Why: clip 1 needs 8 posts and the cap is 3. No whole clip can ever fit, so the run is misconfigured: it must say
+    """Why: clip 1 needs 6 posts and the cap is 3. No whole clip can ever fit, so the run is misconfigured: it must say
     so clearly and exit non-zero, not quietly do nothing. It never splits a clip."""
     r = run(*TOPUP, *UNATTENDED, "--max-posts", "3")
     assert r.exit_code == 2, r.output
-    assert "--max-posts 3 is smaller than one clip" in r.output and "clip 1 needs 8 posts" in r.output
+    assert "--max-posts 3 is smaller than one clip" in r.output and "clip 1 needs 6 posts" in r.output
     assert creates(three_clips) == []
 
 
@@ -128,11 +128,11 @@ def test_a_clean_unattended_run_schedules_without_a_person_and_logs_what_it_did(
     three_clips.fake_b.scheduled(6, due="2030-06-01T09:00:00-04:00")
     r = run(*TOPUP, *UNATTENDED)
     assert r.exit_code == 0, r.output
-    assert "unattended: 8 post(s) scheduled" in r.output  # clip 1: LinkedIn x2, X, Instagram, each V and H
+    assert "unattended: 6 post(s) scheduled" in r.output  # clip 1: LinkedIn page, X, Instagram, each V and H
     assert "SIB_E46_clip1V.mov" in r.output and "2031-01-06T07:00" in r.output
     assert log_file.is_file() and stat.S_IMODE(os.stat(log_file).st_mode) == 0o600
     lines = log_file.read_text().splitlines()
-    assert len(lines) == 8
+    assert len(lines) == 6
     import json
     first = json.loads(lines[0])
     assert {"text", "file", "dueAt", "channel", "account", "post_id", "clip"} <= set(first)
@@ -142,7 +142,7 @@ def test_a_clean_unattended_run_schedules_without_a_person_and_logs_what_it_did(
 def test_unattended_publish_clip_socials_posts_without_a_person_and_refuses_a_bad_clip(world):
     r = run(*CLIP_SOCIAL, *UNATTENDED)
     assert r.exit_code == 0, r.output
-    assert len(world.fake.tool_calls("create_post")) + len(world.fake_b.tool_calls("create_post")) == 8
+    assert len(world.fake.tool_calls("create_post")) + len(world.fake_b.tool_calls("create_post")) == 6
     bad = run(*CLIP_SOCIAL, *UNATTENDED, "--max-posts", "2")
     assert bad.exit_code == 2 and "unattended cap is 2" in bad.output
 
@@ -189,8 +189,8 @@ def test_every_post_is_logged_even_when_the_summary_fails_after_it(three_clips, 
         raise RuntimeError("the summary broke after the posts")
     monkeypatch.setattr(ua, "summary_lines", broken_summary)
     run(*TOPUP, *UNATTENDED)
-    assert len(creates(three_clips)) == 8
-    assert log_file.is_file() and len(log_file.read_text().splitlines()) == 8
+    assert len(creates(three_clips)) == 6
+    assert log_file.is_file() and len(log_file.read_text().splitlines()) == 6
 
 
 def test_publish_clip_socials_logs_its_posts_before_the_summary_can_fail(world, log_file, monkeypatch):
@@ -200,5 +200,5 @@ def test_publish_clip_socials_logs_its_posts_before_the_summary_can_fail(world, 
         raise RuntimeError("the summary broke after the posts")
     monkeypatch.setattr(ua, "summary_lines", broken_summary)
     run(*CLIP_SOCIAL, *UNATTENDED)
-    assert len(creates(world)) == 8  # clip 1, both variants, on every channel the fake has
-    assert log_file.is_file() and len(log_file.read_text().splitlines()) == 8
+    assert len(creates(world)) == 6  # clip 1, both variants, on the company page, X and Instagram
+    assert log_file.is_file() and len(log_file.read_text().splitlines()) == 6

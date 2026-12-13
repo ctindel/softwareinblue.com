@@ -294,7 +294,7 @@ def test_posts_on_one_account_with_the_other_unreadable_exit_1_because_something
     monkeypatch.setattr(bc, "load_key", no_b)
     person(three_clips)
     r = run(*TOPUP, "--post", "--no-asana")
-    assert len(three_clips.fake.tool_calls("create_post")) == 4, r.output
+    assert len(three_clips.fake.tool_calls("create_post")) == 2, r.output
     assert r.exit_code == 1, r.output
 
 

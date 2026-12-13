@@ -24,7 +24,8 @@ from typing import Any, Iterable, Optional
 
 from scripts.podcast_lib import clip_files
 
-# A clip on every channel is two variants on five channels: 10 posts. The default must fit one such clip.
+# A clip on every channel is two variants on four channels (LinkedIn page, X, Instagram, Facebook): 8 posts. The
+# default must fit one such clip.
 DEFAULT_MAX_POSTS = 10
 LOG_ENV = "SIB_UNATTENDED_LOG"
 
