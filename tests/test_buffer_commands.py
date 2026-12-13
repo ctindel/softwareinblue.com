@@ -583,3 +583,24 @@ def test_a_missing_key_for_account_b_refuses_only_b(world, monkeypatch):
     assert "account b: refused, nothing created for it" in r.output
     assert len(world.fake.tool_calls("create_post")) == 4
     assert world.fake_b.tool_calls("create_post") == []
+
+
+def test_an_unknown_state_failure_on_one_account_stops_the_other_account(tmp_path, monkeypatch):
+    """Why: a PublishFailed (an unknown outcome) stops every later account, so nothing is posted on top of a post that
+    may exist. A ValueError after a partial run on one account is the same unknown state and must stop the rest too;
+    before this it let account b post while account a's outcome was still unknown."""
+    def planned(account: str, key: str) -> bp.Planned:
+        return bp.Planned(channel_key=key, record_key=f"{key}_V", label=f"{key} clip 1 V", channel=None,
+                          account=account, payload={"text": "t", "dueAt": "2031-01-06T07:00:00-05:00"})
+    calls: list[str] = []
+
+    def fake_execute(**kw):
+        calls.append(kw["planned"][0].account)
+        raise ValueError("a partial answer on account a")
+    monkeypatch.setattr(bp, "execute", fake_execute)
+    outcomes = bp.execute_accounts(gate=lambda: None, planned=[planned("a", "linkedin_page"), planned("b", "x")],
+                                   meta_path=tmp_path / "m.yaml", locate=lambda d: d, client_factory=lambda a: None)
+    assert calls == ["a"]
+    assert outcomes[0].failed is not None
+    assert outcomes[1].refused is not None and "not attempted" in outcomes[1].refused
+    assert bp.exit_code(outcomes) == 1
