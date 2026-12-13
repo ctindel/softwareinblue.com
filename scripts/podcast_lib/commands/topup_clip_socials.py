@@ -109,13 +109,15 @@ def clip_work(meta: dict[str, Any], episode: int, number: int, wanted: tuple[str
                     refs=refs, recorded=recorded, markers=markers)
 
 
-def _marker_due(work: ClipWork) -> Optional[datetime]:
-    """The time a pending marker stored. Several markers for one clip must agree, or the run refuses."""
-    dues = {m.get("due_at") for m in work.markers.values() if m.get("due_at")}
+def _fixed_due(work: ClipWork) -> Optional[datetime]:
+    """The time this clip's variants already have: what a pending marker or a recorded post stored. A clip that is
+    part posted keeps that day for the rest, so its variants never split across days. Times that disagree refuse."""
+    dues = {datetime.fromisoformat(e["due_at"]) for e in [*work.markers.values(), *work.recorded.values()]
+            if e.get("due_at")}
     if len(dues) > 1:
-        raise bp.PublishRefused(f"clip {work.number}: its pending markers name different times {sorted(dues)}; "
-                                "check Buffer and fix the ledger by hand")
-    return datetime.fromisoformat(dues.pop()) if dues else None
+        raise bp.PublishRefused(f"clip {work.number}: its recorded and pending posts name different times "
+                                f"{sorted(d.isoformat() for d in dues)}; check Buffer and fix the ledger by hand")
+    return dues.pop() if dues else None
 
 
 def recorded_dates(works: list[ClipWork]) -> Optional[date]:
@@ -206,7 +208,7 @@ def run(
     pending = [w for w in works if w.planned]
     blocked = {w.number for w in pending if any(p.account in refused for p in w.planned)}
     try:
-        fixed = {w.number: d for w in pending if (d := _marker_due(w)) is not None}
+        fixed = {w.number: d for w in pending if (d := _fixed_due(w)) is not None}
     except bp.PublishRefused as e:
         typer.echo(f"refused: {e}", err=True)
         raise typer.Exit(2)
