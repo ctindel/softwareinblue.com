@@ -388,6 +388,8 @@ def run(
             typer.echo(bp.terminal_text(line, limit=2000))
     if refused:
         code = max(code, 2)
+    if created and code == 2:  # refused and something created on another account: that is a failure (exit 1)
+        code = 1
     code = max(code, asana_code)
     if code == 0:
         typer.echo("done. Recorded under clips[].links.buffer; pending clips are planned, not posted.")
