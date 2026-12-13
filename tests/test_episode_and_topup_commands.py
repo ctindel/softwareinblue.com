@@ -257,3 +257,16 @@ def test_a_fully_posted_clip_whose_file_is_gone_does_not_stop_the_other_clips(th
     r = run(*TOPUP)
     assert r.exit_code == 0, r.output
     assert "clip 2" in r.output and "clip 3" in r.output
+
+
+def test_the_rest_of_a_part_posted_clip_keeps_the_day_its_recorded_post_has(three_clips):
+    """Why: clip 1's V went out on Monday and its H failed. The H was given the next cadence day, so the two variants
+    of one clip went out on different days. The rest of the clip keeps the day its recorded post already has."""
+    three_clips.fake_b.scheduled(6, due="2030-06-01T09:00:00-04:00")
+    recorded = {"b_x_V": {"post_id": "v1", "account": "b", "channel": "softwareinblue",
+                          "due_at": "2031-01-06T07:00:00-05:00"}}
+    set_yaml(three_clips, lambda m: m["clips"][0]["links"].__setitem__("buffer", recorded))
+    r = run(*TOPUP)
+    assert r.exit_code == 0, r.output
+    h_line = next(line for line in r.output.splitlines() if "X clip 1 H" in line)
+    assert h_line.endswith("at 2031-01-06T07:00:00-05:00"), h_line
