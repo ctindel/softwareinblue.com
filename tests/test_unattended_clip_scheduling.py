@@ -191,3 +191,14 @@ def test_every_post_is_logged_even_when_the_summary_fails_after_it(three_clips, 
     run(*TOPUP, *UNATTENDED)
     assert len(creates(three_clips)) == 8
     assert log_file.is_file() and len(log_file.read_text().splitlines()) == 8
+
+
+def test_publish_clip_socials_logs_its_posts_before_the_summary_can_fail(world, log_file, monkeypatch):
+    """Why: the same rule as top-up (F-6), for the single-clip command: a post in Buffer must have its log line before
+    the summary, which is only printed text, can raise."""
+    def broken_summary(entries):
+        raise RuntimeError("the summary broke after the posts")
+    monkeypatch.setattr(ua, "summary_lines", broken_summary)
+    run(*CLIP_SOCIAL, *UNATTENDED)
+    assert len(creates(world)) == 8  # clip 1, both variants, on every channel the fake has
+    assert log_file.is_file() and len(log_file.read_text().splitlines()) == 8
