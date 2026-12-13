@@ -21,8 +21,11 @@ from dotenv import dotenv_values
 from scripts.podcast_lib.release.private import open_private
 
 SECRET_NAME = re.compile(r"(?:_API_KEY|_PAT|_TOKEN)$|^SPOTIFY_")
+# Buffer's key names, one per account (buffer_client.ACCOUNT_KEYS must match; a test checks it). Kept here because
+# buffer_client imports this module.
+BUFFER_KEY_NAMES = ("CHAD_TINDEL_NET_BUFFER_API_KEY", "BUFFER_API_KEY", "CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY")
 # Keys this process reads itself through read_env_file; never copied into os.environ by load_nonsecret_env.
-READ_ONLY_KEYS = frozenset({"BUFFER_API_KEY", "ASANA_PAT"})
+READ_ONLY_KEYS = frozenset({"ASANA_PAT", *BUFFER_KEY_NAMES})
 # Never given to a child, whatever the parent has set: the visible-window switch is for a person watching a run.
 NOT_INHERITED = frozenset({"SIB_YOUTUBE_HEADED"})
 

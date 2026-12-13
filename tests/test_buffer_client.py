@@ -6,9 +6,8 @@ create_post, a post in the wrong time zone, a post with a hidden character, or a
 from __future__ import annotations
 
 import json
-import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -466,7 +465,7 @@ def test_create_args_are_a_scheduled_custom_post_with_an_explicit_channel():
 def test_channels_resolve_by_service_type_and_name():
     fake = FakeBuffer()
     with client(fake) as c:
-        chans = bc.resolve_channels(c, ORG_ID)
+        chans = bc.resolve_channels(c, ORG_ID, ("youtube", "linkedin_page", "linkedin_profile"))
     assert chans["youtube"].id == CH_YT and chans["linkedin_page"].id == CH_PAGE
     assert chans["linkedin_profile"].id == CH_CHAD
 

@@ -27,7 +27,8 @@ from scripts.podcast_lib import clip_files, drive_share, human_gate, posting
 from scripts.podcast_lib.buffer_client import BufferClient
 from scripts.podcast_lib.release import grants
 from scripts.podcast_lib.release.grants import GrantStore
-from tests.buffer_fakes import CH_CHAD, CH_PAGE, TEST_KEY, FakeBuffer, FakeGws
+from tests.buffer_fakes import (CH_CHAD, CH_PAGE, CHANNELS_B, FAR_FUTURE, KEY_B, ORG_B, TEST_KEY, FakeBuffer,
+                                FakeGws)
 from tests.release_fakes import META
 
 RUNNER = CliRunner()
@@ -64,6 +65,9 @@ def world(tmp_path, monkeypatch):
         (media / f"SIB_E46_clip1{v}.mov").write_bytes(b"mov")
 
     fake = FakeBuffer()
+    fake_b = FakeBuffer()  # account b: X and Instagram; Facebook is not connected
+    fake_b.channels = [dict(c) for c in CHANNELS_B]
+    fake_b.accounts = [{"organizationId": ORG_B, "name": "My Organization", "limits": {"scheduledPosts": 10}}]
     gws = FakeGws()
     grants_dir = tmp_path / "grants"
     probe = {"value": clip_files.VideoInfo(1080, 1920, 60.0)}
@@ -75,14 +79,14 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(drive_share, "LEDGER_PATH", tmp_path / "cfg" / "shares.json")
     monkeypatch.setattr(grants, "default_dir", lambda: grants_dir)
     monkeypatch.setattr(clip_files, "probe_video", lambda path, **kw: probe["value"])
-    monkeypatch.setattr(bc, "BufferClient", lambda key, **kw: REAL_CLIENT(key, transport=fake.transport(),
-                                                                          sleep=lambda s: None))
-    monkeypatch.setattr(bc, "load_key", lambda *a, **k: TEST_KEY)
+    monkeypatch.setattr(bc, "BufferClient", lambda key, **kw: REAL_CLIENT(
+        key, transport=(fake_b if key == KEY_B else fake).transport(), sleep=lambda s: None))
+    monkeypatch.setattr(bc, "load_key", lambda *a, account="a", **k: KEY_B if account == "b" else TEST_KEY)
     monkeypatch.setattr(bp.time, "sleep", lambda s: None)
     monkeypatch.delenv("SIB_RELEASE_CHILD", raising=False)
     monkeypatch.delenv("SIB_UNATTENDED", raising=False)
     monkeypatch.delenv(bc.PROFILE_ENV, raising=False)
-    return type("World", (), {"meta_path": meta_path, "media": media, "fake": fake, "gws": gws,
+    return type("World", (), {"meta_path": meta_path, "media": media, "fake": fake, "fake_b": fake_b, "gws": gws,
                               "grants_dir": grants_dir, "probe": probe, "monkeypatch": monkeypatch})
 
 
@@ -131,10 +135,11 @@ def test_the_clip_commands_do_not_accept_the_engine_token(world, monkeypatch):
 
 # ---- clip socials: both variants, hosted on Drive -----------------------------------------------
 
-def test_clip_socials_dry_run_shows_four_payloads_sizes_and_touches_no_drive(world):
+def test_clip_socials_dry_run_shows_eight_payloads_sizes_and_touches_no_drive(world):
     r = run(*CLIP_SOCIAL)
     assert r.exit_code == 0, r.output
-    assert r.output.count('"mode": "customScheduled"') == 4
+    assert r.output.count('"mode": "customScheduled"') == 6  # LinkedIn page, X, Instagram: each V and H
+    assert "not connected: Facebook Reel clip 1 V" in r.output
     assert "SIB_E46_clip1V.mov" in r.output and "SIB_E46_clip1H.mov" in r.output
     assert "sha256" in r.output and " bytes" in r.output
     assert "PUBLIC" in r.output and "ctindel@elastic.co" in r.output
@@ -150,17 +155,18 @@ def test_clip_socials_posts_each_variant_on_each_channel_with_its_own_drive_link
     person(world)
     r = run(*CLIP_SOCIAL, "--post")
     assert r.exit_code == 0, r.output
-    posts = world.fake.tool_calls("create_post")
-    assert len(posts) == 4
+    posts = world.fake.tool_calls("create_post") + world.fake_b.tool_calls("create_post")
+    assert len(posts) == 6  # the company page, not the personal profile
     ids = {}
     for p in posts:
         url = p["assets"][0]["video"]["url"]
         assert url.startswith("https://drive.usercontent.google.com/download?id=")
         file_id = url.split("id=")[1].split("&")[0]
         ids[file_id] = ids.get(file_id, 0) + 1
-    assert len(ids) == 2 and set(ids.values()) == {2}  # one file per variant, each used on both channels
+    assert len(ids) == 2 and set(ids.values()) == {3}  # one file per variant, each used on the page, X and Instagram
     recorded = yaml_of(world)["clips"][0]["links"]["buffer"]
-    assert set(recorded) == {"linkedin_page_V", "linkedin_profile_V", "linkedin_page_H", "linkedin_profile_H"}
+    assert set(recorded) == {"linkedin_page_V", "linkedin_page_H", "b_x_V", "b_instagram_V", "b_x_H", "b_instagram_H"}
+    assert recorded["b_x_V"]["account"] == "b" and recorded["linkedin_page_V"]["account"] == "a"
 
 
 def test_the_two_variants_do_not_block_each_other_as_duplicates(world):
@@ -223,15 +229,15 @@ def test_clip_socials_variants_option_narrows_the_posts(world):
     person(world)
     r = run(*CLIP_SOCIAL, "--variants", "V", "--post")
     assert r.exit_code == 0, r.output
-    assert len(world.fake.tool_calls("create_post")) == 2
+    assert len(world.fake.tool_calls("create_post")) + len(world.fake_b.tool_calls("create_post")) == 3
 
 
 def test_clip_socials_channels_option_narrows_the_channels(world):
     person(world)
-    r = run(*CLIP_SOCIAL, "--channels", "linkedin_profile", "--post")
+    r = run(*CLIP_SOCIAL, "--channels", "linkedin_page", "--post")
     assert r.exit_code == 0, r.output
     posts = world.fake.tool_calls("create_post")
-    assert len(posts) == 2 and {p["channelId"] for p in posts} == {CH_CHAD}
+    assert len(posts) == 2 and {p["channelId"] for p in posts} == {CH_PAGE}
 
 
 def test_clip_socials_tbd_placeholder_refuses_the_post(world):
@@ -242,12 +248,17 @@ def test_clip_socials_tbd_placeholder_refuses_the_post(world):
     assert r.exit_code == 2 and "<TBD" in r.output and world.fake.calls == []
 
 
-def test_clip_socials_a_cap_too_small_for_four_posts_is_refused_with_the_numbers(world):
-    world.fake.scheduled(7, due="2030-06-01T09:00:00-04:00")
+def test_clip_socials_a_cap_too_small_on_one_account_refuses_only_that_account(world):
+    """Why: each account has its own plan cap. Account a is full: its two posts are refused with the numbers,
+    nothing is created on it, and account b (its own cap) still posts its four."""
+    world.fake.scheduled(9, due="2030-06-01T09:00:00-04:00")
     person(world)
     r = run(*CLIP_SOCIAL, "--post")
-    assert r.exit_code == 2 and "this run needs 4 slots; 3 are free" in r.output
-    assert world.gws.calls == []
+    assert r.exit_code == 1, r.output
+    assert "account a: refused, nothing created for it" in r.output
+    assert "this run needs 2 slots; 1 are free" in r.output
+    assert world.fake.tool_calls("create_post") == []
+    assert len(world.fake_b.tool_calls("create_post")) == 4
 
 
 def test_clip_socials_a_second_run_skips_what_is_recorded_and_refuses_nothing(world):
@@ -255,8 +266,9 @@ def test_clip_socials_a_second_run_skips_what_is_recorded_and_refuses_nothing(wo
     run(*CLIP_SOCIAL, "--post")
     r = run(*CLIP_SOCIAL, "--post")
     assert r.exit_code == 0, r.output
-    assert r.output.count("skipped LinkedIn") == 4
-    assert len(world.fake.tool_calls("create_post")) == 4
+    assert r.output.count("skipped LinkedIn") == 2  # the company page's V and H, already recorded
+    assert len(world.fake.tool_calls("create_post")) == 2
+    assert len(world.fake_b.tool_calls("create_post")) == 4  # account b's four were recorded too: none again
 
 
 # ---- clip YouTube Short -------------------------------------------------------------------------
@@ -504,4 +516,211 @@ def test_the_buffer_session_is_opened_after_the_files_are_hosted(world, monkeypa
     person(world)
     r = run(*CLIP_SOCIAL, "--post", "--variants", "V", "--channels", "linkedin_page")
     assert r.exit_code == 0, r.output
-    assert events == ["session", "host", "session"]  # checks, then hosting, then the write session
+    # Two read-only checks (the channel read before the digest, then the send's own check), then hosting, then the
+    # write session. No session is open while the files upload.
+    assert events == ["session", "session", "host", "session"]
+
+
+# ---- two accounts: per-platform limits, isolation, retry -----------------------------------------
+
+def test_a_clip_too_long_for_x_and_instagram_is_skipped_there_and_still_posts_on_linkedin(world):
+    """Why: a 1300 s clip is over X's 1200 s and Instagram's 900 s, but within LinkedIn's 30 minutes. Each platform
+    is decided on its own: the skipped ones are named with the reason and nothing is sent to them."""
+    world.probe["value"] = clip_files.VideoInfo(1080, 1920, 1300.0)
+    person(world)
+    r = run(*CLIP_SOCIAL, "--post")
+    assert r.exit_code == 0, r.output
+    assert "skipped X clip 1 V: 1300 s is over X's 1200 s limit" in r.output
+    assert "skipped Instagram Reel clip 1 H" in r.output
+    assert len(world.fake.tool_calls("create_post")) == 2
+    assert world.fake_b.tool_calls("create_post") == []
+
+
+def test_facebook_not_connected_is_reported_as_such_and_is_not_an_error(world):
+    person(world)
+    r = run(*CLIP_SOCIAL, "--post")
+    assert r.exit_code == 0, r.output
+    assert "not connected: Facebook Reel clip 1 V" in r.output or "not connected" in r.output
+    assert all(p["channelId"] != "" for p in world.fake_b.tool_calls("create_post"))
+
+
+def test_a_failure_on_account_b_is_reported_and_a_rerun_does_not_repost_account_a(world):
+    """Why: account b's create times out (may or may not exist). Account a's four posts were created and recorded
+    before that, so the retry must skip them on account a, and must stop on b's pending marker until a person
+    checks Buffer and passes --force."""
+    person(world)
+    world.fake_b.create_status = 500
+    r = run(*CLIP_SOCIAL, "--post")
+    assert r.exit_code == 1, r.output
+    assert "account b: failed" in r.output and "account a: done" in r.output
+    assert len(world.fake.tool_calls("create_post")) == 2
+
+    world.fake_b.create_status = None
+    r2 = run(*CLIP_SOCIAL, "--post")
+    assert r2.exit_code == 2, r2.output
+    assert "account b: refused" in r2.output
+    assert len(world.fake.tool_calls("create_post")) == 2          # account a: nothing again
+    assert "b_x_V" in yaml_of(world)["clips"][0]["links"]["buffer_pending"]
+
+    r3 = run(*CLIP_SOCIAL, "--post", "--force")
+    assert r3.exit_code == 0, r3.output
+    assert len(world.fake.tool_calls("create_post")) == 2          # still two: account a was never posted again
+    assert len(world.fake_b.posts) == 4                            # b's four are created, once each (the 500 stored none)
+
+
+def test_a_missing_key_for_account_b_refuses_only_b(world, monkeypatch):
+    real_load = bc.load_key
+
+    def no_b(*a, account="a", **k):
+        if account == "b":
+            raise bc.BufferError("CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY is not set in scripts/podcast_lib/.env")
+        return real_load(*a, account=account, **k)
+    monkeypatch.setattr(bc, "load_key", no_b)
+    dry = run(*CLIP_SOCIAL)
+    assert dry.exit_code == 2 and "account b: refused" in dry.output and "channel: LinkedIn" in dry.output
+    person(world)
+    r = run(*CLIP_SOCIAL, "--post")
+    assert r.exit_code == 1, r.output
+    assert "account b: refused, nothing created for it" in r.output
+    assert len(world.fake.tool_calls("create_post")) == 2
+    assert world.fake_b.tool_calls("create_post") == []
+
+
+def test_an_unknown_state_failure_on_one_account_stops_the_other_account(tmp_path, monkeypatch):
+    """Why: a PublishFailed (an unknown outcome) stops every later account, so nothing is posted on top of a post that
+    may exist. A ValueError after a partial run on one account is the same unknown state and must stop the rest too;
+    before this it let account b post while account a's outcome was still unknown."""
+    def planned(account: str, key: str) -> bp.Planned:
+        return bp.Planned(channel_key=key, record_key=f"{key}_V", label=f"{key} clip 1 V", channel=None,
+                          account=account, payload={"text": "t", "dueAt": "2031-01-06T07:00:00-05:00"})
+    calls: list[str] = []
+
+    def fake_execute(**kw):
+        calls.append(kw["planned"][0].account)
+        raise ValueError("a partial answer on account a")
+    monkeypatch.setattr(bp, "execute", fake_execute)
+    outcomes = bp.execute_accounts(gate=lambda: None, planned=[planned("a", "linkedin_page"), planned("b", "x")],
+                                   meta_path=tmp_path / "m.yaml", locate=lambda d: d, client_factory=lambda a: None)
+    assert calls == ["a"]
+    assert outcomes[0].failed is not None
+    assert outcomes[1].refused is not None and "not attempted" in outcomes[1].refused
+    assert bp.exit_code(outcomes) == 1
+
+
+def test_the_approval_digest_changes_when_a_post_image_url_changes():
+    """Why: the person approves what Buffer will receive. The image (or video) URL is part of what is sent, so a
+    changed URL between the dry run and --post must change the digest the person types, as a changed text does."""
+    def planned(url: str) -> bp.Planned:
+        return bp.Planned(channel_key="x", record_key="b_x_E", label="X episode 46", channel=None, account="b",
+                          payload={"text": "t", "dueAt": "2031-01-10T10:00:00-05:00", "mode": "customScheduled",
+                                   "assets": [{"image": {"url": url}}]})
+    assert bp.approval_digest([planned("https://softwareinblue.com/img/a.jpg")], {}) != \
+        bp.approval_digest([planned("https://softwareinblue.com/img/b.jpg")], {})
+
+
+def test_a_clip_whose_only_channel_is_not_connected_schedules_nothing_and_shares_nothing(world):
+    """Why: --channels facebook with Facebook not connected printed 'scheduled.' and exited 0 with nothing created. The
+    run must refuse, and it must not make the clip public on Drive for a post that was never planned."""
+    person(world)
+    r = run(*CLIP_SOCIAL, "--post", "--channels", "facebook")
+    assert r.exit_code == 2, r.output
+    assert "scheduled." not in r.output
+    assert world.gws.count("drive", "permissions", "create") == 0
+    assert world.fake_b.tool_calls("create_post") == []
+
+
+def _client_for_fake(fake: FakeBuffer) -> bc.BufferClient:
+    return bc.BufferClient(TEST_KEY, transport=fake.transport(), sleep=lambda s: None)
+
+
+def test_a_post_whose_video_was_never_hosted_is_refused_before_any_create(tmp_path):
+    """Why (F-18): a variant can be left unhosted when its account could not be read at the preview. If the account
+    reads at send time, the post must not go out with the placeholder URL as its video: refuse it before the write."""
+    fake = FakeBuffer()
+    fake.channels = [dict(c) for c in CHANNELS_B]
+    meta_path = tmp_path / "SIB_E46_metadata.yaml"
+    meta_path.write_text("links: {}\n")
+    p = bp.Planned(channel_key="x", record_key="b_x_V", label="X clip 1 V", channel=None, account="b",
+                   payload=bc.build_create_args(channel_id="", text="t", due_at=FAR_FUTURE,
+                                                assets=bc.linkedin_video_assets(
+                                                    "<Drive direct URL, assigned on upload>")))
+    with pytest.raises(bp.PublishRefused, match="never hosted"):
+        bp.execute(gate=lambda: None, planned=[p], org_keys=("x",), meta_path=meta_path,
+                   locate=lambda d: d, client_factory=lambda: _client_for_fake(fake), sleep=lambda s: None)
+    assert fake.tool_calls("create_post") == []
+
+
+STANDARD_FOOTER = (
+    "Subscribe to us on your favorite social media platforms to get notified about new episodes!\n\n"
+    "Our website: https://softwareinblue.com\n\n"
+    "Twitter: https://twitter.com/softwareinblue\n\n"
+    "LinkedIn: https://linkedin.com/company/softwareinblue\n\n"
+    "Youtube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\n"
+    "TikTok: https://www.tiktok.com/@softwareinblue\n\n"
+    "Apple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\n"
+    "Spotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2")
+
+
+def test_the_standard_footer_passes_the_link_check_and_an_unlisted_link_does_not(world):
+    """Why (owner request): every clip post ends with the show's footer, whose links come from the template in the
+    metadata YAML. They must pass the link check; a link that is in no template and no link field must still fail."""
+    meta = yaml_of(world)
+    meta["templates"]["footer"] = STANDARD_FOOTER
+    allowed = bp.link_allowlist(meta)
+    bc.validate_public_text("Clip 1 text\n" + STANDARD_FOOTER, field="t", allowed_links=allowed,
+                            handles=("softwareinblue",))
+    with pytest.raises(bc.BufferRefused, match="raw URL not allowed"):
+        bc.validate_public_text("Clip 1 text https://example.org/nope\n" + STANDARD_FOOTER, field="t",
+                                allowed_links=allowed, handles=("softwareinblue",))
+
+
+def test_the_publish_dry_run_with_the_standard_footer_is_not_refused(world):
+    """Why: the footer is in every clip post. A dry run that refuses it shows the owner a failure a live run would
+    also hit (the check ran in the live path only before)."""
+    set_yaml(world, lambda m: m["templates"].__setitem__("footer", STANDARD_FOOTER))
+    r = run(*CLIP_SOCIAL)
+    assert r.exit_code == 0, r.output
+    assert world.fake.tool_calls("create_post") == [] and world.fake_b.tool_calls("create_post") == []
+
+
+# ---- round 3 (owner decision): clips go to the SIB company page only, never the personal profile ----------------
+
+def test_the_clip_channels_never_include_the_personal_profile():
+    """Why (owner decision): a clip goes to the SIB company page. The personal profile is posted by hand, so no clip
+    command may list it, by default or by name."""
+    from scripts.podcast_lib.commands import publish_clip_socials as pcs
+    from scripts.podcast_lib.commands import topup_clip_socials as tcs
+    assert "linkedin_profile" not in pcs.CHANNELS and "linkedin_profile" not in tcs.CHANNELS
+    assert "linkedin_page" in pcs.CHANNELS
+
+
+def test_a_clip_post_never_targets_the_personal_profile_even_when_it_is_connected(world):
+    """Why: the profile is connected in this account. A clip must still go only to the company page."""
+    person(world)
+    r = run(*CLIP_SOCIAL, "--post")
+    assert r.exit_code == 0, r.output
+    targets = {p["channelId"] for p in world.fake.tool_calls("create_post")}
+    assert CH_PAGE in targets and CH_CHAD not in targets
+
+
+def test_with_only_the_personal_profile_connected_the_clip_is_refused_not_sent_there(world):
+    """Why: when the company page is not connected, the clip must not fall back to the personal profile. The run
+    refuses and names the page; the profile's id never appears in the output."""
+    from tests.buffer_fakes import CHANNELS as ACCOUNT_A_CHANNELS
+    world.fake.channels = [dict(c) for c in ACCOUNT_A_CHANNELS if c["id"] == CH_CHAD]
+    person(world)
+    r = run(*CLIP_SOCIAL, "--post")
+    assert r.exit_code == 1, r.output  # account b still posts X and Instagram, so something was created: exit 1
+    assert world.fake.tool_calls("create_post") == []  # nothing on account a, the profile's account
+    assert len(world.fake_b.tool_calls("create_post")) == 4
+    assert "LinkedIn page softwareinblue is not connected" in r.output
+    assert CH_CHAD not in r.output and "linkedin_profile" not in r.output
+
+
+def test_the_personal_profile_cannot_be_asked_for_by_name_on_a_clip(world):
+    """Why: --channels linkedin_profile on a clip command is refused with the allowed list, not sent."""
+    person(world)
+    r = run(*CLIP_SOCIAL, "--post", "--channels", "linkedin_profile")
+    assert r.exit_code == 2, r.output
+    assert world.fake.tool_calls("create_post") == []
+    assert "--channels must be a comma list" in r.output
