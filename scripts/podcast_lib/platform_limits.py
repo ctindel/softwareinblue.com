@@ -4,6 +4,8 @@ A clip that breaks one platform's limit is skipped for that platform only (skip_
 post. Every number below cites the official page it came from. A limit that could not be confirmed in the docs is
 NOT enforced: it is listed in UNVERIFIED so the gap stays visible. Docs read 2026-12-10.
 
+Per-platform keys: linkedin_page and linkedin_profile are both checked against the "linkedin" rules and limits.
+
 X (Twitter), default (non-Premium) account, tweet_video:
   https://docs.x.com/x-api/media/introduction  (20 minutes, 512 MB; Premium 6 hours, 16 GB)
   https://docs.x.com/resources/fundamentals/counting-characters  (280 weighted; URL 23; emoji and CJK 2)
@@ -40,6 +42,8 @@ _URL_RE = re.compile(r"https?://\S+|(?<![\w@.-])(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}
 
 # ---- Instagram caption (characters; counted as UTF-16 units here, which is never fewer than characters) ----
 INSTAGRAM_CAPTION_MAX = 2200
+# ---- LinkedIn post text (UTF-16 units, as buffer_client counts it): the same limit buffer_client enforces. ----
+LINKEDIN_TEXT_MAX = 3000
 # ---- Instagram feed image (announcements): width / height inclusive. Source: the ig-user media page above,
 # 'Image Specifications: aspect ratio must be within a 4:5 to 1.91:1 range', JPEG, 8 MB maximum.
 INSTAGRAM_IMAGE_ASPECT = (0.8, 1.91)
@@ -62,6 +66,11 @@ RULES: dict[str, VideoRule] = {
 }
 
 
+def _rule_key(channel_key: str) -> str:
+    """linkedin_page and linkedin_profile share the LinkedIn rules."""
+    return "linkedin" if channel_key.startswith("linkedin") else channel_key
+
+
 def weighted_length(text: str) -> int:
     """X's weighted length: each URL counts 23, each code point counts 1 or 2 by the v3 ranges."""
     total = 0
@@ -82,7 +91,7 @@ def _utf16_len(text: str) -> int:
 
 def media_reasons(channel_key: str, info: VideoInfo, size_bytes: int) -> list[str]:
     """Why this clip cannot go to this platform, by its length, size and shape. Empty means it can."""
-    rule = RULES.get(channel_key)
+    rule = RULES.get(_rule_key(channel_key))
     if rule is None:
         return []
     reasons: list[str] = []
@@ -111,6 +120,10 @@ def text_reasons(channel_key: str, text: str) -> list[str]:
         n = _utf16_len(text)
         if n > INSTAGRAM_CAPTION_MAX:
             return [f"Instagram caption is {n} characters; the limit is {INSTAGRAM_CAPTION_MAX}"]
+    if _rule_key(channel_key) == "linkedin":
+        n = _utf16_len(text)
+        if n > LINKEDIN_TEXT_MAX:
+            return [f"LinkedIn text is {n} UTF-16 units; the limit is {LINKEDIN_TEXT_MAX}"]
     return []
 
 

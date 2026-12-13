@@ -27,7 +27,7 @@ from typing import Any, Callable, Iterable, Optional
 
 import httpx
 
-from scripts.podcast_lib import clip_llm
+from scripts.podcast_lib import clip_llm, platform_limits
 from scripts.podcast_lib.release.redact import redact
 from scripts.podcast_lib.release.timeutil import SHOW_ZONE, parse_publish_time
 from scripts.podcast_lib.secrets_env import read_env_file
@@ -59,7 +59,7 @@ WRITE_TIMEOUT_S = 120.0   # create_post can be slow to answer; a timeout here is
 DEFAULT_CATEGORY_ID = "22"  # YouTube "People & Blogs"
 YOUTUBE_TITLE_MAX = 100     # UTF-16 units
 YOUTUBE_DESCRIPTION_MAX = 5000
-LINKEDIN_TEXT_MAX = 3000
+LINKEDIN_TEXT_MAX = platform_limits.LINKEDIN_TEXT_MAX  # one number for the skip and the backstop
 DEDUP_WINDOW = timedelta(minutes=2)
 MAX_PAGES = 10
 
