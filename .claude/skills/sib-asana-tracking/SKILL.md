@@ -113,6 +113,10 @@ Every write attempt and its result is appended to `~/.config/sib-asana/writes.js
 - 1: refused, a checkpoint mismatch, or an Asana error. Messages go to stderr, except verify, which prints to stdout.
 - 2: a usage error, such as a missing required schedule flag.
 
+## Clip tasks from the clip manifest
+
+Finished clips also get their tasks from `python3 -m scripts.podcast_lib.clip_manifest reconcile [--apply]` (skill `sib-clip-manifest`): same keys and subtasks, create only, no VA sheet. Do not then run `apply` from the sheet over the same clips: it would rewrite the notes of tasks still in Needs approval.
+
 ## Clip due dates moved by the top-up
 
 `top-up-clip-socials` moves due dates through `asana_tracking.plan_due_moves` and `execute`, for clip tasks only (`ep<N>/clip<n>` and `ep<N>/clip<n>/<subtask>`). Rules, each enforced in code:
