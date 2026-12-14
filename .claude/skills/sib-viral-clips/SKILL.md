@@ -240,6 +240,10 @@ Any failure: fix it, re-render, re-check. Do not hand over with an open item; if
 - Never publish or schedule; the owner decides, then `sib-publish-clips` and `sib-social` apply.
 - Delete scratch intermediates (see Disk rule).
 
+## h. Hand off (last step)
+
+Once QA passes and the render is final (if the owner is still asking for changes, wait), run the `sib-clip-manifest` skill for the clips made here: it uploads the V and H files to Drive (not shared), records them in the clip manifest on the `clip-manifests` branch and creates their Asana tasks in Needs approval. This posts and schedules nothing. The work is not done until it succeeds; if it fails, say which step failed.
+
 ## Retro
 
 After each clip, record in the clip log what to improve: where the process was slow, which V-rule was hard to meet, which tool failed (transparency, face tracking, caption approach), and any rule that looked wrong. Pass rule concerns to `sib-viral-trends` as input for the next review; do not edit the table here.
