@@ -70,6 +70,8 @@ _SECRET = re.compile(r"sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w+|AIza[\w-]{
                      r"AKIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{20,}|\d/\d{8,}(?:/\d+)?:[0-9a-f]{16,}|eyJ[\w-]{10,}\.[\w-]+")
 _LONG_RUN = re.compile(r"[A-Za-z0-9_-]{25,}")   # Drive ids are 33 mixed-case characters
 _NOTE_LINES = ("URL:", "[sib-key:", "Evidence:")
+_NOTE_MARKUP = ("<sib-manifest", "</sib-manifest>", "=== POSTING INFO", "=== END POSTING INFO")
+SUBTASK_PLATFORM = {"x-v": "x", "ig-v": "instagram", "fb-v": "facebook"}   # V only; checked against its limits
 
 
 class ManifestError(Exception):
@@ -86,9 +88,9 @@ def _check_text(value: Any, where: str) -> None:
     """A free-text field: nothing private, and nothing that could forge an Asana note line."""
     if not isinstance(value, str) or not value.strip():
         raise ManifestError(f"{where} is empty or not text")
-    if "<sib-manifest" in value or "</sib-manifest>" in value or any(
+    if any(mark in value for mark in _NOTE_MARKUP) or any(
             line.lstrip().startswith(_NOTE_LINES) for line in value.splitlines()):
-        raise ManifestError(f"{where} holds Asana note markup ({', '.join(_NOTE_LINES)} or <sib-manifest>)")
+        raise ManifestError(f"{where} holds Asana note markup ({', '.join(_NOTE_LINES + _NOTE_MARKUP)})")
 
     def public_url(m: re.Match[str]) -> str:
         parts = urlsplit(m.group(0).rstrip(".,;:!)"))
@@ -379,6 +381,14 @@ def _notes(manifest: dict[str, Any], clip: dict[str, Any], day: date) -> str:
     return "\n".join(lines)
 
 
+def _unpostable(clip: dict[str, Any]) -> dict[str, str]:
+    """Social subtask slug -> why its platform cannot take this clip's V file."""
+    f = clip["files"]["V"]
+    info = VideoInfo(f["width"], f["height"], f["duration_s"])
+    found = {slug: "; ".join(platform_limits.media_reasons(p, info, f["bytes"])) for slug, p in SUBTASK_PLATFORM.items()}
+    return {slug: why for slug, why in found.items() if why}
+
+
 def _task(manifest: dict[str, Any], clip: dict[str, Any], due: Any) -> at.Task:
     ep, n = manifest["episode"], clip["clip"]
     key = at.clip_parent_key(ep, n)
@@ -386,7 +396,7 @@ def _task(manifest: dict[str, Any], clip: dict[str, Any], due: Any) -> at.Task:
     children = tuple(
         at.Task(key=f"{key}/{s.slug}", name=s.name.format(ep=ep, n=n, guest=manifest["guest"]),
                 notes=f"[sib-key: {key}/{s.slug}]", due=due, spec=s)
-        for s in at.CLIP_SUBTASKS)
+        for s in at.CLIP_SUBTASKS if s.slug not in _unpostable(clip))
     return at.Task(key=key, name=f"Post Episode {ep} clip {n}", notes=_notes(manifest, clip, day), due=due,
                    section="Needs approval", children=children)
 
@@ -437,6 +447,13 @@ def reconcile(client: AsanaClient, manifests: list[dict[str, Any]], *, today: da
         if a.kind == "parent" and a.task.name in by_hand:
             raise at.TrackingError(f"an open task named {a.task.name!r} has no sib-key marker; add the line "
                                    f"[sib-key: {a.task.key}] at the top of its notes, or delete it")
+    wanted = {a.task.key if a.kind == "parent" else a.parent_key for a in creates}
+    for m in manifests:
+        for c in m["clips"]:
+            key = at.clip_parent_key(m["episode"], c["clip"])
+            for slug, why in _unpostable(c).items():
+                if key in wanted:
+                    print(f"SKIPPED {key}/{slug}: {why}", file=out)
     for a in creates:
         print(f"MISSING {a.task.key}  due {at._fmt_due(a.task.due)}  {a.task.name}", file=out)
     if not apply:

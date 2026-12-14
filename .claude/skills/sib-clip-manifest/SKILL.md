@@ -37,7 +37,7 @@ python3 -m scripts.podcast_lib.clip_manifest reconcile            # lists MISSIN
 python3 -m scripts.podcast_lib.clip_manifest reconcile --apply    # creates them
 ```
 
-It reads every manifest on `origin/clip-manifests` and creates only what Asana lacks. It never edits an existing task. A clip with no usable date takes the next free Mon/Wed slot.
+It reads every manifest on `origin/clip-manifests` and creates only what Asana lacks: YouTube and LinkedIn page subtasks for V and H, X, Instagram and Facebook for V only (none where the V file is over that platform's limit, printed as SKIPPED). It never edits an existing task. A clip with no usable date takes the next free Mon/Wed slot.
 
 It cannot see clips that never got a manifest. If `publish --go` failed before the manifest push, rerun it.
 
