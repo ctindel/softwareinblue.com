@@ -107,13 +107,13 @@ disqusShortname = ""
   [params.social]
     #github = ""
     #gitlab = ""
-    #facebook = ""
+    facebook = "https://facebook.com/1441270065746721" # Facebook page "Can I get that software in blue?" (Buffer channel externalLink)
     #facebook_admin = [] # This needs to be one or more page admins to get domain insights
-    twitter = "softwareinblue"
+    twitter = "https://x.com/softwareinblue"
     twitter_domain = "softwareinblue.com" # This domain shows in twitter cards as "View on `twitter_domain`"
     #googleplus = ""
     #pinterest = ""
-    #instagram = ""
+    instagram = "softwareinblue"
     youtube = "@softwareinblue"
     linkedin = "https://linkedin.com/company/softwareinblue/"
     twitch = "softwareinblue"
