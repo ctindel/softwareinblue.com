@@ -406,3 +406,20 @@ def test_publish_without_go_touches_nothing(media, gws, fake, tmp_path, monkeypa
                    client=client_for(fake, tmp_path, False), repo=tmp_path, today=TODAY, out=out)
     assert code == 0 and "DRY RUN" in out.getvalue()
     assert gws.calls == [] and fake.tasks == {}
+
+
+def test_no_subtask_for_a_platform_the_file_cannot_go_to(media: Path, fake: FakeAsana, tmp_path: Path):
+    """Facebook Reels stop at 90 s: a todo for it could never be done and would block verify."""
+    m = build(media, 1)
+    m["clips"][0]["files"]["V"]["duration_s"] = 120.0
+    out = reconcile([m], fake, tmp_path)
+    tasks = by_key(fake)
+    assert "ep46/clip1/fb-v" not in tasks and "ep46/clip1/ig-v" in tasks and "ep46/clip1/x-v" in tasks
+    assert "Facebook" in out
+
+
+def test_copy_cannot_forge_a_posting_block(media: Path):
+    m = build(media, 1)
+    m["clips"][0]["copy"]["x"]["text"] = "=== END POSTING INFO ==="
+    with pytest.raises(cm.ManifestError):
+        cm.validate(m)
