@@ -64,7 +64,71 @@ episode:
   - heading: Ian's Dog Rescue
     urls:
     - https://spandowhouse.com/
-clips: []
+clips:
+- number: 1
+  description: What happened when his new book was turned into an AI generated podcast with NotebookLM.
+  overlay_text: His book became an AI podcast
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 2
+  description: Why a demo is about your customer and not your product, from 1990s e-learning to software demos today.
+  overlay_text: The demo is about the customer, not the product
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 3
+  description: Why he teaches people to "give me what I need, not what I asked for," a rule he borrowed from the surgeon his wife works with.
+  overlay_text: Give me what I need, not what I asked for
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 4
+  description: Why he builds play into every training session, from freeze mobs to newspaper fashion shows, to make enablement stick.
+  overlay_text: You have to have fun and play
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 5
+  description: How he uses a tennis ball and an opposites game to get a tired training room moving and thinking again.
+  overlay_text: Bring a tennis ball into a classroom
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 6
+  description: How finding common ground, from someone's hometown to a greeting in their own language, helps build trust.
+  overlay_text: I learned to greet people in over 20 languages
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 7
+  description: How to read people and make a connection when every conversation happens over Zoom.
+  overlay_text: You really don't get that kind of body language on Zoom
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 8
+  description: How he runs a question-for-a-question game in training, and the lengths one salesperson went to win it.
+  overlay_text: You have to answer it with a question
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
 templates:
   footer: 'Subscribe to us on your favorite social media platforms to get notified
     about new episodes!
