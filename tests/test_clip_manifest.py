@@ -1,0 +1,408 @@
+"""clip_manifest: the record of finished clips, and the Asana todos healed from it.
+
+Asana is tests/asana_fakes.FakeAsana, Drive is tests/buffer_fakes.FakeGws, git runs against a local bare repo.
+No network.
+"""
+from __future__ import annotations
+
+import copy
+import io
+import json
+import subprocess
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from scripts.podcast_lib import asana_tracking as at
+from scripts.podcast_lib import clip_manifest as cm
+from scripts.podcast_lib import drive_share
+from scripts.podcast_lib.asana_client import AsanaClient
+from scripts.podcast_lib.clip_files import VideoInfo
+from tests.asana_fakes import FakeAsana
+from tests.buffer_fakes import FakeGws
+
+TOKEN = "PAT-SENTINEL-0123456789abcdef"
+TODAY = date(2026, 12, 13)          # a Sunday
+ACCOUNT = "gws-clips-test"
+
+
+def copy_block(n: int) -> dict:
+    link = "https://youtu.be/OTHbF9IeQnw"
+    return {"youtube": {"title": f"Episode 46 | Clip {n} | Jenny White", "text": f"yt {n}\n{link}"},
+            "linkedin_page": {"text": f"li {n}\n{link}"}, "x": {"text": f"x {n}"},
+            "instagram": {"text": f"ig {n}"}, "facebook": {"text": f"fb {n}"}}
+
+
+def spec_for(*numbers: int) -> dict:
+    return {"guest": "Jenny White", "guest_title": "Strategic Account Director",
+            "youtube_full": "https://youtu.be/OTHbF9IeQnw",
+            "clips": [{"clip": n, "title": f"Title {n}", "description": f"Description {n}",
+                       "copy": copy_block(n)} for n in numbers]}
+
+
+@pytest.fixture
+def media(tmp_path: Path) -> Path:
+    d = tmp_path / "media" / "Episode46"
+    d.mkdir(parents=True)
+    for n in (1, 2):
+        for v in ("V", "H"):
+            (d / f"SIB_E46_clip{n}{v}.mp4").write_bytes(f"clip {n} {v}".encode())
+    return d
+
+
+def probe(path: Path) -> VideoInfo:
+    return VideoInfo(1080, 1920, 41.5) if path.stem.endswith("V") else VideoInfo(1920, 1080, 41.5)
+
+
+def build(media: Path, *numbers: int, **kw) -> dict:
+    return cm.build_manifest(46, spec_for(*(numbers or (1, 2))), media, probe=probe, **kw)
+
+
+# ---- manifest ---------------------------------------------------------------
+
+def test_manifest_records_what_is_needed_to_verify_and_post_each_file(media: Path):
+    m = build(media, 1)
+    assert (m["schema"], m["version"], m["episode"]) == ("sib-clips-manifest", 1, 46)
+    clip = m["clips"][0]
+    v = clip["files"]["V"]
+    assert v == {"name": "SIB_E46_clip1V.mp4", "bytes": len(b"clip 1 V"),
+                 "sha256": "%s" % __import__("hashlib").sha256(b"clip 1 V").hexdigest(),
+                 "duration_s": 41.5, "width": 1080, "height": 1920}
+    assert clip["files"]["H"]["width"] == 1920
+    assert set(clip["copy"]) == set(cm.PLATFORMS)
+    assert "linkedin_profile" not in cm.PLATFORMS  # clips never go to the personal profile
+    cm.validate(m)
+
+
+def test_a_clip_missing_one_ratio_is_refused(media: Path):
+    (media / "SIB_E46_clip1H.mp4").unlink()
+    with pytest.raises(cm.ManifestError, match="clip1H|H file"):
+        build(media, 1)
+
+
+def test_a_missing_platform_copy_is_refused(media: Path):
+    spec = spec_for(1)
+    del spec["clips"][0]["copy"]["instagram"]
+    with pytest.raises(cm.ManifestError, match="instagram"):
+        cm.build_manifest(46, spec, media, probe=probe)
+
+
+def test_copy_over_a_platform_limit_is_refused_before_anything_is_recorded(media: Path):
+    spec = spec_for(1)
+    spec["clips"][0]["copy"]["x"]["text"] = "a" * 281
+    with pytest.raises(cm.ManifestError, match="280"):
+        cm.build_manifest(46, spec, media, probe=probe)
+
+
+# The repo is public: these must never reach the branch.
+@pytest.mark.parametrize("leak", [
+    "see https://drive.google.com/file/d/1uccCx2q1uPETCdTJ7rqxPy4pIN-9eS_Y/view",
+    "drive.google.com/open?id=abc",
+    "https://drive.usercontent.google.com/download?id=abc",
+    "https://example-bucket.s3.amazonaws.com/clip.mp4?X-Amz-Signature=deadbeef",
+    "folder 1uccCx2q1uPETCdTJ7rqxPy4pIN-9eS_Y",
+    "mail me at someone@example.com",
+    "key ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+    "pat 2/1234567890123/1234567890123:0123456789abcdef0123456789abcdef",
+    "https://user:pw@softwareinblue.com/x",
+])
+def test_links_ids_tokens_and_emails_are_refused_anywhere_in_the_manifest(media: Path, leak: str):
+    m = build(media, 1)
+    for target in (("description",), ("copy", "facebook", "text"), ("title",)):
+        bad = copy.deepcopy(m)
+        node = bad["clips"][0]
+        for key in target[:-1]:
+            node = node[key]
+        node[target[-1]] = leak
+        with pytest.raises(cm.ManifestError):
+            cm.validate(bad)
+
+
+def test_public_show_links_and_product_names_are_allowed(media: Path):
+    m = build(media, 1)
+    m["clips"][0]["copy"]["facebook"]["text"] = ("Node.js at https://softwareinblue.com/46 and "
+                                                 "https://www.youtube.com/watch?v=OTHbF9IeQnw")
+    cm.validate(m)
+
+
+def test_an_unknown_field_is_refused(media: Path):
+    m = build(media, 1)
+    m["clips"][0]["files"]["V"]["drive_id"] = "x"
+    with pytest.raises(cm.ManifestError, match="drive_id"):
+        cm.validate(m)
+
+
+@pytest.mark.parametrize("line", ["URL: https://youtu.be/x", "[sib-key: ep1/clip1]", "<sib-manifest v1>"])
+def test_copy_cannot_forge_asana_note_lines(media: Path, line: str):
+    m = build(media, 1)
+    m["clips"][0]["copy"]["linkedin_page"]["text"] = "hello\n" + line
+    with pytest.raises(cm.ManifestError):
+        cm.validate(m)
+
+
+def test_a_later_publish_keeps_the_clips_already_recorded(media: Path):
+    first = build(media, 1, start=date(2026, 12, 14))
+    second = build(media, 2)
+    merged = cm.merge(first, second)
+    assert [c["clip"] for c in merged["clips"]] == [1, 2]
+    again = cm.merge(merged, build(media, 1))  # re-publish without dates keeps the date
+    assert again["clips"][0]["post_date"] == "2026-12-14"
+
+
+# ---- Drive ------------------------------------------------------------------
+
+@pytest.fixture
+def gws(monkeypatch: pytest.MonkeyPatch) -> FakeGws:
+    fake = FakeGws()
+    monkeypatch.setattr(drive_share, "_gws", fake)
+    monkeypatch.setenv(cm.GWS_CONFIG_ENV, ACCOUNT)
+    return fake
+
+
+def test_upload_is_idempotent_and_never_shares(media: Path, gws: FakeGws):
+    m = build(media)
+    cm.upload_finals(m, media)
+    assert len(gws.uploads) == 4
+    cm.upload_finals(m, media)
+    assert len(gws.uploads) == 4
+    assert gws.count("permissions") == 0
+
+
+def test_upload_uses_only_the_configured_account(media: Path, gws: FakeGws, monkeypatch):
+    seen: list[list[str]] = []
+
+    def spy(args, **kw):
+        seen.append(drive_share.gws_accounts())
+        return gws(args, **kw)
+    monkeypatch.setattr(drive_share, "_gws", spy)
+    cm.upload_finals(build(media, 1), media)
+    assert seen and all(names == [ACCOUNT] for names in seen)
+
+
+@pytest.mark.parametrize("value", ["", "gws-gmail-ctindel", "a,b"])
+def test_upload_refuses_without_one_non_personal_account(media: Path, gws: FakeGws, monkeypatch, value: str):
+    monkeypatch.setenv(cm.GWS_CONFIG_ENV, value)
+    with pytest.raises(cm.ManifestError, match=cm.GWS_CONFIG_ENV):
+        cm.upload_finals(build(media, 1), media)
+    assert gws.calls == []
+
+
+def test_a_thumbnail_image_is_uploaded_too(media: Path, gws: FakeGws):
+    (media / "SIB_E46_clip1_thumbnail.png").write_bytes(b"png")
+    spec = spec_for(1)
+    spec["clips"][0]["thumbnail"] = "SIB_E46_clip1_thumbnail.png"
+    cm.upload_finals(cm.build_manifest(46, spec, media, probe=probe), media)
+    assert {f["name"]: f["mimeType"] for f in gws.files.values()}["SIB_E46_clip1_thumbnail.png"] == "image/png"
+
+
+def test_a_file_changed_after_the_manifest_is_not_uploaded(media: Path, gws: FakeGws):
+    m = build(media, 1)
+    (media / "SIB_E46_clip1V.mp4").write_bytes(b"re-rendered")
+    with pytest.raises(cm.ManifestError, match="changed"):
+        cm.upload_finals(m, media)
+
+
+def test_gws_child_keeps_user_and_home(monkeypatch):
+    real = _REAL_GWS
+    seen = {}
+
+    def fake_run(argv, **kw):
+        seen.update(kw["env"])
+        return subprocess.CompletedProcess(argv, 0, "{}", "")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setenv("USER", "someone")
+    monkeypatch.setenv("HOME", "/h")
+    real(["drive", "files", "list"], account=ACCOUNT)
+    assert (seen["USER"], seen["HOME"]) == ("someone", "/h")
+
+
+_REAL_GWS = drive_share._gws  # bound at import, before the autouse guard replaces it
+
+
+# ---- git branch -------------------------------------------------------------
+
+def git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    origin = tmp_path / "origin.git"
+    work = tmp_path / "work"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    subprocess.run(["git", "clone", "-q", str(origin), str(work)], check=True, capture_output=True)
+    git(work, "config", "user.email", "t@example.invalid")
+    git(work, "config", "user.name", "t")
+    (work / "site.txt").write_text("site")
+    git(work, "add", "site.txt")
+    git(work, "commit", "-qm", "init")
+    git(work, "push", "-q", "origin", "HEAD:main")
+    return work
+
+
+@pytest.mark.real_process
+def test_publishing_the_manifest_touches_only_its_own_branch(repo: Path, media: Path):
+    main_before = git(repo, "rev-parse", "origin/main")
+    head_before = git(repo, "rev-parse", "HEAD")
+    assert cm.push_manifest(build(media, 1), repo) is True
+    git(repo, "fetch", "-q", "origin")
+    assert git(repo, "rev-parse", "origin/main") == main_before
+    assert git(repo, "rev-parse", "HEAD") == head_before
+    assert git(repo, "status", "--porcelain") == ""
+    files = git(repo, "ls-tree", "-r", "--name-only", "origin/clip-manifests").splitlines()
+    assert files == ["episodes/Episode46/SIB_E46_clips_manifest.json"]
+
+
+@pytest.mark.real_process
+def test_pushing_again_is_a_noop_and_adding_clips_keeps_earlier_ones(repo: Path, media: Path):
+    cm.push_manifest(build(media, 1), repo)
+    assert cm.push_manifest(build(media, 1), repo) is False
+    assert cm.push_manifest(build(media, 2), repo) is True
+    manifests = cm.read_manifests(repo)
+    assert [c["clip"] for c in manifests[0]["clips"]] == [1, 2]
+
+
+@pytest.mark.real_process
+def test_no_branch_yet_means_no_manifests(repo: Path):
+    assert cm.read_manifests(repo) == []
+
+
+@pytest.mark.real_process
+def test_an_unreachable_remote_is_an_error_not_an_empty_list(repo: Path, tmp_path: Path):
+    git(repo, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+    with pytest.raises(cm.ManifestError):
+        cm.read_manifests(repo)
+
+
+# ---- Asana self-healing -----------------------------------------------------
+
+@pytest.fixture
+def fake() -> FakeAsana:
+    return FakeAsana()
+
+
+def client_for(fake: FakeAsana, tmp_path: Path, apply: bool) -> AsanaClient:
+    return AsanaClient(TOKEN, writes_enabled=apply, transport=fake.transport(),
+                       log_path=tmp_path / "sib-asana" / "writes.jsonl", sleep=lambda s: None)
+
+
+def reconcile(manifests, fake, tmp_path, *, apply=True, today=TODAY, **kw) -> str:
+    out = io.StringIO()
+    client = client_for(fake, tmp_path, apply)
+    cm.reconcile(client, manifests, today=today, apply=apply, out=out, **kw)
+    client.close()
+    return out.getvalue()
+
+
+def by_key(fake: FakeAsana) -> dict:
+    return {at.marker_key(t["notes"]): t for t in fake.tasks.values()}
+
+
+def test_reconcile_creates_what_the_producer_did_not(media: Path, fake: FakeAsana, tmp_path: Path):
+    reconcile([build(media)], fake, tmp_path)
+    tasks = by_key(fake)
+    for n in (1, 2):
+        for s in at.CLIP_SUBTASKS:
+            assert f"ep46/clip{n}/{s.slug}" in tasks
+    notes = tasks["ep46/clip1"]["notes"]
+    for platform in cm.PLATFORMS:
+        assert f"--- copy: {platform} ---" in notes
+    assert "Title 1" in notes and "SIB_E46_clip1V.mp4" in notes and "Software_in_Blue/Episode46" in notes
+    # Mon/Wed slots in clip order, after today
+    assert tasks["ep46/clip1"]["due_at"].startswith("2026-12-14")
+    assert tasks["ep46/clip2"]["due_at"].startswith("2026-12-16")
+
+
+def test_reconcile_twice_writes_nothing_the_second_time(media: Path, fake: FakeAsana, tmp_path: Path):
+    reconcile([build(media)], fake, tmp_path)
+    count, snapshot = len(fake.tasks), json.dumps(fake.tasks, sort_keys=True, default=str)
+    out = reconcile([build(media)], fake, tmp_path, today=date(2026, 12, 20))
+    assert len(fake.tasks) == count
+    assert json.dumps(fake.tasks, sort_keys=True, default=str) == snapshot
+    assert "nothing missing" in out
+
+
+def test_reconcile_never_edits_an_existing_task(media: Path, fake: FakeAsana, tmp_path: Path):
+    reconcile([build(media, 1)], fake, tmp_path)
+    parent = by_key(fake)["ep46/clip1"]
+    parent["notes"] = "[sib-key: ep46/clip1]\nedited by the owner"
+    reconcile([build(media)], fake, tmp_path)      # clip 2 is new, so this run does write
+    assert "ep46/clip2" in by_key(fake)
+    assert by_key(fake)["ep46/clip1"]["notes"] == "[sib-key: ep46/clip1]\nedited by the owner"
+
+
+def test_reconcile_fills_a_half_created_clip_with_the_parents_date(media: Path, fake: FakeAsana, tmp_path: Path):
+    reconcile([build(media, 1)], fake, tmp_path)
+    lost = by_key(fake)["ep46/clip1/yt-h"]
+    del fake.tasks[lost["gid"]]
+    reconcile([build(media, 1)], fake, tmp_path, today=date(2027, 2, 1))
+    tasks = by_key(fake)
+    assert tasks["ep46/clip1/yt-h"]["due_at"] == tasks["ep46/clip1"]["due_at"]
+
+
+def test_reconcile_uses_the_manifest_date_and_rolls_a_past_one_forward(media: Path, fake: FakeAsana,
+                                                                       tmp_path: Path):
+    m = build(media)
+    m["clips"][0]["post_date"] = "2027-01-04"
+    m["clips"][1]["post_date"] = "2026-12-07"   # healed late
+    reconcile([m], fake, tmp_path)
+    tasks = by_key(fake)
+    assert tasks["ep46/clip1"]["due_at"].startswith("2027-01-04")
+    assert tasks["ep46/clip2"]["due_at"].startswith("2027-01-06")
+
+
+def test_reconcile_honours_a_skip_window(media: Path, fake: FakeAsana, tmp_path: Path):
+    reconcile([build(media, 1)], fake, tmp_path, skip=(date(2026, 12, 14), date(2026, 12, 31)))
+    assert by_key(fake)["ep46/clip1"]["due_at"].startswith("2027-01-04")
+
+
+def test_dry_run_names_what_is_missing_and_writes_nothing(media: Path, fake: FakeAsana, tmp_path: Path):
+    out = reconcile([build(media, 1)], fake, tmp_path, apply=False)
+    assert "ep46/clip1" in out and "DRY RUN" in out
+    assert fake.tasks == {}
+
+
+def test_reconcile_refuses_to_duplicate_a_hand_made_task(media: Path, fake: FakeAsana, tmp_path: Path):
+    reconcile([build(media, 1)], fake, tmp_path)
+    for t in list(fake.tasks.values()):
+        if at.marker_key(t["notes"]) == "ep46/clip1":
+            t["notes"] = "made by hand, no marker"
+        elif t["parent"]:
+            del fake.tasks[t["gid"]]
+    with pytest.raises(at.TrackingError, match="Post Episode 46 clip 1"):
+        reconcile([build(media, 1)], fake, tmp_path)
+
+
+# ---- the producer's final step ----------------------------------------------
+
+@pytest.mark.real_process
+def test_publish_does_every_step_and_a_rerun_changes_nothing(repo, media, gws, fake, tmp_path, monkeypatch):
+    monkeypatch.setattr(cm, "probe_video", probe)
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec_for(1, 2)))
+    argv = ["publish", "46", "--spec", str(spec_path), "--media-dir", str(media), "--go"]
+
+    def run() -> str:
+        out = io.StringIO()
+        client = client_for(fake, tmp_path, True)
+        assert cm.main(argv, client=client, repo=repo, today=TODAY, out=out) == 0
+        client.close()
+        return out.getvalue()
+    run()
+    uploads, tasks = len(gws.uploads), len(fake.tasks)
+    assert (uploads, tasks) == (4, 2 * (1 + len(at.CLIP_SUBTASKS)))
+    run()
+    assert (len(gws.uploads), len(fake.tasks)) == (uploads, tasks)
+
+
+def test_publish_without_go_touches_nothing(media, gws, fake, tmp_path, monkeypatch):
+    monkeypatch.setattr(cm, "probe_video", probe)
+    monkeypatch.setattr(cm, "push_manifest", lambda *a, **k: pytest.fail("pushed in a dry run"))
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec_for(1)))
+    out = io.StringIO()
+    code = cm.main(["publish", "46", "--spec", str(spec_path), "--media-dir", str(media)],
+                   client=client_for(fake, tmp_path, False), repo=tmp_path, today=TODAY, out=out)
+    assert code == 0 and "DRY RUN" in out.getvalue()
+    assert gws.calls == [] and fake.tasks == {}
