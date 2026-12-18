@@ -62,6 +62,9 @@ LINKEDIN_HOSTS = ("linkedin.com",)
 YOUTUBE_HOSTS = ("youtube.com", "youtu.be")
 DRIVE_HOSTS = ("drive.google.com",)
 SPOTIFY_HOSTS = ("open.spotify.com",)
+X_HOSTS = ("x.com", "twitter.com")
+INSTAGRAM_HOSTS = ("instagram.com",)
+FACEBOOK_HOSTS = ("facebook.com", "fb.watch")
 
 FORBIDDEN_IN_SHEET = ("<sib-manifest", "</sib-manifest>")   # would forge a manifest block
 URL_LINE_RE = re.compile(r"^URL: (\S+)\s*$", re.M)
@@ -185,7 +188,18 @@ LEGACY_RELEASE_SUBTASKS: tuple[SubSpec, ...] = tuple(
         ("site-images", "publish_site_assets"), ("live-page", "verify_podtrac_feed"),
         ("sync-assets", "sync_assets")))
 
-CLIP_BY_SLUG = {s.slug: s for s in CLIP_SUBTASKS}
+# Subtasks of the V-only clip template (asana_clip_schedule): every platform once, from the full vertical clip or
+# its _90s/_140s cut. The company LinkedIn page only; never the personal profile. The legacy CLIP_SUBTASKS above
+# are what `plan`/`apply` create for a batch; the V-only subtasks below are added by `schedule-clips`.
+CLIP_V_EXTRA: tuple[SubSpec, ...] = (
+    SubSpec("x-v", "Schedule vertical X post for E{ep} clip {n}", None, True, X_HOSTS),
+    SubSpec("ig-v", "Schedule vertical Instagram Reel for E{ep} clip {n}", None, True, INSTAGRAM_HOSTS),
+    SubSpec("fb-v", "Schedule vertical Facebook Reel for E{ep} clip {n}", None, True, FACEBOOK_HOSTS),
+)
+# a parent carrying any of these is a legacy-template clip task: verify keeps requiring the whole legacy set
+LEGACY_ONLY_CLIP_SLUGS = frozenset({"li-me-h", "li-me-v", "yt-h", "li-co-h"})
+
+CLIP_BY_SLUG = {s.slug: s for s in (*CLIP_SUBTASKS, *CLIP_V_EXTRA)}
 RELEASE_BY_SLUG = {s.slug: s for s in RELEASE_SUBTASKS}
 LEGACY_RELEASE_BY_SLUG = {s.slug: s for s in LEGACY_RELEASE_SUBTASKS}
 
@@ -934,7 +948,16 @@ def verify_problems(remote: Remote, parent_key: str) -> list[str]:
     if parent is None:
         return [f"no Asana parent task with marker {parent_key}"]
     problems: list[str] = []
-    for s in templates:
+    required = list(templates)
+    if CLIP_PARENT_RE.fullmatch(parent_key):
+        has = lambda slug: f"{parent_key}/{slug}" in remote.by_key  # noqa: E731
+        legacy = any(has(slug) for slug in LEGACY_ONLY_CLIP_SLUGS)
+        if not legacy:
+            # V-only template: a platform that was already posted before tracking has no subtask, so only the
+            # subtasks that exist are required (plus the verify subtask, checked below)
+            required = [s for s in CLIP_SUBTASKS if s.verify or has(s.slug)]
+        required += [s for s in CLIP_V_EXTRA if has(s.slug)]
+    for s in required:
         if s.verify:
             continue
         key = f"{parent_key}/{s.slug}"
@@ -1120,6 +1143,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--legacy-obsolete", action="store_true",
                    help="close a subtask of the old release template as superseded (no check)")
     p.add_argument("--apply", action="store_true")
+    p = sub.add_parser("schedule-clips", help="one task per clip for every platform, one clip per weekday, oldest "
+                                              "first, in Needs approval (dry run unless --apply)")
+    p.add_argument("--start", type=date.fromisoformat, required=True, help="first slot, YYYY-MM-DD (today or later)")
+    p.add_argument("--time", default=None, help=f"post time HH:MM {ZONE_LABEL} (default {DEFAULT_TIME}, marked DEFAULT)")
+    p.add_argument("--inventory", default="~/Downloads/sib-work/short_versions_inventory/inventory_nas.csv")
+    p.add_argument("--shorts-root", default="~/Documents/Business/Software_in_Blue",
+                   help="folder holding Episode<N>/short/manifest.csv")
+    p.add_argument("--keep-dates", action="append", default=[], metavar="EP:FROM-TO",
+                   help="clips that keep their existing due date and occupy that day, e.g. 42:11-20")
+    p.add_argument("--apply", action="store_true")
     sub.add_parser("status", help="open tasks and subtasks with due dates (reads only)")
     return parser
 
@@ -1136,7 +1169,14 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
         args.time = args.time or DEFAULT_TIME
     try:
         if client is None:
-            client = AsanaClient(load_token(), writes_enabled=apply)
+            if args.command == "schedule-clips":
+                from scripts.podcast_lib.asana_clip_schedule import PacedClient as _Client
+            else:
+                _Client = AsanaClient
+            client = _Client(load_token(), writes_enabled=apply)
+        if args.command == "schedule-clips":
+            from scripts.podcast_lib import asana_clip_schedule
+            return asana_clip_schedule.run(args, client, out, sources=sources, today=today, apply=apply)
         if args.command == "plan" or args.command == "apply":
             tasks, va_count, skipped, time_label, window = _load_tasks(args, va_values, episodes_dir, today)
             remote = load_remote(client)
