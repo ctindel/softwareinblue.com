@@ -13,7 +13,7 @@ needs the clip: `yt-v` (YouTube Short), `li-co-v` (LinkedIn COMPANY page; never 
 subtask (so nothing double-posts); where it is unclear, the subtask is created and says "verify not already posted
 before posting" and the POSTING INFO status line makes Maggie's planner hand it to the owner.
 
-File per platform: YouTube/LinkedIn/Instagram use the full V clip; X uses the _140s cut if there is one, else the
+File per platform: YouTube/LinkedIn use the full V clip; Instagram too unless it is over 300 MB or 900 s, then its _90s cut; X uses the _140s cut if there is one, else the
 _90s cut, else the full clip when it is 140 s or less; Facebook uses the _90s cut, else the full clip when 90 s or less.
 A platform whose file does not fit gets no subtask; the notes say why. TikTok is not connected.
 
@@ -57,6 +57,7 @@ BUFFER_ORGS = {"A": ("CHAD_TINDEL_NET_BUFFER_API_KEY", "65b9457bf5c1ac6d38341f09
 SECTION_HEADS = (("YouTube", "youtube"), ("LinkedIn", "linkedin_page"), ("X:", "x"),
                  ("Instagram", "instagram"), ("Facebook", "facebook"))
 MAX_SECONDS = {"facebook": 90, "x": 140}      # Maggie's server.py limits
+MAX_SECONDS = {"instagram": 900}
 MAX_MB = {"instagram": 300}                   # 300 MB Instagram limit in server.py (X allows 512 MB)
 NEW_SECTION = "Needs approval"
 V_SUBTASK_NAMES = {
@@ -180,9 +181,14 @@ def choose_file(platform: str, clip: Clip) -> tuple[Optional[ClipFile], str]:
         if full.seconds <= 90:
             return full, "Facebook uses the full clip when it is 90 s or less (no _90s cut exists)"
         return None, f"INELIGIBLE. {round(full.seconds)} s is over Facebook's 90 s and there is no _90s cut"
-    if platform == "instagram" and full.mb > MAX_MB["instagram"]:
-        return None, (f"INELIGIBLE. {full.name} is {round(full.mb)} MB, over the 300 MB Instagram limit; "
-                      "needs a smaller re-encode (the owner's rule is the full V clip)")
+    if platform == "instagram" and (full.mb > MAX_MB["instagram"] or full.seconds > MAX_SECONDS["instagram"]):
+        over = (f"{round(full.mb)} MB, over the 300 MB Instagram limit" if full.mb > MAX_MB["instagram"]
+                else f"{round(full.seconds)} s, over the 900 s Instagram limit")
+        v90 = clip.v90
+        if v90 is not None and v90.mb <= MAX_MB["instagram"] and v90.seconds <= MAX_SECONDS["instagram"]:
+            return v90, f"Instagram uses the _90s cut {v90.name} because the full clip {full.name} is {over}"
+        return None, (f"INELIGIBLE. {full.name} is {over}, and there is no _90s cut that fits "
+                      "(needs a smaller re-encode)")
     return full, f"{LABEL[platform]} uses the full V clip"
 
 
