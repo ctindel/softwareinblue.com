@@ -266,7 +266,7 @@ def detect(clip: Clip, copy: Copy, posts_a: Sequence[dict], posts_b: Sequence[di
            old_texts: dict[str, list[str]]) -> dict[str, Evidence]:
     """Per platform: is this clip already there? `old_texts` are texts a platform chunk of the existing task carried."""
     out: dict[str, Evidence] = {}
-    base = [copy.description] if copy.description else []
+    base = [t for t in (copy.description, copy.long_text) if t]   # long_text counts by its clip-specific core
 
     def hit(platform: str) -> Optional[dict]:
         posts = posts_a if BUFFER_ACCOUNT[platform] == "A" else posts_b
@@ -418,7 +418,7 @@ def render_chunk(pp: PlatformPlan, clip: Clip, copy: Copy, due: datetime, old: O
         kept = old_text(old)
         fresh = copy.x_text if p == "x" else copy.long_text
         text = kept or fresh
-        label = ("Text (VA sheet column J)" if p == "x" else "Text (VA sheet column I, verbatim)") if text == fresh \
+        label = ("Text (VA sheet column J)" if p == "x" else "Text (VA sheet column I, verbatim)") if " ".join(text.split()) == " ".join(fresh.split()) \
             else "Text (kept from the existing task notes)"
         if text:
             lines += ["", label + ":", "<<<", text, ">>>"]
