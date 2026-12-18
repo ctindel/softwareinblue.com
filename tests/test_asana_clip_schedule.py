@@ -52,7 +52,22 @@ def test_youtube_linkedin_instagram_use_the_full_clip_and_instagram_refuses_over
     c = clip(1, 1, 200, mb=100, v90=80, v140=130)
     for p in ("youtube", "linkedin_page", "instagram"):
         assert cs.choose_file(p, c)[0] is c.v
-    assert cs.choose_file("instagram", clip(1, 1, 60, mb=301))[0] is None
+    assert cs.choose_file("instagram", clip(1, 1, 60, mb=301))[0] is None      # no _90s cut to fall back on
+
+
+def test_instagram_falls_back_to_the_90s_cut_when_the_full_clip_is_over_300_mb_or_900_s():
+    """Owner rule: the full V file is preferred, but Instagram rejects it over 300 MB, so the _90s cut is used
+    instead and named in the notes; if that is also too big or missing, no subtask (never a file Instagram refuses)."""
+    big = clip(1, 1, 200, mb=557, v90=85)
+    f, why = cs.choose_file("instagram", big)
+    assert f is big.v90 and "_90s" in why
+    long_clip = clip(1, 2, 1000, mb=100, v90=85)
+    assert cs.choose_file("instagram", long_clip)[0] is long_clip.v90         # over 900 s
+    assert cs.choose_file("instagram", clip(1, 3, 200, mb=100, v90=85))[0].name == "SIB_E1_clip3V.mp4"
+    huge90 = clip(1, 4, 200, mb=557, v90=85)
+    huge90.v90 = cs.ClipFile(huge90.v90.name, 85, 301)
+    f, why = cs.choose_file("instagram", huge90)
+    assert f is None and "INELIGIBLE" in why
 
 
 # ---- dates ----------------------------------------------------------------------
@@ -237,8 +252,8 @@ def test_apply_creates_dated_tasks_in_needs_approval_without_double_post_or_pers
     n35 = tasks["ep35/clip1"]["notes"]
     assert "Owner approved X copy." in n35 and "SIB_E35_clip1V_140s.mp4" in n35 and "SIB_E35_clip1V_90s.mp4" in n35
     assert "(backfill)" not in n35.split("=== POSTING INFO")[0]
-    assert "Instagram" in n35 and "INELIGIBLE" in n35                    # 557 MB: not postable, no subtask
-    assert "ig-v" not in subs("ep35/clip1")
+    assert "Instagram" in n35 and "SIB_E35_clip1V_90s.mp4" in n35        # 557 MB full clip: the _90s cut goes to Instagram
+    assert "ig-v" in subs("ep35/clip1")
 
 
 def test_one_clip_per_weekday_oldest_first_and_kept_dates_are_not_clashed_with(world, tmp_path):
