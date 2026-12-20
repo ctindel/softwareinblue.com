@@ -55,8 +55,7 @@ ACCOUNT = {"youtube": "Buffer account A, API key env var CHAD_TINDEL_NET_BUFFER_
 BUFFER_SERVICE = {"youtube": "youtube", "linkedin_page": "linkedin", "x": "twitter", "instagram": "instagram",
                   "facebook": "facebook"}
 BUFFER_ACCOUNT = {"youtube": "A", "linkedin_page": "A", "x": "B", "instagram": "B", "facebook": "B"}
-BUFFER_ORGS = {"A": ("CHAD_TINDEL_NET_BUFFER_API_KEY", "65b9457bf5c1ac6d38341f09"),
-               "B": ("CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY", "65e721a310a9c7d0ac4473ba")}
+BUFFER_KEYS = {"A": "CHAD_TINDEL_NET_BUFFER_API_KEY", "B": "CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY"}
 SECTION_HEADS = (("YouTube", "youtube"), ("LinkedIn", "linkedin_page"), ("X:", "x"),
                  ("Instagram", "instagram"), ("Facebook", "facebook"))
 MAX_SECONDS = {"facebook": 90, "x": 140, "instagram": 900}      # Maggie's server.py limits
@@ -257,11 +256,30 @@ def buffer_match(texts: Sequence[str], posts: Sequence[dict], platform: str) -> 
         if len(want) < 6:
             continue
         for p in posts:
+            if p.get("_channelKey") not in (None, platform):    # tagged by tag_posts: another channel of the service
+                continue
             if p.get("channelService") != BUFFER_SERVICE[platform] or p.get("status") not in ("sent", "scheduled", "sending"):
                 continue
             if len(want & toks(p.get("text", ""))) / len(want) >= 0.85:
                 return p
     return None
+
+
+def tag_posts(posts: Sequence[dict], channels: Sequence[Any]) -> None:
+    """Name the channel each post went to (`_channelKey`), so a post on the personal LinkedIn profile is not taken
+    for a post on the company page. A post whose channel is not one we know stays untagged (matched by service)."""
+    from scripts.podcast_lib.buffer_client import CHANNEL_SPECS
+    keys: dict[str, str] = {}
+    for spec in CHANNEL_SPECS:
+        for c in channels:
+            try:
+                if c.service == spec.service and (spec.type_ is None or c.type == spec.type_) and spec.matches(c):
+                    keys[c.id] = spec.key
+            except Exception:    # a spec that cannot be evaluated here (for example a missing env name) tags nothing
+                continue
+    for p in posts:
+        if p.get("channelId") in keys:
+            p["_channelKey"] = keys[p["channelId"]]
 
 
 @dataclass(frozen=True)
@@ -578,8 +596,8 @@ def build_plans(clips: Sequence[Clip], copies: dict[tuple[int, int], Copy], remo
 def assign_dates(plans: list[ClipPlan], start: date, hhmm: str,
                  reslot: frozenset[tuple[int, int]] = frozenset()) -> list[str]:
     """Oldest first, one per business day. Kept-date clips keep their existing due date and occupy that day.
-    A reslot clip leaves the sequence and takes the next free weekday after its own current date, before the
-    sequence is laid out, so the others flow around it. Returns problems (a kept-date clip with no due date)."""
+    A reslot clip leaves the sequence: it keeps its own day when that day is a free business day, else takes the next
+    free weekday after it (so a rerun does not move it again), before the sequence is laid out; the others flow around it. Returns problems (a kept-date clip with no due date)."""
     problems = []
     taken: set[date] = set()
     unknown = reslot - {(p.clip.ep, p.clip.n) for p in plans}
@@ -600,7 +618,11 @@ def assign_dates(plans: list[ClipPlan], start: date, hhmm: str,
         if p.frozen:
             problems.append(f"{p.key} is --reslot but is approved or scheduled; this tool never moves it")
             continue
-        day = weekday_slots(1, p.existing.due.astimezone(SHOW_ZONE).date() + timedelta(days=1), taken)[0]
+        p.kept_date = False
+        cur = p.existing.due.astimezone(SHOW_ZONE).date()
+        # a clip moves only when its own day is held by another kept clip (or is not a business day); a clip already
+        # on a free day stays, so a rerun does not move it again
+        day = cur if weekday_slots(1, cur, taken)[0] == cur else weekday_slots(1, cur + timedelta(days=1), taken)[0]
         taken.add(day)
         p.due = at.due_at(day, hhmm)
         p.slot = True
@@ -611,6 +633,10 @@ def assign_dates(plans: list[ClipPlan], start: date, hhmm: str,
     for p, day in zip(slotted, weekday_slots(len(slotted), start, taken)):
         p.due = at.due_at(day, hhmm)
     return problems
+
+
+def _undated(notes: str) -> str:
+    return re.sub(r"\(updated \d{4}-\d{2}-\d{2}", "(updated", notes)
 
 
 def desired_tasks(plans: Sequence[ClipPlan], remote: at.Remote, hhmm: str, today: date) -> list[at.Task]:
@@ -636,6 +662,8 @@ def desired_tasks(plans: Sequence[ClipPlan], remote: at.Remote, hhmm: str, today
             ])) + "\n"
         info = render_posting_info(clip, copy, p.platforms, old, due or at.due_at(today, hhmm), today)
         notes = head.rstrip() + "\n\n" + info
+        if p.existing and _undated(p.existing.notes) == _undated(notes):
+            notes = p.existing.notes      # the same content on a later day is not a change (the header says when it was written)
         children: list[at.Task] = []
         if due is not None:
             for slug, name in V_SUBTASK_NAMES.items():
@@ -688,12 +716,14 @@ def fetch_buffer_posts(env: dict[str, str]) -> tuple[list[dict], list[dict]]:
     from scripts.podcast_lib.buffer_client import BufferClient
     result = []
     for acct in ("A", "B"):
-        env_name, org = BUFFER_ORGS[acct]
+        env_name = BUFFER_KEYS[acct]
         if not env.get(env_name):
             raise ScheduleError(f"{env_name} is not set in scripts/podcast_lib/.env")
         posts: list[dict] = []
         after = None
         with BufferClient(env[env_name]) as bc:
+            from scripts.podcast_lib.buffer_client import resolve_org
+            org, _ = resolve_org(bc)           # the one organization of this account: no id is kept in the repo
             for _ in range(30):
                 args: dict[str, Any] = {"organizationId": org, "first": 100}
                 if after:
@@ -704,6 +734,7 @@ def fetch_buffer_posts(env: dict[str, str]) -> tuple[list[dict], list[dict]]:
                 if not page["pageInfo"]["hasNextPage"]:
                     break
                 after = page["pageInfo"]["endCursor"]
+            tag_posts(posts, bc.list_channels(org))
         result.append(posts)
     return result[0], result[1]
 

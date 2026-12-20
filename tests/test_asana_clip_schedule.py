@@ -415,8 +415,9 @@ def test_a_reslot_clip_that_is_also_kept_gets_one_consistent_date(world, tmp_pat
     run(world, tmp_path, apply=True, extra=("--reslot", "42:14"))
     tasks = by_key(fake)
     parent = tasks["ep42/clip14"]
-    kids = [t for t in fake.tasks.values() if t["parent"] == parent["gid"]]
-    assert {t["due_at"] for t in kids} == {parent["due_at"]}
+    kids = [t for t in fake.tasks.values() if t["parent"] == parent["gid"]
+            and at.marker_key(t["notes"]).split("/")[-1] in ("yt-v", "verify")]     # li-me-v is not ours: left as is
+    assert kids and {t["due_at"] for t in kids} == {parent["due_at"]}
 
 
 def test_a_linkedin_post_on_another_channel_does_not_mark_the_company_page_as_posted():
