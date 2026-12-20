@@ -207,14 +207,14 @@ def world(tmp_path):
     return fake, sources
 
 
-def run(world, tmp_path, *, apply: bool, extra: tuple[str, ...] = ()):
+def run(world, tmp_path, *, apply: bool, extra: tuple[str, ...] = (), today: date = TODAY):
     fake, sources = world
     client = AsanaClient(TOKEN, writes_enabled=apply, transport=fake.transport(),
                          log_path=tmp_path / "w.jsonl", sleep=lambda s: None)
     out, err = io.StringIO(), io.StringIO()
     argv = ["schedule-clips", "--start", "2026-12-18", "--keep-dates", "42:11-20", *extra] + (["--apply"] if apply else [])
     with contextlib.redirect_stderr(err):
-        code = at.main(argv, client=client, sources=sources, today=TODAY, out=out)
+        code = at.main(argv, client=client, sources=sources, today=today, out=out)
     client.close()
     assert code == 0, err.getvalue() + out.getvalue()
     return out.getvalue()
@@ -384,3 +384,56 @@ def test_a_reslot_of_an_approved_clip_is_refused_and_nothing_is_written(world, t
     with pytest.raises(AssertionError, match="approved or scheduled"):
         run(world, tmp_path, apply=True, extra=("--reslot", "30:3"))
     assert not fake.writes()
+
+
+# ---- review round 1 -----------------------------------------------------------------------------------------------
+
+def test_a_rerun_on_a_later_day_changes_nothing(world, tmp_path):
+    """Why: the POSTING INFO header said "updated <today>", so every rerun on another day rewrote every task's notes."""
+    fake, _ = world
+    run(world, tmp_path, apply=True)
+    n = len(fake.writes())
+    run(world, tmp_path, apply=True, today=date(2026, 12, 18))
+    assert len(fake.writes()) == n
+
+
+def test_reslot_run_twice_moves_the_clip_once(world, tmp_path):
+    """Why: the second run must not read the date the first run wrote as a new clash and move the clip again."""
+    fake, sources = world
+    sources.clips.insert(0, clip(30, 3, 60))
+    add(fake, "ep30/clip3", "Post Episode 30 clip 3", "Needs approval", due="2026-12-21T12:00:00.000Z",
+        notes="Episode 30 clip 3: Earl Mitchell, SVP\nClip description: bets.\nFull episode: https://youtu.be/AAAA\n")
+    run(world, tmp_path, apply=True, extra=("--reslot", "30:3"))
+    first = day_of(by_key(fake)["ep30/clip3"])
+    n = len(fake.writes())
+    run(world, tmp_path, apply=True, extra=("--reslot", "30:3"))
+    assert day_of(by_key(fake)["ep30/clip3"]) == first and len(fake.writes()) == n
+
+
+def test_a_reslot_clip_that_is_also_kept_gets_one_consistent_date(world, tmp_path):
+    fake, sources = world
+    run(world, tmp_path, apply=True, extra=("--reslot", "42:14"))
+    tasks = by_key(fake)
+    parent = tasks["ep42/clip14"]
+    kids = [t for t in fake.tasks.values() if t["parent"] == parent["gid"]]
+    assert {t["due_at"] for t in kids} == {parent["due_at"]}
+
+
+def test_a_linkedin_post_on_another_channel_does_not_mark_the_company_page_as_posted():
+    """Why: a post on the personal profile is not a post on the company page; skipping the company subtask would
+    lose it, and the company page is the only LinkedIn target."""
+    c = copy_with()
+    post = {"id": "p1", "channelService": "linkedin", "status": "sent", "dueAt": "2026-12-14T18:00:00Z",
+            "text": LONG.format(d=c.description), "channelId": "profile-1"}
+    assert cs.detect(clip(1, 1), c, [dict(post, _channelKey="linkedin_profile")], [], {})["linkedin_page"].state != "posted"
+    assert cs.detect(clip(1, 1), c, [dict(post, _channelKey="linkedin_page")], [], {})["linkedin_page"].state == "posted"
+    assert cs.detect(clip(1, 1), c, [post], [], {})["linkedin_page"].state == "posted"   # untagged: by service, as before
+
+
+def test_tag_posts_names_the_channel_each_post_went_to():
+    from scripts.podcast_lib import buffer_client as bcl
+    page = bcl.Channel("c-page", "softwareinblue", "softwareinblue", "linkedin", "page", False, False)
+    prof = bcl.Channel("c-prof", "someone", "Someone", "linkedin", "profile", False, False)
+    posts = [{"id": 1, "channelId": "c-page"}, {"id": 2, "channelId": "c-prof"}, {"id": 3, "channelId": "other"}]
+    cs.tag_posts(posts, [page, prof])
+    assert [p.get("_channelKey") for p in posts] == ["linkedin_page", None, None]
