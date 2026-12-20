@@ -468,6 +468,9 @@ def test_text_the_owner_added_after_the_posting_info_block_survives_a_rerun(worl
     t["notes"] = t["notes"].rstrip() + "\n\nOwner: approved for Tuesday.\n"
     run(world, tmp_path, apply=True)
     assert "Owner: approved for Tuesday." in by_key(fake)["ep29/clip1"]["notes"]
+    n = len(fake.writes())
+    run(world, tmp_path, apply=True)
+    assert len(fake.writes()) == n and by_key(fake)["ep29/clip1"]["notes"].count("Owner: approved") == 1
 
 
 def test_a_buffer_history_longer_than_the_page_limit_is_refused_not_cut_short():

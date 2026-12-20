@@ -387,6 +387,13 @@ def plan_platforms(clip: Clip, evidence: dict[str, Evidence], platforms: Sequenc
     return out
 
 
+def trailing_text(notes: str) -> str:
+    """Whatever the owner wrote after the generated POSTING INFO block."""
+    if POSTING_END not in notes:
+        return ""
+    return notes.split(POSTING_END, 1)[1].strip("\n")
+
+
 def split_chunks(notes: str) -> tuple[str, dict[str, str]]:
     """(text before the POSTING INFO block, {platform: raw chunk}) from existing task notes."""
     if POSTING_START not in notes:
@@ -662,6 +669,9 @@ def desired_tasks(plans: Sequence[ClipPlan], remote: at.Remote, hhmm: str, today
             ])) + "\n"
         info = render_posting_info(clip, copy, p.platforms, old, due or at.due_at(today, hhmm), today)
         notes = head.rstrip() + "\n\n" + info
+        tail = trailing_text(p.existing.notes) if p.existing else ""
+        if tail.strip():
+            notes += "\n\n" + tail.strip() + "\n"
         if p.existing and _undated(p.existing.notes) == _undated(notes):
             notes = p.existing.notes      # the same content on a later day is not a change (the header says when it was written)
         children: list[at.Task] = []
@@ -710,6 +720,25 @@ def _sub_notes(ckey: str, pp: Optional[PlatformPlan], plan: ClipPlan) -> str:
 
 # ---- sources (network) --------------------------------------------------------------
 
+def all_posts(call: Callable[[dict[str, Any]], Any], org: str, max_pages: int = 30) -> list[dict]:
+    """Every post of one Buffer organization, 100 a page. A history longer than `max_pages` pages is refused: older
+    posts left out would be taken for "not posted" and scheduled again."""
+    posts: list[dict] = []
+    after = None
+    for _ in range(max_pages):
+        args: dict[str, Any] = {"organizationId": org, "first": 100}
+        if after:
+            args["after"] = after
+        r = call(args)
+        page = r[0] if isinstance(r, list) else r
+        posts += [e["node"] for e in page["edges"]]
+        if not page["pageInfo"]["hasNextPage"]:
+            return posts
+        after = page["pageInfo"]["endCursor"]
+    raise ScheduleError(f"the Buffer history has more than {max_pages} pages of posts; raise the limit rather than "
+                        "schedule from a partial history")
+
+
 def fetch_buffer_posts(env: dict[str, str]) -> tuple[list[dict], list[dict]]:
     """Every post of Buffer accounts A and B, read-only (list_posts only). buffer_client.list_posts expects a
     different reply shape from the live server (a list [page, rateLimit]), so this pages the raw call."""
@@ -719,21 +748,10 @@ def fetch_buffer_posts(env: dict[str, str]) -> tuple[list[dict], list[dict]]:
         env_name = BUFFER_KEYS[acct]
         if not env.get(env_name):
             raise ScheduleError(f"{env_name} is not set in scripts/podcast_lib/.env")
-        posts: list[dict] = []
-        after = None
         with BufferClient(env[env_name]) as bc:
             from scripts.podcast_lib.buffer_client import resolve_org
             org, _ = resolve_org(bc)           # the one organization of this account: no id is kept in the repo
-            for _ in range(30):
-                args: dict[str, Any] = {"organizationId": org, "first": 100}
-                if after:
-                    args["after"] = after
-                r = bc.call("list_posts", args)
-                page = r[0] if isinstance(r, list) else r
-                posts += [e["node"] for e in page["edges"]]
-                if not page["pageInfo"]["hasNextPage"]:
-                    break
-                after = page["pageInfo"]["endCursor"]
+            posts = all_posts(lambda args: bc.call("list_posts", args), org)
             tag_posts(posts, bc.list_channels(org))
         result.append(posts)
     return result[0], result[1]
@@ -820,12 +838,22 @@ class Sources:
     episode_facts: Callable[[int], Copy]
 
 
+def clash_lines(plans: Sequence[ClipPlan]) -> list[str]:
+    """Days that more than one clip holds. A kept or approved date is never moved, so this only reports it
+    (--reslot moves a non-approved clip off the day)."""
+    by_day: dict[date, list[str]] = {}
+    for p in plans:
+        if p.due is not None:
+            by_day.setdefault(p.due.astimezone(SHOW_ZONE).date(), []).append(p.key)
+    return [f"CLASH {d}: {', '.join(keys)} share one day" for d, keys in sorted(by_day.items()) if len(keys) > 1]
+
+
 def render_report(out: TextIO, plans: Sequence[ClipPlan], actions: Sequence[at.Action], counts_label: str,
                   problems: Sequence[str]) -> None:
     dated = [p for p in plans if p.due is not None]
     print(f"Clips: {len(plans)}; with a date: {len(dated)}; kept dates: {sum(p.kept_date for p in plans)}", file=out)
-    if dated:
-        days = sorted(p.due.astimezone(SHOW_ZONE).date() for p in dated if not p.kept_date)
+    days = sorted(p.due.astimezone(SHOW_ZONE).date() for p in dated if not p.kept_date)
+    if days:
         print(f"New weekday sequence: {days[0]} .. {days[-1]} ({len(days)} days)", file=out)
     byep: dict[int, list[int]] = {}
     for p in plans:
@@ -871,6 +899,10 @@ def run(args: Any, client: AsanaClient, out: TextIO, *, sources: Optional[Source
     gid_to_section = {g: n for n, g in remote.sections.items()}
     keep = parse_keep(args.keep_dates)
     last = parse_episodes(getattr(args, "last_episodes", "") or "")
+    have = {c.ep for c in sources.clips}
+    unknown = sorted(({e for e, _ in keep} | last) - have)
+    if unknown:
+        raise ScheduleError("--keep-dates/--last-episodes name episodes with no clips: " + ", ".join(map(str, unknown)))
     clips_in_order = sorted(sources.clips, key=lambda c: (c.ep in last, c.ep, c.n))   # sorted() is stable
     plans = build_plans(clips_in_order, sources.copies, remote, sources.posts_a, sources.posts_b, keep,
                         sources.episode_facts, gid_to_section)
@@ -880,6 +912,8 @@ def run(args: Any, client: AsanaClient, out: TextIO, *, sources: Optional[Source
         raise ScheduleError(f"section {NEW_SECTION!r} does not exist in the project")
     missing = []     # this command never creates a section
     render_report(out, plans, actions, "", problems)
+    for line in clash_lines(plans):
+        print(line, file=out)
     if problems:
         raise ScheduleError("; ".join(problems))
     if not apply:
