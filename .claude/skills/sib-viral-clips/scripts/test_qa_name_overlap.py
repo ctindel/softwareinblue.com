@@ -97,7 +97,7 @@ class T(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_wrong_tab_fill_fails(self):
-        # tab filled with the wrong colour (e.g. a halo or a different blue) must fail, not pass vacuously
+        # tab filled with the wrong color (e.g. a halo or a different blue) must fail, not pass vacuously
         make_clip(self.clip, ",drawbox=x=0:y=500:w=120:h=68:color=0x208020:t=fill,drawbox=x=10:y=520:w=70:h=14:color=white:t=fill")
         r = run(self.clip, layout(self.tmp, WORDS), "--step", "0.5")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
@@ -157,7 +157,7 @@ class T(unittest.TestCase):
         r = self._fails(",drawbox=x=0:y=500:w=120:h=68:color=white:t=fill:enable='gte(t,1.2)',drawbox=x=20:y=520:w=20:h=6:color=black:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
-    def test_light_grey_cover_over_tab_fails(self):
+    def test_light_gray_cover_over_tab_fails(self):
         r = self._fails(",drawbox=x=0:y=500:w=120:h=40:color=0xC8C8C8:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
@@ -166,18 +166,18 @@ class T(unittest.TestCase):
         r = self._fails(",drawbox=x=96:y=500:w=24:h=68:color=white:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
-    def test_near_white_grey_card_over_tab_fails(self):
-        # N-2: a near-white grey card (0xF0F0F0) over the whole tab: fails on the white and fill guards, not on 'no text'
+    def test_near_white_gray_card_over_tab_fails(self):
+        # N-2: a near-white gray card (0xF0F0F0) over the whole tab: fails on the white and fill guards, not on 'no text'
         r = self._fails(",drawbox=x=0:y=500:w=120:h=68:color=0xF0F0F0:t=fill:enable='gte(t,1.2)',drawbox=x=10:y=520:w=70:h=14:color=white:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
-    def test_mid_grey_cover_over_nearly_half_the_tab_fails(self):
-        # N-2: grey (200,200,200) over 45% of the tab: not near white, so only the minimum fill share (FILL_MIN) can catch it, text stays visible
+    def test_mid_gray_cover_over_nearly_half_the_tab_fails(self):
+        # N-2: gray (200,200,200) over 45% of the tab: not near white, so only the minimum fill share (FILL_MIN) can catch it, text stays visible
         r = self._fails(",drawbox=x=0:y=500:w=120:h=31:color=0xC8C8C8:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
     def test_ten_percent_red_patch_on_tab_fails(self):
-        # N-2: a foreign colour covering 10% leaves 80+% fill and the text, so only the off-blend-line guard (TOL, FOREIGN_MAX) can catch it
+        # N-2: a foreign color covering 10% leaves 80+% fill and the text, so only the off-blend-line guard (TOL, FOREIGN_MAX) can catch it
         r = self._fails(",drawbox=x=84:y=530:w=30:h=27:color=red:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 

@@ -29,10 +29,11 @@ Checks, per sampled frame (every --step seconds, every caption start, every cuta
   b) hook card keeps `margin` px clear of the tab while it is up
   c) the cutaway art zone keeps `margin` px clear of the tab while a cutaway is up
   d) the clip ends on the full-frame end card: the layout has end_card_start_frame, the clip runs 2.5 s (+/- 0.1 s) past it,
-     and every sampled frame after the 0.3 s fade in matches end_card_image (the tab is gone, so nothing can cover a name).
-     The audio fade after the last word is not checked here: listen to it
+     every sampled frame after the 0.3 s fade in matches end_card_image (overall and in each block of an 8x8 grid, so a
+     name tab left on the card fails), and the frame 0.05 s into the card does not yet equal it (a hard cut fails). The
+     card image must be exactly W x H. The audio fade after the last word is not checked here: listen to it
   e) tab pixels intact (measured on the render): at most 4% of tab pixels off the fill-to-white blend line (so a foreign
-     colour, halo or wrong fill fails), at least 65% of the pixels are the tab fill (100,149,237) itself, and between 1% and 30%
+     color, halo or wrong fill fails), at least 65% of the pixels are the tab fill (100,149,237) itself, and between 1% and 30%
      are near white (the name; a white or light card over the tab fails). It does not depend on the name, so a speaker change
      does not fail it. Known blind spot: the tolerances must absorb anti-aliasing and chroma subsampling in real renders, so a
      foreign patch under 4% of the tab, a thin halo, or a light card over up to about a fifth of the tab can still pass.
@@ -52,6 +53,8 @@ FILL_TOL = 30.0
 CARD_SECONDS = 2.5
 CARD_FADE = 0.3
 CARD_TOL = 8.0      # mean absolute RGB difference allowed between a card frame and the card image (encoder noise)
+CARD_BLOCK_TOL = 24.0  # the same, per block of an 8x8 grid: a name tab or other patch left on the card moves one block far more than the mean
+CARD_PROBE = 0.05   # s into the card: a real 0.3 s fade is still far from the card here, a hard cut already equals it
 
 
 def die(msg):
@@ -96,9 +99,12 @@ endc = L.get("end_card_start_frame")
 card = None
 if endc is not None:
     try:
-        card = np.array(Image.open(need(L, "end_card_image")).convert("RGB").resize((need(L, "W"), need(L, "H"))), dtype=np.float32)
+        card_im = Image.open(need(L, "end_card_image")).convert("RGB")
     except (OSError, ValueError) as e:
         die("cannot load end_card_image: %s" % e)
+    if card_im.size != (need(L, "W"), need(L, "H")):
+        die("end_card_image is %dx%d but the layout says %dx%d (wrong ratio card?)" % (card_im.size[0], card_im.size[1], L["W"], L["H"]))
+    card = np.array(card_im, dtype=np.float32)
 cap = need(L, "caption")
 for k in ("font", "words_json", "cx", "bottom_talk", "bottom_cut", "maxw", "fs"):
     need(cap, k, "layout.caption")
@@ -181,6 +187,7 @@ for s, e in cws: ts.update([round(s / FPS + 0.01, 3), round((e - 1) / FPS, 3)])
 ts.add(round(max(dur - 0.1, 0), 3))
 if endc is not None:
     ts.add(round(endc / FPS + CARD_FADE + 0.05, 3))
+    ts.add(round(endc / FPS + CARD_PROBE, 3))
 ts = sorted(t for t in ts if 0 <= t < dur - 0.02)
 if not ts:
     die("no frames to sample (clip %.3f s)" % dur)
@@ -232,9 +239,15 @@ for t in ts:
         g = above(tuple(art), tb)
         rows.append((t, fr, "c_art_zone_clear_of_tab", "PASS" if g >= M else "FAIL", "clearance above the tab top %.0fpx" % g))
     if is_end:
+        ad = np.abs(im.astype(np.float32) - card)
+        diff = float(ad.mean())
         if t >= endc / FPS + CARD_FADE:
-            diff = float(np.abs(im.astype(np.float32) - card).mean())
-            rows.append((t, fr, "d_end_card", "PASS" if diff <= CARD_TOL else "FAIL", "frame differs from the end card by %.1f (max %.0f)" % (diff, CARD_TOL)))
+            blk = float(max(b.mean() for r_ in np.array_split(ad, 8, axis=0) for b in np.array_split(r_, 8, axis=1)))
+            rows.append((t, fr, "d_end_card", "PASS" if diff <= CARD_TOL and blk <= CARD_BLOCK_TOL else "FAIL",
+                         "frame differs from the end card by %.1f (max %.0f), worst block %.1f (max %.0f)" % (diff, CARD_TOL, blk, CARD_BLOCK_TOL)))
+        elif abs(t - (endc / FPS + CARD_PROBE)) < 1e-6:
+            rows.append((t, fr, "d_end_card", "PASS" if diff > CARD_TOL else "FAIL",
+                         "%.2f s into the card the frame differs from it by %.1f (need more than %.0f: the 0.3 s fade in is missing if it already equals the card)" % (CARD_PROBE, diff, CARD_TOL)))
     else:
         # e) tab pixels, measured on the render
         foreign, white, fill = tab_pixels(im[ty0:ty1, tx0:tx1])
