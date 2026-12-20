@@ -26,7 +26,11 @@ python3 -m scripts.podcast_lib.clip_manifest publish 46 --spec SPEC.json        
 python3 -m scripts.podcast_lib.clip_manifest publish 46 --spec SPEC.json --go
 ```
 
-`--go` does four things in order: upload V, H and thumbnail to Drive `Software_in_Blue/Episode<N>` (never shared); push `episodes/Episode<N>/SIB_E<N>_clips_manifest.json` to the `clip-manifests` branch; create the missing Asana tasks in Needs approval. Every step is safe to repeat: rerun the same command after a failure.
+Both V and H are required for every clip (both post to YouTube and the LinkedIn company page). Shortened V cuts (`SIB_E<N>_clip<n>V_90s.<ext>`, `..._140s`, in the episode folder or its `short/`) are optional and are recorded and uploaded when present. The manifest `name` is the file's real name, so the irregular NAS spellings are accepted (`SIB_E29_CLIP3H.mp4`, `SIB_E30_Clip2H.mp4`, `SIB_E33_4H.mp4`, `E34_5h.mp4`, `.mov`); the Maggie reader currently accepts only the canonical `SIB_E<N>_clip<n><V|H>.(mov|mp4|m4v)` form, so rename or fix the reader before relying on an irregular name there.
+
+To only write the manifest file (no upload, no push, no Asana): `python3 -m scripts.podcast_lib.clip_manifest build 46 --spec SPEC.json --media-dir DIR --out OUTDIR`.
+
+`--go` does four things in order: upload V, H, any shortened cuts and the thumbnail to Drive `Software_in_Blue/Episode<N>` (never shared); push `episodes/Episode<N>/SIB_E<N>_clips_manifest.json` to the `clip-manifests` branch; create the missing Asana tasks in Needs approval. Every step is safe to repeat: rerun the same command after a failure.
 
 Options: `--media-dir` (default `~/Documents/Business/Software_in_Blue/Episode<N>`), `--start YYYY-MM-DD` (give undated clips Mon/Wed dates), `--skip-from`/`--skip-to`.
 

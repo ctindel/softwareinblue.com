@@ -1,5 +1,6 @@
 """The record of an episode's finished clips, and the Asana clip tasks healed from it.
 
+    python3 -m scripts.podcast_lib.clip_manifest build N --spec SPEC.json --media-dir DIR --out OUTDIR  # file only
     python3 -m scripts.podcast_lib.clip_manifest publish N --spec SPEC.json [--go]     # producer's last step
     python3 -m scripts.podcast_lib.clip_manifest reconcile [--episode N] [--apply]    # anyone, any time
 
@@ -7,6 +8,18 @@
 Software_in_Blue/Episode<N>, never shared), pushes the manifest to the `clip-manifests` branch and creates the
 Asana tasks. `reconcile` needs no input: it reads every manifest on that branch and creates whatever Asana lacks.
 Both are dry runs unless --go / --apply, and both are safe to repeat.
+
+`build` measures the clip files and writes only OUTDIR/episodes/Episode<N>/SIB_E<N>_clips_manifest.json (merged with
+one already there): it never uploads, pushes or touches Asana.
+
+Files per clip (the reader is maggie/mcp-servers/sib-social/server.py manifest_problem()):
+  files.V, files.H          both required (V and H both post to YouTube and the LinkedIn company page):
+                            {name, bytes, sha256, duration_s, width, height}
+  files.V_90s, files.V_140s optional shortened V cuts (in short/ or the episode folder): {name, bytes, sha256,
+                            duration_s}, width and height optional
+`name` is the file's real name. The NAS names are irregular (SIB_E29_CLIP3H.mp4, SIB_E30_Clip2H.mp4, SIB_E33_4H.mp4,
+E34_5h.mp4, .mov for E42 and E45), so build and validate accept those; ext in mov, mp4, m4v. KNOWN MISMATCH: the
+reader's manifest_problem() only accepts SIB_E<N>_clip<n><V|H>.(mov|mp4|m4v) and rejects the irregular names.
 
 The manifest is episodes/Episode<N>/SIB_E<N>_clips_manifest.json. The repo is public, so validate() refuses any
 field it does not know, any link outside the show's public sites, and anything shaped like a file id, token or
@@ -53,7 +66,11 @@ REMOTE = "origin"
 SCHEMA = "sib-clips-manifest"
 VERSION = 1
 PLATFORMS = ("youtube", "linkedin_page", "x", "instagram", "facebook")  # never the personal LinkedIn profile
-VARIANTS = ("V", "H")
+VARIANTS = ("V", "H")                       # both required
+OPTIONAL_FILES = ("V_90s", "V_140s")           # shortened V cuts, optional
+FILE_KEYS = VARIANTS + OPTIONAL_FILES
+MANIFEST_EXTS = ("mov", "mp4", "m4v")          # what the reader accepts
+SHORT_DIR = "short"
 GWS_CONFIG_ENV = "SIB_CLIP_GWS_CONFIG"   # the one gws config dir name (under ~/.config) finals are uploaded with
 THUMBNAIL_MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
 NO_SKIP = (date(1, 1, 1), date(1, 1, 1))
@@ -127,6 +144,31 @@ def _whole(value: Any, where: str) -> None:
         raise ManifestError(f"{where} must be a positive whole number")
 
 
+def _name_pattern(ep: int, n: int, key: str) -> re.Pattern[str]:
+    """The canonical SIB_E<N>_clip<n><key>.<ext> and the real NAS spellings: optional SIB_ prefix, `clip` in any case
+    or absent (E33, E34), the V/H letter in any case, ext in mov, mp4, m4v (any case)."""
+    exts = "|".join(MANIFEST_EXTS)
+    letter, tail = key[0], key[1:]
+    return re.compile(rf"(?:SIB_)?E{ep}_(?i:clip)?{n}(?i:{letter}){tail}\.(?i:{exts})")
+
+
+def _validate_file(ep: int, n: int, key: str, f: Any) -> None:
+    where = f"clip {n} {key} file"
+    full = key in VARIANTS
+    _keys(f, where, ("name", "bytes", "sha256", "duration_s") + (("width", "height") if full else ()),
+          () if full else ("width", "height"))
+    if not _name_pattern(ep, n, key).fullmatch(str(f["name"])):
+        raise ManifestError(f"{where} is not named like SIB_E{ep}_clip{n}{key}.<{'|'.join(MANIFEST_EXTS)}>")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(f["sha256"])):
+        raise ManifestError(f"{where} sha256 is not 64 hex characters")
+    for field in ("bytes", "width", "height"):
+        if field in f:
+            _whole(f[field], f"{where} {field}")
+    d = f["duration_s"]
+    if isinstance(d, bool) or not isinstance(d, (int, float)) or not 0 < d < float("inf"):
+        raise ManifestError(f"{where} duration_s must be a positive number")
+
+
 def validate(manifest: Any) -> None:
     _keys(manifest, "manifest", ("schema", "version", "episode", "guest", "guest_title", "youtube_full", "clips"))
     if (manifest["schema"], manifest["version"]) != (SCHEMA, VERSION):
@@ -169,18 +211,9 @@ def validate(manifest: Any) -> None:
                 raise ManifestError(f"{where}: {'; '.join(over)}")
         if len(clip["copy"]["youtube"]["title"]) > YOUTUBE_TITLE_MAX:
             raise ManifestError(f"{where} youtube title is over {YOUTUBE_TITLE_MAX} characters")
-        _keys(clip["files"], f"{where} files", VARIANTS)
-        for v in VARIANTS:
-            f = clip["files"][v]
-            _keys(f, f"{where} {v} file", ("name", "bytes", "sha256", "duration_s", "width", "height"))
-            if not clip_files.clip_name_pattern(ep, n, v).fullmatch(str(f["name"])):
-                raise ManifestError(f"{where} {v} file is not named SIB_E{ep}_clip{n}{v}.<ext>")
-            if not re.fullmatch(r"[0-9a-f]{64}", str(f["sha256"])):
-                raise ManifestError(f"{where} {v} sha256 is not 64 hex characters")
-            for field in ("bytes", "width", "height"):
-                _whole(f[field], f"{where} {v} {field}")
-            if not isinstance(f["duration_s"], (int, float)) or f["duration_s"] <= 0:
-                raise ManifestError(f"{where} {v} duration_s must be a positive number")
+        _keys(clip["files"], f"{where} files", VARIANTS, OPTIONAL_FILES)
+        for key, f in clip["files"].items():
+            _validate_file(ep, n, key, f)
 
 
 # ---- build ------------------------------------------------------------------
@@ -200,6 +233,49 @@ def _file_entry(path: Path, info: VideoInfo) -> dict[str, Any]:
             "duration_s": round(info.duration_s, 3), "width": info.width, "height": info.height}
 
 
+def _find(folder: Path, ep: int, n: int, key: str) -> Optional[Path]:
+    """The one file for `key` of clip `n` in `folder`, or None. Refuses several and symlinks."""
+    if not folder.is_dir():
+        return None
+    pattern = _name_pattern(ep, n, key)
+    hits = []
+    for entry in os.scandir(folder):
+        if not pattern.fullmatch(entry.name):
+            continue
+        if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
+            raise ManifestError(f"{entry.name} is a symlink or not a regular file; put the real file there")
+        hits.append(Path(entry.path))
+    if len(hits) > 1:
+        raise ManifestError(f"{len(hits)} files match clip {n} {key} in {folder} "
+                            f"({', '.join(sorted(h.name for h in hits))}); keep one")
+    return hits[0] if hits else None
+
+
+def _clip_paths(media_dir: Path, ep: int, n: int) -> dict[str, Path]:
+    """V and H (both required) in media_dir; the shortened V cuts in media_dir/short or media_dir, when they exist."""
+    if not media_dir.is_dir():
+        raise ManifestError(f"episode folder {media_dir} is missing")
+    found: dict[str, Path] = {}
+    for key in VARIANTS:
+        path = _find(media_dir, ep, n, key)
+        if path is None:
+            raise ManifestError(f"no {key} file for clip {n} of episode {ep} in {media_dir}; both V and H are required")
+        found[key] = path
+    for key in OPTIONAL_FILES:
+        path = _find(media_dir / SHORT_DIR, ep, n, key) or _find(media_dir, ep, n, key)
+        if path:
+            found[key] = path
+    return found
+
+
+def local_path(media_dir: Path, name: str) -> Path:
+    """Where a manifest file name lives locally: the episode folder, or short/ for the shortened cuts."""
+    for folder in (media_dir, media_dir / SHORT_DIR):
+        if (folder / name).is_file():
+            return folder / name
+    return media_dir / name
+
+
 def build_manifest(episode: int, spec: dict[str, Any], media_dir: Path, *,
                    probe: Optional[Callable[[Path], VideoInfo]] = None, facts: Optional[dict[str, Any]] = None,
                    start: Optional[date] = None, skip: tuple[date, date] = NO_SKIP) -> dict[str, Any]:
@@ -211,7 +287,7 @@ def build_manifest(episode: int, spec: dict[str, Any], media_dir: Path, *,
     try:
         for c in spec["clips"]:
             n = c["clip"]
-            paths = {v: clip_files.clip_file(media_dir, episode, n, v) for v in VARIANTS}
+            paths = _clip_paths(media_dir, episode, n)
             thumb = c.get("thumbnail")
             if thumb and not (media_dir / thumb).is_file():
                 raise ManifestError(f"thumbnail {thumb} is not in {media_dir}")
@@ -274,13 +350,13 @@ def upload_finals(manifest: dict[str, Any], media_dir: Path) -> None:
     with _only_account():
         for c in manifest["clips"]:
             for f in c["files"].values():
-                path = media_dir / f["name"]
+                path = local_path(media_dir, f["name"])
                 if not path.is_file() or clip_files.sha256_of(path) != f["sha256"]:
                     raise ManifestError(f"{f['name']} is missing or changed since the manifest was built")
         folder = drive_share.ensure_episode_folder(manifest["episode"], create=True)
         for c in manifest["clips"]:
             for f in c["files"].values():
-                drive_share.ensure_uploaded(media_dir / f["name"], folder)
+                drive_share.ensure_uploaded(local_path(media_dir, f["name"]), folder)
             if c["thumbnail"]:
                 drive_share.ensure_uploaded(media_dir / c["thumbnail"], folder,
                                             mime=THUMBNAIL_MIME[clip_files.ext_of(c["thumbnail"])])
@@ -469,6 +545,16 @@ def reconcile(client: AsanaClient, manifests: list[dict[str, Any]], *, today: da
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="clip_manifest", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
+    bld = sub.add_parser("build", help="measure the clip files and write the manifest under --out (never uploads)")
+    bld.add_argument("episode", type=int)
+    bld.add_argument("--spec", type=Path, required=True)
+    bld.add_argument("--media-dir", type=Path, default=None,
+                     help="folder with the V/H files and short/ (default ~/Documents/Business/Software_in_Blue/Episode<N>)")
+    bld.add_argument("--out", type=Path, required=True,
+                     help="writes <out>/episodes/Episode<N>/SIB_E<N>_clips_manifest.json")
+    bld.add_argument("--start", type=date.fromisoformat, default=None, help="first Mon/Wed slot for undated clips")
+    bld.add_argument("--skip-from", type=date.fromisoformat, default=None, help="no posts from this day")
+    bld.add_argument("--skip-to", type=date.fromisoformat, default=None, help="to this day, inclusive")
     pub = sub.add_parser("publish", help="manifest, Drive upload, manifest push and Asana tasks (dry run unless --go)")
     pub.add_argument("episode", type=int)
     pub.add_argument("--spec", type=Path, required=True)
@@ -486,18 +572,35 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] = None, repo: Path = REPO_ROOT,
-         today: Optional[date] = None, out: Optional[TextIO] = None) -> int:
+         today: Optional[date] = None, out: Optional[TextIO] = None, err: Optional[TextIO] = None,
+         probe: Optional[Callable[[Path], VideoInfo]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    out = out or sys.stdout
+    out, err = out or sys.stdout, err or sys.stderr
     today = today or at.datetime.now(SHOW_ZONE).date()
     if (args.skip_from is None) != (args.skip_to is None):
         parser.error("--skip-from and --skip-to go together")
     skip = (args.skip_from, args.skip_to) if args.skip_from else NO_SKIP
     try:
+        if args.command == "build":
+            media = args.media_dir or Path.home() / "Documents/Business/Software_in_Blue" / f"Episode{args.episode}"
+            manifest = build_manifest(args.episode, json.loads(args.spec.read_text()), media, probe=probe,
+                                      facts=episode_facts(repo, args.episode), start=args.start, skip=skip)
+            target = args.out / manifest_path(args.episode)
+            if target.is_file():
+                old = json.loads(target.read_text())
+                validate(old)
+                manifest = merge(old, manifest)
+                validate(manifest)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_name(target.name + ".tmp")
+            tmp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+            os.replace(tmp, target)
+            print(f"wrote {target} ({len(manifest['clips'])} clips); nothing uploaded or pushed", file=out)
+            return 0
         if args.command == "publish":
             media = args.media_dir or Path.home() / "Documents/Business/Software_in_Blue" / f"Episode{args.episode}"
-            manifest = build_manifest(args.episode, json.loads(args.spec.read_text()), media,
+            manifest = build_manifest(args.episode, json.loads(args.spec.read_text()), media, probe=probe,
                                       facts=episode_facts(repo, args.episode), start=args.start, skip=skip)
             if not args.go:
                 print(json.dumps(manifest, indent=2, ensure_ascii=False), file=out)
@@ -518,7 +621,7 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
         reconcile(client, manifests, today=today, apply=apply, out=out, skip=skip)
         return 0
     except (ManifestError, at.TrackingError, drive_share.DriveError, AsanaError, OSError, ValueError) as e:
-        print(f"refused: {e}", file=sys.stderr)
+        print(f"refused: {e}", file=err)
         return 1
 
 
