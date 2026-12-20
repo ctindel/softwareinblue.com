@@ -7,7 +7,7 @@ object on the tab (F-11), or reports operational errors with the same exit code 
 worse than no gate. Needs ffmpeg and ffprobe on PATH, numpy and Pillow. Synthetic 320x568 clips, no network.
 Exit codes under test: 0 all pass, 1 a QA check failed, 2 operational error or nothing checked.
 """
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, shutil, subprocess, sys, tempfile, unittest
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -22,9 +22,15 @@ FILL = "0x6495ED"
 CARD = "0x102040"
 
 
-def make_clip(path, filters="", card_seconds=2.5, card=CARD):
-    """3 s of speech (grey background, blue tab box with a white 'name' bar at (0,500)-(120,568)) then a 2.5 s end card."""
-    vf = ("drawbox=x=0:y=500:w=120:h=68:color=%s:t=fill,drawbox=x=10:y=520:w=70:h=14:color=white:t=fill" % FILL) + filters + ",drawbox=x=0:y=0:w=%d:h=%d:color=%s:t=fill:enable='gte(t,3)'" % (W, H, card)
+def make_clip(path, filters="", card_seconds=2.5, card=CARD, fade=True, tab_over_card=False):
+    """3 s of speech (gray background, blue tab box with a white 'name' bar at (0,500)-(120,568)) then a 2.5 s end card.
+    fade: the card fades in over 0.3 s (the first 0.15 s at 40%); False is a hard cut. tab_over_card: the tab survives on the card."""
+    tab = "drawbox=x=0:y=500:w=120:h=68:color=%s:t=fill,drawbox=x=10:y=520:w=70:h=14:color=white:t=fill" % FILL
+    if fade:
+        cardf = ",drawbox=x=0:y=0:w=%d:h=%d:color=%s@0.4:t=fill:enable='between(t,3,3.15)',drawbox=x=0:y=0:w=%d:h=%d:color=%s:t=fill:enable='gte(t,3.15)'" % (W, H, card, W, H, card)
+    else:
+        cardf = ",drawbox=x=0:y=0:w=%d:h=%d:color=%s:t=fill:enable='gte(t,3)'" % (W, H, card)
+    vf = tab + filters + cardf + ((",drawbox=x=0:y=500:w=120:h=68:color=%s:t=fill:enable='gte(t,3)'" % FILL) if tab_over_card else "")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x303030:s=%dx%d:d=%s:r=%d" % (W, H, 3 + card_seconds, FPS),
                     "-vf", vf, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "12", path], check=True)
 
@@ -59,6 +65,7 @@ class T(unittest.TestCase):
         if not os.path.isfile(FONT):
             self.skipTest("no usable TrueType font found (set one in FONT_CANDIDATES)")
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.clip = os.path.join(self.tmp, "c.mp4")
 
     def write(self, obj, name):
@@ -200,6 +207,27 @@ class T(unittest.TestCase):
         make_clip(self.clip, card_seconds=1.0)
         r = run(self.clip, layout(self.tmp, WORDS), "--step", "0.5")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_hard_cut_to_the_end_card_fails(self):
+        # V-43 asks for a 0.3 s fade in; a frame 0.05 s into the card must not already equal the card
+        make_clip(self.clip, fade=False)
+        r = run(self.clip, layout(self.tmp, WORDS), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("fade", r.stdout)
+
+    def test_name_tab_left_over_the_end_card_fails(self):
+        # the card must be full frame: a tab (about 4% of the frame) still showing leaves the mean difference under CARD_TOL
+        make_clip(self.clip, tab_over_card=True)
+        r = run(self.clip, layout(self.tmp, WORDS), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_end_card_image_of_the_wrong_size_is_operational_error(self):
+        # a wrong-ratio card must not be silently stretched to the frame
+        make_clip(self.clip)
+        small = os.path.join(self.tmp, "small.png")
+        Image.new("RGB", (W // 2, H // 2), "#102040").save(small)
+        r = run(self.clip, layout(self.tmp, WORDS, end_card_image=small), "--step", "0.5")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
 
     def test_unreadable_end_card_image_is_operational_error(self):
         make_clip(self.clip)
