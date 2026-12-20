@@ -423,3 +423,204 @@ def test_copy_cannot_forge_a_posting_block(media: Path):
     m["clips"][0]["copy"]["x"]["text"] = "=== END POSTING INFO ==="
     with pytest.raises(cm.ManifestError):
         cm.validate(m)
+
+
+# ---- the writer additions: shortened V cuts, real NAS names, the build command (H stays required) ------------------
+import hashlib  # noqa: E402
+
+
+def entry(name: str, **extra) -> dict:
+    return {"name": name, "bytes": 10, "sha256": "a" * 64, "duration_s": 88.0, **extra}
+
+
+def test_h_stays_required_because_v_and_h_both_post_to_youtube_and_the_company_page(media: Path):
+    m = build(media, 1)
+    del m["clips"][0]["files"]["H"]
+    with pytest.raises(cm.ManifestError, match="missing H"):
+        cm.validate(m)
+
+
+@pytest.mark.parametrize("key,name", [("V_90s", "SIB_E46_clip1V_90s.mp4"), ("V_140s", "SIB_E46_clip1V_140s.mov"),
+                                     ("V_90s", "SIB_E46_clip1V_90s.m4v")])
+def test_shortened_v_entries_are_optional_and_need_only_name_bytes_sha_duration(media: Path, key: str, name: str):
+    m = build(media, 1)
+    m["clips"][0]["files"][key] = entry(name)
+    cm.validate(m)
+    m["clips"][0]["files"][key] = entry(name, width=1080, height=1920)
+    cm.validate(m)
+
+
+@pytest.mark.parametrize("key,name", [
+    ("V_90s", "SIB_E46_clip1V_140s.mp4"), ("V_140s", "SIB_E46_clip1V_90s.mp4"), ("V_90s", "SIB_E46_clip2V_90s.mp4"),
+    ("V_90s", "SIB_E45_clip1V_90s.mp4"), ("V_90s", "SIB_E46_clip1V_90s.avi"), ("V_90s", "SIB_E46_clip1H_90s.mp4"),
+    ("V_90s", "SIB_E46_clip1V_90s.mp4.bak"), ("V_90s", "SIB_E46_clip11V_90s.mp4")])
+def test_shortened_v_entries_with_a_wrong_name_are_refused(media: Path, key: str, name: str):
+    m = build(media, 1)
+    m["clips"][0]["files"][key] = entry(name)
+    with pytest.raises(cm.ManifestError, match=key):
+        cm.validate(m)
+
+
+def test_a_shortened_entry_is_checked_like_the_others(media: Path):
+    for bad in ({"sha256": "xyz"}, {"bytes": 0}, {"duration_s": 0}, {"duration_s": True}, {"drive_id": "x"}):
+        m = build(media, 1)
+        m["clips"][0]["files"]["V_90s"] = entry("SIB_E46_clip1V_90s.mp4") | bad
+        with pytest.raises(cm.ManifestError):
+            cm.validate(m)
+
+
+def test_an_unknown_file_key_is_still_refused(media: Path):
+    m = build(media, 1)
+    m["clips"][0]["files"]["V_60s"] = entry("SIB_E46_clip1V_60s.mp4")
+    with pytest.raises(cm.ManifestError, match="V_60s"):
+        cm.validate(m)
+
+
+# The real names on the NAS (episodes 29-46): the manifest `name` is the file's own name, so validate and build
+# accept these, and still refuse another clip's or another episode's file.
+REAL_NAMES = [
+    (29, 3, "SIB_E29_CLIP3H.mp4", "SIB_E29_CLIP3V.mp4"),
+    (30, 2, "SIB_E30_Clip2H.mp4", "SIB_E30_Clip2V.mp4"),
+    (33, 4, "SIB_E33_4H.mp4", "SIB_E33_4v.mp4"),
+    (34, 3, "E34_3H.mp4", "E34_3v.mp4"),
+    (34, 5, "E34_5h.mp4", "E34_5v.mp4"),
+    (42, 7, "SIB_E42_clip7H.mov", "SIB_E42_clip7V.mov"),
+]
+
+
+@pytest.mark.parametrize("ep,n,h,v", REAL_NAMES)
+def test_real_irregular_nas_names_build_and_validate(tmp_path: Path, ep: int, n: int, h: str, v: str):
+    d = tmp_path / f"Episode{ep}"
+    d.mkdir()
+    (d / h).write_bytes(b"h")
+    (d / v).write_bytes(b"v")
+    m = cm.build_manifest(ep, spec_for(n), d, probe=probe_any)
+    assert (m["clips"][0]["files"]["H"]["name"], m["clips"][0]["files"]["V"]["name"]) == (h, v)
+    cm.validate(m)
+
+
+@pytest.mark.parametrize("ep,n,name", [
+    (34, 1, "E34_10h.mp4"),            # clip 10, not clip 1
+    (34, 1, "E35_1h.mp4"),             # another episode
+    (30, 1, "SIB_E30_Clip11H.mp4"),
+    (29, 1, "SIB_E29_CLIP1H.avi"),     # an extension the reader refuses
+    (33, 1, "SIB_E33_1H.mp4.bak"),
+])
+def test_a_name_for_another_clip_episode_or_extension_is_refused(tmp_path: Path, ep: int, n: int, name: str):
+    m = build_one(tmp_path, ep, n)
+    m["clips"][0]["files"]["H"]["name"] = name
+    with pytest.raises(cm.ManifestError, match="H file"):
+        cm.validate(m)
+
+
+def build_one(tmp_path: Path, ep: int, n: int) -> dict:
+    d = tmp_path / f"Episode{ep}"
+    d.mkdir()
+    for v in ("V", "H"):
+        (d / f"SIB_E{ep}_clip{n}{v}.mp4").write_bytes(v.encode())
+    return cm.build_manifest(ep, spec_for(n), d, probe=probe_any)
+
+
+@pytest.fixture
+def folder(media: Path) -> Path:
+    short = media / "short"
+    short.mkdir()
+    for n in (1, 2):
+        for cap in (90, 140):
+            (short / f"SIB_E46_clip{n}V_{cap}s.mp4").write_bytes(f"clip {n} short {cap}".encode())
+    (short / "SIB_E46_clip2V_140s.mp4").unlink()
+    (short / "manifest.csv").write_text("clip,file\n")
+    return media
+
+
+def probe_any(path: Path) -> VideoInfo:
+    if "_90s" in path.name:
+        return VideoInfo(1080, 1920, 82.8)
+    if "_140s" in path.name:
+        return VideoInfo(1080, 1920, 133.9)
+    return probe(path)
+
+
+def test_build_scans_the_short_folder_and_measures_every_file(folder: Path):
+    m = cm.build_manifest(46, spec_for(1, 2), folder, probe=probe_any)
+    f1, f2 = m["clips"][0]["files"], m["clips"][1]["files"]
+    assert set(f1) == {"V", "H", "V_90s", "V_140s"}
+    assert set(f2) == {"V", "H", "V_90s"}
+    assert f1["V_90s"] == {"name": "SIB_E46_clip1V_90s.mp4", "bytes": len(b"clip 1 short 90"),
+                           "sha256": hashlib.sha256(b"clip 1 short 90").hexdigest(), "duration_s": 82.8,
+                           "width": 1080, "height": 1920}
+    cm.validate(m)
+
+
+def test_a_short_file_for_another_clip_or_episode_is_not_picked_up(folder: Path):
+    (folder / "short" / "SIB_E46_clip11V_90s.mp4").write_bytes(b"x")
+    (folder / "short" / "SIB_E45_clip1V_140s.mp4").write_bytes(b"x")
+    m = cm.build_manifest(46, spec_for(1), folder, probe=probe_any)
+    assert m["clips"][0]["files"]["V_90s"]["name"] == "SIB_E46_clip1V_90s.mp4"
+
+
+def test_two_files_for_one_cut_are_refused(folder: Path):
+    (folder / "short" / "SIB_E46_clip1V_90s.mov").write_bytes(b"x")
+    with pytest.raises(cm.ManifestError, match="keep one"):
+        cm.build_manifest(46, spec_for(1), folder, probe=probe_any)
+
+
+def test_a_symlinked_short_file_is_refused(folder: Path, tmp_path: Path):
+    real = tmp_path / "real.mp4"
+    real.write_bytes(b"x")
+    (folder / "short" / "SIB_E46_clip2V_140s.mp4").symlink_to(real)
+    with pytest.raises(cm.ManifestError, match="symlink"):
+        cm.build_manifest(46, spec_for(2), folder, probe=probe_any)
+
+
+def test_a_clip_without_h_is_refused_at_build(media: Path):
+    (media / "SIB_E46_clip1H.mp4").unlink()
+    with pytest.raises(cm.ManifestError, match="H"):
+        build(media, 1)
+
+
+def test_the_short_cuts_are_uploaded_with_the_finals(folder: Path, gws: FakeGws):
+    m = cm.build_manifest(46, spec_for(1), folder, probe=probe_any)
+    cm.upload_finals(m, folder)
+    names = {f["name"] for f in gws.files.values()}
+    assert {"SIB_E46_clip1V_90s.mp4", "SIB_E46_clip1V_140s.mp4"} <= names and len(gws.uploads) == 4
+
+
+def run_build(tmp_path: Path, folder: Path, spec: dict, *extra: str, probe_fn=probe_any):
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec))
+    out_dir = tmp_path / "out"
+    err = io.StringIO()
+    code = cm.main(["build", "46", "--spec", str(spec_path), "--media-dir", str(folder), "--out", str(out_dir), *extra],
+                   repo=tmp_path / "repo", out=io.StringIO(), err=err, probe=probe_fn)
+    return code, out_dir, err.getvalue()
+
+
+def test_build_writes_only_the_manifest_under_the_out_dir(tmp_path: Path, folder: Path):
+    code, out_dir, _ = run_build(tmp_path, folder, spec_for(1, 2))
+    target = out_dir / "episodes" / "Episode46" / "SIB_E46_clips_manifest.json"
+    assert code == 0
+    assert [p for p in out_dir.rglob("*") if p.is_file()] == [target]
+    cm.validate(json.loads(target.read_text()))
+    assert not (tmp_path / "repo").exists()
+
+
+def test_build_merges_with_the_manifest_already_in_the_out_dir(tmp_path: Path, folder: Path):
+    run_build(tmp_path, folder, spec_for(1))
+    code, out_dir, _ = run_build(tmp_path, folder, spec_for(2))
+    got = json.loads((out_dir / "episodes/Episode46/SIB_E46_clips_manifest.json").read_text())
+    assert code == 0 and [c["clip"] for c in got["clips"]] == [1, 2]
+
+
+def test_build_refuses_a_leak_and_writes_nothing(tmp_path: Path, folder: Path):
+    spec = spec_for(1)
+    spec["clips"][0]["copy"]["x"]["text"] = "see https://drive.google.com/file/d/abc/view"
+    code, out_dir, err = run_build(tmp_path, folder, spec)
+    assert code == 1 and "refused" in err and not out_dir.exists()
+
+
+def test_build_has_no_upload_push_or_asana_option():
+    parser = cm.build_parser()
+    help_text = parser._subparsers._group_actions[0].choices["build"].format_help()
+    for word in ("--go", "--apply", "drive", "push", "asana"):
+        assert word not in help_text.lower().replace("never uploads", "")
