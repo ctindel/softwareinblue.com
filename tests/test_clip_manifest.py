@@ -707,3 +707,18 @@ def test_an_ordinary_anchor_in_an_allowed_link_is_allowed_but_an_id_in_it_is_not
     bad["clips"][0]["copy"]["x"]["text"] = "read https://softwareinblue.com/x#1AbCdEfGhIjKlMnOpQrSt_UvWxYz012345"
     with pytest.raises(cm.ManifestError):
         cm.build_manifest(46, bad, media, probe=probe)
+
+
+@pytest.mark.parametrize("ident", ["1aB3cD5eF7g_H9iJ1kL3m-N5oP7qR9sT", "1aB3cD5eF7-gH9iJ1kL3_mN5oP7qR9s"])
+def test_an_id_with_two_or_more_separators_is_refused_in_names_and_link_parts(media: Path, ident: str):
+    """Why: real Drive ids are base64url, so they hold - and _ ; cutting them at separators must not hide them."""
+    name = f"SIB_E46_clip1_{ident}.png"
+    (media / name).write_bytes(b"png")
+    spec = spec_for(1)
+    spec["clips"][0]["thumbnail"] = name
+    with pytest.raises(cm.ManifestError, match="thumbnail"):
+        cm.build_manifest(46, spec, media, probe=probe)
+    bad = spec_for(1)
+    bad["clips"][0]["copy"]["x"]["text"] = f"read https://softwareinblue.com/x#{ident}"
+    with pytest.raises(cm.ManifestError):
+        cm.build_manifest(46, bad, media, probe=probe)
