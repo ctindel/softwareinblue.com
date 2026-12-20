@@ -22,16 +22,18 @@ FILL = "0x6495ED"
 CARD = "0x102040"
 
 
-def make_clip(path, filters="", card_seconds=2.5, card=CARD, fade=True, tab_over_card=False):
+def make_clip(path, filters="", card_seconds=2.5, card=CARD, fade=True, tab_over_card=False, card_frame=90):
     """3 s of speech (gray background, blue tab box with a white 'name' bar at (0,500)-(120,568)) then a 2.5 s end card.
     fade: the card fades in over 0.3 s (the first 0.15 s at 40%); False is a hard cut. tab_over_card: the tab survives on the card."""
+    t0 = "%d/%d" % (card_frame, FPS)  # exact fractions (a card frame like 91 is not a whole second)
+    t1 = "(%d/%d+0.15)" % (card_frame, FPS)
     tab = "drawbox=x=0:y=500:w=120:h=68:color=%s:t=fill,drawbox=x=10:y=520:w=70:h=14:color=white:t=fill" % FILL
     if fade:
-        cardf = ",drawbox=x=0:y=0:w=%d:h=%d:color=%s@0.4:t=fill:enable='between(t,3,3.15)',drawbox=x=0:y=0:w=%d:h=%d:color=%s:t=fill:enable='gte(t,3.15)'" % (W, H, card, W, H, card)
+        cardf = ",drawbox=x=0:y=0:w=%d:h=%d:color=%s@0.4:t=fill:enable='between(t,%s,%s)',drawbox=x=0:y=0:w=%d:h=%d:color=%s:t=fill:enable='gte(t,%s)'" % (W, H, card, t0, t1, W, H, card, t1)
     else:
-        cardf = ",drawbox=x=0:y=0:w=%d:h=%d:color=%s:t=fill:enable='gte(t,3)'" % (W, H, card)
-    vf = tab + filters + cardf + ((",drawbox=x=0:y=500:w=120:h=68:color=%s:t=fill:enable='gte(t,3)'" % FILL) if tab_over_card else "")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x303030:s=%dx%d:d=%s:r=%d" % (W, H, 3 + card_seconds, FPS),
+        cardf = ",drawbox=x=0:y=0:w=%d:h=%d:color=%s:t=fill:enable='gte(t,%s)'" % (W, H, card, t0)
+    vf = tab + filters + cardf + ((",drawbox=x=0:y=500:w=120:h=68:color=%s:t=fill:enable='gte(t,%s)'" % (FILL, t0)) if tab_over_card else "")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x303030:s=%dx%d:d=%s:r=%d" % (W, H, card_frame / FPS + card_seconds, FPS),
                     "-vf", vf, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "12", path], check=True)
 
 
@@ -214,6 +216,16 @@ class T(unittest.TestCase):
         r = run(self.clip, layout(self.tmp, WORDS), "--step", "0.5")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("fade", r.stdout)
+
+    def test_fade_probe_runs_when_the_card_starts_between_whole_seconds(self):
+        # F-45 follow-up: at 30 fps a card frame like 91 (3.0333 s) is a repeating decimal; the probe must still run
+        make_clip(self.clip, fade=False, card_frame=91)
+        r = run(self.clip, layout(self.tmp, WORDS, end_card_start_frame=91, duration_frames=91), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("fade", r.stdout)
+        make_clip(self.clip, fade=True, card_frame=91)
+        r = run(self.clip, layout(self.tmp, WORDS, end_card_start_frame=91, duration_frames=91), "--step", "0.5")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_name_tab_left_over_the_end_card_fails(self):
         # the card must be full frame: a tab (about 4% of the frame) still showing leaves the mean difference under CARD_TOL

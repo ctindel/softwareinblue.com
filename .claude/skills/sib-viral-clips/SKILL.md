@@ -180,7 +180,7 @@ Use the Resolve scripting MCP (`run_script`; `get_docs` for the scripting skills
 
 ## Name overlap script
 
-`scripts/qa_name_overlap.py` started as the clip builder's checker and was changed after review of this PR (it no longer matches the builder's copy; the builder should adopt this version). Needs `ffmpeg`, `ffprobe`, numpy and Pillow. Usage:
+`scripts/qa_name_overlap.py` started as the clip builder's checker and has changed since (it no longer matches the builder's copy; the builder should adopt this version). Needs `ffmpeg`, `ffprobe`, numpy and Pillow. Usage:
 
 ```
 python3 -I scripts/qa_name_overlap.py CLIP.mp4 LAYOUT.json [--csv out.csv] [--step 0.25]
