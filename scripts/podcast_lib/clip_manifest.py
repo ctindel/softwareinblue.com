@@ -129,6 +129,10 @@ def _check_text(value: Any, where: str) -> None:
 _PIECE = re.compile(r"[A-Za-z0-9]{16,}")   # a name or link part is split at _ - . /; a 16+ character piece is not a word
 
 
+def _mixed(piece: str) -> bool:
+    return bool(re.search(r"\d", piece) and re.search(r"[a-z]", piece) and re.search(r"[A-Z]", piece))
+
+
 def _scan_private(text: str, where: str, *, piecewise: bool = False) -> None:
     """Nothing shaped like a file hosting link, email, key, token or Drive id (the repo is public). `piecewise`
     (file names, link paths and anchors) looks at the pieces between separators, so a descriptive name such as
@@ -136,6 +140,10 @@ def _scan_private(text: str, where: str, *, piecewise: bool = False) -> None:
     for pattern, what in ((_HOSTING, "a file hosting link"), (_EMAIL, "an email address"), (_SECRET, "a key or token")):
         if pattern.search(text):
             raise ManifestError(f"{where} holds {what}; the repo is public")
+    if piecewise:
+        for run in _LONG_RUN.findall(text):      # an id cut by 2+ separators: several pieces that each mix digits and cases
+            if sum(_mixed(piece) for piece in re.split(r"[_-]", run)) >= 2:
+                raise ManifestError(f"{where} holds what looks like a file id or token; the repo is public")
     for run in (_PIECE if piecewise else _LONG_RUN).findall(text):
         if re.search(r"\d", run) and re.search(r"[a-z]", run) and re.search(r"[A-Z]", run):
             raise ManifestError(f"{where} holds what looks like a file id or token; the repo is public")
