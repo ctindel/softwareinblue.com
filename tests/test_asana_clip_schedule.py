@@ -477,3 +477,22 @@ def test_a_buffer_history_longer_than_the_page_limit_is_refused_not_cut_short():
     pages = iter([{"edges": [{"node": {"id": i}}], "pageInfo": {"hasNextPage": True, "endCursor": str(i)}} for i in range(5)])
     with pytest.raises(cs.ScheduleError, match="more than"):
         cs.all_posts(lambda args: next(pages), "org", max_pages=3)
+
+
+def test_a_reslot_clip_on_a_day_before_start_moves_to_a_day_from_start(world, tmp_path):
+    """Why: the schedule starts at --start; a clip left on an earlier day would be a past or unplanned date."""
+    fake, sources = world
+    sources.clips.insert(0, clip(30, 3, 60))
+    add(fake, "ep30/clip3", "Post Episode 30 clip 3", "Needs approval", due="2026-12-17T12:00:00.000Z",
+        notes="Episode 30 clip 3: Earl Mitchell, SVP\nClip description: bets.\nFull episode: https://youtu.be/AAAA\n")
+    run(world, tmp_path, apply=True, extra=("--reslot", "30:3"))
+    assert day_of(by_key(fake)["ep30/clip3"]) >= date(2026, 12, 18)
+
+
+def test_a_day_shared_only_by_approved_clips_is_not_reported_as_a_clash(world, tmp_path):
+    """Why: approved tasks are never moved and --reslot refuses them, so a report that cannot be cleared is noise."""
+    fake, sources = world
+    sources.clips.append(clip(42, 12, 60))
+    add(fake, "ep42/clip12", "Post Episode 42 clip 12", "Scheduled", due="2026-12-15T12:00:00.000Z",
+        notes="Episode 42 clip 12: Tanya Bragin, VP\nClip description: x.\nFull episode: https://youtu.be/AAAA\n")
+    assert "CLASH" not in run(world, tmp_path, apply=False)    # clip 12 and clip 13 are both approved, both on 12-15
