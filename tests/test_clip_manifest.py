@@ -678,3 +678,32 @@ def test_the_asana_note_lists_the_shortened_cuts_that_were_uploaded(media: Path)
     m = build(media, 1)
     m["clips"][0]["files"]["V_90s"] = entry("SIB_E46_clip1V_90s.mp4")
     assert "SIB_E46_clip1V_90s.mp4" in cm._notes(m, m["clips"][0], date(2026, 12, 21))
+
+
+@pytest.mark.parametrize("tail", ["_thumbnail_final", "_thumbnail-v2", "_thumbnail_alt1", "_Thumbnail_Final2_Review"])
+def test_ordinary_long_thumbnail_names_are_allowed(media: Path, tail: str):
+    """Why: the id scan must not refuse a normal descriptive name (digit, lower and upper case, over 25 characters)."""
+    name = f"SIB_E46_clip1{tail}.png"
+    (media / name).write_bytes(b"png")
+    spec = spec_for(1)
+    spec["clips"][0]["thumbnail"] = name
+    assert cm.build_manifest(46, spec, media, probe=probe)["clips"][0]["thumbnail"] == name
+
+
+def test_an_id_with_separators_is_still_refused_in_a_thumbnail_name(media: Path):
+    name = "SIB_E46_clip1_1AbCdEfGhIjKlMnOpQrSt_UvWxYz012345.png"
+    (media / name).write_bytes(b"png")
+    spec = spec_for(1)
+    spec["clips"][0]["thumbnail"] = name
+    with pytest.raises(cm.ManifestError, match="thumbnail"):
+        cm.build_manifest(46, spec, media, probe=probe)
+
+
+def test_an_ordinary_anchor_in_an_allowed_link_is_allowed_but_an_id_in_it_is_not(media: Path):
+    ok = spec_for(1)
+    ok["clips"][0]["copy"]["x"]["text"] = "read https://softwareinblue.com/Episode46/#Chapter-2_Intro_Notes_Today1"
+    cm.build_manifest(46, ok, media, probe=probe)
+    bad = spec_for(1)
+    bad["clips"][0]["copy"]["x"]["text"] = "read https://softwareinblue.com/x#1AbCdEfGhIjKlMnOpQrSt_UvWxYz012345"
+    with pytest.raises(cm.ManifestError):
+        cm.build_manifest(46, bad, media, probe=probe)
