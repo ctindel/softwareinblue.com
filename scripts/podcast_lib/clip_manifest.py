@@ -48,7 +48,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional, Sequence, TextIO
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import yaml
 
@@ -117,13 +117,21 @@ def _check_text(value: Any, where: str) -> None:
         allowed = YOUTUBE_QUERY if host.endswith(("youtube.com", "youtu.be")) else frozenset()
         if set(parse_qs(parts.query, keep_blank_values=True)) - allowed:
             raise ManifestError(f"{where} has a link with a query string; remove the parameters")
+        # the path, fragment and every query value are text too: no id, token or email may ride in an allowed link
+        _scan_private(unquote(" ".join([parts.path, parts.fragment, *(v for vs in parse_qs(parts.query).values() for v in vs)])),
+                      f"{where} link")
         return " "
 
     rest = _URL.sub(public_url, value)
+    _scan_private(rest, where)
+
+
+def _scan_private(text: str, where: str) -> None:
+    """Nothing shaped like a file hosting link, email, key, token or Drive id (the repo is public)."""
     for pattern, what in ((_HOSTING, "a file hosting link"), (_EMAIL, "an email address"), (_SECRET, "a key or token")):
-        if pattern.search(rest):
+        if pattern.search(text):
             raise ManifestError(f"{where} holds {what}; the repo is public")
-    for run in _LONG_RUN.findall(rest):
+    for run in _LONG_RUN.findall(text):
         if re.search(r"\d", run) and re.search(r"[a-z]", run) and re.search(r"[A-Z]", run):
             raise ManifestError(f"{where} holds what looks like a file id or token; the repo is public")
 
@@ -200,6 +208,8 @@ def validate(manifest: Any) -> None:
         thumb = clip["thumbnail"]
         if thumb is not None and not re.fullmatch(rf"SIB_E{ep}_clip{n}(?!\d)[\w.-]*\.(?:png|jpe?g)", str(thumb)):
             raise ManifestError(f"{where} thumbnail must be named SIB_E{ep}_clip{n}*.png or .jpg")
+        if thumb is not None:
+            _scan_private(str(thumb), f"{where} thumbnail name")
         _keys(clip["copy"], f"{where} copy", PLATFORMS)
         for platform in PLATFORMS:
             block = clip["copy"][platform]
@@ -284,6 +294,9 @@ def build_manifest(episode: int, spec: dict[str, Any], media_dir: Path, *,
     probe = probe or probe_video
     facts = facts or {}
     clips = []
+    if not isinstance(spec, dict) or not isinstance(spec.get("clips"), list) or not all(
+            isinstance(c, dict) for c in spec["clips"]):
+        raise ManifestError("the spec must be an object with a clips list of objects")
     try:
         for c in spec["clips"]:
             n = c["clip"]
@@ -446,7 +459,7 @@ def _notes(manifest: dict[str, Any], clip: dict[str, Any], day: date) -> str:
              f"Full episode: {manifest['youtube_full'] or '(not recorded)'}",
              f"Post date: {day.isoformat()} ({at.ZONE_LABEL}), adjust before approving",
              f"Files in Drive Software_in_Blue/Episode{ep:02d}: "
-             + ", ".join([clip["files"][v]["name"] for v in VARIANTS]
+             + ", ".join([clip["files"][k]["name"] for k in FILE_KEYS if k in clip["files"]]
                          + ([clip["thumbnail"]] if clip["thumbnail"] else []))]
     for platform in PLATFORMS:
         block = clip["copy"][platform]
@@ -457,12 +470,30 @@ def _notes(manifest: dict[str, Any], clip: dict[str, Any], day: date) -> str:
     return "\n".join(lines)
 
 
+# the files a platform may use, in the order the owner's rule prefers them (X and Facebook: a short cut first)
+PLATFORM_FILES = {"x": ("V_140s", "V_90s", "V"), "facebook": ("V_90s", "V"), "instagram": ("V", "V_90s")}
+
+
 def _unpostable(clip: dict[str, Any]) -> dict[str, str]:
-    """Social subtask slug -> why its platform cannot take this clip's V file."""
-    f = clip["files"]["V"]
-    info = VideoInfo(f["width"], f["height"], f["duration_s"])
-    found = {slug: "; ".join(platform_limits.media_reasons(p, info, f["bytes"])) for slug, p in SUBTASK_PLATFORM.items()}
-    return {slug: why for slug, why in found.items() if why}
+    """Social subtask slug -> why its platform cannot take any of this clip's V files. A platform that can take
+    a shorter cut is not unpostable."""
+    files = clip["files"]
+    found: dict[str, str] = {}
+    for slug, platform in SUBTASK_PLATFORM.items():
+        reasons: list[str] = []
+        for key in PLATFORM_FILES[platform]:
+            f = files.get(key)
+            if f is None:
+                continue
+            info = VideoInfo(f.get("width", files["V"]["width"]), f.get("height", files["V"]["height"]), f["duration_s"])
+            why = platform_limits.media_reasons(platform, info, f["bytes"])
+            if not why:
+                reasons = []
+                break
+            reasons = reasons or why     # the reason given is the one for the most preferred file
+        if reasons:
+            found[slug] = "; ".join(reasons)
+    return found
 
 
 def _task(manifest: dict[str, Any], clip: dict[str, Any], due: Any) -> at.Task:
@@ -620,7 +651,8 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
         client = client or AsanaClient(load_token(), writes_enabled=apply)
         reconcile(client, manifests, today=today, apply=apply, out=out, skip=skip)
         return 0
-    except (ManifestError, at.TrackingError, drive_share.DriveError, AsanaError, OSError, ValueError) as e:
+    except (ManifestError, at.TrackingError, drive_share.DriveError, AsanaError, OSError, ValueError,
+            subprocess.TimeoutExpired) as e:
         print(f"refused: {e}", file=err)
         return 1
 
