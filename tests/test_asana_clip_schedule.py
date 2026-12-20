@@ -207,12 +207,12 @@ def world(tmp_path):
     return fake, sources
 
 
-def run(world, tmp_path, *, apply: bool):
+def run(world, tmp_path, *, apply: bool, extra: tuple[str, ...] = ()):
     fake, sources = world
     client = AsanaClient(TOKEN, writes_enabled=apply, transport=fake.transport(),
                          log_path=tmp_path / "w.jsonl", sleep=lambda s: None)
     out, err = io.StringIO(), io.StringIO()
-    argv = ["schedule-clips", "--start", "2026-12-18", "--keep-dates", "42:11-20"] + (["--apply"] if apply else [])
+    argv = ["schedule-clips", "--start", "2026-12-18", "--keep-dates", "42:11-20", *extra] + (["--apply"] if apply else [])
     with contextlib.redirect_stderr(err):
         code = at.main(argv, client=client, sources=sources, today=TODAY, out=out)
     client.close()
@@ -326,3 +326,50 @@ def test_an_approved_clip_not_named_in_keep_dates_still_holds_its_day(world, tmp
     tasks = by_key(fake)
     assert tasks["ep60/clip1"]["due_at"] == "2026-12-18T12:00:00.000Z"
     assert tasks["ep29/clip1"]["due_at"] != "2026-12-18T12:00:00.000Z"     # no same-day clash with the approved one
+
+
+# ---- E33 and E34 go after the current last date; one clash is moved to the next free weekday ------------------
+
+def day_of(task: dict) -> date:
+    return datetime.fromisoformat(task["due_at"].replace("Z", "+00:00")).astimezone(at.SHOW_ZONE).date()
+
+
+def test_last_episodes_are_scheduled_after_every_other_clip(world, tmp_path):
+    """Why: E33 and E34 were added later than the rest. By episode order they would take the early days and push
+    clips that are already planned; the owner wants them after the current last date."""
+    fake, sources = world
+    sources.clips.insert(0, clip(33, 1, 60))
+    sources.clips.insert(1, clip(34, 1, 60))
+    run(world, tmp_path, apply=True, extra=("--last-episodes", "33,34"))
+    tasks = by_key(fake)
+    others = [day_of(tasks[k]) for k in ("ep29/clip1", "ep35/clip1", "ep50/clip1")]
+    last = [day_of(tasks["ep33/clip1"]), day_of(tasks["ep34/clip1"])]
+    assert min(last) > max(others) and last[0] < last[1] and all(d.weekday() < 5 for d in last)
+
+
+def test_without_last_episodes_the_order_is_by_episode(world, tmp_path):
+    fake, sources = world
+    sources.clips.insert(0, clip(33, 1, 60))
+    run(world, tmp_path, apply=True)
+    tasks = by_key(fake)
+    assert day_of(tasks["ep33/clip1"]) < day_of(tasks["ep35/clip1"])
+
+
+def test_a_reslotted_clip_takes_the_next_free_weekday_after_its_own_date_and_the_others_flow_around_it(world, tmp_path):
+    """Why: ep30 clip 3 sits on a day another clip also holds. Only that clip moves, to the next free weekday after
+    its current date; no other kept date is disturbed and no two clips share a day."""
+    fake, sources = world
+    sources.clips.insert(0, clip(30, 3, 60))
+    add(fake, "ep30/clip3", "Post Episode 30 clip 3", "Needs approval", due="2026-12-21T12:00:00.000Z",
+        notes="Episode 30 clip 3: Earl Mitchell, SVP\nClip description: bets.\nFull episode: https://youtu.be/AAAA\n")
+    run(world, tmp_path, apply=True, extra=("--reslot", "30:3"))
+    tasks = by_key(fake)
+    days = {k: day_of(t) for k, t in tasks.items() if k.count("/") == 1}
+    assert days["ep42/clip14"] == date(2026, 12, 21)                 # the kept clip stays
+    assert days["ep30/clip3"] == date(2026, 12, 22)                  # next free weekday after 12-21
+    assert len(set(days.values())) == len(days)                      # one clip per day
+
+
+def test_a_reslot_of_a_clip_with_no_task_or_date_is_refused(world, tmp_path):
+    with pytest.raises(AssertionError, match="reslot"):
+        run(world, tmp_path, apply=False, extra=("--reslot", "30:3"))
