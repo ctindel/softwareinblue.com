@@ -18,6 +18,9 @@ _90s cut, else the full clip when it is 140 s or less; Facebook uses the _90s cu
 A platform whose file does not fit gets no subtask; the notes say why. TikTok is not connected.
 
 Dates: weekdays only, from --start, skipping US federal holidays and any day a kept-date clip already occupies.
+--last-episodes 33,34 schedules those episodes after every other clip (in episode order), so they take the days after
+the current last date. --reslot 30:3 moves one clip (never an approved one) to the next free weekday after its own
+date; the others flow around it.
 Time of day is 07:00 America/New_York (DEFAULT, marked so), sent as due_at like the existing clip tasks (Maggie
 reads due_at; Asana derives due_on from it).
 """
@@ -56,8 +59,7 @@ BUFFER_ORGS = {"A": ("CHAD_TINDEL_NET_BUFFER_API_KEY", "65b9457bf5c1ac6d38341f09
                "B": ("CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY", "65e721a310a9c7d0ac4473ba")}
 SECTION_HEADS = (("YouTube", "youtube"), ("LinkedIn", "linkedin_page"), ("X:", "x"),
                  ("Instagram", "instagram"), ("Facebook", "facebook"))
-MAX_SECONDS = {"facebook": 90, "x": 140}      # Maggie's server.py limits
-MAX_SECONDS = {"instagram": 900}
+MAX_SECONDS = {"facebook": 90, "x": 140, "instagram": 900}      # Maggie's server.py limits
 MAX_MB = {"instagram": 300}                   # 300 MB Instagram limit in server.py (X allows 512 MB)
 NEW_SECTION = "Needs approval"
 V_SUBTASK_NAMES = {
@@ -483,11 +485,29 @@ class ClipPlan:
     existing: Optional[at.RemoteTask]
     kept_date: bool
     due: Optional[datetime] = None
+    frozen: bool = False         # approved or scheduled: this tool never moves it
     slot: bool = True           # False: nothing left to post, so it takes no weekday
 
     @property
     def live(self) -> list[PlatformPlan]:
         return [p for p in self.platforms if p.state in ("todo", "verify")]
+
+
+def parse_episodes(spec: str) -> set[int]:
+    try:
+        return {int(x) for x in spec.split(",") if x.strip()}
+    except ValueError:
+        raise ScheduleError(f"--last-episodes {spec!r} must look like 33,34") from None
+
+
+def parse_reslot(specs: Sequence[str]) -> set[tuple[int, int]]:
+    out: set[tuple[int, int]] = set()
+    for spec in specs:
+        m = re.fullmatch(r"(\d+):(\d+)", spec)
+        if not m:
+            raise ScheduleError(f"--reslot {spec!r} must look like 30:3")
+        out.add((int(m.group(1)), int(m.group(2))))
+    return out
 
 
 def parse_keep(specs: Sequence[str]) -> set[tuple[int, int]]:
@@ -543,7 +563,7 @@ def build_plans(clips: Sequence[Clip], copies: dict[tuple[int, int], Copy], remo
         managed = ["x", "instagram", "facebook"] if owns_yt_li else list(PLATFORMS)
         frozen = existing is not None and at.frozen_reason(existing, gid_to_section) is not None
         plans.append(ClipPlan(clip, key, merged, plan_platforms(clip, evidence, managed), existing,
-                              (clip.ep, clip.n) in keep or frozen))
+                              (clip.ep, clip.n) in keep or frozen, frozen=frozen))
     # a clip with no guest on record (E37 clip 4 has no sheet row) takes it from another clip of its episode
     known = {}
     for p in plans:
@@ -555,19 +575,36 @@ def build_plans(clips: Sequence[Clip], copies: dict[tuple[int, int], Copy], remo
     return plans
 
 
-def assign_dates(plans: list[ClipPlan], start: date, hhmm: str) -> list[str]:
+def assign_dates(plans: list[ClipPlan], start: date, hhmm: str,
+                 reslot: frozenset[tuple[int, int]] = frozenset()) -> list[str]:
     """Oldest first, one per business day. Kept-date clips keep their existing due date and occupy that day.
-    Returns problems (a kept-date clip with no due date)."""
+    A reslot clip leaves the sequence and takes the next free weekday after its own current date, before the
+    sequence is laid out, so the others flow around it. Returns problems (a kept-date clip with no due date)."""
     problems = []
     taken: set[date] = set()
+    unknown = reslot - {(p.clip.ep, p.clip.n) for p in plans}
+    if unknown:
+        problems.append("--reslot names clips that are not scheduled: " + ", ".join(f"{e}:{n}" for e, n in sorted(unknown)))
     for p in plans:
-        if p.kept_date:
+        if p.kept_date and (p.clip.ep, p.clip.n) not in reslot:
             if p.existing is None or p.existing.due is None:
                 problems.append(f"{p.key} is kept-date but has no existing task or due date")
                 continue
             p.due = p.existing.due
             taken.add(p.existing.due.astimezone(SHOW_ZONE).date())
-    todo = [p for p in plans if not p.kept_date]
+    moved = [p for p in plans if (p.clip.ep, p.clip.n) in reslot]
+    for p in moved:
+        if p.existing is None or p.existing.due is None:
+            problems.append(f"{p.key} is --reslot but has no existing task or due date")
+            continue
+        if p.frozen:
+            problems.append(f"{p.key} is --reslot but is approved or scheduled; this tool never moves it")
+            continue
+        day = weekday_slots(1, p.existing.due.astimezone(SHOW_ZONE).date() + timedelta(days=1), taken)[0]
+        taken.add(day)
+        p.due = at.due_at(day, hhmm)
+        p.slot = True
+    todo = [p for p in plans if not p.kept_date and (p.clip.ep, p.clip.n) not in reslot]
     for p in todo:
         p.slot = bool(p.live)        # a clip with nothing left to post takes no weekday
     slotted = [p for p in todo if p.slot]
@@ -802,9 +839,11 @@ def run(args: Any, client: AsanaClient, out: TextIO, *, sources: Optional[Source
     remote = at.load_remote(client)
     gid_to_section = {g: n for n, g in remote.sections.items()}
     keep = parse_keep(args.keep_dates)
-    plans = build_plans(sources.clips, sources.copies, remote, sources.posts_a, sources.posts_b, keep,
+    last = parse_episodes(getattr(args, "last_episodes", "") or "")
+    clips_in_order = sorted(sources.clips, key=lambda c: (c.ep in last, c.ep, c.n))   # sorted() is stable
+    plans = build_plans(clips_in_order, sources.copies, remote, sources.posts_a, sources.posts_b, keep,
                         sources.episode_facts, gid_to_section)
-    problems = assign_dates(plans, args.start, hhmm)
+    problems = assign_dates(plans, args.start, hhmm, frozenset(parse_reslot(getattr(args, "reslot", []) or [])))
     _, actions = at.plan_actions(desired_tasks(plans, remote, hhmm, today), remote)
     if NEW_SECTION not in remote.sections:
         raise ScheduleError(f"section {NEW_SECTION!r} does not exist in the project")

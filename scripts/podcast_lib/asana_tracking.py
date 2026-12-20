@@ -1152,6 +1152,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="folder holding Episode<N>/short/manifest.csv")
     p.add_argument("--keep-dates", action="append", default=[], metavar="EP:FROM-TO",
                    help="clips that keep their existing due date and occupy that day, e.g. 42:11-20")
+    p.add_argument("--last-episodes", default="", metavar="EP,EP",
+                   help="episodes scheduled after every other clip, in episode order, e.g. 33,34")
+    p.add_argument("--reslot", action="append", default=[], metavar="EP:N",
+                   help="one clip leaves the sequence and takes the next free weekday after its own date, e.g. 30:3")
     p.add_argument("--apply", action="store_true")
     sub.add_parser("status", help="open tasks and subtasks with due dates (reads only)")
     return parser

@@ -373,3 +373,14 @@ def test_a_reslotted_clip_takes_the_next_free_weekday_after_its_own_date_and_the
 def test_a_reslot_of_a_clip_with_no_task_or_date_is_refused(world, tmp_path):
     with pytest.raises(AssertionError, match="reslot"):
         run(world, tmp_path, apply=False, extra=("--reslot", "30:3"))
+
+
+def test_a_reslot_of_an_approved_clip_is_refused_and_nothing_is_written(world, tmp_path):
+    """Why: an approved (Scheduled) task is the owner's; this tool never moves it, even when asked."""
+    fake, sources = world
+    sources.clips.insert(0, clip(30, 3, 60))
+    add(fake, "ep30/clip3", "Post Episode 30 clip 3", "Scheduled", due="2026-12-21T12:00:00.000Z",
+        notes="Episode 30 clip 3: Earl Mitchell, SVP\nClip description: bets.\nFull episode: https://youtu.be/AAAA\n")
+    with pytest.raises(AssertionError, match="approved or scheduled"):
+        run(world, tmp_path, apply=True, extra=("--reslot", "30:3"))
+    assert not fake.writes()
