@@ -30,7 +30,7 @@ Checks, per sampled frame (every --step seconds, every caption start, every cuta
   c) the cutaway art zone keeps `margin` px clear of the tab while a cutaway is up
   d) the clip ends on the full-frame end card: the layout has end_card_start_frame, the clip runs 2.5 s (+/- 0.1 s) past it,
      every sampled frame after the 0.3 s fade in matches end_card_image (overall and in each block of an 8x8 grid, so a
-     name tab left on the card fails), and the frame 0.05 s into the card does not yet equal it (a hard cut fails). The
+     name tab left on the card fails), and the frame 0.05 s into the card does not yet equal it (a hard cut fails; known blind spot: a dark last scene fading into a dark card is within 8 of the card already, so it false-fails: judge it by eye). The
      card image must be exactly W x H. The audio fade after the last word is not checked here: listen to it
   e) tab pixels intact (measured on the render): at most 4% of tab pixels off the fill-to-white blend line (so a foreign
      color, halo or wrong fill fails), at least 65% of the pixels are the tab fill (100,149,237) itself, and between 1% and 30%
@@ -187,7 +187,8 @@ for s, e in cws: ts.update([round(s / FPS + 0.01, 3), round((e - 1) / FPS, 3)])
 ts.add(round(max(dur - 0.1, 0), 3))
 if endc is not None:
     ts.add(round(endc / FPS + CARD_FADE + 0.05, 3))
-    ts.add(round(endc / FPS + CARD_PROBE, 3))
+    PROBE_T = round(endc / FPS + CARD_PROBE, 3)
+    ts.add(PROBE_T)
 ts = sorted(t for t in ts if 0 <= t < dur - 0.02)
 if not ts:
     die("no frames to sample (clip %.3f s)" % dur)
@@ -245,8 +246,8 @@ for t in ts:
             blk = float(max(b.mean() for r_ in np.array_split(ad, 8, axis=0) for b in np.array_split(r_, 8, axis=1)))
             rows.append((t, fr, "d_end_card", "PASS" if diff <= CARD_TOL and blk <= CARD_BLOCK_TOL else "FAIL",
                          "frame differs from the end card by %.1f (max %.0f), worst block %.1f (max %.0f)" % (diff, CARD_TOL, blk, CARD_BLOCK_TOL)))
-        elif abs(t - (endc / FPS + CARD_PROBE)) < 1e-6:
-            rows.append((t, fr, "d_end_card", "PASS" if diff > CARD_TOL else "FAIL",
+        elif t == PROBE_T:
+            rows.append((t, fr, "d_end_card_fade", "PASS" if diff > CARD_TOL else "FAIL",
                          "%.2f s into the card the frame differs from it by %.1f (need more than %.0f: the 0.3 s fade in is missing if it already equals the card)" % (CARD_PROBE, diff, CARD_TOL)))
     else:
         # e) tab pixels, measured on the render
@@ -256,7 +257,7 @@ for t in ts:
                      "%.2f%% not fill/white/blend (max %.0f%%); %.2f%% near white (%.0f%% to %.0f%%); %.1f%% fill (min %.0f%%)" % (100 * foreign, 100 * FOREIGN_MAX, 100 * white, 100 * TEXT_MIN, 100 * WHITE_MAX, 100 * fill, 100 * FILL_MIN)))
 
 expected = {"a_caption_clear_of_tab": True, "b_hook_clear_of_tab": True,
-            "c_art_zone_clear_of_tab": bool(cws), "d_end_card": True,
+            "c_art_zone_clear_of_tab": bool(cws), "d_end_card": True, "d_end_card_fade": endc is not None,
             "e_tab_pixels_intact": True}
 by = {}
 for r in rows:
