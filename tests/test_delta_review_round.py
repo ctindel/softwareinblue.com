@@ -1,7 +1,7 @@
 """Delta review of a9bd183. One test per finding; each fails on a9bd183 and passes after its fix.
 
 1 an OutcomeUnknown on one account stops all posting, on the other account too.
-2 posts created before a failure are logged and summarised (also the ones inside the failed account).
+2 posts created before a failure are logged and summarized (also the ones inside the failed account).
 3 a YAML null or blank field refuses: it must never render as the text "None".
 4 the unattended cap trims to whole clips and schedules what fits; the default cap fits one clip on every channel.
 5 a platform that skips a clip (unconnected channel, a variant it cannot take, a limit) is a skip, not a refusal.

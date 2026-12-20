@@ -10,6 +10,7 @@ pass every check schedules nothing (the whole run is refused, not just the clip 
 - at most `max_posts` posts per run, in whole clips (a cap smaller than one clip is refused).
 A platform that skips a clip (a limit it cannot take, an unconnected channel) is a skip, not a refusal:
 the clip still posts on the other platforms.
+Tests: tests/test_unattended_clip_scheduling.py, tests/test_delta_review_round.py, tests/test_review_round_p44.py.
 Every scheduled post is appended to the log (JSON lines, mode 0600) and listed in a summary. Anything unknown (an
 OutcomeUnknown or a marker) stops the run; a person decides what happens next.
 """
@@ -116,7 +117,12 @@ def log_entries(entries: list[dict[str, Any]], path: Optional[Path] = None) -> P
     """Append one JSON line per scheduled post. The file is set to 0600 on every write, whatever it was before. A
     folder this creates is 0700; an existing folder keeps its mode (it may be shared, so it is not changed)."""
     target = path or log_path()
-    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    missing, d = [], target.parent
+    while not d.exists():  # every folder created here is 0700, not only the last (test_review_round_p44.py::test_s10_*)
+        missing.append(d)
+        d = d.parent
+    for d in reversed(missing):
+        d.mkdir(mode=0o700, exist_ok=True)
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     os.fchmod(fd, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as f:

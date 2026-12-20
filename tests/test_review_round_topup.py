@@ -105,20 +105,20 @@ def _foreign_drive_file(monkeypatch, tmp_path):
     monkeypatch.setattr(drive_share, "_gws", lambda args, *a, **k: {"files": [{
         "id": "1AbCdEfGhIjKlMnOpQrSt", "name": "SIB_E46_clip1V.mov", "mimeType": "video/quicktime", "size": "100",
         "md5Checksum": "m", "modifiedTime": "2026-12-01T00:00:00Z", "ownedByMe": False,
-        "owners": [{"emailAddress": "someone.else@example.com"}]}]})
+        "owners": [{"emailAddress": "Another Owner"}]}]})
 
 
 def test_a_drive_file_not_owned_by_us_is_refused_and_the_owner_is_named(monkeypatch, tmp_path):
     """Why: a foreign file could be made public under our name and then unshared by its owner underneath a post."""
     _foreign_drive_file(monkeypatch, tmp_path)
-    with pytest.raises(clip_files.ClipFileError, match="someone.else@example.com"):
+    with pytest.raises(clip_files.ClipFileError, match="Another Owner"):
         drive_share.clip_ref(46, 1, "V")
 
 
 def test_the_override_uses_a_foreign_file_and_still_names_its_owner(monkeypatch, tmp_path):
     _foreign_drive_file(monkeypatch, tmp_path)
     ref = drive_share.clip_ref(46, 1, "V", allow_foreign_owner=True)
-    assert ref.owned_by_me is False and ref.owner == "someone.else@example.com"
+    assert ref.owned_by_me is False and ref.owner == "Another Owner"
 
 
 # ---- (f) Asana still moves the clips recorded before a later failure -----------------------------

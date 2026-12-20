@@ -94,9 +94,9 @@ def test_a_file_name_that_is_not_the_exact_pattern_is_refused():
 
 def test_a_drive_file_this_account_does_not_own_is_refused_and_the_owner_is_named():
     foreign = ClipRef(name="SIB_E46_clip1V.mov", size=1, md5="m", modified=None, drive_id="x", owned_by_me=False,
-                      owner="someone@example.com")
+                      owner="Another Owner")
     reason = ua.ownership_reason(foreign)
-    assert reason and "someone@example.com" in reason
+    assert reason and "Another Owner" in reason
     local = ClipRef(name="SIB_E46_clip1V.mov", size=1, md5="m", modified=None, local=None, owned_by_me=None)
     assert ua.ownership_reason(local) is not None  # a Drive ref with no ownership fact is refused too
 

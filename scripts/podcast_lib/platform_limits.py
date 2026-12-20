@@ -70,6 +70,9 @@ RULES: dict[str, VideoRule] = {
     "linkedin": VideoRule("LinkedIn", 3, 30 * 60, 5_000_000_000, None),
 }
 
+# Channels with no table here by design (test_review_round_p44.py::test_c6_*): YouTube Shorts are decided in clip_files.
+NO_RULE_CHANNELS = frozenset({"youtube"})
+
 
 def _rule_key(channel_key: str) -> str:
     """linkedin_page and linkedin_profile share the LinkedIn rules."""
@@ -98,7 +101,9 @@ def media_reasons(channel_key: str, info: VideoInfo, size_bytes: int) -> list[st
     """Why this clip cannot go to this platform, by its length, size and shape. Empty means it can."""
     rule = RULES.get(_rule_key(channel_key))
     if rule is None:
-        return []
+        if channel_key in NO_RULE_CHANNELS:
+            return []
+        return [f"no platform limits are defined for channel {channel_key!r}; refusing it rather than posting unchecked"]
     reasons: list[str] = []
     if info.duration_s < rule.min_s:
         reasons.append(f"{info.duration_s:.1f} s is under {rule.name}'s {rule.min_s:g} s minimum")
