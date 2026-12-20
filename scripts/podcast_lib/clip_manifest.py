@@ -119,19 +119,24 @@ def _check_text(value: Any, where: str) -> None:
             raise ManifestError(f"{where} has a link with a query string; remove the parameters")
         # the path, fragment and every query value are text too: no id, token or email may ride in an allowed link
         _scan_private(unquote(" ".join([parts.path, parts.fragment, *(v for vs in parse_qs(parts.query).values() for v in vs)])),
-                      f"{where} link")
+                      f"{where} link", piecewise=True)
         return " "
 
     rest = _URL.sub(public_url, value)
     _scan_private(rest, where)
 
 
-def _scan_private(text: str, where: str) -> None:
-    """Nothing shaped like a file hosting link, email, key, token or Drive id (the repo is public)."""
+_PIECE = re.compile(r"[A-Za-z0-9]{16,}")   # a name or link part is split at _ - . /; a 16+ character piece is not a word
+
+
+def _scan_private(text: str, where: str, *, piecewise: bool = False) -> None:
+    """Nothing shaped like a file hosting link, email, key, token or Drive id (the repo is public). `piecewise`
+    (file names, link paths and anchors) looks at the pieces between separators, so a descriptive name such as
+    SIB_E46_clip1_thumbnail_final is not mistaken for an id, while an id with a `_` or `-` inside it still is."""
     for pattern, what in ((_HOSTING, "a file hosting link"), (_EMAIL, "an email address"), (_SECRET, "a key or token")):
         if pattern.search(text):
             raise ManifestError(f"{where} holds {what}; the repo is public")
-    for run in _LONG_RUN.findall(text):
+    for run in (_PIECE if piecewise else _LONG_RUN).findall(text):
         if re.search(r"\d", run) and re.search(r"[a-z]", run) and re.search(r"[A-Z]", run):
             raise ManifestError(f"{where} holds what looks like a file id or token; the repo is public")
 
@@ -209,7 +214,7 @@ def validate(manifest: Any) -> None:
         if thumb is not None and not re.fullmatch(rf"SIB_E{ep}_clip{n}(?!\d)[\w.-]*\.(?:png|jpe?g)", str(thumb)):
             raise ManifestError(f"{where} thumbnail must be named SIB_E{ep}_clip{n}*.png or .jpg")
         if thumb is not None:
-            _scan_private(str(thumb), f"{where} thumbnail name")
+            _scan_private(str(thumb), f"{where} thumbnail name", piecewise=True)
         _keys(clip["copy"], f"{where} copy", PLATFORMS)
         for platform in PLATFORMS:
             block = clip["copy"][platform]
