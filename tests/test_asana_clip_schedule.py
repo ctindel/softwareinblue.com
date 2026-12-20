@@ -438,3 +438,39 @@ def test_tag_posts_names_the_channel_each_post_went_to():
     posts = [{"id": 1, "channelId": "c-page"}, {"id": 2, "channelId": "c-prof"}, {"id": 3, "channelId": "other"}]
     cs.tag_posts(posts, [page, prof])
     assert [p.get("_channelKey") for p in posts] == ["linkedin_page", None, None]
+
+
+def test_a_run_where_every_clip_is_kept_does_not_crash(world, tmp_path):
+    fake, sources = world
+    sources.clips[:] = [clip(42, 14, 142, 244, v90=85, v140=130)]
+    assert "Clips: 1" in run(world, tmp_path, apply=False)
+
+
+def test_two_kept_clips_on_one_day_are_reported_as_a_clash(world, tmp_path):
+    """Why: kept dates are never moved, so the tool cannot fix a shared day; it must say so (and --reslot can)."""
+    fake, sources = world
+    sources.clips.append(clip(42, 15, 60))
+    add(fake, "ep42/clip15", "Post Episode 42 clip 15", "Needs approval", due="2026-12-21T12:00:00.000Z",
+        notes="Episode 42 clip 15: Tanya Bragin, VP\nClip description: x.\nFull episode: https://youtu.be/AAAA\n")
+    assert "CLASH 2026-12-21" in run(world, tmp_path, apply=False)
+
+
+@pytest.mark.parametrize("extra", [("--last-episodes", "330"), ("--keep-dates", "99:1-3")])
+def test_an_episode_with_no_clips_in_an_option_is_refused(world, tmp_path, extra):
+    with pytest.raises(AssertionError, match="no clips"):
+        run(world, tmp_path, apply=False, extra=extra)
+
+
+def test_text_the_owner_added_after_the_posting_info_block_survives_a_rerun(world, tmp_path):
+    fake, _ = world
+    run(world, tmp_path, apply=True)
+    t = by_key(fake)["ep29/clip1"]
+    t["notes"] = t["notes"].rstrip() + "\n\nOwner: approved for Tuesday.\n"
+    run(world, tmp_path, apply=True)
+    assert "Owner: approved for Tuesday." in by_key(fake)["ep29/clip1"]["notes"]
+
+
+def test_a_buffer_history_longer_than_the_page_limit_is_refused_not_cut_short():
+    pages = iter([{"edges": [{"node": {"id": i}}], "pageInfo": {"hasNextPage": True, "endCursor": str(i)}} for i in range(5)])
+    with pytest.raises(cs.ScheduleError, match="more than"):
+        cs.all_posts(lambda args: next(pages), "org", max_pages=3)
