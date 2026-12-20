@@ -31,14 +31,14 @@ from scripts.podcast_lib import human_gate, platform_limits
 from scripts.podcast_lib.clip_files import sha256_of
 from scripts.podcast_lib.buffer_client import (
     BufferClient, BufferError, BufferRateLimited, BufferRefused, Capacity, Channel, OutcomeUnknown,
-    capacity, check_capacity, existing_post, post_id_of, resolve_channels, resolve_org,
+    account_of, capacity, check_capacity, existing_post, post_id_of, resolve_channels, resolve_org,
 )
 from scripts.podcast_lib.release.redact import redact
 from scripts.podcast_lib.yaml_io import load_mapping, locked_yaml, update_yaml
 
 POLL_ATTEMPTS = 3
 POLL_WAIT_S = 20
-# The video URL a planned clip post carries until its file is hosted. Never sent: execute refuses it (F-18).
+# The video URL a planned clip post carries until its file is hosted. Never sent: execute refuses it (tests/test_buffer_commands.py::test_a_post_whose_video_was_never_hosted_is_refused_before_any_create).
 UNHOSTED_VIDEO = "<Drive direct URL, assigned on upload>"
 
 
@@ -277,15 +277,45 @@ def _text_digest(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def _refuse_changed_marker(p: Planned, links: dict[str, Any], meta_path: Path) -> None:
+    """test_review_round_p44.py::test_c1_*: the lookup uses the new text and time, so it cannot find a post the
+    unknown-outcome run may have created with the old ones."""
+    marker = (links.get("buffer_pending") or {}).get(p.record_key)
+    if marker and (marker.get("text_sha256") != _text_digest(p.payload["text"])
+                   or (marker.get("due_at") and marker.get("due_at") != p.payload["dueAt"])):
+        raise PublishRefused(
+            f"{p.label}: the text or due date changed since the run whose outcome is unknown "
+            f"(buffer_pending {p.record_key} in {meta_path.name}); Buffer may hold the old post. "
+            "Check Buffer (list_posts), remove that pending entry by hand, then rerun")
+
+
 def _record_existing(meta_path: Path, locate: Callable[[dict[str, Any]], dict[str, Any]], p: Planned,
                      node: dict[str, Any]) -> None:
     """Ledger entry for a post Buffer already holds (found by channel, text and time), so a rerun skips it."""
+    if not node.get("id"):
+        raise PublishRefused(f"{p.label}: a matching post on Buffer has no id; check Buffer (list_posts)")
+
     def record(data: dict[str, Any], links: dict[str, Any]) -> None:
         links.setdefault("buffer", {})[p.record_key] = {
             "post_id": str(node.get("id")), "account": p.account, "channel": p.channel.name,
             "due_at": p.payload["dueAt"], "reconciled": True}
         _pop_pending(links, p.record_key)
     update_yaml(meta_path, lambda data: record(data, locate(data)))
+
+
+def _refuse_duplicates(todo: list[Planned]) -> None:
+    """test_review_round_p44.py::test_c2_*, test_r5_1_*: the same post twice in one run would be created twice. Run
+    before hosting (the same ledger key) and again after it, when each clip post carries its own hosted video."""
+    seen: dict[tuple[str, str, str, str, str], str] = {}
+    keys: set[str] = set()
+    for p in todo:
+        media = bc.media_marker(p.payload)  # before hosting this is the shared placeholder: V and H cannot be told apart yet
+        same = (p.account, p.channel_key, p.payload.get("text") or "", str(p.payload.get("dueAt")), media)
+        if p.record_key in keys or (UNHOSTED_VIDEO not in media and same in seen):
+            raise PublishRefused(f"{p.label} is the same post as {seen.get(same, p.label)} (same ledger key, or the same "
+                                 "channel, text, time and media); nothing was created")
+        keys.add(p.record_key)
+        seen[same] = p.label
 
 
 def execute(*, gate: Callable[[], None], planned: list[Planned], org_keys: tuple[str, ...], meta_path: Path,
@@ -318,6 +348,7 @@ def execute(*, gate: Callable[[], None], planned: list[Planned], org_keys: tuple
         print("nothing to post: every planned post is already recorded")
         return result
     validate_payloads(todo, handles, allowed_links)
+    _refuse_duplicates(todo)
 
     # Read-only checks before anything is public. This session is closed before any hosting.
     try:
@@ -351,19 +382,28 @@ def execute(*, gate: Callable[[], None], planned: list[Planned], org_keys: tuple
     try:
         try:
             org_id, _ = resolve_org(client)
+            _refuse_duplicates(todo)
             keep: list[Planned] = []
             for p in todo:
+                if record_existing and p.record_key in stuck:  # test_r5_2_*: a changed payload is checked before any match is recorded
+                    _refuse_changed_marker(p, links, meta_path)
                 node = existing_post(client, org_id, channel_id=p.channel.id, text=p.payload["text"],
                                      due_at=p.payload["dueAt"], media=bc.media_marker(p.payload),
                                      strict=p.record_key in stuck)
                 if node is None:
+                    if p.record_key in stuck:
+                        _refuse_changed_marker(p, links, meta_path)
                     keep.append(p)
                     continue
                 shown = terminal_text(node.get("id"))
+                if not node.get("id"):  # test_review_round_p44.py::test_c7_*: never record the post id "None"
+                    raise PublishRefused(f"{p.label}: a matching post on Buffer has no id; check Buffer (list_posts)")
                 if not record_existing:
+                    clear = (f"; its pending marker buffer_pending {p.record_key} in {meta_path.name} stays until you "
+                             "remove it by hand" if p.record_key in stuck else "")
                     raise PublishRefused(redact(f"a post with the same channel, text and time already exists "
                                                 f"(id {shown}, status {terminal_text(node.get('status'))}); "
-                                                "not creating another"))
+                                                f"not creating another{clear}"))
                 _record_existing(meta_path, locate, p, node)  # Buffer already holds it: record it, never post it
                 result.skipped.append(p.record_key)
                 print(f"recorded {p.label}: already on Buffer as {shown}; not posted again")
@@ -381,8 +421,16 @@ def execute(*, gate: Callable[[], None], planned: list[Planned], org_keys: tuple
             for p in todo:
                 _create_one(client, p, meta_path=meta_path, locate=locate, result=result, sleep=sleep, force=force)
         except PublishFailed as e:
-            e.result = result  # the posts created before this failure stay known to the caller (logged, summarised)
+            e.result = result  # the posts created before this failure stay known to the caller (logged, summarized)
             raise
+        except PublishRefused as e:
+            if not result.created:
+                raise
+            # test_review_round_p44.py::test_s4_*: a refusal after a create is a failure; the created posts must be reported
+            failed = PublishFailed(f"{redact(str(e))}. Created before it: "
+                                   + ", ".join(f"{k}={v}" for k, v in result.created))
+            failed.result = result
+            raise failed from e
     finally:
         client.close()
     return result
@@ -400,6 +448,14 @@ def execute_accounts(*, gate: Callable[[], None], planned: list[Planned], meta_p
     ValueError after a write may have started) stops the accounts after it: nothing is posted on top of an outcome
     nobody has checked. The ledger (links.buffer, per record key) means a rerun skips what was already created, on
     either account. A hosting failure stops the whole run (DriveError)."""
+    for p in planned:  # test_review_round_p44.py::test_c3_*, test_r5_3_*: the account is the channel's, never the caller's guess
+        try:
+            owner = account_of(p.channel_key)
+        except BufferError as e:
+            raise PublishRefused(f"{p.label}: {e}; nothing was created") from e
+        if p.account != owner:
+            raise PublishRefused(f"{p.label}: planned for account {p.account} but {p.channel_key} belongs to account "
+                                 f"{owner}; nothing was created")
     _gate(gate)
     hosted = _run_once(before_writes) if before_writes else None
     outcomes: list[AccountOutcome] = []

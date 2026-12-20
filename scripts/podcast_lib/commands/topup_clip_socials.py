@@ -21,7 +21,7 @@ scripts/podcast_lib/unattended.py): then nothing is asked, and the run fails clo
 promoted text only, Drive files owned by this account, exact file names, pending
 marker, no --force, no ownership override, at most --max-posts posts (whole clips only; a cap smaller
 than one clip is refused). A platform that skips a clip (a limit it cannot take, an unconnected channel)
-is a skip, not a refusal: the clip still posts on the other platforms. Every post is logged and summarised.
+is a skip, not a refusal: the clip still posts on the other platforms. Every post is logged and summarized.
 
 Exit codes: 0 done or dry run; 1 failed (something may have been created: the message lists it, and the shared URLs
 are printed); 2 refused (nothing was created).
@@ -173,7 +173,7 @@ def run(
                            postable=postable)
                  for n in sorted(c["number"] for c in meta["clips"])]
     except (bp.PublishRefused, bc.BufferRefused, at.TrackingError, KeyError, ValueError, TypeError,
-            FileNotFoundError, clip_files.ClipFileError) as e:
+            FileNotFoundError, clip_files.ClipFileError, drive_share.DriveError) as e:
         typer.echo(f"refused: {e}", err=True)
         raise typer.Exit(2)
 
@@ -364,8 +364,13 @@ def run(
                          file=w.refs[rk.split("_")[-1]].name, text=by_key[rk].payload["text"], post_id=post_id)
                 for o in outcomes for rk, post_id in (o.result.created if o.result else [])]
         created += made
-        if unattended and made:  # logged before anything else: a post in Buffer must have its line
-            ua.log_entries(made)
+        if unattended and made:  # logged first; a failed write is reported with the ids, never a traceback that hides them
+            try:
+                ua.log_entries(made)
+            except OSError as e:
+                typer.echo(f"failed: the unattended log could not be written ({bp.terminal_text(e)}); posts created: "
+                           + ", ".join(f"{m['channel']}={m['post_id']}" for m in made), err=True)
+                code = max(code, 1)
         bp.report(outcomes)
         if bp.exit_code(outcomes):
             code = bp.exit_code(outcomes)

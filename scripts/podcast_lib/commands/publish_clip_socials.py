@@ -17,7 +17,8 @@ printed; the other platforms still post.
 
 Dry run is the default: it prints the exact payloads, the files (name, size, md5 or Drive id), the Drive plan (folder,
 owner), each account's channels and plan cap, and any skipped platform. --post makes the files public and schedules.
-It needs a person at a terminal who types the confirmation digest printed for this exact plan. Each account is run on
+It needs a person at a terminal who types the confirmation digest printed for this exact plan, unless --unattended
+(unattended.py: no digest, every check fails closed). Each account is run on
 its own: a failure on one is reported and the other still runs; a rerun posts only what is not yet recorded.
 Exit codes: 0 done or dry run; 1 failed; 2 refused (nothing was created).
 """
@@ -211,8 +212,13 @@ def run(
                          due_at=by_key[rk].payload["dueAt"], file=refs[rk.split("_")[-1]].name,
                          text=by_key[rk].payload["text"], post_id=pid)
                 for o in outcomes for rk, pid in (o.result.created if o.result else [])]
-        if made:  # logged before the summary: a post in Buffer must have its line
-            ua.log_entries(made)
+        if made:  # logged before the summary; a failed write is reported with the ids, never a traceback that hides them
+            try:
+                ua.log_entries(made)
+            except OSError as e:
+                typer.echo(f"failed: the unattended log could not be written ({bp.terminal_text(e)}); posts created: "
+                           + ", ".join(f"{m['channel']}={m['post_id']}" for m in made), err=True)
+                code = max(code, 1)
         for line in ua.summary_lines(made):
             typer.echo(bp.terminal_text(line, limit=2000))
     if code and shared:

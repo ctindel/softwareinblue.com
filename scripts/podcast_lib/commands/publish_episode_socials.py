@@ -74,7 +74,8 @@ def image_reasons(channel_key: str, size: tuple[int, int]) -> list[str]:
 
 def missing_links(meta: dict[str, Any]) -> list[str]:
     links = (meta.get("episode") or {}).get("links") or {}
-    return [k for k in REQUIRED_LINKS if not links.get(k)]
+    # a link still holding a <TBD...> placeholder is missing (test_review_round_p44.py::test_d4_*)
+    return [k for k in REQUIRED_LINKS if not links.get(k) or str(links.get(k)).lstrip().startswith("<TBD")]
 
 
 def drop_placeholder_lines(text: str) -> tuple[str, list[str]]:

@@ -102,23 +102,22 @@ def key_names(account: str) -> tuple[str, ...]:
 
 
 def load_key(env_path: Optional[Path] = None, account: str = "a") -> str:
-    """The account's key from the process environment (an explicit export), else from the .env file. Never printed.
-    The first of the account's names that has a value wins. The path is read at call time, so a test that patches
+    """The account's key: for each of the account's names in order, the process environment (an explicit export), then
+    the .env file. Never printed. The first name that has a value wins, wherever it is set. The path is read at call time, so a test that patches
     ENV_PATH is honoured."""
     names = key_names(account)
     env_path = ENV_PATH if env_path is None else env_path
-    for name in names:
-        value = os.environ.get(name, "").strip()
-        if value:
-            return value
+    unsafe: Optional[OSError] = None
     try:
         from_file = read_env_file(env_path)
     except OSError as e:
-        raise BufferError(f"{env_path.name} is unsafe to read ({e}); it must be a 0600 file you own") from None
-    for name in names:
-        value = (from_file.get(name) or "").strip()
+        from_file, unsafe = {}, e
+    for name in names:  # test_buffer_accounts.py and test_review_round_p44.py::test_c5_*: name order, then place
+        value = os.environ.get(name, "").strip() or (from_file.get(name) or "").strip()
         if value:
             return value
+    if unsafe is not None:
+        raise BufferError(f"{env_path.name} is unsafe to read ({unsafe}); it must be a 0600 file you own") from None
     raise BufferError(f"{' or '.join(names)} is not set in scripts/podcast_lib/.env (Buffer account {account})")
 
 
