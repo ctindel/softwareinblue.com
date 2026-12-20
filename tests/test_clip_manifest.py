@@ -624,3 +624,57 @@ def test_build_has_no_upload_push_or_asana_option():
     help_text = parser._subparsers._group_actions[0].choices["build"].format_help()
     for word in ("--go", "--apply", "drive", "push", "asana"):
         assert word not in help_text.lower().replace("never uploads", "")
+
+
+# ---- review round 1 -----------------------------------------------------------------------------------------------
+
+DRIVE_ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz012345"
+
+
+@pytest.mark.parametrize("text", [
+    f"watch https://x.com/{DRIVE_ID}",
+    f"watch https://youtube.com/watch?v=abc#{DRIVE_ID}",
+    f"watch https://softwareinblue.com/page?{DRIVE_ID}",
+    "mail https://softwareinblue.com/a%40b.com",
+])
+def test_the_path_fragment_and_query_of_an_allowed_link_are_scanned_too(media: Path, text: str):
+    """Why: the repo is public. An allowed host must not be a way to carry a Drive id, token or email."""
+    spec = spec_for(1)
+    spec["clips"][0]["copy"]["x"]["text"] = text
+    with pytest.raises(cm.ManifestError):
+        cm.build_manifest(46, spec, media, probe=probe)
+
+
+def test_a_thumbnail_name_cannot_carry_an_id(media: Path):
+    name = f"SIB_E46_clip1_{DRIVE_ID}.png"
+    (media / name).write_bytes(b"png")
+    spec = spec_for(1)
+    spec["clips"][0]["thumbnail"] = name
+    with pytest.raises(cm.ManifestError, match="thumbnail"):
+        cm.build_manifest(46, spec, media, probe=probe)
+
+
+@pytest.mark.parametrize("spec_text", ["[]", "null", '{"clips": [1]}', '{"clips": "x"}', "{"])
+def test_a_spec_of_the_wrong_shape_is_a_refusal_not_a_traceback(tmp_path: Path, folder: Path, spec_text: str):
+    spec = tmp_path / "bad.json"
+    spec.write_text(spec_text)
+    err = io.StringIO()
+    code = cm.main(["build", "46", "--spec", str(spec), "--media-dir", str(folder), "--out", str(tmp_path / "o")],
+                   repo=tmp_path / "repo", out=io.StringIO(), err=err, probe=probe_any)
+    assert code == 1 and "refused" in err.getvalue()
+
+
+def test_instagram_keeps_its_subtask_when_only_the_90s_cut_fits(media: Path, fake: FakeAsana, tmp_path: Path):
+    """Why: Instagram takes the _90s cut when the full V is over 300 MB; skipping the task would lose the post."""
+    m = build(media, 1)
+    m["clips"][0]["files"]["V"]["bytes"] = 400_000_000
+    m["clips"][0]["files"]["V_90s"] = entry("SIB_E46_clip1V_90s.mp4", bytes=20_000_000, duration_s=80.0)
+    assert "ig-v" not in cm._unpostable(m["clips"][0])
+    m["clips"][0]["files"].pop("V_90s")
+    assert "ig-v" in cm._unpostable(m["clips"][0])
+
+
+def test_the_asana_note_lists_the_shortened_cuts_that_were_uploaded(media: Path):
+    m = build(media, 1)
+    m["clips"][0]["files"]["V_90s"] = entry("SIB_E46_clip1V_90s.mp4")
+    assert "SIB_E46_clip1V_90s.mp4" in cm._notes(m, m["clips"][0], date(2026, 12, 21))
