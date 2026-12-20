@@ -7,7 +7,7 @@ object on the tab (F-11), or reports operational errors with the same exit code 
 worse than no gate. Needs ffmpeg and ffprobe on PATH, numpy and Pillow. Synthetic 320x568 clips, no network.
 Exit codes under test: 0 all pass, 1 a QA check failed, 2 operational error or nothing checked.
 """
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, shutil, subprocess, sys, tempfile, unittest
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -22,10 +22,18 @@ FILL = "0x6495ED"
 CARD = "0x102040"
 
 
-def make_clip(path, filters="", card_seconds=2.5, card=CARD):
-    """3 s of speech (grey background, blue tab box with a white 'name' bar at (0,500)-(120,568)) then a 2.5 s end card."""
-    vf = ("drawbox=x=0:y=500:w=120:h=68:color=%s:t=fill,drawbox=x=10:y=520:w=70:h=14:color=white:t=fill" % FILL) + filters + ",drawbox=x=0:y=0:w=%d:h=%d:color=%s:t=fill:enable='gte(t,3)'" % (W, H, card)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x303030:s=%dx%d:d=%s:r=%d" % (W, H, 3 + card_seconds, FPS),
+def make_clip(path, filters="", card_seconds=2.5, card=CARD, fade=True, tab_over_card=False, card_frame=90):
+    """3 s of speech (gray background, blue tab box with a white 'name' bar at (0,500)-(120,568)) then a 2.5 s end card.
+    fade: the card fades in over 0.3 s (the first 0.15 s at 40%); False is a hard cut. tab_over_card: the tab survives on the card."""
+    t0 = "%d/%d" % (card_frame, FPS)  # exact fractions (a card frame like 91 is not a whole second)
+    t1 = "(%d/%d+0.15)" % (card_frame, FPS)
+    tab = "drawbox=x=0:y=500:w=120:h=68:color=%s:t=fill,drawbox=x=10:y=520:w=70:h=14:color=white:t=fill" % FILL
+    if fade:
+        cardf = ",drawbox=x=0:y=0:w=%d:h=%d:color=%s@0.4:t=fill:enable='between(t,%s,%s)',drawbox=x=0:y=0:w=%d:h=%d:color=%s:t=fill:enable='gte(t,%s)'" % (W, H, card, t0, t1, W, H, card, t1)
+    else:
+        cardf = ",drawbox=x=0:y=0:w=%d:h=%d:color=%s:t=fill:enable='gte(t,%s)'" % (W, H, card, t0)
+    vf = tab + filters + cardf + ((",drawbox=x=0:y=500:w=120:h=68:color=%s:t=fill:enable='gte(t,%s)'" % (FILL, t0)) if tab_over_card else "")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x303030:s=%dx%d:d=%s:r=%d" % (W, H, card_frame / FPS + card_seconds, FPS),
                     "-vf", vf, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "12", path], check=True)
 
 
@@ -59,6 +67,7 @@ class T(unittest.TestCase):
         if not os.path.isfile(FONT):
             self.skipTest("no usable TrueType font found (set one in FONT_CANDIDATES)")
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.clip = os.path.join(self.tmp, "c.mp4")
 
     def write(self, obj, name):
@@ -90,7 +99,7 @@ class T(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_wrong_tab_fill_fails(self):
-        # tab filled with the wrong colour (e.g. a halo or a different blue) must fail, not pass vacuously
+        # tab filled with the wrong color (e.g. a halo or a different blue) must fail, not pass vacuously
         make_clip(self.clip, ",drawbox=x=0:y=500:w=120:h=68:color=0x208020:t=fill,drawbox=x=10:y=520:w=70:h=14:color=white:t=fill")
         r = run(self.clip, layout(self.tmp, WORDS), "--step", "0.5")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
@@ -150,7 +159,7 @@ class T(unittest.TestCase):
         r = self._fails(",drawbox=x=0:y=500:w=120:h=68:color=white:t=fill:enable='gte(t,1.2)',drawbox=x=20:y=520:w=20:h=6:color=black:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
-    def test_light_grey_cover_over_tab_fails(self):
+    def test_light_gray_cover_over_tab_fails(self):
         r = self._fails(",drawbox=x=0:y=500:w=120:h=40:color=0xC8C8C8:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
@@ -159,18 +168,18 @@ class T(unittest.TestCase):
         r = self._fails(",drawbox=x=96:y=500:w=24:h=68:color=white:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
-    def test_near_white_grey_card_over_tab_fails(self):
-        # N-2: a near-white grey card (0xF0F0F0) over the whole tab: fails on the white and fill guards, not on 'no text'
+    def test_near_white_gray_card_over_tab_fails(self):
+        # N-2: a near-white gray card (0xF0F0F0) over the whole tab: fails on the white and fill guards, not on 'no text'
         r = self._fails(",drawbox=x=0:y=500:w=120:h=68:color=0xF0F0F0:t=fill:enable='gte(t,1.2)',drawbox=x=10:y=520:w=70:h=14:color=white:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
-    def test_mid_grey_cover_over_nearly_half_the_tab_fails(self):
-        # N-2: grey (200,200,200) over 45% of the tab: not near white, so only the minimum fill share (FILL_MIN) can catch it, text stays visible
+    def test_mid_gray_cover_over_nearly_half_the_tab_fails(self):
+        # N-2: gray (200,200,200) over 45% of the tab: not near white, so only the minimum fill share (FILL_MIN) can catch it, text stays visible
         r = self._fails(",drawbox=x=0:y=500:w=120:h=31:color=0xC8C8C8:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
     def test_ten_percent_red_patch_on_tab_fails(self):
-        # N-2: a foreign colour covering 10% leaves 80+% fill and the text, so only the off-blend-line guard (TOL, FOREIGN_MAX) can catch it
+        # N-2: a foreign color covering 10% leaves 80+% fill and the text, so only the off-blend-line guard (TOL, FOREIGN_MAX) can catch it
         r = self._fails(",drawbox=x=84:y=530:w=30:h=27:color=red:t=fill:enable='gte(t,1.2)'")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
@@ -200,6 +209,37 @@ class T(unittest.TestCase):
         make_clip(self.clip, card_seconds=1.0)
         r = run(self.clip, layout(self.tmp, WORDS), "--step", "0.5")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_hard_cut_to_the_end_card_fails(self):
+        # V-43 asks for a 0.3 s fade in; a frame 0.05 s into the card must not already equal the card
+        make_clip(self.clip, fade=False)
+        r = run(self.clip, layout(self.tmp, WORDS), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("fade", r.stdout)
+
+    def test_fade_probe_runs_when_the_card_starts_between_whole_seconds(self):
+        # F-45 follow-up: at 30 fps a card frame like 91 (3.0333 s) is a repeating decimal; the probe must still run
+        make_clip(self.clip, fade=False, card_frame=91)
+        r = run(self.clip, layout(self.tmp, WORDS, end_card_start_frame=91, duration_frames=91), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("fade", r.stdout)
+        make_clip(self.clip, fade=True, card_frame=91)
+        r = run(self.clip, layout(self.tmp, WORDS, end_card_start_frame=91, duration_frames=91), "--step", "0.5")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_name_tab_left_over_the_end_card_fails(self):
+        # the card must be full frame: a tab (about 4% of the frame) still showing leaves the mean difference under CARD_TOL
+        make_clip(self.clip, tab_over_card=True)
+        r = run(self.clip, layout(self.tmp, WORDS), "--step", "0.5")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_end_card_image_of_the_wrong_size_is_operational_error(self):
+        # a wrong-ratio card must not be silently stretched to the frame
+        make_clip(self.clip)
+        small = os.path.join(self.tmp, "small.png")
+        Image.new("RGB", (W // 2, H // 2), "#102040").save(small)
+        r = run(self.clip, layout(self.tmp, WORDS, end_card_image=small), "--step", "0.5")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
 
     def test_unreadable_end_card_image_is_operational_error(self):
         make_clip(self.clip)

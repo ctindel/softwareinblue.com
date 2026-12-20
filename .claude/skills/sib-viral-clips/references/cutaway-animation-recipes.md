@@ -21,7 +21,7 @@ Style bible, prompt pattern and Fusion recipes for the full-frame cutaways in `s
 ## Shared prompt prefix [P] (pasted verbatim in every prompt)
 
 ```
-Hand-drawn marker illustration, flat vector look, wobbly navy #1E3A6E marker outlines of even weight, flat fills in cornflower blue #6495ED, white and navy with small yellow #FFD23F accents, visible marker stroke texture, no gradients, no shadows, no 3D, no black outlines, no sticker border, no text, no letters, no numbers. Simple friendly characters with dot eyes and no detailed faces. Transparent background, PNG, 1536x1024, subject inside the centre area, bottom third of the canvas kept empty.
+Hand-drawn marker illustration, flat vector look, wobbly navy #1E3A6E marker outlines of even weight, flat fills in cornflower blue #6495ED, white and navy with small yellow #FFD23F accents, visible marker stroke texture, no gradients, no shadows, no 3D, no black outlines, no sticker border, no text, no letters, no numbers. Simple friendly characters with dot eyes and no detailed faces. Transparent background, PNG, 1536x1024, subject inside the center area, bottom third of the canvas kept empty.
 ```
 
 Prompt pattern: `[P] <one concept, one sentence of composition>.` One concept per image: scene, character, doodle cluster each get their own prompt. For an opaque full scene, say "Opaque full scene, no transparency:" and drop the transparency and empty-bottom lines of [P]. For a foreground silhouette strip, override the bottom-third rule explicitly. Keep one reference description for the lead character and repeat it verbatim in every prompt that shows them.
@@ -30,7 +30,7 @@ Prompt pattern: `[P] <one concept, one sentence of composition>.` One concept pe
 
 - **Pop:** Transform Size 0 at L+0, 1.12 at L+5, 1.0 at L+8, ease-out.
 - **Boil (wiggle):** Angle expression `1.2*sin(floor(time/4)*2.4)` (steps every 4 frames); only on emphasis text and characters.
-- **Draw-on line:** Polygon or BSpline mask, Border Width 0.006, solid off, Write On End 0 to 1, masking a Background of the line colour (control name unverified, see above).
+- **Draw-on line:** Polygon or BSpline mask, Border Width 0.006, solid off, Write On End 0 to 1, masking a Background of the line color (control name unverified, see above).
 - **Write-on text:** Text+ Write On End 0 to 1, linear, plus a soft Rectangle mask wiping left to right.
 - **Ghost sketch:** the same PNG used twice (one desaturated, tinted `#6495ED`, blend 0.35), so registration is exact.
 - **Parallax (2D):** three layers with different Size and X drift over the window; the 3D alternative is ImagePlane3D layers at Z -6, -3, 0 with a camera dolly.
@@ -47,15 +47,15 @@ Six cutaways, 15.2 s (29% of runtime), five animated and one static. Hold the sp
 | C | "The note to self" (animated: handwriting write-on) | f808-886, 78 f | One notebook page layer; handwritten line in Bradley Hand already on the page, the key phrase writes on in red L0-20 at 1.6x size, two crossed underlines draw on, a second line writes on L38-64, a loop arrow draws on L58-76 to a doodle in the margin; page rotates -2 to -1 degrees. Fallback: Fusion-built page (white rectangle, cornflower ruled lines). Never ask the image model for handwriting. |
 | D | "Same room, other side" (animated: 3-layer parallax) | f1003-1075, 72 f | Opaque room, character, foreground silhouette heads with Blur 3; room Size 1.00 to 1.04 and X 0 to -12 px; character Size 1.02 to 1.08; heads Size 1.10 to 1.22 and X 0 to +40 px. Fallback: one opaque combined scene, static push 100 to 107%. |
 | E | "What their eyes hold" (animated: kinetic typography) | f1240-1330, 90 f | Eye layer and one sparkle cluster used three times; eye Size 0.96 to 1.04; three words pop in Marker Felt Wide at different positions and angles (L33, L53, L72), each with a sparkle burst 2 frames earlier and boil on, the last on a yellow highlight at 1.3x. Fallback: plain-iris eye with the character composited inside at 12% scale. |
-| F | "The dream multiplies" (static, Ken Burns) | f1435-1495, 60 f | One opaque image; Size 1.00 to 1.08, ease in-out, centre drifting up 20 px; no text, the caption carries the key word. Fallback: build from the D layers plus five copies of one empty thought cloud popping 3 frames apart (then it is animated too). |
+| F | "The dream multiplies" (static, Ken Burns) | f1435-1495, 60 f | One opaque image; Size 1.00 to 1.08, ease in-out, center drifting up 20 px; no text, the caption carries the key word. Fallback: build from the D layers plus five copies of one empty thought cloud popping 3 frames apart (then it is animated too). |
 
 Per-layer prompt examples (all after [P]):
 
 - Scene with metaphor: `A huge thought cloud fills the upper two thirds of the canvas, with three small bubbles trailing down to the lower left. Inside the cloud: <the character> stands with open arms in front of three rows of seated people seen from behind, small stars around her.`
 - Environment (opaque): `Opaque full scene, no transparency: a bright open-plan office interior, rows of desks with monitors and headsets, tall windows with sunlight, a whiteboard with scribbled shapes. No people.`
-- Character: `One woman standing and speaking, front view, open welcoming hands, navy blazer, hair in a bun, yellow scarf, full body, centred, nothing else.`
+- Character: `One woman standing and speaking, front view, open welcoming hands, navy blazer, hair in a bun, yellow scarf, full body, centered, nothing else.`
 - Silhouettes: `The backs of the heads and shoulders of five seated people in a row along the bottom edge only, varied hairstyles, filled solid navy as silhouettes, upper three quarters of the canvas empty.`
-- Doodle cluster reused three times: `A loose cluster of hand-drawn sparkles, four-point stars and short burst lines in yellow and white with navy outlines, centred, nothing else.`
+- Doodle cluster reused three times: `A loose cluster of hand-drawn sparkles, four-point stars and short burst lines in yellow and white with navy outlines, centered, nothing else.`
 
 ## Fallbacks
 
@@ -71,7 +71,7 @@ Per-layer prompt examples (all after [P]):
 3. All words are Fusion text in installed fonts; image models misspell.
 4. Arrows, underlines and paths are Fusion write-on masks, never PNGs.
 5. One locked prefix, one recurring lead character; no die-cut border, no black outline.
-6. Design for both crops: key content in the safe centre, bottom 30% empty.
+6. Design for both crops: key content in the safe center, bottom 30% empty.
 7. Pops go at the aligned word time minus 6 frames, listed as frame numbers.
 8. Keep 2.5 s or more of speaker between cutaways; end on the face.
 9. If "transparent background" is ignored, ask for flat `#00FF00` and key it.
