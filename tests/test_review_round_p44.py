@@ -148,3 +148,76 @@ def test_s10_every_folder_the_unattended_log_creates_is_0700(tmp_path):
     ua.log_entries([{"x": 1}], target)
     for d in (tmp_path / "a", tmp_path / "a" / "b"):
         assert stat.S_IMODE(d.stat().st_mode) == 0o700, d
+
+
+# ---- round 5 (delta review of bf0781a) -----------------------------------------------------------
+
+def _two_hosted_twins():
+    a, b = _planned("linkedin_page_V"), _planned("linkedin_page_H")  # different ledger keys, same post once hosted
+    return [a, b]
+
+
+def test_r5_1_two_clip_posts_that_are_the_same_post_after_hosting_are_refused_before_any_create(tmp_path):
+    """Why: before hosting both carry the placeholder video, so the first check cannot tell them apart; after hosting
+    they are the same channel, text, time and file, and both would be created."""
+    meta = tmp_path / "m.yaml"
+    meta.write_text("clips: [{number: 1, links: {}}]\n")
+    twins = _two_hosted_twins()
+    for t in twins:
+        t.payload["assets"] = [{"video": {"url": bp.UNHOSTED_VIDEO}}]
+    creates = []
+
+    class Client:
+        def close(self): pass
+
+    def host():  # hosting assigns the same URL to both
+        for t in twins:
+            t.payload["assets"] = [{"video": {"url": "https://v.example/1"}}]
+
+    chan = bc.Channel("c1", "name", "Name", "linkedin", "page", False, False)
+    import scripts.podcast_lib.buffer_publish as mod
+    orig = (mod.resolve_org, mod.resolve_channels, mod.check_capacity, mod.existing_post)
+    mod.resolve_org = lambda c: ("org", {})
+    mod.resolve_channels = lambda c, o, k: {"linkedin_page": chan}
+    mod.check_capacity = lambda *a: None
+    mod.existing_post = lambda *a, **k: None
+    try:
+        with pytest.raises(bp.PublishRefused, match="same post"):
+            bp.execute(gate=lambda: None, planned=twins, org_keys=("linkedin_page",), meta_path=meta,
+                       locate=bp.clip_locator(1), client_factory=lambda: Client(), before_writes=host)
+    finally:
+        mod.resolve_org, mod.resolve_channels, mod.check_capacity, mod.existing_post = orig
+    assert creates == []
+
+
+def test_r5_2_a_changed_payload_matching_another_post_is_not_recorded_while_a_marker_is_pending(tmp_path):
+    """Why: the unknown-outcome run may have created the OLD text. Recording a different matching post as done would
+    hide that one, so with record_existing a marker whose text differs refuses before any match is recorded."""
+    import scripts.podcast_lib.buffer_publish as mod
+    meta = tmp_path / "m.yaml"
+    meta.write_text("clips: [{number: 1, links: {buffer_pending: {linkedin_page_V: {channel: x, text_sha256: '0', due_at: "
+                    "'2031-01-10T10:00:00-05:00'}}}}]\n")
+    chan = bc.Channel("c1", "name", "Name", "linkedin", "page", False, False)
+
+    class Client:
+        def close(self): pass
+    orig = (mod.resolve_org, mod.resolve_channels, mod.check_capacity, mod.existing_post)
+    mod.resolve_org = lambda c: ("org", {})
+    mod.resolve_channels = lambda c, o, k: {"linkedin_page": chan}
+    mod.check_capacity = lambda *a: None
+    mod.existing_post = lambda *a, **k: {"id": "p-new", "status": "scheduled"}  # a match for the NEW payload
+    try:
+        with pytest.raises(bp.PublishRefused, match="changed since"):
+            bp.execute(gate=lambda: None, planned=[_planned()], org_keys=("linkedin_page",), meta_path=meta,
+                       locate=bp.clip_locator(1), client_factory=lambda: Client(), force=True, record_existing=True)
+    finally:
+        mod.resolve_org, mod.resolve_channels, mod.check_capacity, mod.existing_post = orig
+    assert "reconciled" not in meta.read_text()
+
+
+def test_r5_3_an_unknown_channel_key_is_a_refusal_not_a_buffer_error(tmp_path):
+    meta = tmp_path / "m.yaml"
+    meta.write_text("clips: [{number: 1, links: {}}]\n")
+    with pytest.raises(bp.PublishRefused):
+        bp.execute_accounts(gate=lambda: None, planned=[_planned("zz_V", channel_key="zz")], meta_path=meta,
+                            locate=bp.clip_locator(1), client_factory=_never)
