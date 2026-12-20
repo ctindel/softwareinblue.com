@@ -4,9 +4,9 @@ episode:
   posting_date: ''
   recorded_on: ''
   duration: ''
-  hugo_title: ''
-  tagline: ''
-  tagline_highlight: ''
+  hugo_title: Episode 48 | Melanie Nabar | Principal at Volition Capital
+  tagline: Developers who refuse AI are out
+  tagline_highlight: refuse AI
   guest:
     slug: melanienabar
     full_name: Melanie Nabar
@@ -14,7 +14,7 @@ episode:
     short_title: Principal at Volition Capital
     company: Volition Capital
     headshot_original: hugosite/static/img/guest/melanienabar.jpg
-    headshot_bg_removed: ''
+    headshot_bg_removed: hugosite/static/img/episode/Episode48/headshots/melanienabar-nobg.png
     twitter_handle: ''
     twitter_title: ''
     linkedin: https://www.linkedin.com/in/melaniejordannabar/
