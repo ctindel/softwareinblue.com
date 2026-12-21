@@ -7,3 +7,65 @@ episode:
   - heading: ''
     urls:
     - https://www.proofsight.com
+  guest:
+    slug: jonsoini
+    full_name: Jon Soini
+    short_title: Founder and CEO at ProofSight
+    company: ProofSight
+clips:
+- number: 1
+  description: Why he says the big wireless carriers have no reason to fear Starlink or Wi-Fi.
+  overlay_text: None of them will ever be afraid of Starlink
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 2
+  description: How much of a Mercedes-Benz talks to the cloud, from radio station artwork to remote locking, and why that takes serious security.
+  overlay_text: There's Docker within the cars
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 3
+  description: How remote assistants got stuck Cruise robotaxis moving again, and why a firefighter slapping the hood only made things harder.
+  overlay_text: If you want to stop an AV, slap the hood
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 4
+  description: Why he says cameras alone will not solve the self-driving problem.
+  overlay_text: Cameras will not solve the self-driving problem
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 5
+  description: What happens when a rider makes a mess in a robotaxi, and how the car gets back to the depot to be cleaned.
+  overlay_text: They just drive themselves back to the depot
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 6
+  description: How a layoff from Cruise and a photo of his son's cross-country schedule led him to start his own company.
+  overlay_text: I've always known I'm going to run my own company
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 7
+  description: 'What pre-seed investors are telling him they want to see before investing: signed customers, product market fit and a real market.'
+  overlay_text: They want to see enough traction
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
