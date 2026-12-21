@@ -629,7 +629,10 @@ def assign_dates(plans: list[ClipPlan], start: date, hhmm: str,
         cur = p.existing.due.astimezone(SHOW_ZONE).date()
         # a clip moves only when its own day is held by another kept clip (or is not a business day); a clip already
         # on a free day stays, so a rerun does not move it again
-        day = cur if weekday_slots(1, cur, taken)[0] == cur else weekday_slots(1, cur + timedelta(days=1), taken)[0]
+        if cur >= start and weekday_slots(1, cur, taken)[0] == cur:
+            day = cur
+        else:
+            day = weekday_slots(1, max(cur + timedelta(days=1), start), taken)[0]
         taken.add(day)
         p.due = at.due_at(day, hhmm)
         p.slot = True
@@ -841,11 +844,13 @@ class Sources:
 def clash_lines(plans: Sequence[ClipPlan]) -> list[str]:
     """Days that more than one clip holds. A kept or approved date is never moved, so this only reports it
     (--reslot moves a non-approved clip off the day)."""
-    by_day: dict[date, list[str]] = {}
+    by_day: dict[date, list[ClipPlan]] = {}
     for p in plans:
         if p.due is not None:
-            by_day.setdefault(p.due.astimezone(SHOW_ZONE).date(), []).append(p.key)
-    return [f"CLASH {d}: {', '.join(keys)} share one day" for d, keys in sorted(by_day.items()) if len(keys) > 1]
+            by_day.setdefault(p.due.astimezone(SHOW_ZONE).date(), []).append(p)
+    # a day shared only by approved clips is not reported: they are never moved and --reslot refuses them
+    return [f"CLASH {d}: {', '.join(p.key for p in group)} share one day" for d, group in sorted(by_day.items())
+            if len(group) > 1 and not all(p.frozen for p in group)]
 
 
 def render_report(out: TextIO, plans: Sequence[ClipPlan], actions: Sequence[at.Action], counts_label: str,
