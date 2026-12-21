@@ -143,11 +143,11 @@ def _scan_private(text: str, where: str, *, piecewise: bool = False) -> None:
     public ids (SHOW_PUBLIC_IDS) are not private. `piecewise`
     (file names, link paths and anchors) looks at the pieces between separators, so a descriptive name such as
     SIB_E46_clip1_thumbnail_final is not mistaken for an id, while an id with a `_` or `-` inside it still is."""
-    for known in SHOW_PUBLIC_IDS:       # only the whole id: one character more or less is another id
-        text = re.sub(rf"(?<![A-Za-z0-9_-]){re.escape(known)}(?![A-Za-z0-9_-])", " ", text)
     for pattern, what in ((_HOSTING, "a file hosting link"), (_EMAIL, "an email address"), (_SECRET, "a key or token")):
         if pattern.search(text):
             raise ManifestError(f"{where} holds {what}; the repo is public")
+    for known in SHOW_PUBLIC_IDS:       # only for the id heuristic below, and only the whole id: one character more or less is another id
+        text = re.sub(rf"(?<![A-Za-z0-9_-]){re.escape(known)}(?![A-Za-z0-9_-])", " ", text)
     if piecewise:
         for run in _LONG_RUN.findall(text):      # an id cut by 2+ separators: several pieces that each mix digits and cases
             if sum(_mixed(piece) for piece in re.split(r"[_-]", run)) >= 2:
