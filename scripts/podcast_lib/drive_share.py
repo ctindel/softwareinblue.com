@@ -100,11 +100,12 @@ def _gws(args: list[str], timeout: int = GWS_TIMEOUT_S, account: Optional[str] =
          cwd: Optional[Path] = None) -> Any:
     """Run `gws <args>` as `account` (default: the first in the chain) and parse its JSON.
 
-    The env carries only PATH, HOME and the config dir. It runs in a fresh temp directory: gws writes a stray
+    The env carries only PATH, HOME, USER and the config dir. It runs in a fresh temp directory: gws writes a stray
     download.html into its working directory on some calls, and that must never land in the repo. `cwd` names the
     working directory instead, for an --upload, which gws accepts only inside its working directory."""
     account = account or gws_accounts()[0]
     env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
+           "USER": os.environ.get("USER", ""),
            "GOOGLE_WORKSPACE_CLI_CONFIG_DIR": str(_config_dir(account))}
     try:
         with tempfile.TemporaryDirectory(prefix="gws-") as scratch:
@@ -189,14 +190,17 @@ def upload_location(path: Path) -> tuple[str, str]:
     return os.path.realpath(path.parent), f"./{path.name}"
 
 
-def ensure_uploaded(local: Path, folder_id: str, *, expect_md5: Optional[str] = None) -> str:
+def ensure_uploaded(local: Path, folder_id: str, *, expect_md5: Optional[str] = None,
+                    mime: Optional[str] = None) -> str:
     """The Drive id of `local` under `folder_id`. Reused only when size, md5 and owner all match this file.
 
     `expect_md5` is the md5 the person approved: a local file that changed since is refused before any upload (D).
-    After an upload the md5 Drive stores must equal the local md5, or the file is not shared."""
+    After an upload the md5 Drive stores must equal the local md5, or the file is not shared. `mime` names the type
+    of a file that is not a clip video (a thumbnail); without it the file must be a video Buffer takes."""
     if not local.is_file() or local.is_symlink():
         raise DriveError(f"local file missing or not a plain file: {local.name}")
-    clip_files.require_buffer_format(local)
+    if mime is None:
+        clip_files.require_buffer_format(local)
     size = clip_files.check_upload_size(local)
     md5 = clip_files.md5_of(local)
     if expect_md5 and md5 != expect_md5:
@@ -212,7 +216,7 @@ def ensure_uploaded(local: Path, folder_id: str, *, expect_md5: Optional[str] = 
     cwd, upload = upload_location(local)
     made = _gws(["drive", "files", "create",
                  "--json", json.dumps({"name": local.name, "parents": [folder_id]}),
-                 "--upload", upload, "--upload-content-type", clip_files.mime_for(local)],
+                 "--upload", upload, "--upload-content-type", mime or clip_files.mime_for(local)],
                 timeout=upload_timeout(size), cwd=cwd)
     file_id = _check_id(made.get("id", ""))
     stored = _drive_meta(file_id).get("md5Checksum")
