@@ -17,7 +17,7 @@ from scripts.podcast_lib.buffer_client import (
     BufferClient, BufferError, BufferRateLimited, BufferRefused, CapReached, ChannelError, DuplicatePost,
     OutcomeUnknown,
 )
-from tests.buffer_fakes import CH_CHAD, CH_PAGE, CH_YT, ORG_ID, TEST_KEY, FakeBuffer
+from tests.buffer_fakes import CH_CHAD, CH_PAGE, CH_YT, FAR_FUTURE, ORG_ID, TEST_KEY, FakeBuffer
 
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
 
@@ -562,3 +562,39 @@ def test_the_buffer_key_path_is_read_when_the_key_is_loaded_not_when_the_module_
     env.chmod(0o600)
     monkeypatch.setattr(bc, "ENV_PATH", env)
     assert bc.load_key() == "bfr-from-the-patched-path"
+
+
+# ---- the live server wraps every reply as [payload, rateLimit] -------------------------------------
+# Why: schedule-clips crashed in resolve_org (AttributeError on a list) because the live Buffer MCP server answers
+# get_account and list_channels as [payload, {"rateLimit": ...}]. The client must unwrap it for every caller.
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_every_typed_read_returns_the_payload_in_both_reply_shapes(wrapped):
+    fake = FakeBuffer()
+    fake.wrapped = wrapped
+    fake.posts = [{"id": "p1", "channelId": CH_YT, "text": "t", "dueAt": FAR_FUTURE, "status": "scheduled", "assets": []}]
+    with client(fake) as c:
+        acct = c.get_account()
+        channels = c.list_channels(ORG_ID)
+        posts = c.list_posts(ORG_ID)
+        org_id, org = bc.resolve_org(c)
+    assert isinstance(acct, dict) and acct["organizations"][0]["id"] == ORG_ID
+    assert [ch.id for ch in channels] == [CH_YT, CH_PAGE, CH_CHAD]
+    assert [p["id"] for p in posts] == ["p1"]
+    assert org_id == ORG_ID and org["name"] == "My Organization"
+
+
+def test_a_wrapped_reply_still_records_the_rate_limit():
+    fake = FakeBuffer()
+    fake.wrapped = True
+    with client(fake) as c:
+        c.get_account()
+        assert c.last_rate_limit == [{"remaining": 140, "resetSeconds": 800}]
+
+
+def test_a_wrapped_empty_list_is_an_empty_list_not_an_error():
+    fake = FakeBuffer()
+    fake.wrapped = True
+    fake.channels = []
+    with client(fake) as c:
+        assert c.list_channels(ORG_ID) == []

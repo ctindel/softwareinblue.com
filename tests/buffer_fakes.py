@@ -66,6 +66,7 @@ class FakeBuffer:
         self.throttle: dict[str, list[int]] = {}  # tool -> Retry-After values to answer 429 with, in order
         self.throttle_header: dict[str, list[str]] = {}  # raw Retry-After header values (dates allowed)
         self.isError: dict[str, str] = {}
+        self.wrapped = False  # the live server's shape: one text item holding [payload, {"rateLimit": ...}]
         self.raise_after_store: Optional[Exception] = None  # the post is stored, then the answer is lost (a timeout)
         self._next_id = 1000
 
@@ -146,6 +147,9 @@ class FakeBuffer:
                 "isError": True, "content": [{"type": "text", "text": self.isError[name]}]}})
         data = self._tool(name, args)
         rate = {"rateLimit": [{"remaining": 140, "resetSeconds": 800}]}
+        if self.wrapped:
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": 2, "result": {"content": [
+                {"type": "text", "text": json.dumps([data, rate])}]}})
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": 2, "result": {"content": [
             {"type": "text", "text": json.dumps(data)}, {"type": "text", "text": json.dumps(rate)}]}})
 
