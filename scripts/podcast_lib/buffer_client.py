@@ -95,6 +95,10 @@ class OutcomeUnknown(BufferError):
     Look with list_posts before trying again."""
 
 
+def _is_rate_wrapped(p: Any) -> bool:
+    return (isinstance(p, list) and len(p) == 2 and isinstance(p[1], dict) and set(p[1]) == {"rateLimit"})
+
+
 def key_names(account: str) -> tuple[str, ...]:
     if account not in ACCOUNT_KEYS:
         raise BufferError(f"unknown Buffer account {account!r}; use one of {', '.join(ACCOUNTS)}")
@@ -293,12 +297,17 @@ class BufferClient:
             raise BufferError(_scrub(f"{tool}: JSON-RPC error {err.get('code')}: {err.get('message')}", self._key))
         items = result.get("content") or []
         texts = [i.get("text", "") for i in items if i.get("type") == "text"]
-        payloads = []
+        payloads_raw = []
         for t in texts:
             try:
-                payloads.append(json.loads(t))
+                payloads_raw.append(json.loads(t))
             except ValueError:
-                payloads.append(t)
+                payloads_raw.append(t)
+        # The live server may send one item holding [payload, {"rateLimit": ...}]: keep the payload, drop the wrapper.
+        payloads = [p[0] if _is_rate_wrapped(p) else p for p in payloads_raw]
+        for p in payloads_raw:
+            if _is_rate_wrapped(p):
+                self.last_rate_limit = p[1]["rateLimit"]
         for p in payloads:
             if isinstance(p, dict) and "rateLimit" in p:
                 self.last_rate_limit = p["rateLimit"]
