@@ -59,6 +59,9 @@ TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 ZONE_LABEL = "America/New_York"
 
 LINKEDIN_HOSTS = ("linkedin.com",)
+X_HOSTS = ("x.com", "twitter.com")
+INSTAGRAM_HOSTS = ("instagram.com",)
+FACEBOOK_HOSTS = ("facebook.com", "fb.watch")
 YOUTUBE_HOSTS = ("youtube.com", "youtu.be")
 DRIVE_HOSTS = ("drive.google.com",)
 SPOTIFY_HOSTS = ("open.spotify.com",)
@@ -66,11 +69,14 @@ X_HOSTS = ("x.com", "twitter.com")
 INSTAGRAM_HOSTS = ("instagram.com",)
 FACEBOOK_HOSTS = ("facebook.com", "fb.watch")
 
-FORBIDDEN_IN_SHEET = ("<sib-manifest", "</sib-manifest>")   # would forge a manifest block
+FORBIDDEN_IN_SHEET = ("<sib-manifest", "</sib-manifest>",   # would forge a manifest block
+                      "=== POSTING INFO", "=== END POSTING INFO")   # would forge a posting block
 URL_LINE_RE = re.compile(r"^URL: (\S+)\s*$", re.M)
 EVIDENCE_LINE_RE = re.compile(r"^Evidence: .*$", re.M)   # written by complete-step; apply keeps it
 # written by the Mac (arm-clip) into the parent notes; apply must never remove it
 MANIFEST_RE = re.compile(r"<sib-manifest v1>.*?</sib-manifest>", re.S)
+# added to the notes in Asana (per-channel posting details); apply must never remove it
+POSTING_RE = re.compile(r"^=== POSTING INFO\b.*?^=== END POSTING INFO ===[ \t\r]*$", re.M | re.S)
 CLIP_PARENT_RE = re.compile(r"ep(\d+)/clip(\d+)")
 RELEASE_PARENT_RE = re.compile(r"ep(\d+)/release")
 SUB_RE = re.compile(r"ep\d+/(?:clip\d+|release)/([a-z0-9-]+)")
@@ -100,15 +106,18 @@ CLIP_SUBTASKS: tuple[SubSpec, ...] = (
             None, True, LINKEDIN_HOSTS),
     SubSpec("li-co-v", "Schedule vertical LinkedIn post (company page) for E{ep} clip {n}",
             None, True, LINKEDIN_HOSTS),
-    SubSpec("li-me-h", "Schedule horizontal LinkedIn post (personal profile) for E{ep} clip {n}",
-            None, True, LINKEDIN_HOSTS),
-    SubSpec("li-me-v", "Schedule vertical LinkedIn post (personal profile) for E{ep} clip {n}",
-            None, True, LINKEDIN_HOSTS),
     SubSpec("yt-h", "Schedule horizontal YouTube video for E{ep} clip {n}", None, True, YOUTUBE_HOSTS),
     SubSpec("yt-v", "Schedule vertical YouTube video for E{ep} clip {n} (Short if 3 min or under)",
             None, True, YOUTUBE_HOSTS),
+    SubSpec("x-v", "Schedule vertical X post for E{ep} clip {n}", None, True, X_HOSTS),
+    SubSpec("ig-v", "Schedule vertical Instagram Reel for E{ep} clip {n}", None, True, INSTAGRAM_HOSTS),
+    SubSpec("fb-v", "Schedule vertical Facebook Reel for E{ep} clip {n}", None, True, FACEBOOK_HOSTS),
     SubSpec("verify", "Verify every post URL is recorded on its subtask", None, False, (), verify=True),
 )
+
+# Required by verify only when the subtask exists: clips tracked before these were added have none (and apply adds
+# none under an approved parent), and a clip over a platform's limit gets none from clip_manifest.
+OPTIONAL_IF_ABSENT = ("x-v", "ig-v", "fb-v")
 
 HUMAN = "HUMAN"
 MAGGIE = "Maggie or automation"
@@ -626,20 +635,25 @@ def _norm(text: str) -> str:
 
 
 def _body(notes: str) -> str:
-    """The part of the notes apply owns: no URL lines, no Evidence lines, no manifest block."""
-    stripped = MANIFEST_RE.sub("", notes or "")
+    """The part of the notes apply owns: no URL lines, no Evidence lines, no manifest or posting block."""
+    stripped = MANIFEST_RE.sub("", POSTING_RE.sub("", notes or ""))
     return _norm("\n".join(ln for ln in stripped.splitlines()
                            if not URL_LINE_RE.match(ln) and not EVIDENCE_LINE_RE.match(ln)))
 
 
 def _with_kept(new_body: str, old_notes: str) -> str:
-    """New body plus what apply must not drop: exactly one manifest block (verbatim) and URL lines.
-    More than one manifest block is refused rather than guessed at."""
+    """New body plus what apply must not drop: exactly one manifest block and every POSTING INFO block (verbatim),
+    and URL and Evidence lines. A second manifest block or a half posting block is refused rather than guessed at."""
     raw = old_notes or ""
     if raw.count("<sib-manifest") > 1:
         raise TrackingError("the task notes hold more than one <sib-manifest> block; refusing to rewrite them")
-    blocks = MANIFEST_RE.findall(raw)
-    kept = blocks + [f"URL: {u}" for u in recorded_urls(raw)] + EVIDENCE_LINE_RE.findall(raw)
+    posting = [b.rstrip() for b in POSTING_RE.findall(raw)]
+    outside = POSTING_RE.sub("", raw)    # lines inside a block are kept with the block, not twice
+    if "=== POSTING INFO" in outside or "=== END POSTING INFO" in outside:
+        raise TrackingError("the task notes hold a POSTING INFO block without both its start and end lines; "
+                            "fix it in Asana before rewriting them")
+    kept = (MANIFEST_RE.findall(outside) + posting + [f"URL: {u}" for u in recorded_urls(outside)]
+            + EVIDENCE_LINE_RE.findall(outside))
     return "\n".join([new_body, *kept]) if kept else new_body
 
 
@@ -963,7 +977,8 @@ def verify_problems(remote: Remote, parent_key: str) -> list[str]:
         key = f"{parent_key}/{s.slug}"
         child = remote.by_key.get(key)
         if child is None:
-            problems.append(f"{key}: subtask missing (run apply)")
+            if s.slug not in OPTIONAL_IF_ABSENT:
+                problems.append(f"{key}: subtask missing (run apply)")
             continue
         if not child.completed:
             problems.append(f"{key}: not complete")
@@ -987,6 +1002,9 @@ def verify_parent(client: Optional[AsanaClient], remote: Remote, parent_key: str
         raise TrackingError(f"{parent_key} is NOT verified; no change made:\n  - " + "\n  - ".join(problems))
     parent = remote.by_key[parent_key]
     verify_task = remote.by_key[f"{parent_key}/verify"]
+    absent = [s.slug for s in templates_for_parent(parent_key) or ()
+              if s.slug in OPTIONAL_IF_ABSENT and f"{parent_key}/{s.slug}" not in remote.by_key]
+    note = [f"{parent_key}: no subtask, not checked: {', '.join(absent)}"] if absent else []
     steps: list[str] = []
     if not verify_task.completed:
         steps.append("complete the verify subtask")
@@ -997,9 +1015,9 @@ def verify_parent(client: Optional[AsanaClient], remote: Remote, parent_key: str
     elif parent.section_gid != remote.sections["Posted"]:
         steps.append("move the parent to section Posted")
     if not steps:
-        return [f"{parent_key}: already verified; nothing to do"]
+        return [f"{parent_key}: already verified; nothing to do", *note]
     if not apply:
-        return [f"{parent_key}: DRY RUN would {', '.join(steps)}; re-run with --apply"]
+        return [f"{parent_key}: DRY RUN would {', '.join(steps)}; re-run with --apply", *note]
     assert client is not None
     out = []
     if not verify_task.completed:
@@ -1012,7 +1030,7 @@ def verify_parent(client: Optional[AsanaClient], remote: Remote, parent_key: str
         client.post(f"/sections/{remote.sections['Posted']}/addTask", {"task": parent.gid},
                     op="move_to_section", key=parent_key)
         out.append("moved the parent to Posted")
-    return [f"{parent_key}: verified; " + ", ".join(out)]
+    return [f"{parent_key}: verified; " + ", ".join(out), *note]
 
 
 # ---- rendering --------------------------------------------------------------
@@ -1260,3 +1278,51 @@ def _render_status(out: TextIO, remote: Remote) -> None:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ---- due-date moves for clip tasks (top-up) -----------------------------------------------------
+
+@dataclass(frozen=True)
+class DueMove:
+    key: str
+    name: str
+    old: Optional[datetime]
+    new: datetime
+    action: Optional[Action]   # None: nothing to do
+    reason: str                # why nothing is done; "" when the task moves
+
+
+def clip_keys_for(ep: int, n: int) -> list[str]:
+    """The clip task key and its subtask keys (the ones the tracking plan creates)."""
+    key = clip_parent_key(ep, n)
+    return [key] + [f"{key}/{s.slug}" for s in CLIP_SUBTASKS]
+
+
+def plan_due_moves(remote: Remote, new_due: dict[str, datetime]) -> list[DueMove]:
+    """Due-date moves for clip tasks this tool created: keys ep<N>/clip<n> and their subtasks only. A task in
+    Scheduled or Posted, or completed, is never moved (the owner approved it, or it is done). A key with no task is
+    reported, never created: creating tasks is the tracking plan's job."""
+    gid_to_name = {gid: name for name, gid in remote.sections.items()}
+    out: list[DueMove] = []
+    for key, due in sorted(new_due.items()):
+        if not CLIP_KEY_RE.fullmatch(key):
+            raise TrackingError(f"{key!r} is not a clip task key (ep<N>/clip<n>[/<subtask>])")
+        existing = remote.by_key.get(key)
+        if existing is None:
+            out.append(DueMove(key, "", None, due, None, "no task in Asana for this key"))
+            continue
+        frozen = frozen_reason(existing, gid_to_name)
+        if frozen:
+            out.append(DueMove(key, existing.name, existing.due, due, None, f"not moved ({frozen})"))
+            continue
+        if existing.due == due:
+            out.append(DueMove(key, existing.name, existing.due, due, None, "already due then"))
+            continue
+        kind = "parent" if "/" not in key.split("/clip", 1)[1] else "subtask"
+        action = Action("update", Task(key=key, name=existing.name, notes="", due=due), kind, gid=existing.gid,
+                        changes={"due_at": to_wire(due)})
+        out.append(DueMove(key, existing.name, existing.due, due, action, ""))
+    return out
+
+
+CLIP_KEY_RE = re.compile(r"ep\d+/clip\d+(?:/[a-z0-9-]+)?")

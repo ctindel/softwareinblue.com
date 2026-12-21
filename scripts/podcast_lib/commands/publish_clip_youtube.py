@@ -83,14 +83,12 @@ def run(
     digest = bp.approval_digest(planned, {v: ref})
     typer.echo(f"  shared by gws account {drive_share.share_account()}; confirmation digest {digest}")
     if not post:
-        try:
-            bp.dry_preview(planned, CHANNELS)
-        except bp.PublishRefused as e:
-            typer.echo(f"refused: {e}", err=True)
-            raise typer.Exit(2)
-        bp.print_payloads(planned)
+        refusals = bp.dry_preview(planned)
+        bp.print_payloads([p for p in planned if p.channel is not None])
+        for r in refusals:
+            typer.echo(f"refused: {r}", err=True)
         typer.echo("dry run: nothing uploaded, shared or scheduled. Add --post to do it.")
-        raise typer.Exit(0)
+        raise typer.Exit(2 if refusals else 0)
     bp.print_payloads(planned)
 
     shared: list[str] = []  # the URL made public so far: reported if the run stops after sharing

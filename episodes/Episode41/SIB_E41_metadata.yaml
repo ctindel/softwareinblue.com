@@ -28,3 +28,165 @@ episode:
   - heading: D. K. Harrell Talkin Heavy Spotify
     urls:
     - https://open.spotify.com/album/3B613bVZ4d0OVnJwRykrIo?si=77vGfvnkThy0d44ifK32Gg
+  guest:
+    slug: niellevonius
+    full_name: Niel Levonius
+    short_title: VP of Marketing at Illumy
+    company: Illumy
+clips:
+- number: 1
+  timestamp_start: 00:09:49
+  timestamp_end: 00:11:41
+  quote_starts_with: You're now a big time first-call trumpet player
+  quote_ends_with: I have the luxury and experience of having played with them for 15 years
+  description: Niel discusses the high pressure situation of getting called in to sight-read in concert with professional groups like the Temptations, the Four Tops, Seal, Garth Brooks and many others.
+  overlay_text: You're usually playing with no rehearsal
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 2
+  timestamp_start: 00:13:39
+  timestamp_end: 00:15:43
+  quote_starts_with: You created a run a group in San Francisco called the Local Edition Jazz Orchestra
+  quote_ends_with: I took over on tuesday nights and renamed it to the Local Edition Jazz Orchestra
+  description: Niel discusses why he created the SF Bay Area super group called the Local Edition Jazz Orchestra to play on Tuesday nights so that these high level musicians could play what they want to play when they aren't gigging on the weekend
+  overlay_text: We get to play what we want to play
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 3
+  timestamp_start: 00:15:43
+  timestamp_end: 00:17:00
+  quote_starts_with: Why did you name the band after the venue
+  quote_ends_with: I haven't worked there for 4 or 5 years now
+  description: Niel discusses paying $2,000,000 to acquire zoom.com before the IPO why he bought all the domain names for "Local Edition Jazz Orchestra" because he thought it was a great name for a band even if the venue ended up closing.
+  overlay_text: It was two million dollars
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 4
+  timestamp_start: 00:18:15
+  timestamp_end: 00:23:13
+  quote_starts_with: Most people wouldn't know this unless they're really deep in the world of brass music
+  quote_ends_with: Hey Wayne here's a Monette version of your signature mouthpiece
+  description: Niel discusses the process of commissioning his Monette trumpet after a 3-year wait period, 1 year to find the right mouthpiece and multiple trips to Portland to play test other trumpets for feedback.
+  overlay_text: I was on the wait list for three years
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 5
+  timestamp_start: 00:23:41
+  timestamp_end: 00:27:07
+  quote_starts_with: Now you had recently produced
+  quote_ends_with: The soundstage at Skywalker is awesome
+  description: Niel discusses how Long Meadow Ranch Jazz Orchestra came to record a Jazz Mass sung in Latin at Skywalker Studios with top musicians like Wayne Bergeron, Kurt Elling, and Tierney Sutton.
+  overlay_text: Skywalker was designed to be a modern Abbey Road
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 6
+  timestamp_start: 00:27:07
+  timestamp_end: 00:30:00
+  quote_starts_with: How long were you recording?
+  quote_ends_with: because they didn't have a negative covid test on them
+  description: Niel discusses Covid affected the recording process including a trumpet player sneaking into Skywalker Studios in the trunk of someone's car
+  overlay_text: They snuck him in through the gate
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 7
+  timestamp_start: 00:30:32
+  timestamp_end: 00:33:39
+  quote_starts_with: Let's talk about your time at Zoom
+  quote_ends_with: the audio or video quality that zoom had
+  description: Niel discusses how he knew that Zoom was going to hit big when he joined because of their video-first mentality and how easy it was for people to use.
+  overlay_text: It was obvious it was going to be a success
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 8
+  timestamp_start: 00:34:39
+  timestamp_end: 00:36:32
+  quote_starts_with: Now when the lockdowns started
+  quote_ends_with: they were perfectly positioned to do what Zoom did and they just didn't do it
+  description: Niel discusses how the freemium model at Zoom positioned them to be the first choice for people during the pandemic, how Skype dropped the ball and is now being turned off completely by Microsoft.
+  overlay_text: Zoom had a freemium model
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 9
+  timestamp_start: 00:36:35
+  timestamp_end: 00:38:01
+  quote_starts_with: I was the first Go To Market hire for Zoom phone
+  quote_ends_with: you're gonna schedule a meeting and meet with Zoom or some other video platform
+  description: Niel discusses how he built out the product pricing and messaging for the Zoom Phone product's first launch and why businesses realize they don't need to buy a separate phone system but still want to give their customer's a business phone number.
+  overlay_text: Over a million users in our first 18 months
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 10
+  timestamp_start: 00:38:59
+  timestamp_end: 00:40:13
+  quote_starts_with: I remember when the lockdowns started you started a facebook group
+  quote_ends_with: a lot o fthose features came from that facebook group
+  description: Niel discusses why he started a Facebook group for Zoom Musicians and how it was helpful to do user research
+  overlay_text: Tech support for a thousand of my closest friends
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 11
+  timestamp_start: 00:41:47
+  timestamp_end: 00:42:23
+  quote_starts_with: You mentioned that you guys spent $2,000,000 to buy zoom.com
+  quote_ends_with: and we made it happen" then 42:35 "does .com not matter as much anymore" up through 42:54 "most people were still used to just .com
+  description: Niel discusses the $2,000,000 purchase of the zoom.com domain name and whether the .com domain name matters as much anymore
+  overlay_text: It took a while to convince Eric
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 12
+  timestamp_start: 00:43:54
+  timestamp_end: 00:45:51
+  quote_starts_with: Illumy is a communications platform
+  quote_ends_with: other IMAP services or POP3 etc
+  description: Niel discusses the vision of unifying email and instant messaging at his new startup Illumy
+  overlay_text: Bring email into the threaded messaging world
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 13
+  timestamp_start: 00:47:46
+  timestamp_end: 00:49:11
+  quote_starts_with: Are you guys incorporating calendaring somehow?
+  quote_ends_with: that's a great example
+  description: Niel discusses that it's harder to get people to change calendaring platforms but that Illumy does want to be the everything-in-one app eventually, much like WeChat in China.
+  overlay_text: How do we become a super app
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''

@@ -53,3 +53,23 @@ def test_a_scheduled_payload_always_carries_a_due_time():
     a post without it would be queued or published, never scheduled for the chosen time."""
     built = bc.build_create_args(channel_id=CHANNEL, text="x", due_at=DUE)
     assert built["mode"] == "customScheduled" and built["dueAt"] == DUE
+
+
+def test_an_x_video_post_validates():
+    """Account b's X channel: a video clip, no per-service metadata."""
+    from tests.buffer_fakes import CH_X
+    _check(bc.build_create_args(channel_id=CH_X, text="clip", due_at=DUE, assets=bc.linkedin_video_assets(URL)))
+
+
+def test_an_instagram_reel_with_its_metadata_validates():
+    """Instagram needs metadata.instagram with type and shouldShareToFeed (the schema's required pair)."""
+    from tests.buffer_fakes import CH_IG
+    meta = {"instagram": {"type": "reel", "shouldShareToFeed": True}}
+    _check(bc.build_create_args(channel_id=CH_IG, text="clip", due_at=DUE, metadata=meta,
+                                assets=bc.linkedin_video_assets(URL)))
+
+
+def test_a_facebook_reel_with_its_metadata_validates():
+    meta = {"facebook": {"type": "reel"}}
+    _check(bc.build_create_args(channel_id=CHANNEL, text="clip", due_at=DUE, metadata=meta,
+                                assets=bc.linkedin_video_assets(URL)))
