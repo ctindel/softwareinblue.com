@@ -130,7 +130,9 @@ _PIECE = re.compile(r"[A-Za-z0-9]{16,}")   # a name or link part is split at _ -
 
 
 def _mixed(piece: str) -> bool:
-    return bool(re.search(r"\d", piece) and re.search(r"[a-z]", piece) and re.search(r"[A-Z]", piece))
+    """Both cases and a digit inside the piece (letter, digit, letter): how a random id looks. A digit at the end of a
+    word (Clip1, Final2) is how files are numbered, and does not count."""
+    return bool(re.search(r"[a-z]", piece) and re.search(r"[A-Z]", piece) and re.search(r"[A-Za-z]\d+[A-Za-z]", piece))
 
 
 def _scan_private(text: str, where: str, *, piecewise: bool = False) -> None:
