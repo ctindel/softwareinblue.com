@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import email.utils
 import json
+import math
 import re
 import os
 import random
@@ -26,14 +27,23 @@ from typing import Any, Callable, Iterable, Optional
 
 import httpx
 
-from scripts.podcast_lib import clip_llm
+from scripts.podcast_lib import clip_llm, platform_limits
 from scripts.podcast_lib.release.redact import redact
 from scripts.podcast_lib.release.timeutil import SHOW_ZONE, parse_publish_time
 from scripts.podcast_lib.secrets_env import read_env_file
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ENV_PATH = REPO_ROOT / "scripts" / "podcast_lib" / ".env"
-KEY_NAME = "BUFFER_API_KEY"
+# Two Buffer accounts. Each account's key names, in the order they are read. Account a's legacy name is a fallback
+# only (kept for whatever still reads BUFFER_API_KEY, e.g. the Hermes deployment's own .env); new setups use the
+# first name. Account b is the softwareinblue.com login (X and Instagram).
+LEGACY_KEY_NAME = "BUFFER_API_KEY"
+ACCOUNT_KEYS: dict[str, tuple[str, ...]] = {
+    "a": ("CHAD_TINDEL_NET_BUFFER_API_KEY", LEGACY_KEY_NAME),
+    "b": ("CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY",),
+}
+ACCOUNTS = tuple(ACCOUNT_KEYS)
+KEY_NAMES = frozenset(name for names in ACCOUNT_KEYS.values() for name in names)
 PROFILE_ENV = "SIB_BUFFER_LINKEDIN_PROFILE"
 DEFAULT_PROFILE_NAME = "ctindel"  # the personal LinkedIn profile's name in Buffer (exact match)
 MCP_URL = "https://mcp.buffer.com/mcp"
@@ -49,7 +59,7 @@ WRITE_TIMEOUT_S = 120.0   # create_post can be slow to answer; a timeout here is
 DEFAULT_CATEGORY_ID = "22"  # YouTube "People & Blogs"
 YOUTUBE_TITLE_MAX = 100     # UTF-16 units
 YOUTUBE_DESCRIPTION_MAX = 5000
-LINKEDIN_TEXT_MAX = 3000
+LINKEDIN_TEXT_MAX = platform_limits.LINKEDIN_TEXT_MAX  # one number for the skip and the backstop
 DEDUP_WINDOW = timedelta(minutes=2)
 MAX_PAGES = 10
 
@@ -85,19 +95,30 @@ class OutcomeUnknown(BufferError):
     Look with list_posts before trying again."""
 
 
-def load_key(env_path: Optional[Path] = None) -> str:
-    """BUFFER_API_KEY from the process environment (an explicit export), else from the .env file. Never printed.
-    The path is read at call time, so a test that patches ENV_PATH is honoured."""
+def key_names(account: str) -> tuple[str, ...]:
+    if account not in ACCOUNT_KEYS:
+        raise BufferError(f"unknown Buffer account {account!r}; use one of {', '.join(ACCOUNTS)}")
+    return ACCOUNT_KEYS[account]
+
+
+def load_key(env_path: Optional[Path] = None, account: str = "a") -> str:
+    """The account's key: for each of the account's names in order, the process environment (an explicit export), then
+    the .env file. Never printed. The first name that has a value wins, wherever it is set. The path is read at call time, so a test that patches
+    ENV_PATH is honoured."""
+    names = key_names(account)
     env_path = ENV_PATH if env_path is None else env_path
-    value = os.environ.get(KEY_NAME, "").strip()
-    if not value:
-        try:
-            value = (read_env_file(env_path).get(KEY_NAME) or "").strip()
-        except OSError as e:
-            raise BufferError(f"{env_path.name} is unsafe to read ({e}); it must be a 0600 file you own") from None
-    if not value:
-        raise BufferError(f"{KEY_NAME} is not set in scripts/podcast_lib/.env")
-    return value
+    unsafe: Optional[OSError] = None
+    try:
+        from_file = read_env_file(env_path)
+    except OSError as e:
+        from_file, unsafe = {}, e
+    for name in names:  # test_buffer_accounts.py and test_review_round_p44.py::test_c5_*: name order, then place
+        value = os.environ.get(name, "").strip() or (from_file.get(name) or "").strip()
+        if value:
+            return value
+    if unsafe is not None:
+        raise BufferError(f"{env_path.name} is unsafe to read ({unsafe}); it must be a 0600 file you own") from None
+    raise BufferError(f"{' or '.join(names)} is not set in scripts/podcast_lib/.env (Buffer account {account})")
 
 
 def _scrub(text: str, key: Optional[str]) -> str:
@@ -133,9 +154,11 @@ def retry_after_seconds(value: Optional[str], now: Optional[datetime] = None) ->
     if not value:
         return 0
     try:
-        return max(0, int(float(value)))
+        seconds = float(value)
     except ValueError:
         pass
+    else:
+        return max(0, int(seconds)) if math.isfinite(seconds) else 0  # "inf" and "nan" are unknown, not a crash
     try:
         when = email.utils.parsedate_to_datetime(value)
     except (TypeError, ValueError, IndexError):
@@ -250,6 +273,17 @@ class BufferClient:
         raise AssertionError("unreachable")  # pragma: no cover
 
     def _unwrap(self, tool: str, msg: Any, *, write: bool = False) -> Any:
+        """The tool's payload. A shape we do not read is an OutcomeUnknown on a write (it may have been created) and a
+        BufferError on a read; never a bare AttributeError or TypeError."""
+        try:
+            return self._unwrap_answer(tool, msg, write=write)
+        except (AttributeError, TypeError, KeyError, IndexError) as e:
+            if write:
+                raise OutcomeUnknown(f"{tool}: Buffer's answer has a shape this client does not read; the post may or "
+                                     "may not exist. Check list_posts before trying again") from e
+            raise BufferError(f"{tool}: Buffer's answer has a shape this client does not read") from e
+
+    def _unwrap_answer(self, tool: str, msg: Any, *, write: bool = False) -> Any:
         result = (msg or {}).get("result") if isinstance(msg, dict) else None
         if result is None:
             if write:
@@ -308,7 +342,12 @@ class BufferClient:
             if after:
                 args["after"] = after
             page = self.call("list_posts", args)
-            posts.extend(e["node"] for e in page.get("edges", []))
+            if not isinstance(page, dict) or not isinstance(page.get("edges", []), list):
+                raise BufferError("list_posts: Buffer's answer has a shape this client does not read")
+            try:
+                posts.extend(e["node"] for e in page.get("edges", []))
+            except (TypeError, KeyError) as e:
+                raise BufferError("list_posts: Buffer's answer has a shape this client does not read") from e
             info = page.get("pageInfo") or {}
             if not info.get("hasNextPage"):
                 return posts
@@ -430,7 +469,8 @@ def validate_public_text(text: str, *, field: str, handles: Iterable[str] = (), 
             # Whole tokens only: "softwareinblue.com" inside "x.softwareinblue.com.evil.io" is not the show's link.
             scan = re.sub(rf"(?<![\w.-]){re.escape(link)}(?![\w.-])", " ", scan, flags=re.IGNORECASE)
         problems += clip_llm._url_errors(field, scan, handles)
-        problems += clip_llm._handle_errors(field, text, handles)
+        # Handles are checked outside the allowed links: a footer link such as tiktok.com/@softwareinblue is a link.
+        problems += clip_llm._handle_errors(field, scan, handles)
         if limit is not None and utf16_len(text) > limit:
             problems.append(f"{field} is {utf16_len(text)} UTF-16 units; the limit is {limit}")
     if problems:
@@ -482,6 +522,8 @@ class ChannelSpec:
     service: str
     type_: Optional[str]
     matches: Callable[[Channel], bool]
+    account: str = "a"
+    required: bool = True  # an optional channel that is not connected is reported as such, never an error
 
 
 def linkedin_profile_name() -> str:
@@ -501,21 +543,53 @@ CHANNEL_SPECS: tuple[ChannelSpec, ...] = (
     ChannelSpec("youtube", "YouTube channel softwareinblue", "youtube", None, _named("softwareinblue")),
     ChannelSpec("linkedin_page", "LinkedIn page softwareinblue", "linkedin", "page", _named("softwareinblue")),
     ChannelSpec("linkedin_profile", "LinkedIn profile", "linkedin", "profile", _exact_name(linkedin_profile_name)),
+    # Account b. Live listing 2026-12-10: instagram (business) and twitter (profile), both named softwareinblue.
+    ChannelSpec("x", "X profile softwareinblue", "twitter", None, _named("softwareinblue"), account="b"),
+    ChannelSpec("instagram", "Instagram softwareinblue", "instagram", None, _named("softwareinblue"), account="b"),
+    # Not connected yet (the Facebook page is added to account b later): missing is reported, not an error. Matched by
+    # name like the others: a page that is not the show's is not picked (it is reported as not connected).
+    ChannelSpec("facebook", "Facebook page", "facebook", "page", _named("softwareinblue"), account="b",
+                required=False),
 )
+CHANNEL_KEYS: tuple[str, ...] = tuple(s.key for s in CHANNEL_SPECS)
+
+
+def account_of(channel_key: str) -> str:
+    """The Buffer account a channel belongs to. Unknown channel is an error, never a default."""
+    for spec in CHANNEL_SPECS:
+        if spec.key == channel_key:
+            return spec.account
+    raise BufferError(f"unknown channel {channel_key!r}")
+
+
+def record_key(channel_key: str, variant: str) -> str:
+    """The ledger key of one clip post under clips[].links.buffer. Account a keeps the names recorded before the
+    second account existed (linkedin_page_V); account b is prefixed (b_x_V), so the same channel key can never
+    collide across accounts."""
+    account = account_of(channel_key)
+    prefix = "" if account == "a" else f"{account}_"
+    return f"{prefix}{channel_key}_{variant}"
 
 
 def resolve_org(client: BufferClient) -> tuple[str, dict[str, Any]]:
-    """The one organization on the account, with its plan limits. Two organizations is refused as ambiguous."""
+    """The one organization on the account, with its plan limits. Two organizations is refused as ambiguous.
+    The id field is `organizationId` on account b's live answer and `id` in the fakes: both are read."""
     acct = client.get_account()
     orgs = acct.get("organizations") or []
     if len(orgs) != 1:
         raise ChannelError(f"expected exactly one Buffer organization, found {len(orgs)}")
-    return orgs[0]["id"], orgs[0]
+    org = orgs[0]
+    org_id = org.get("organizationId") or org.get("id")
+    if not org_id:
+        raise ChannelError("the Buffer organization has no id in the account answer")
+    return org_id, org
 
 
 def resolve_channels(client: BufferClient, org_id: str,
                      keys: Optional[tuple[str, ...]] = None) -> dict[str, Channel]:
-    """Match each wanted channel by service, type and name. Missing or ambiguous is an error naming the channel."""
+    """Match each wanted channel by service, type and name. A missing required channel or an ambiguous match is an
+    error naming the channel. A missing optional channel is left out of the result: the caller reports it as
+    not connected (see not_connected)."""
     channels = client.list_channels(org_id)
     out: dict[str, Channel] = {}
     for spec in CHANNEL_SPECS:
@@ -524,6 +598,8 @@ def resolve_channels(client: BufferClient, org_id: str,
         found = [c for c in channels if c.service == spec.service
                  and (spec.type_ is None or c.type == spec.type_) and spec.matches(c)]
         if not found:
+            if not spec.required:
+                continue
             hint = f" (exact name {linkedin_profile_name()!r})" if spec.key == "linkedin_profile" else ""
             raise ChannelError(f"{spec.label}{hint} is not connected in Buffer (service {spec.service}); connect it "
                                "at publish.buffer.com and try again")
@@ -567,18 +643,27 @@ def check_capacity(client: BufferClient, org_id: str, org: dict[str, Any], new_p
     return cap
 
 
-def check_not_duplicate(client: BufferClient, org_id: str, *, channel_id: str, text: str, due_at: str,
-                        media: str = "", strict: bool = False) -> None:
-    """Refuse when Buffer already holds the post (any status, any age). `strict` is for a rerun after a run that
-    may have created the post: then media is ignored, because Buffer may have rewritten the URL, and only the
-    channel, text and time decide (zero matches, or refuse)."""
+def existing_post(client: BufferClient, org_id: str, *, channel_id: str, text: str, due_at: str,
+                  media: str = "", strict: bool = False) -> Optional[dict[str, Any]]:
+    """The node Buffer already holds for this post (any status, any age), or None. `strict` is for a rerun after a run
+    that may have created the post: then media is ignored, because Buffer may have rewritten the URL, and only the
+    channel, text and time decide."""
     due = _as_utc(due_at)
     recent = client.list_posts(org_id, channel_ids=[channel_id], due_at=(due - DEDUP_WINDOW, due + DEDUP_WINDOW))
     for node in recent:
         hit = (_same_text_and_time(node, channel_id=channel_id, text=text, due_at=due_at) if strict
                else same_post(node, channel_id=channel_id, text=text, due_at=due_at, media=media))
         if hit:
-            raise DuplicatePost(f"a post with the same channel, text and time already exists "
-                                f"(id {node.get('id')}, status {node.get('status')}); not creating another")
+            return node
+    return None
+
+
+def check_not_duplicate(client: BufferClient, org_id: str, *, channel_id: str, text: str, due_at: str,
+                        media: str = "", strict: bool = False) -> None:
+    """Refuse when Buffer already holds the post (see existing_post)."""
+    node = existing_post(client, org_id, channel_id=channel_id, text=text, due_at=due_at, media=media, strict=strict)
+    if node is not None:
+        raise DuplicatePost(f"a post with the same channel, text and time already exists "
+                            f"(id {node.get('id')}, status {node.get('status')}); not creating another")
 
 

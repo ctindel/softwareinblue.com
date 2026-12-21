@@ -84,12 +84,12 @@ The user approves a clip by moving its parent task from Needs approval to Schedu
 ## Rules
 
 1. **Clip posts** are Mon and Wed from `--start`, skipping `--skip-from`..`--skip-to` inclusive. The VA sheet's posting dates are ignored; they are rescheduled.
-2. **One parent per clip** ("Post Episode 42 clip 11"), due Eastern, created in Needs approval. Its notes carry the marker, the clip description and the exact post text from the VA sheet (column I). Subtasks: make the H and V files world-readable in Drive; four LinkedIn posts (company page and personal profile, horizontal and vertical); two YouTube items (horizontal video, and vertical video, which is a Short only if 3 minutes or under); and a final verify subtask.
+2. **One parent per clip** ("Post Episode 42 clip 11"), due Eastern, created in Needs approval. Its notes carry the marker, the clip description and the exact post text from the VA sheet (column I). Subtasks: make the H and V files world-readable in Drive; two LinkedIn company page posts (horizontal and vertical; never the personal profile); two YouTube items (horizontal video, and vertical video, which is a Short only if 3 minutes or under); one vertical post each on X, Instagram and Facebook; and a final verify subtask. `verify` requires the X, Instagram and Facebook subtasks only when they exist (and prints which are absent); leftover personal-profile subtasks are ignored.
 3. **Full-episode release task** ("Release Episode 46 | Jenny White"), in Episodes. Its 11 subtasks are the release order below, numbered in their names. Each subtask's notes hold the marker, `Done when:`, `Who:` (HUMAN, or Maggie or automation) and, where it applies, `Requires complete first:` with the keys that gate it. Parent notes give the Spotify publish time and, when set, the YouTube publish time. A release task made with the older template keeps its extra engine-step subtasks (transcribe, clips, social-drafts, thumbnails, youtube-publish, site-images, live-page, sync-assets): `apply` adds the missing subtasks (unless the parent is frozen) and never touches the old ones, and `verify` does not require them.
 4. **Identity** is the marker `[sib-key: <key>]` on the **first line** of the notes. Asana's search API is not used (free plan). `apply` lists the project and each parent's subtasks, then matches markers. Two tasks with one marker stop the run.
 5. **Frozen tasks.** `apply` never modifies a parent that is in Scheduled or Posted, or that is completed, and never modifies its subtasks. Those rows print as "approved or completed (not touched)". It also never creates a subtask under such a parent. A completed subtask is never modified either.
 6. **Checkpoint.** On a run that creates a parent, apply GETs that parent and its first subtask after creation and prints the evidence. It stops on any mismatch: section, due instant, marker, parent link, or a completed parent. It runs only for a parent created in this run.
-7. **Notes.** Apply keeps every `URL:` line and exactly one `<sib-manifest v1>` block that the Mac wrote. Two manifest blocks are refused. Comparisons normalize trailing whitespace and line endings, so Asana's round trip is not a change.
+7. **Notes.** Apply keeps every `URL:` line, every block from `=== POSTING INFO` to `=== END POSTING INFO ===` (a half block is refused) and exactly one `<sib-manifest v1>` block that the Mac wrote. Two manifest blocks are refused. Comparisons normalize trailing whitespace and line endings, so Asana's round trip is not a change.
 8. **Sheet text is checked.** A VA cell containing `<sib-manifest`, `</sib-manifest>`, a line starting `URL:`, or a line starting `[sib-key:` is refused. It is never copied into Asana.
 9. **Times.** A local wall time that does not exist (spring-forward gap) or happens twice (fall-back overlap) in America/New_York is refused. Asana timestamps must be ISO 8601 with Z or an offset; digits-only strings are refused.
 10. **Stale inputs are refused.** `--start` and every computed clip date must be today or later.
@@ -112,3 +112,15 @@ Every write attempt and its result is appended to `~/.config/sib-asana/writes.js
 - 0: success, or a dry run.
 - 1: refused, a checkpoint mismatch, or an Asana error. Messages go to stderr, except verify, which prints to stdout.
 - 2: a usage error, such as a missing required schedule flag.
+
+## Clip tasks from the clip manifest
+
+Finished clips also get their tasks from `python3 -m scripts.podcast_lib.clip_manifest reconcile [--apply]` (skill `sib-clip-manifest`): same keys and subtasks, create only, no VA sheet. Do not then run `apply` from the sheet over the same clips: it would rewrite the notes of tasks still in Needs approval.
+
+## Clip due dates moved by the top-up
+
+`top-up-clip-socials` moves due dates through `asana_tracking.plan_due_moves` and `execute`, for clip tasks only (`ep<N>/clip<n>` and `ep<N>/clip<n>/<subtask>`). Rules, each enforced in code:
+- A task in Scheduled or Posted, or completed, is never moved. Those are approved or done: changing their date is the owner's call.
+- A key with no task in Asana is reported, never created. Creating clip tasks stays the tracking plan's job.
+- The top-up never sets `completed`. A clip task closes only through the existing `record-url` / `complete-step` path, and only once a person has confirmed the post is published with its link. Nothing in the top-up checks Buffer's `sent` status; that check is still manual.
+- Dry run shows old -> new for every move; `--post` applies them after the Buffer posts.

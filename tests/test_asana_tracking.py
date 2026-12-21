@@ -180,13 +180,13 @@ def test_clip_task_names_and_subtask_list_have_no_tiktok_and_no_mov(episodes):
     task = at.clip_task(42, 11, chosen[11], date(2026, 12, 14), "07:00")
     assert task.name == "Post Episode 42 clip 11"
     names = [c.name for c in task.children]
-    assert len(names) == 8
+    assert len(names) == 9
     assert names[0] == ("Make SIB_E42_clip11H and clip11V world-readable "
                         "(files already in Drive Software_in_Blue/Episode42)")
     assert names[-1] == "Verify every post URL is recorded on its subtask"
     joined = "\n".join(names)
     assert "TikTok" not in joined and ".mov" not in joined and "Upload" not in joined
-    assert len({c.key for c in task.children}) == 8
+    assert len({c.key for c in task.children}) == 9
 
 
 def test_clip_notes_carry_the_exact_post_text_and_the_marker(episodes):
@@ -351,14 +351,14 @@ def test_apply_without_flag_is_a_dry_run(fake, episodes, tmp_path):
 def test_apply_creates_everything_then_second_apply_creates_nothing(fake, episodes, tmp_path):
     code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
     assert code == 0, out
-    assert "created 102" in out  # 11 parents + 91 subtasks (80 clip + 11 release)
+    assert "created 112" in out  # 11 parents + 101 subtasks (90 clip + 11 release)
     assert len(fake.sections) == 4
     parents = [t for t in fake.tasks.values() if t["parent"] is None]
     assert len(parents) == 11
     code2, out2, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
     assert code2 == 0
     assert "created 0" in out2 and "updated 0" in out2
-    assert len(fake.tasks) == 11 + 10 * 8 + 11
+    assert len(fake.tasks) == 11 + 10 * 9 + 11
 
 
 def test_apply_never_completes_or_sends_completed(fake, episodes, tmp_path):
@@ -1089,3 +1089,93 @@ def test_verify_notes_require_every_release_step(episodes):
     assert at.RELEASE_BY_SLUG["verify"].requires == tuple(RELEASE_ORDER[:10])
     v = next(c for c in _release_children(episodes) if c.key.endswith("/verify"))
     assert "Requires complete first: " + ", ".join(f"ep46/release/{s}" for s in RELEASE_ORDER[:10]) in v.notes
+
+
+# ---- POSTING INFO blocks and clip routing (owner, 2026-12-13) ---------------
+
+POSTING = ("=== POSTING INFO (added 2026-12-13) ===\nChannel: X, file SIB_E42_clip11V.mp4\n"
+           "=== END POSTING INFO ===")
+
+
+def _task_by_key(fake: FakeAsana, key: str) -> dict:
+    return next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == key)
+
+
+def test_apply_keeps_posting_info_blocks_on_parents_and_subtasks(fake, episodes, tmp_path):
+    """The blocks are added in Asana by another agent; a rerun must not erase them."""
+    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+    for key in ("ep42/clip11", "ep42/clip11/yt-h"):
+        _task_by_key(fake, key)["notes"] += "\n\n" + POSTING
+    mark = len(fake.writes())
+    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+    assert len(fake.writes()) == mark                      # a block alone is not a difference
+    va = va_values()
+    for row in va[1:]:
+        row[8] = row[8] + " changed"                       # now the parent notes really are rewritten
+    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True, va=va)[0] == 0
+    notes = _task_by_key(fake, "ep42/clip11")["notes"]
+    assert "CLIP 11 TEXT" in notes and "changed" in notes and notes.count(POSTING) == 1
+    assert POSTING in _task_by_key(fake, "ep42/clip11/yt-h")["notes"]
+
+
+def test_a_url_line_inside_a_posting_block_is_not_duplicated(fake, episodes, tmp_path):
+    block = "=== POSTING INFO (x) ===\nURL: https://youtu.be/abc\n=== END POSTING INFO ==="
+    old = "[sib-key: ep42/clip11]\nold\n" + block
+    assert at._with_kept("new", old) == "new\n" + block
+
+
+@pytest.mark.parametrize("notes", ["=== POSTING INFO (x) ===\nno end",
+                                   "no start\n=== END POSTING INFO ==="])
+def test_a_half_posting_block_is_refused_not_dropped(notes: str):
+    with pytest.raises(at.TrackingError, match="POSTING INFO"):
+        at._with_kept("new", notes)
+
+
+def test_sheet_text_cannot_forge_a_posting_block(fake, episodes, tmp_path):
+    va = va_values()
+    va[2][8] = "=== POSTING INFO (x) ===\nhi\n=== END POSTING INFO ==="
+    code, _, err = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True, va=va)
+    assert code == 1 and fake.tasks == {}
+
+
+def test_clip_subtasks_follow_the_routing():
+    """YouTube and the LinkedIn company page take V and H; X, Instagram and Facebook take V only; the personal
+    LinkedIn profile is never a clip target."""
+    assert [s.slug for s in at.CLIP_SUBTASKS] == [
+        "drive", "li-co-h", "li-co-v", "yt-h", "yt-v", "x-v", "ig-v", "fb-v", "verify"]
+    hosts = {s.slug: s.hosts for s in at.CLIP_SUBTASKS if s.slug in ("x-v", "ig-v", "fb-v")}
+    assert hosts == {"x-v": ("x.com", "twitter.com"), "ig-v": ("instagram.com",),
+                     "fb-v": ("facebook.com", "fb.watch")}
+
+
+def test_leftover_personal_profile_subtasks_do_not_block_verify(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    parent = _task_by_key(fake, "ep42/clip11")
+    for slug in ("li-me-h", "li-me-v"):                    # created by the earlier template, left open
+        gid = fake.new_gid()
+        fake.tasks[gid] = {**_task_by_key(fake, "ep42/clip11/yt-h"), "gid": gid, "completed": False,
+                           "notes": f"[sib-key: ep42/clip11/{slug}]\nNOT A TARGET", "parent": parent["gid"]}
+    complete_clip(fake, 11)
+    for t in fake.tasks.values():
+        if "li-me" in t["notes"]:
+            t["completed"] = False
+    code, out, _ = run(["verify", "--key", "ep42/clip11", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0 and "verified" in out
+
+
+def test_a_clip_tracked_before_the_social_subtasks_can_still_be_verified_and_says_so(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    for slug in ("x-v", "ig-v", "fb-v"):
+        del fake.tasks[_task_by_key(fake, f"ep42/clip11/{slug}")["gid"]]
+    complete_clip(fake, 11)
+    code, out, _ = run(["verify", "--key", "ep42/clip11", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 0 and "no subtask, not checked: x-v, ig-v, fb-v" in out
+
+
+def test_an_open_social_subtask_blocks_verify(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    complete_clip(fake, 11)
+    sub = _task_by_key(fake, "ep42/clip11/x-v")
+    sub["completed"], sub["notes"] = False, "[sib-key: ep42/clip11/x-v]"
+    code, out, _ = run(["verify", "--key", "ep42/clip11"], fake, episodes, tmp_path)
+    assert code == 1 and "x-v" in out
