@@ -532,3 +532,22 @@ def test_a_service_whose_spec_could_not_be_evaluated_stays_untagged(monkeypatch)
     cs.tag_posts(posts, [page, other])
     assert posts[0]["_channelKey"] == "linkedin_page"
     assert "_channelKey" not in posts[1]
+
+
+def test_manifest_url_and_evidence_lines_in_existing_notes_are_kept_once_across_reruns(world, tmp_path):
+    """Why: schedule-clips copies everything outside its POSTING INFO block into the new notes, so apply must not
+    also re-append the manifest, URL and Evidence lines it keeps for other tools (a second manifest block makes
+    every later run refuse the task)."""
+    fake, _ = world
+    t = by_key(fake)["ep35/clip1"]
+    t["notes"] = (t["notes"].rstrip() + "\n<sib-manifest v1>\nfiles: a\n</sib-manifest>\n"
+                  "URL: https://youtu.be/y35\nEvidence: checked in Studio\n")
+    run(world, tmp_path, apply=True)
+    run(world, tmp_path, apply=True)
+    n = len(fake.writes())
+    run(world, tmp_path, apply=True)
+    notes = by_key(fake)["ep35/clip1"]["notes"]
+    assert len(fake.writes()) == n, "a rerun rewrote the task again"
+    assert notes.count("<sib-manifest v1>") == 1
+    assert notes.count("URL: https://youtu.be/y35") == 1 and notes.count("Evidence: checked in Studio") == 1
+    assert notes.count("=== POSTING INFO") == 1
