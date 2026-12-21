@@ -626,27 +626,29 @@ def _norm(text: str) -> str:
     return "\n".join(line.rstrip() for line in (text or "").strip().splitlines())
 
 
-def _body(notes: str, own_posting: bool = False) -> str:
-    """The part of the notes apply owns: no URL lines, no Evidence lines, no manifest or posting block.
-    own_posting: the desired notes carry their own POSTING INFO block (schedule-clips writes it), so the
-    block is part of what is compared and is not stripped."""
-    stripped = MANIFEST_RE.sub("", notes or "" if own_posting else POSTING_RE.sub("", notes or ""))
+def _body(notes: str) -> str:
+    """The part of the notes apply owns: no URL lines, no Evidence lines, no manifest or posting block."""
+    stripped = MANIFEST_RE.sub("", POSTING_RE.sub("", notes or ""))
     return _norm("\n".join(ln for ln in stripped.splitlines()
                            if not URL_LINE_RE.match(ln) and not EVIDENCE_LINE_RE.match(ln)))
 
 
-def _with_kept(new_body: str, old_notes: str, own_posting: bool = False) -> str:
-    """New body plus what apply must not drop: exactly one manifest block and every POSTING INFO block (verbatim),
-    and URL and Evidence lines. A second manifest block or a half posting block is refused rather than guessed at.
-    own_posting: new_body carries its own POSTING INFO block, so the old ones are replaced, not kept."""
-    raw = old_notes or ""
+def _refuse_malformed(raw: str) -> None:
     if raw.count("<sib-manifest") > 1:
         raise TrackingError("the task notes hold more than one <sib-manifest> block; refusing to rewrite them")
-    posting = [] if own_posting else [b.rstrip() for b in POSTING_RE.findall(raw)]
-    outside = POSTING_RE.sub("", raw)    # lines inside a block are kept with the block, not twice
+    outside = POSTING_RE.sub("", raw)
     if "=== POSTING INFO" in outside or "=== END POSTING INFO" in outside:
         raise TrackingError("the task notes hold a POSTING INFO block without both its start and end lines; "
                             "fix it in Asana before rewriting them")
+
+
+def _with_kept(new_body: str, old_notes: str) -> str:
+    """New body plus what apply must not drop: exactly one manifest block and every POSTING INFO block (verbatim),
+    and URL and Evidence lines. A second manifest block or a half posting block is refused rather than guessed at."""
+    raw = old_notes or ""
+    _refuse_malformed(raw)
+    posting = [b.rstrip() for b in POSTING_RE.findall(raw)]
+    outside = POSTING_RE.sub("", raw)    # lines inside a block are kept with the block, not twice
     kept = (MANIFEST_RE.findall(outside) + posting + [f"URL: {u}" for u in recorded_urls(outside)]
             + EVIDENCE_LINE_RE.findall(outside))
     return "\n".join([new_body, *kept]) if kept else new_body
@@ -690,9 +692,14 @@ def _diff_action(task: Task, existing: Optional[RemoteTask], kind: str,
     changes: dict[str, Any] = {}
     if existing.name != task.name:
         changes["name"] = task.name
-    own_posting = bool(POSTING_RE.search(task.notes or ""))
-    if _body(existing.notes, own_posting) != _norm(task.notes):
-        changes["notes"] = _with_kept(_norm(task.notes), existing.notes, own_posting)
+    if POSTING_RE.search(task.notes or ""):
+        # The caller (schedule-clips) writes the whole notes, its own POSTING INFO block included, and copies
+        # the text around the old block, so the manifest, URL and Evidence lines are already in task.notes.
+        if _norm(existing.notes) != _norm(task.notes):
+            _refuse_malformed(existing.notes or "")
+            changes["notes"] = _norm(task.notes)
+    elif _body(existing.notes) != _norm(task.notes):
+        changes["notes"] = _with_kept(_norm(task.notes), existing.notes)
     if existing.due != task.due:
         changes["due_at"] = to_wire(task.due) if task.due else None
     place = task.section if (kind == "parent" and existing.section_gid is None and task.section) else None
