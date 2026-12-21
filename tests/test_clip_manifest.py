@@ -759,3 +759,13 @@ def test_other_ids_in_the_same_hosts_are_still_refused(media: Path, url: str):
     spec["clips"][0]["copy"]["x"]["text"] = "see " + url
     with pytest.raises(cm.ManifestError):
         cm.build_manifest(46, spec, media, probe=probe)
+
+
+@pytest.mark.parametrize("text", ["write UC8qfPUKO_rPmtvuB4nV87rg@example.com", "id1561899125@example.org please",
+                                  "25r9ckggqIv6rGU8ca0WP2 https://drive.google.com/file/d/abc/view"])
+def test_a_public_show_id_cannot_hide_an_email_or_a_hosting_link(media: Path, text: str):
+    """Why: the exemption is for the id heuristic only; email and hosting detectors still see the original text."""
+    spec = spec_for(1)
+    spec["clips"][0]["copy"]["x"]["text"] = text
+    with pytest.raises(cm.ManifestError):
+        cm.build_manifest(46, spec, media, probe=probe)
