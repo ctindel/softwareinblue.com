@@ -752,8 +752,8 @@ def all_posts(call: Callable[[dict[str, Any]], Any], org: str, max_pages: int = 
 
 
 def fetch_buffer_posts(env: dict[str, str]) -> tuple[list[dict], list[dict]]:
-    """Every post of Buffer accounts A and B, read-only (list_posts only). buffer_client.list_posts expects a
-    different reply shape from the live server (a list [page, rateLimit]), so this pages the raw call."""
+    """Every post of Buffer accounts A and B, read-only (list_posts only). BufferClient unwraps the live
+    server's [page, rateLimit] reply; all_posts still tolerates a wrapped page."""
     from scripts.podcast_lib.buffer_client import BufferClient
     result = []
     for acct in ("A", "B"):

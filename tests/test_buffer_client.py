@@ -17,7 +17,7 @@ from scripts.podcast_lib.buffer_client import (
     BufferClient, BufferError, BufferRateLimited, BufferRefused, CapReached, ChannelError, DuplicatePost,
     OutcomeUnknown,
 )
-from tests.buffer_fakes import CH_CHAD, CH_PAGE, CH_YT, ORG_ID, TEST_KEY, FakeBuffer
+from tests.buffer_fakes import CH_CHAD, CH_PAGE, CH_YT, FAR_FUTURE, ORG_ID, TEST_KEY, FakeBuffer
 
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
 
@@ -142,7 +142,7 @@ def test_a_write_answer_with_no_result_is_outcome_unknown():
 def test_a_write_that_buffer_refuses_in_its_own_words_is_a_refusal_not_an_unknown():
     fake = FakeBuffer()
     fake.isError["create_post"] = "channel is locked"
-    with client(fake) as c, pytest.raises(BufferRefused, match="channel is locked"):
+    with client(fake) as c, pytest.raises(BufferRefused, match=r"^create_post failed: channel is locked$"):
         c.create_post({"channelId": CH_PAGE, "text": "x"})
 
 
@@ -562,3 +562,54 @@ def test_the_buffer_key_path_is_read_when_the_key_is_loaded_not_when_the_module_
     env.chmod(0o600)
     monkeypatch.setattr(bc, "ENV_PATH", env)
     assert bc.load_key() == "bfr-from-the-patched-path"
+
+
+# ---- the live server wraps every reply as [payload, rateLimit] -------------------------------------
+# Why: schedule-clips crashed in resolve_org (AttributeError on a list) because the live Buffer MCP server answers
+# get_account and list_channels as [payload, {"rateLimit": ...}]. The client must unwrap it for every caller.
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_every_typed_read_returns_the_payload_in_both_reply_shapes(wrapped):
+    fake = FakeBuffer()
+    fake.wrapped = wrapped
+    fake.posts = [{"id": "p1", "channelId": CH_YT, "text": "t", "dueAt": FAR_FUTURE, "status": "scheduled", "assets": []}]
+    with client(fake) as c:
+        acct = c.get_account()
+        channels = c.list_channels(ORG_ID)
+        posts = c.list_posts(ORG_ID)
+        org_id, org = bc.resolve_org(c)
+    assert isinstance(acct, dict) and acct["organizations"][0]["id"] == ORG_ID
+    assert [ch.id for ch in channels] == [CH_YT, CH_PAGE, CH_CHAD]
+    assert [p["id"] for p in posts] == ["p1"]
+    assert org_id == ORG_ID and org["name"] == "My Organization"
+
+
+def test_a_wrapped_reply_still_records_the_rate_limit():
+    fake = FakeBuffer()
+    fake.wrapped = True
+    with client(fake) as c:
+        c.get_account()
+        assert c.last_rate_limit == [{"remaining": 140, "resetSeconds": 800}]
+
+
+def test_a_wrapped_empty_list_is_an_empty_list_not_an_error():
+    fake = FakeBuffer()
+    fake.wrapped = True
+    fake.channels = []
+    with client(fake) as c:
+        assert c.list_channels(ORG_ID) == []
+
+
+def test_a_wrapped_refusal_is_still_a_refusal_and_a_wrapped_create_still_returns_the_post():
+    # Why: a write answered in the live shape must still end as BufferRefused (nothing created) or as the new post,
+    # never as an OutcomeUnknown from a shape the client failed to read.
+    fake = FakeBuffer()
+    fake.wrapped = True
+    with client(fake) as c:
+        post = c.create_post({"organizationId": ORG_ID, "channelId": CH_YT, "text": "t"})
+    assert post["post"]["status"] == "scheduled"
+    fake = FakeBuffer()
+    fake.wrapped = True
+    fake.isError["create_post"] = "channel is locked"
+    with client(fake) as c, pytest.raises(BufferRefused, match=r"^create_post failed: channel is locked$"):
+        c.create_post({"organizationId": ORG_ID, "channelId": CH_YT, "text": "t"})

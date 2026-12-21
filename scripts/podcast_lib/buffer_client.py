@@ -95,6 +95,12 @@ class OutcomeUnknown(BufferError):
     Look with list_posts before trying again."""
 
 
+def _is_rate_wrapped(p: Any) -> bool:
+    """The live server's reply shape: [payload, {"rateLimit": ...}]."""
+    return (isinstance(p, list) and len(p) == 2
+            and isinstance(p[1], dict) and set(p[1]) == {"rateLimit"})
+
+
 def key_names(account: str) -> tuple[str, ...]:
     if account not in ACCOUNT_KEYS:
         raise BufferError(f"unknown Buffer account {account!r}; use one of {', '.join(ACCOUNTS)}")
@@ -296,9 +302,13 @@ class BufferClient:
         payloads = []
         for t in texts:
             try:
-                payloads.append(json.loads(t))
+                p = json.loads(t)
             except ValueError:
-                payloads.append(t)
+                p = t
+            if _is_rate_wrapped(p):  # keep the payload, record the wrapper's rate limit
+                self.last_rate_limit = p[1]["rateLimit"]
+                p = p[0]
+            payloads.append(p)
         for p in payloads:
             if isinstance(p, dict) and "rateLimit" in p:
                 self.last_rate_limit = p["rateLimit"]
