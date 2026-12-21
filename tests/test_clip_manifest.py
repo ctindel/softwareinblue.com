@@ -729,3 +729,33 @@ def test_an_id_with_two_or_more_separators_is_refused_in_names_and_link_parts(me
 def test_capitalized_clip_and_digit_suffixed_words_are_not_ids(name: str):
     """Why: a digit at the end of a word (Clip1, Final2) is how people number files; an id has digits inside."""
     cm._scan_private(name, "thumbnail name", piecewise=True)
+
+
+# ---- the approved footer links the show's own public pages --------------------------------------------------------
+
+FOOTER = ("Subscribe: https://www.youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n"
+          "Spotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2\n"
+          "Apple: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n"
+          "TikTok: https://www.tiktok.com/@softwareinblue\n"
+          "Website: https://softwareinblue.com")
+
+
+def test_the_approved_footer_with_the_shows_own_public_pages_is_accepted(media: Path):
+    """Why: the owner-approved footer links the show's channel, Spotify and Apple pages and TikTok; refusing it
+    blocks every manifest."""
+    spec = spec_for(1)
+    spec["clips"][0]["copy"]["youtube"]["text"] = "yt 1\n" + FOOTER
+    spec["clips"][0]["copy"]["linkedin_page"]["text"] = "li 1\n" + FOOTER
+    cm.build_manifest(46, spec, media, probe=probe)
+
+
+@pytest.mark.parametrize("url", [
+    "https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2X",              # one character off the show id
+    "https://open.spotify.com/show/4rOoJ6Egrf8K2IrywzwOMk",              # another Spotify id
+])
+def test_other_ids_in_the_same_hosts_are_still_refused(media: Path, url: str):
+    """Why: only the show's three known public ids are allowed, not the hosts' id shapes in general."""
+    spec = spec_for(1)
+    spec["clips"][0]["copy"]["x"]["text"] = "see " + url
+    with pytest.raises(cm.ManifestError):
+        cm.build_manifest(46, spec, media, probe=probe)
