@@ -273,14 +273,15 @@ def tag_posts(posts: Sequence[dict], channels: Sequence[Any]) -> None:
     for a post on the company page. A post on another channel of the account is marked NOT_A_TARGET; one on a channel the account does not list stays untagged (matched by service)."""
     from scripts.podcast_lib.buffer_client import CHANNEL_SPECS
     keys: dict[str, str] = {}
+    failed: set[str] = set()      # services where a spec could not be evaluated: target and non-target cannot be told apart
     for spec in CHANNEL_SPECS:
         for c in channels:
             try:
                 if c.service == spec.service and (spec.type_ is None or c.type == spec.type_) and spec.matches(c):
                     keys[c.id] = spec.key
             except Exception:    # a spec that cannot be evaluated here (for example a missing env name) tags nothing
-                continue
-    covered = {spec.service for spec in CHANNEL_SPECS}       # services we have a target spec for
+                failed.add(spec.service)
+    covered = {spec.service for spec in CHANNEL_SPECS} - failed       # services we can tell targets apart in
     known = {c.id for c in channels if c.service in covered}
     for p in posts:
         cid = p.get("channelId")

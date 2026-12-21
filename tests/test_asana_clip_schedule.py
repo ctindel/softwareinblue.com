@@ -521,9 +521,11 @@ def test_a_service_whose_spec_could_not_be_evaluated_stays_untagged(monkeypatch)
     as a non-target would hide its posts and the clip would be posted again. Fall back to matching by service."""
     from scripts.podcast_lib import buffer_client as bcl
 
-    def boom():
+    def boom(c):
         raise RuntimeError("no profile name configured")
-    monkeypatch.setattr(bcl, "linkedin_profile_name", boom)
+    specs = tuple(bcl.ChannelSpec("linkedin_profile", "LinkedIn profile", "linkedin", "profile", boom)
+                  if sp.key == "linkedin_profile" else sp for sp in bcl.CHANNEL_SPECS)
+    monkeypatch.setattr(bcl, "CHANNEL_SPECS", specs)
     page = bcl.Channel("c-page", "softwareinblue", "softwareinblue", "linkedin", "page", False, False)
     other = bcl.Channel("c-other", "someone", "Someone", "linkedin", "profile", False, False)
     posts = [{"id": 1, "channelId": "c-page"}, {"id": 2, "channelId": "c-other"}]
