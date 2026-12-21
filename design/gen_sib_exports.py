@@ -169,7 +169,9 @@ if _meta_guest and _meta_guest.slug in ("", GUEST_SLUG):
 # Pinned by tests/test_thumbnail_badge.py.
 BADGE_TEXT = EPISODE_META.thumbnail_badge
 QUOTE_HIGHLIGHTS = list(EPISODE_META.highlights)
-QUOTE_FULL_TEXT = f'"{QUOTE_TAGLINE}"'
+# E48's tagline is a paraphrase hook, not a direct quote, so it gets no quotation marks.
+QUOTE_MARK = "" if EPISODE_ID == "48" else '"'
+QUOTE_FULL_TEXT = f'{QUOTE_MARK}{QUOTE_TAGLINE}{QUOTE_MARK}'
 print(f"Tagline: {QUOTE_FULL_TEXT}   highlights={QUOTE_HIGHLIGHTS!r}")
 
 
@@ -213,17 +215,17 @@ def _tagline_segments() -> list[tuple[str, bool]]:
     # segments. If the very first part is a highlight, prepend an opening
     # quote as its own segment; same for trailing.
     if parts[0][1]:
-        segs.append(('"', False))
+        segs.append((QUOTE_MARK, False))
         segs.extend(parts)
     else:
         first_text, _ = parts[0]
-        segs.append(('"' + first_text, False))
+        segs.append((QUOTE_MARK + first_text, False))
         segs.extend(parts[1:])
     if segs[-1][1]:
-        segs.append(('"', False))
+        segs.append((QUOTE_MARK, False))
     else:
         last_text, last_hl = segs[-1]
-        segs[-1] = (last_text + '"', last_hl)
+        segs[-1] = (last_text + QUOTE_MARK, last_hl)
     return segs
 
 
