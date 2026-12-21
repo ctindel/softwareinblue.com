@@ -265,9 +265,12 @@ def buffer_match(texts: Sequence[str], posts: Sequence[dict], platform: str) -> 
     return None
 
 
+NOT_A_TARGET = "_not_a_target"
+
+
 def tag_posts(posts: Sequence[dict], channels: Sequence[Any]) -> None:
     """Name the channel each post went to (`_channelKey`), so a post on the personal LinkedIn profile is not taken
-    for a post on the company page. A post whose channel is not one we know stays untagged (matched by service)."""
+    for a post on the company page. A post on another channel of the account is marked NOT_A_TARGET; one on a channel the account does not list stays untagged (matched by service)."""
     from scripts.podcast_lib.buffer_client import CHANNEL_SPECS
     keys: dict[str, str] = {}
     for spec in CHANNEL_SPECS:
@@ -277,9 +280,14 @@ def tag_posts(posts: Sequence[dict], channels: Sequence[Any]) -> None:
                     keys[c.id] = spec.key
             except Exception:    # a spec that cannot be evaluated here (for example a missing env name) tags nothing
                 continue
+    covered = {spec.service for spec in CHANNEL_SPECS}       # services we have a target spec for
+    known = {c.id for c in channels if c.service in covered}
     for p in posts:
-        if p.get("channelId") in keys:
-            p["_channelKey"] = keys[p["channelId"]]
+        cid = p.get("channelId")
+        if cid in keys:
+            p["_channelKey"] = keys[cid]
+        elif cid in known:
+            p["_channelKey"] = NOT_A_TARGET     # a channel of this account that is not a target: never a match
 
 
 @dataclass(frozen=True)

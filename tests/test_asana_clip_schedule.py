@@ -505,3 +505,12 @@ def test_a_day_shared_only_by_approved_clips_is_not_reported_as_a_clash(world, t
     add(fake, "ep42/clip12", "Post Episode 42 clip 12", "Scheduled", due="2026-12-15T12:00:00.000Z",
         notes="Episode 42 clip 12: Tanya Bragin, VP\nClip description: x.\nFull episode: https://youtu.be/AAAA\n")
     assert "CLASH" not in run(world, tmp_path, apply=False)    # clip 12 and clip 13 are both approved, both on 12-15
+
+
+def test_a_channel_of_a_service_with_no_target_spec_stays_untagged():
+    """Why: X, Instagram and Facebook posts must still be found by service where no spec names them."""
+    from scripts.podcast_lib import buffer_client as bcl
+    ig = bcl.Channel("c-ig", "softwareinblue", "softwareinblue", "instagram", "business", False, False)
+    posts = [{"id": 1, "channelId": "c-ig"}]
+    cs.tag_posts(posts, [ig])
+    assert "_channelKey" not in posts[0] or posts[0]["_channelKey"] != cs.NOT_A_TARGET
