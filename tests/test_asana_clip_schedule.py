@@ -437,7 +437,16 @@ def test_tag_posts_names_the_channel_each_post_went_to():
     prof = bcl.Channel("c-prof", "someone", "Someone", "linkedin", "profile", False, False)
     posts = [{"id": 1, "channelId": "c-page"}, {"id": 2, "channelId": "c-prof"}, {"id": 3, "channelId": "other"}]
     cs.tag_posts(posts, [page, prof])
-    assert [p.get("_channelKey") for p in posts] == ["linkedin_page", None, None]
+    # a post on a channel of the account that is no target (the personal profile, or one whose name changed) can
+    # never match a target; only a channel the account does not list stays untagged
+    assert [p.get("_channelKey") for p in posts] == ["linkedin_page", cs.NOT_A_TARGET, None]
+
+
+def test_a_post_on_a_known_channel_that_is_no_target_never_marks_a_platform_posted():
+    c = copy_with()
+    post = {"id": "p1", "channelService": "linkedin", "status": "sent", "dueAt": "2026-12-14T18:00:00Z",
+            "text": LONG.format(d=c.description), "_channelKey": cs.NOT_A_TARGET}
+    assert cs.detect(clip(1, 1), c, [post], [], {})["linkedin_page"].state != "posted"
 
 
 def test_a_run_where_every_clip_is_kept_does_not_crash(world, tmp_path):
