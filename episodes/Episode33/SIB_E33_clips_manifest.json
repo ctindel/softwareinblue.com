@@ -1,0 +1,383 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 33,
+  "guest": "Francesca Krihely-Price",
+  "guest_title": "Head of Marketing at Oso",
+  "youtube_full": "https://youtu.be/O_YanhGYX1c",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Oso is Spanish for bear",
+      "description": "what Oso does as an authorization as a service company, and why she jokes that Oso, Spanish for bear, is also for authorization",
+      "post_date": "2027-07-22",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 33 | Clip 1 | Francesca Krihely-Price | Head of Marketing at Oso",
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss what Oso does as an authorization as a service company, and why she jokes that Oso, Spanish for bear, is also for authorization.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss what Oso does as an authorization as a service company, and why she jokes that Oso, Spanish for bear, is also for authorization.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Francesca Krihely-Price, Head of Marketing at @osoHQ, joins @ctindel and @smayzak to discuss what Oso does as an authorization as a service company, and why she jokes that Oso, Spanish for bear, is also for authorization."
+        },
+        "instagram": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss what Oso does as an authorization as a service company, and why she jokes that Oso, Spanish for bear, is also for authorization.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss what Oso does as an authorization as a service company, and why she jokes that Oso, Spanish for bear, is also for authorization.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E33_1v.mp4",
+          "bytes": 26024547,
+          "sha256": "f2a3c08b8ad758a9ffb42a301d5fd1cd99138dbd4c6a4c1acf0f8d62ecc98ba3",
+          "duration_s": 61.216,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E33_1H.mp4",
+          "bytes": 15151647,
+          "sha256": "db58709bd83653d2000f49a2a71aa01be9245be8bee5deefbc34f0061a6f42f7",
+          "duration_s": 61.328,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "A twenty-five billion dollar market",
+      "description": "how big the authorization market is, which Oso estimates at twenty-five billion dollars, whether an authentication company like Okta could be a natural acquirer, and how she compares authorization to Segment, Twilio and LaunchDarkly",
+      "post_date": "2027-07-23",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 33 | Clip 2 | Francesca Krihely-Price | Head of Marketing at Oso",
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss how big the authorization market is, which Oso estimates at twenty-five billion dollars, whether an authentication company like Okta could be a natural acquirer, and how she compares authorization to Segment, Twilio and LaunchDarkly.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss how big the authorization market is, which Oso estimates at twenty-five billion dollars, whether an authentication company like Okta could be a natural acquirer, and how she compares authorization to Segment, Twilio and LaunchDarkly.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Francesca Krihely-Price, Head of Marketing at @osoHQ, joins @ctindel and @smayzak to discuss how big the authorization market is, which Oso estimates at twenty-five billion dollars, and how she compares it to Segment, Twilio and LaunchDarkly."
+        },
+        "instagram": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss how big the authorization market is, which Oso estimates at twenty-five billion dollars, whether an authentication company like Okta could be a natural acquirer, and how she compares authorization to Segment, Twilio and LaunchDarkly.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss how big the authorization market is, which Oso estimates at twenty-five billion dollars, whether an authentication company like Okta could be a natural acquirer, and how she compares authorization to Segment, Twilio and LaunchDarkly.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E33_2v.mp4",
+          "bytes": 24536282,
+          "sha256": "8ec3101255b78d25731c1991a14f13b00019cefa48e5e227abd2423e914510b4",
+          "duration_s": 62.885,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E33_2H.mp4",
+          "bytes": 14949679,
+          "sha256": "01391153acf4c82ba5cce64890f005b9bce3397b1ea9b05ebca5ae10143d51e4",
+          "duration_s": 62.785,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Please don't measure blog post visits",
+      "description": "which KPIs to use for a DevRel team, from early indicators like homepage visits, search volume, GitHub stars and sign-ups to why she says not to measure blog post visits",
+      "post_date": "2027-07-26",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 33 | Clip 3 | Francesca Krihely-Price | Head of Marketing at Oso",
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss which KPIs to use for a DevRel team, from early indicators like homepage visits, search volume, GitHub stars and sign-ups to why she says not to measure blog post visits.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss which KPIs to use for a DevRel team, from early indicators like homepage visits, search volume, GitHub stars and sign-ups to why she says not to measure blog post visits.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Francesca Krihely-Price, Head of Marketing at @osoHQ, joins @ctindel and @smayzak to discuss which KPIs to use for a DevRel team, from homepage visits and GitHub stars to why she says not to measure blog post visits."
+        },
+        "instagram": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss which KPIs to use for a DevRel team, from early indicators like homepage visits, search volume, GitHub stars and sign-ups to why she says not to measure blog post visits.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss which KPIs to use for a DevRel team, from early indicators like homepage visits, search volume, GitHub stars and sign-ups to why she says not to measure blog post visits.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E33_3v.mp4",
+          "bytes": 121589089,
+          "sha256": "ee3e40afcfca8bb865b1ab58f5067182f63171b0a0bc2aa1e4bda2713c3d5dac",
+          "duration_s": 249.87,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E33_3H.mp4",
+          "bytes": 67899747,
+          "sha256": "a179978ac46fdc99c6b74e97682f3b567d8a86582bb21421147f5ee6caa41c95",
+          "duration_s": 250.153,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E33_clip3V_90s.mp4",
+          "bytes": 73915281,
+          "sha256": "e4254bb8f1a2d3237dab0da3f92b44138d784028d0cb1d6dd4a3af68b9b0b29d",
+          "duration_s": 81.633,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E33_clip3V_140s.mp4",
+          "bytes": 124873489,
+          "sha256": "153f4ce298042c4a3d461f518ce102978c417dceba99b06bda2b4db79f1939ed",
+          "duration_s": 137.9,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "A more somber funding environment",
+      "description": "how the VC market has changed in recent years, why she thinks the more somber environment is better for companies in the long term, and what Oso's investors ask about, such as deal cycles and how people adopt a new product category",
+      "post_date": "2027-07-27",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 33 | Clip 4 | Francesca Krihely-Price | Head of Marketing at Oso",
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss how the VC market has changed in recent years, why she thinks the more somber environment is better for companies in the long term, and what Oso's investors ask about, such as deal cycles and how people adopt a new product category.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss how the VC market has changed in recent years, why she thinks the more somber environment is better for companies in the long term, and what Oso's investors ask about, such as deal cycles and how people adopt a new product category.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Francesca Krihely-Price, Head of Marketing at @osoHQ, joins @ctindel and @smayzak to discuss how the VC market has changed, why she thinks a more somber environment is better for companies in the long term, and what Oso's investors ask about."
+        },
+        "instagram": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss how the VC market has changed in recent years, why she thinks the more somber environment is better for companies in the long term, and what Oso's investors ask about, such as deal cycles and how people adopt a new product category.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss how the VC market has changed in recent years, why she thinks the more somber environment is better for companies in the long term, and what Oso's investors ask about, such as deal cycles and how people adopt a new product category.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E33_4v.mp4",
+          "bytes": 100067215,
+          "sha256": "e5606285bf996c1dc8747009432caebe2aac98ca249648b1583ddf35ff772788",
+          "duration_s": 238.106,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E33_4H.mp4",
+          "bytes": 54878011,
+          "sha256": "16f1526c491ec8a432e378bcd3b8a9c053d43e708c334b480ffe3f8408b2ebb6",
+          "duration_s": 237.846,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E33_clip4V_90s.mp4",
+          "bytes": 65113932,
+          "sha256": "f7045ec5987c74ec7148cc902e979abe98d1844bd8b57dccd2351ba0d4eba44f",
+          "duration_s": 72.266,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E33_clip4V_140s.mp4",
+          "bytes": 117224150,
+          "sha256": "6a6d2cdf83e657a8de219636905878f251d88b083ed78fc9242404a07fa07371",
+          "duration_s": 130.267,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "I don't expect to get any of the money back",
+      "description": "her philosophy on angel and seed investing, including why she treats the money as gone and a way to learn, how a venture scout program works, and the investment she missed in Hugging Face",
+      "post_date": "2027-07-28",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 33 | Clip 5 | Francesca Krihely-Price | Head of Marketing at Oso",
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss her philosophy on angel and seed investing, including why she treats the money as gone and a way to learn, how a venture scout program works, and the investment she missed in Hugging Face.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss her philosophy on angel and seed investing, including why she treats the money as gone and a way to learn, how a venture scout program works, and the investment she missed in Hugging Face.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Francesca Krihely-Price, Head of Marketing at @osoHQ, joins @ctindel and @smayzak to discuss her philosophy on angel and seed investing, why she treats the money as gone, how venture scout programs work, and the investment she missed in Hugging Face."
+        },
+        "instagram": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss her philosophy on angel and seed investing, including why she treats the money as gone and a way to learn, how a venture scout program works, and the investment she missed in Hugging Face.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss her philosophy on angel and seed investing, including why she treats the money as gone and a way to learn, how a venture scout program works, and the investment she missed in Hugging Face.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E33_5v.mp4",
+          "bytes": 181792411,
+          "sha256": "a59c2a78a97052775b2cd0dd32f95485083f84edbfa5658ecbdcdd2650ca9f41",
+          "duration_s": 418.068,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E33_5H.mp4",
+          "bytes": 102234640,
+          "sha256": "2d5c6fa9d217ad29ca643a846d67df37f89e796ed05c90d8cb138e8b9122bb56",
+          "duration_s": 418.694,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E33_clip5V_90s.mp4",
+          "bytes": 74631672,
+          "sha256": "fbd3a04a20d4f5129f82b7892bae3846185231c89c3721ef6a9f44e19db51526",
+          "duration_s": 84.2,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E33_clip5V_140s.mp4",
+          "bytes": 117922934,
+          "sha256": "cae2344188d498f12d7023e9049faf41a13c0f267630fb2f09bd33070a78337b",
+          "duration_s": 130.933,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "Will this matter if the company is not here in a year?",
+      "description": "the advice she gives early stage startups, including a learn-to-burn ratio she picked up from a founder and a test she used at her last startup: will this matter if the company is not here in a year",
+      "post_date": "2027-07-29",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 33 | Clip 6 | Francesca Krihely-Price | Head of Marketing at Oso",
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss the advice she gives early stage startups, including a learn-to-burn ratio she picked up from a founder and a test she used at her last startup: will this matter if the company is not here in a year.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss the advice she gives early stage startups, including a learn-to-burn ratio she picked up from a founder and a test she used at her last startup: will this matter if the company is not here in a year.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Francesca Krihely-Price, Head of Marketing at @osoHQ, joins @ctindel and @smayzak to discuss the advice she gives early stage startups, from a learn-to-burn ratio to asking whether something will matter if the company is not here in a year."
+        },
+        "instagram": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss the advice she gives early stage startups, including a learn-to-burn ratio she picked up from a founder and a test she used at her last startup: will this matter if the company is not here in a year.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss the advice she gives early stage startups, including a learn-to-burn ratio she picked up from a founder and a test she used at her last startup: will this matter if the company is not here in a year.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E33_6v.mp4",
+          "bytes": 70783117,
+          "sha256": "bf6da0400266de7b8e43f86ee9dcaeb9b1bbcff5e37b691d7c66fef6f53cef30",
+          "duration_s": 193.888,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E33_6H.mp4",
+          "bytes": 41614379,
+          "sha256": "6972c1584898606803a428bc720984e96208ee42badaaf98ca6d43f847c47f8a",
+          "duration_s": 196.266,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E33_clip6V_90s.mp4",
+          "bytes": 63726794,
+          "sha256": "c0bb9c13640afb23553c5503171f51127556be31ce56c238b330ff61bbb89cc0",
+          "duration_s": 74.7,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E33_clip6V_140s.mp4",
+          "bytes": 119607052,
+          "sha256": "b782d63e8a93a45f01d1be564769efad093801756d1bcee3c58c0e0469010f45",
+          "duration_s": 137.366,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "How fast the truth reaches the top",
+      "description": "why open and honest upward feedback matters to an organization, and an idea for a metric on how fast the truth reaches the top",
+      "post_date": "2027-07-30",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 33 | Clip 7 | Francesca Krihely-Price | Head of Marketing at Oso",
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss why open and honest upward feedback matters to an organization, and an idea for a metric on how fast the truth reaches the top.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss why open and honest upward feedback matters to an organization, and an idea for a metric on how fast the truth reaches the top.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Francesca Krihely-Price, Head of Marketing at @osoHQ, joins @ctindel and @smayzak to discuss why open and honest upward feedback matters to an organization, and an idea for a metric on how fast the truth reaches the top."
+        },
+        "instagram": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss why open and honest upward feedback matters to an organization, and an idea for a metric on how fast the truth reaches the top.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Francesca Krihely-Price, Head of Marketing at Oso, joins Chad Tindel and Steve Mayzak to discuss why open and honest upward feedback matters to an organization, and an idea for a metric on how fast the truth reaches the top.\n\nView the full episode here:\n\nhttps://youtu.be/O_YanhGYX1c\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E33_7v.mp4",
+          "bytes": 44297954,
+          "sha256": "3fe676e44be70ffe85d3be5b6d7bb89eb5c0c6a6ca2b1efca07bc7e253ca1488",
+          "duration_s": 127.328,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E33_7H.mp4",
+          "bytes": 25909895,
+          "sha256": "3cd940bb7e5e5fdb3be552571e816e309367192509da06dbdb24c9bb8fdfcfe6",
+          "duration_s": 127.279,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E33_clip7V_90s.mp4",
+          "bytes": 77051944,
+          "sha256": "35787bf2e77c71b173232a3d920f01481d24c041a0fa87256dd790a8f6c6bd25",
+          "duration_s": 88.566,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

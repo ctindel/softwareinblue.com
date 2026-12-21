@@ -1,0 +1,662 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 45,
+  "guest": "Dr. Roberta Lenger Kang",
+  "guest_title": "Executive Director at the Center for the Professional Education of Teachers at Teachers College, Columbia University",
+  "youtube_full": "https://youtu.be/A06v1mLmFFQ",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Standardized tests are a physical violence",
+      "description": "why she's not a fan of high stakes testing because of how detrimental they can be for children",
+      "post_date": "2027-06-15",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 1 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why she's not a fan of high stakes testing because of how detrimental they can be for children.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why she's not a fan of high stakes testing because of how detrimental they can be for children.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak why she's not a fan of high stakes testing and how detrimental it can be for children."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why she's not a fan of high stakes testing because of how detrimental they can be for children.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why she's not a fan of high stakes testing because of how detrimental they can be for children.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip1V.mov",
+          "bytes": 374509969,
+          "sha256": "9588e22ea3c4075f27e681312a3ea3e20f57bd0de810617855efaf6d33381f0c",
+          "duration_s": 213.0,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip1H.mov",
+          "bytes": 372601072,
+          "sha256": "5b9096bfe043ed4380297a0e2538c992e6a91a514f45371571bc847c1d5ce5ec",
+          "duration_s": 212.064,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E45_clip1V_90s.mp4",
+          "bytes": 78624246,
+          "sha256": "4122e1dcbd59b84815dba2edc0455c7dbb52583ee6721c7a787471e4f33bc642",
+          "duration_s": 86.333,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E45_clip1V_140s.mp4",
+          "bytes": 107074430,
+          "sha256": "e029f4e682702a3964c4ddc8e390f93d8df47873bf97f62575a1ad1e4ee74f2d",
+          "duration_s": 119.2,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "Should standardized tests be replaced by AI?",
+      "description": "whether standardized tests are something we should keep doing as a society",
+      "post_date": "2027-06-16",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 2 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether standardized tests are something we should keep doing as a society.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether standardized tests are something we should keep doing as a society.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak whether standardized tests are something we should keep doing as a society."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether standardized tests are something we should keep doing as a society.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether standardized tests are something we should keep doing as a society.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip2V.mov",
+          "bytes": 534056399,
+          "sha256": "3883b6401102703309afd39616819b95436549329f7af3bc0b9a11b01e1c9f2c",
+          "duration_s": 302.016,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip2H.mov",
+          "bytes": 519739183,
+          "sha256": "b2cde70ee582b415c4ad7e3878ebbf831117709094361178115d4ed2b07786ca",
+          "duration_s": 301.824,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E45_clip2V_90s.mp4",
+          "bytes": 40863046,
+          "sha256": "7b6659b82b4c0ab19c22db7b88470205105bffe96d843c9210ac6959bd4c2b02",
+          "duration_s": 44.4,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E45_clip2V_140s.mp4",
+          "bytes": 117423341,
+          "sha256": "6707f9abcb00366ec68c1f6dde6b6ddd4d6f17189b89f79efa35c662e1fd2380",
+          "duration_s": 130.233,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Kids should be co-authors in their learning journey",
+      "description": "why using all your senses is important in the learning process and why kids should be co-authors in their learning journey",
+      "post_date": "2027-06-17",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 3 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why using all your senses is important in the learning process and why kids should be co-authors in their learning journey.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why using all your senses is important in the learning process and why kids should be co-authors in their learning journey.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak why using all your senses matters in learning and why kids should be co-authors in their learning journey."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why using all your senses is important in the learning process and why kids should be co-authors in their learning journey.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why using all your senses is important in the learning process and why kids should be co-authors in their learning journey.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip3V.mov",
+          "bytes": 222838621,
+          "sha256": "183fbfe355c4ff36b7c6a0705e2eb72843163e72088ee1660590d94883f8f6a6",
+          "duration_s": 128.904,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip3H.mov",
+          "bytes": 221141477,
+          "sha256": "24125ddc0bf15ae48cf23d3295a9295859a13086cd1c4b6fc216ec9e82c923b3",
+          "duration_s": 128.688,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E45_clip3V_90s.mp4",
+          "bytes": 75683268,
+          "sha256": "85914e09b711d4aa2f02ef10939836a6c5664a4c66e4e07520cae3e921a58500",
+          "duration_s": 83.3,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "Kids learn differently than adults!",
+      "description": "what the Center for Professional Education of Teachers does and how CPET fits into the picture for what and how we teach today",
+      "post_date": "2027-06-21",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 4 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss what the Center for Professional Education of Teachers does and how CPET fits into the picture for what and how we teach today.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss what the Center for Professional Education of Teachers does and how CPET fits into the picture for what and how we teach today.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak what CPET does and how it fits into what and how we teach today."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss what the Center for Professional Education of Teachers does and how CPET fits into the picture for what and how we teach today.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss what the Center for Professional Education of Teachers does and how CPET fits into the picture for what and how we teach today.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip4V.mov",
+          "bytes": 432630341,
+          "sha256": "954a8fc343fa4851a60543aee44917e3a605df1ef1b79d99317cb708d68323a7",
+          "duration_s": 245.232,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip4H.mov",
+          "bytes": 430774566,
+          "sha256": "1f4e1a2fde504cee4b9555b7312456410d9f4117e029ef038ce73bbae55e6020",
+          "duration_s": 245.016,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E45_clip4V_90s.mp4",
+          "bytes": 77588545,
+          "sha256": "2564da47e49555e8b8f2e357ff21ae819f0fc321fda8b3bed451bd9113a9ce15",
+          "duration_s": 86.433,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E45_clip4V_140s.mp4",
+          "bytes": 109849275,
+          "sha256": "0b1eed986516b8497cc2f2d3d1039970390c8a94a1064fe383c00b2e8350369d",
+          "duration_s": 122.033,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "In China they have 75 12-year-olds in a class",
+      "description": "how CPET learns the different educational baselines of each culture when designing their international consulting workshops and plans",
+      "post_date": "2027-06-22",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 5 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss how CPET learns the different educational baselines of each culture when designing their international consulting workshops and plans.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss how CPET learns the different educational baselines of each culture when designing their international consulting workshops and plans.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak how CPET learns each culture's educational baseline before designing international workshops."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss how CPET learns the different educational baselines of each culture when designing their international consulting workshops and plans.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss how CPET learns the different educational baselines of each culture when designing their international consulting workshops and plans.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip5V.mov",
+          "bytes": 354900742,
+          "sha256": "dd65085e47bce3f11ccbcda7c3b4a5f01324c23bc5839ef77a23f7fefebbf5ed",
+          "duration_s": 202.368,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip5H.mov",
+          "bytes": 353476086,
+          "sha256": "a541ca01d7961ef378cc853b42b73f70087907498afe43b31848f85c15a6a15f",
+          "duration_s": 202.152,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E45_clip5V_90s.mp4",
+          "bytes": 75288615,
+          "sha256": "a73cc7d0a1efcbfb4b705ab10311861fd3b5bb76a74fb099d2daa649becef4ed",
+          "duration_s": 82.533,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E45_clip5V_140s.mp4",
+          "bytes": 95341269,
+          "sha256": "506239d49969f299a226e17f7b48e97600db0c415a075a795e5230174c3fdd54",
+          "duration_s": 104.233,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "Not everyone needs an individualized education plan",
+      "description": "how students can be grouped by general learning style and why that means not everyone needs an individualized education plan",
+      "post_date": "2027-06-23",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 6 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss how students can be grouped by general learning style and why that means not everyone needs an individualized education plan.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss how students can be grouped by general learning style and why that means not everyone needs an individualized education plan.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak why a class of 36 kids probably needs three or four learning plans, not 36 individualized ones."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss how students can be grouped by general learning style and why that means not everyone needs an individualized education plan.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss how students can be grouped by general learning style and why that means not everyone needs an individualized education plan.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip6V.mov",
+          "bytes": 95848454,
+          "sha256": "d0d44964d806b5f617a6e04dc0dfe11f8462e2894f227d82417d978969e2eed9",
+          "duration_s": 58.704,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip6H.mov",
+          "bytes": 94592532,
+          "sha256": "7fa43d52e71084a967d424219d7d675f5cfc24bedc5dddc10c2f3d01b88b343e",
+          "duration_s": 58.488,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "Don't outsource your thinking to AI",
+      "description": "why AI being used to add to an idea you already had is a better use than using AI to fill a deficit in your thinking",
+      "post_date": "2027-06-24",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 7 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why AI being used to add to an idea you already had is a better use than using AI to fill a deficit in your thinking.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why AI being used to add to an idea you already had is a better use than using AI to fill a deficit in your thinking.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak why using AI to build on an idea you already had beats using it to fill a gap in your thinking."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why AI being used to add to an idea you already had is a better use than using AI to fill a deficit in your thinking.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why AI being used to add to an idea you already had is a better use than using AI to fill a deficit in your thinking.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip7V.mov",
+          "bytes": 490774616,
+          "sha256": "41cc01d3284fe24e213043752b00e18d53ed9443e2a8d1c81351bc62c60999a4",
+          "duration_s": 277.704,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip7H.mov",
+          "bytes": 490726340,
+          "sha256": "61e9a0afbe9f5f79167774babefc13090efea3ddf22413d23c1e63bf8ccc4a36",
+          "duration_s": 277.488,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E45_clip7V_90s.mp4",
+          "bytes": 65347813,
+          "sha256": "0163aa6fd8b383527401d53197936442a7b62000c188d7d1bb7684b51e8991e8",
+          "duration_s": 71.433,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E45_clip7V_140s.mp4",
+          "bytes": 113531956,
+          "sha256": "d87116417c321ee91ad49b06539df5139467679b6496158f5884159abc7da4f7",
+          "duration_s": 125.1,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 8,
+      "title": "Teachers are saving 5–10 hours a week with AI",
+      "description": "why we need more attention around safety and legal features of AI platforms being used by schools",
+      "post_date": "2027-06-25",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 8 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why we need more attention around safety and legal features of AI platforms being used by schools.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why we need more attention around safety and legal features of AI platforms being used by schools.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak why schools need to pay more attention to the safety and legal side of the AI platforms they use."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why we need more attention around safety and legal features of AI platforms being used by schools.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why we need more attention around safety and legal features of AI platforms being used by schools.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip8V.mov",
+          "bytes": 489685971,
+          "sha256": "3c00b5ee0c80d6fd924f9ea4c186cec5f71dd42e14340290cba177447f71ddae",
+          "duration_s": 277.224,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip8H.mov",
+          "bytes": 488425119,
+          "sha256": "90ff12c31a82e444e4b9415dfd24f824f5b4246b4862493385443f677c59a93c",
+          "duration_s": 277.032,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E45_clip8V_90s.mp4",
+          "bytes": 73512213,
+          "sha256": "276fe80c429b2867ee4e6dec76bb87af7c1bbaaa762e85ba92de65bbbfdca8af",
+          "duration_s": 81.433,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 9,
+      "title": "AI literacy is an issue of equity",
+      "description": "whether schools should be teaching kids how to use AI so they're more prepared for using it in the real world",
+      "post_date": "2027-06-28",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 9 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether schools should be teaching kids how to use AI so they're more prepared for using it in the real world.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether schools should be teaching kids how to use AI so they're more prepared for using it in the real world.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak whether schools should teach kids to use AI so they are better prepared for the job market."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether schools should be teaching kids how to use AI so they're more prepared for using it in the real world.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether schools should be teaching kids how to use AI so they're more prepared for using it in the real world.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip9V.mov",
+          "bytes": 275935314,
+          "sha256": "2a0c8002ac6f28ff6f6387cbcf539812afdb4679e1f51aa8a7d2c372241a768e",
+          "duration_s": 158.496,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip9H.mov",
+          "bytes": 274531306,
+          "sha256": "90b25f6f869466a777ba3ce013c367a3d0148bd6ec99b8e8fce2da3e031c547d",
+          "duration_s": 158.304,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E45_clip9V_90s.mp4",
+          "bytes": 79442612,
+          "sha256": "ae4315bcdbe95ff12752229eeb2573689b32a206876f572c4105054c5db74260",
+          "duration_s": 87.733,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E45_clip9V_140s.mp4",
+          "bytes": 117931159,
+          "sha256": "6899892caedf08989a1cf5b4f96ce4309a8e923458533c7f1e823c646be49858",
+          "duration_s": 130.867,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 10,
+      "title": "Educators are being flooded by AI apps",
+      "description": "whether AI tool creators are listening to what teachers and districts actually need",
+      "post_date": "2027-06-29",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 10 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether AI tool creators are listening to what teachers and districts actually need.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether AI tool creators are listening to what teachers and districts actually need.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak whether AI tool makers are listening to what teachers and districts actually need."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether AI tool creators are listening to what teachers and districts actually need.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss whether AI tool creators are listening to what teachers and districts actually need.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip10V.mov",
+          "bytes": 188745690,
+          "sha256": "c54e7a6079d1080f5b7c814fc5291d7b7d39a805a0c1b1518dbfb5741316ef06",
+          "duration_s": 110.16,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip10H.mov",
+          "bytes": 187859047,
+          "sha256": "9c9fbfb243d4bb12e6b8cae11fc4676ace1c55b35dac9af5c2cec43bbab68db8",
+          "duration_s": 109.968,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E45_clip10V_90s.mp4",
+          "bytes": 70639924,
+          "sha256": "227d533ce0da1c0db37211cc841e17a331d7d4729e090aa96aca767d6661497e",
+          "duration_s": 79.5,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 11,
+      "title": "The tool should never write on behalf of the student",
+      "description": "the ConnectINK app, which she and CPET consulted on the development of with Rahul Patel — an AI writing coach for students",
+      "post_date": "2027-06-30",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 11 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss the ConnectINK app, which she and CPET consulted on the development of with Rahul Patel — an AI writing coach for students.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss the ConnectINK app, which she and CPET consulted on the development of with Rahul Patel — an AI writing coach for students.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak how CPET consulted on an AI writing coach app for students."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss the ConnectINK app, which she and CPET consulted on the development of with Rahul Patel — an AI writing coach for students.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss the ConnectINK app, which she and CPET consulted on the development of with Rahul Patel — an AI writing coach for students.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip11V.mov",
+          "bytes": 466852059,
+          "sha256": "82b3896a78fcca94d877713bd491e031e8c4f0b86c257c4c09b7d67eb4671864",
+          "duration_s": 264.432,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip11H.mov",
+          "bytes": 467019520,
+          "sha256": "ca9c72d537ffca0c424918fa062e1f502776835b9e5f6aa0725a90e876fe81d6",
+          "duration_s": 264.216,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E45_clip11V_90s.mp4",
+          "bytes": 69738563,
+          "sha256": "4473ba886812f353bf58ff839c7d6e975e82c49eb541c58bb5d8dc3c9a37cfc4",
+          "duration_s": 78.233,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 12,
+      "title": "You can't get stronger without lifting the weight",
+      "description": "why our goal to eliminate pain and hardship is really a goal to stop being human",
+      "post_date": "2027-07-01",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 45 | Clip 12 | Dr. Roberta Lenger Kang",
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why our goal to eliminate pain and hardship is really a goal to stop being human.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why our goal to eliminate pain and hardship is really a goal to stop being human.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Dr. Roberta Lenger Kang, Executive Director at @TCCPET, tells @ctindel and @smayzak why our goal to eliminate pain and hardship is really a goal to stop being human."
+        },
+        "instagram": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why our goal to eliminate pain and hardship is really a goal to stop being human.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Dr. Roberta Lenger Kang, CPET Director at Columbia Teachers College, joins Chad Tindel and Steve Mayzak to discuss why our goal to eliminate pain and hardship is really a goal to stop being human.\n\nView the full episode here:\n\nhttps://youtu.be/A06v1mLmFFQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E45_clip12V.mov",
+          "bytes": 221787176,
+          "sha256": "11fa0ddd5d026304cb6f792d1c09218f6411197843ab4fdb80a66b4fcf25f9a9",
+          "duration_s": 128.664,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E45_clip12H.mov",
+          "bytes": 220643217,
+          "sha256": "7bac7afe4cb6d18934fda95a177a1ee245ea324eb73fbd077785688f0687a554",
+          "duration_s": 128.448,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E45_clip12V_90s.mp4",
+          "bytes": 78050115,
+          "sha256": "0290aaa3e1fc9b6f5bd1e5fa9b3dae50816deaca022985723ae8dcb6bb609b3d",
+          "duration_s": 86.9,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

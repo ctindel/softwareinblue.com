@@ -1,0 +1,265 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 30,
+  "guest": "Earl Mitchell",
+  "guest_title": "SVP Predictive Analytics at Hard Rock Digital",
+  "youtube_full": "https://youtu.be/3NbNSAYot-k",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Do humans have free will?",
+      "description": "whether or not humans have free will",
+      "post_date": "2027-01-07",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 30 | Clip 1 | Earl Mitchell | SVP Predictive Analytics at Hard Rock Digital",
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to pontificate whether or not humans have free will.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to pontificate whether or not humans have free will.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at @HardRockDigital, joins @ctindel and @smayzak to pontificate whether or not humans have free will. https://softwareinblue.com/30"
+        },
+        "instagram": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to pontificate whether or not humans have free will.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to pontificate whether or not humans have free will.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E30_Clip1V.mp4",
+          "bytes": 139507354,
+          "sha256": "0ae03f5d636d0f10dbc1ba4724399b6714a91a733cbaeb7353d593a86df8307c",
+          "duration_s": 357.095,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E30_Clip1H.mp4",
+          "bytes": 90734998,
+          "sha256": "235f7c190a04c5c7cb11e9f8d5fc47bdc55722548aff31e45dd43431400d20fc",
+          "duration_s": 359.514,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E30_clip1V_90s.mp4",
+          "bytes": 75228848,
+          "sha256": "ed3bf0210469af3836b05c196e75a4d8d809cd4931c30cff0af378b384762e24",
+          "duration_s": 81.0,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E30_clip1V_140s.mp4",
+          "bytes": 119477985,
+          "sha256": "f8ba45e98a50ab3657d02e82f3d3ff545b033a12e0dea86cf8aa4c1a36e5ebe1",
+          "duration_s": 133.9,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "How Hard Rock Digital competes on betting experience",
+      "description": "what competitive differentiation Hard Rock Digital brings via better customer experience when betting",
+      "post_date": "2027-01-08",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 30 | Clip 2 | Earl Mitchell | SVP Predictive Analytics at Hard Rock Digital",
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss what competitive differentiation Hard Rock Digital brings via better customer experience when betting.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss what competitive differentiation Hard Rock Digital brings via better customer experience when betting.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at @HardRockDigital, joins @ctindel and @smayzak to discuss what competitive differentiation Hard Rock Digital brings via better customer experience when betting. https://softwareinblue.com/30"
+        },
+        "instagram": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss what competitive differentiation Hard Rock Digital brings via better customer experience when betting.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss what competitive differentiation Hard Rock Digital brings via better customer experience when betting.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E30_Clip2V.mp4",
+          "bytes": 67036616,
+          "sha256": "eea4ff7db89d158d04d253d044b04e96b6f85f97ee4935bc7729bf3d864c286a",
+          "duration_s": 158.477,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E30_Clip2H.mp4",
+          "bytes": 43867689,
+          "sha256": "60cf2aeb41c10b83d02df1dddd7bbf20883a11ead48a7b3b2aeb29790b59978d",
+          "duration_s": 158.201,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E30_clip2V_90s.mp4",
+          "bytes": 65098480,
+          "sha256": "cf2d70b27a5a7dc359bb5f3c103543981363447226e9d94d4370677029dce3ea",
+          "duration_s": 75.867,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E30_clip2V_140s.mp4",
+          "bytes": 100796022,
+          "sha256": "b4aa763375661156bc2434a94e1209bcb7f167eabe4ff2634691380c6db7da19",
+          "duration_s": 115.433,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "How they decide what is a bettable event in each geography",
+      "description": "how they decide what can be a bettable event inside of the regulatory limits of each geography",
+      "post_date": "2027-01-12",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 30 | Clip 3 | Earl Mitchell | SVP Predictive Analytics at Hard Rock Digital",
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss how they decide what can be a bettable event inside of the regulatory limits of each geography.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss how they decide what can be a bettable event inside of the regulatory limits of each geography.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at @HardRockDigital, joins @ctindel and @smayzak to discuss how they decide what can be a bettable event inside of the regulatory limits of each geography. https://softwareinblue.com/30"
+        },
+        "instagram": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss how they decide what can be a bettable event inside of the regulatory limits of each geography.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss how they decide what can be a bettable event inside of the regulatory limits of each geography.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E30_Clip3V.mp4",
+          "bytes": 108513415,
+          "sha256": "8548a7808ecadb736383770902d268207155ea5d41589c6191f8a6bf7ed5def5",
+          "duration_s": 290.074,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E30_Clip3H.mp4",
+          "bytes": 70649220,
+          "sha256": "852c0a2bfd017c49d2fe05cee49e48389c48a2c015466e8e9fe2d39cd7ef5a6b",
+          "duration_s": 294.146,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E30_clip3V_90s.mp4",
+          "bytes": 67292082,
+          "sha256": "339c33f4bada844caacc85c40394479c4473221870015076f7ec262fa353430a",
+          "duration_s": 77.7,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "Betting prices depend on strict real-time data feeds",
+      "description": "the strict real time nature of data feeds that affect price-setting for bettable events",
+      "post_date": "2027-01-13",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 30 | Clip 4 | Earl Mitchell | SVP Predictive Analytics at Hard Rock Digital",
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss the strict real time nature of data feeds that affect price-setting for bettable events.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss the strict real time nature of data feeds that affect price-setting for bettable events.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at @HardRockDigital, joins @ctindel and @smayzak to discuss the strict real time nature of data feeds that affect price-setting for bettable events. https://softwareinblue.com/30"
+        },
+        "instagram": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss the strict real time nature of data feeds that affect price-setting for bettable events.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss the strict real time nature of data feeds that affect price-setting for bettable events.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E30_Clip4V.mp4",
+          "bytes": 29787831,
+          "sha256": "7093b6bd48e83d7490a92cefea241508c26399bf7651545bcf062ad141815428",
+          "duration_s": 84.074,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E30_Clip4H.mp4",
+          "bytes": 19712420,
+          "sha256": "db0417d9be31aeab852f5ab0b2d138a3396ee7bd2cafd98b6b7ac62c78f03b70",
+          "duration_s": 83.728,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "Our brains are just patterns in physics",
+      "description": "the spiritual nature of all of our brains just being patterns in physics",
+      "post_date": "2027-01-14",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 30 | Clip 5 | Earl Mitchell | SVP Predictive Analytics at Hard Rock Digital",
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss the spiritual nature of all of our brains just being patterns in physics.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss the spiritual nature of all of our brains just being patterns in physics.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at @HardRockDigital, joins @ctindel and @smayzak to discuss the spiritual nature of all of our brains just being patterns in physics. https://softwareinblue.com/30"
+        },
+        "instagram": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss the spiritual nature of all of our brains just being patterns in physics.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Earl Mitchell, SVP Predictive Analytics at Hard Rock Digital, joins Chad Tindel and Steve Mayzak to discuss the spiritual nature of all of our brains just being patterns in physics.\n\nView the full episode here:\n\nhttps://youtu.be/3NbNSAYot-k\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E30_Clip5V.mp4",
+          "bytes": 26862917,
+          "sha256": "6ca5e3f0528785fceacba8342d8c84bb9251a1704dc1f0ac94ef59f08335790d",
+          "duration_s": 60.669,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E30_Clip5H.mp4",
+          "bytes": 17063005,
+          "sha256": "6d43832ff8e7f5c6f15c8acc5fe130a6c189b1b4772976f92a7820fd6f93e6cc",
+          "duration_s": 60.649,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    }
+  ]
+}

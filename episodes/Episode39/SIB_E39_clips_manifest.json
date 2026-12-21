@@ -1,0 +1,423 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 39,
+  "guest": "Alex Jukes",
+  "guest_title": "Fractional CTO",
+  "youtube_full": "https://youtu.be/IH3VA-TIx3I",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Salesforce is big and brittle",
+      "description": "the fact that Salesforce is big and brittle and lacks the ability to easily change it, requiring tons of expensive consultants to customize it.",
+      "post_date": "2027-03-29",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 39 | Clip 1 | Alex Jukes | Fractional CTO",
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the fact that Salesforce is big and brittle and lacks the ability to easily change it, requiring tons of expensive consultants to customize it.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the fact that Salesforce is big and brittle and lacks the ability to easily change it, requiring tons of expensive consultants to customize it.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, tells @ctindel and @smayzak why Salesforce is so big and brittle that changing it means hiring a small army of expensive consultants."
+        },
+        "instagram": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the fact that Salesforce is big and brittle and lacks the ability to easily change it, requiring tons of expensive consultants to customize it.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the fact that Salesforce is big and brittle and lacks the ability to easily change it, requiring tons of expensive consultants to customize it.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E39_clip1V.mp4",
+          "bytes": 451133336,
+          "sha256": "a7946888d6009aa0744178cdd336591c5689ece2fce4d5ba7a6f36f2446d4103",
+          "duration_s": 255.04,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E39_clip1H.mp4",
+          "bytes": 448292457,
+          "sha256": "7e02c9fb612b55511525ffdc9cbfc0e9460dbf70e840f20c5e2857711afe2d5f",
+          "duration_s": 253.717,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E39_clip1V_90s.mp4",
+          "bytes": 60025253,
+          "sha256": "d97161b52f26deceb50ffeb78d116709567260faca8c5aece88592e496e37593",
+          "duration_s": 71.167,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E39_clip1V_140s.mp4",
+          "bytes": 117958488,
+          "sha256": "836be0f405fe649a0e4db64c4c4f5e6aff7c0813f41ba7fa29bfb68a58555ff1",
+          "duration_s": 134.9,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "AI amplifies your strengths and your weaknesses",
+      "description": "the fact that AI is amplifying both your strengths and your weaknesses and questions whether there's going to be a next generation of software engineers or if it will all be AI in the future.",
+      "post_date": "2027-03-30",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 39 | Clip 2 | Alex Jukes | Fractional CTO",
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the fact that AI is amplifying both your strengths and your weaknesses and questions whether there's going to be a next generation of software engineers or if it will all be AI in the future.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the fact that AI is amplifying both your strengths and your weaknesses and questions whether there's going to be a next generation of software engineers or if it will all be AI in the future.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, tells @ctindel and @smayzak that AI amplifies both your strengths and your weaknesses, and asks whether there's a next generation of software engineers coming at all."
+        },
+        "instagram": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the fact that AI is amplifying both your strengths and your weaknesses and questions whether there's going to be a next generation of software engineers or if it will all be AI in the future.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the fact that AI is amplifying both your strengths and your weaknesses and questions whether there's going to be a next generation of software engineers or if it will all be AI in the future.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E39_clip2V.mp4",
+          "bytes": 319687975,
+          "sha256": "b08da0ead80b597eb80c5db523fdab6cbbba1e2e50287ec621e38586877cc109",
+          "duration_s": 183.232,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E39_clip2H.mp4",
+          "bytes": 315426424,
+          "sha256": "1853924486d81af94e8edd94ca9141883b41a21969bbc0b3a0b6f3c325df8ade",
+          "duration_s": 181.333,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E39_clip2V_90s.mp4",
+          "bytes": 74339085,
+          "sha256": "bb4f15f72a3e2f5ff55ba622a32eb56eed4eb99e7e3434d127285c7c2fb7db48",
+          "duration_s": 85.167,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E39_clip2V_140s.mp4",
+          "bytes": 119978348,
+          "sha256": "20afee3252f0d27c28e7a6aac1f183c6ecc720b76f8eeaa9080119c9d4a0bb4c",
+          "duration_s": 136.367,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Who debugs AI-generated software when it returns a 500?",
+      "description": "the challenges that we'll face with AI generated software because business users won't know how to debug when their system gets a 400 or 500 error.",
+      "post_date": "2027-03-31",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 39 | Clip 3 | Alex Jukes | Fractional CTO",
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the challenges that we'll face with AI generated software because business users won't know how to debug when their system gets a 400 or 500 error.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the challenges that we'll face with AI generated software because business users won't know how to debug when their system gets a 400 or 500 error.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, tells @ctindel and @smayzak that AI-generated software creates a real problem: business users have no idea how to debug a 400 or 500 error."
+        },
+        "instagram": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the challenges that we'll face with AI generated software because business users won't know how to debug when their system gets a 400 or 500 error.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the challenges that we'll face with AI generated software because business users won't know how to debug when their system gets a 400 or 500 error.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E39_clip3V.mp4",
+          "bytes": 355398734,
+          "sha256": "d154230fef820de727ca643f9ff9f045d66b4e5ff6b0274070e306bff8af224a",
+          "duration_s": 204.544,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E39_clip3H.mp4",
+          "bytes": 343745240,
+          "sha256": "8ff9cfad1bd15970e4d946784765b87e27dfb28bef0e74c54948d81a15af9a62",
+          "duration_s": 201.045,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E39_clip3V_90s.mp4",
+          "bytes": 64475169,
+          "sha256": "7dc90193eb5df68428c9d5ce6dcd6ebf67092b5e9360f091244580d368035229",
+          "duration_s": 71.633,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E39_clip3V_140s.mp4",
+          "bytes": 114667660,
+          "sha256": "7f950a790f9480e66802a2e3b02c81c0063aeb1c45c2087b960a045861b4a24b",
+          "duration_s": 124.6,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "From Oxford history major to fintech CTO",
+      "description": "how he went from being a history major at Oxford to Finserv Tech CTO",
+      "post_date": "2027-04-01",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 39 | Clip 4 | Alex Jukes | Fractional CTO",
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how he went from being a history major at Oxford to Finserv Tech CTO\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how he went from being a history major at Oxford to Finserv Tech CTO\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, tells @ctindel and @smayzak the unlikely path that took him from a history degree at Oxford to CTO of a Finserv tech company."
+        },
+        "instagram": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how he went from being a history major at Oxford to Finserv Tech CTO\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how he went from being a history major at Oxford to Finserv Tech CTO\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E39_clip4V.mp4",
+          "bytes": 570151604,
+          "sha256": "e8f7980f5ce121d18cc44063a7a9500e6006ab03c9e32566e59cf2c608f677ba",
+          "duration_s": 323.648,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E39_clip4H.mp4",
+          "bytes": 568009461,
+          "sha256": "0d66a7569e4572c6dfde93616be6f2e8566e73a970ecc21e07c26a674f4eb094",
+          "duration_s": 319.701,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E39_clip4V_90s.mp4",
+          "bytes": 57834189,
+          "sha256": "8011f1e60085ecbe18b10a7268192f8f2cf1439ae1458bdcd09b9eb56e3d3543",
+          "duration_s": 63.833,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E39_clip4V_140s.mp4",
+          "bytes": 106256021,
+          "sha256": "082c94d480a42ebb01e7c7b50cb58f1b2f705c7939234e56f4e1e5ec4001e859",
+          "duration_s": 117.4,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "Profit sharing for every product unit",
+      "description": "how Intropic gives every member in each product unit profit sharing for their product and how this incentivies everyone to make great economic decisions for the company.",
+      "post_date": "2027-04-02",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 39 | Clip 5 | Alex Jukes | Fractional CTO",
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how Intropic gives every member in each product unit profit sharing for their product and how this incentivies everyone to make great economic decisions for the company.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how Intropic gives every member in each product unit profit sharing for their product and how this incentivies everyone to make great economic decisions for the company.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, tells @ctindel and @smayzak how Intropic gives every member of a product unit a stake in its profit, pushing everyone toward better economic decisions."
+        },
+        "instagram": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how Intropic gives every member in each product unit profit sharing for their product and how this incentivies everyone to make great economic decisions for the company.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how Intropic gives every member in each product unit profit sharing for their product and how this incentivies everyone to make great economic decisions for the company.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E39_clip5V.mp4",
+          "bytes": 613854505,
+          "sha256": "8cca4983d8f6ceb6665e22471d1024f3a9edfea9ce9a6b8d5812593643acd102",
+          "duration_s": 348.117,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E39_clip5H.mp4",
+          "bytes": 613476840,
+          "sha256": "255bd79f96511d57cc18cb73ec41a2028817b359895579fe3e7a4a5fcb78a422",
+          "duration_s": 344.405,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E39_clip5V_90s.mp4",
+          "bytes": 76196386,
+          "sha256": "42ff073494466bb40494fba7ee7e4b920ef1d4108c99ab21dc7c455b7f673194",
+          "duration_s": 83.9,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E39_clip5V_140s.mp4",
+          "bytes": 102773564,
+          "sha256": "6b1d23c2228bb8c16b5fdaec221be2dd8d80a5cfd30ab3133a4e493fb8a7a18c",
+          "duration_s": 112.967,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "Profit sharing gets engineers onto sales calls",
+      "description": "the cultural impacts of having everyone in a BU on a profit sharing plan and how engineers are much more willing to talk with customers and get on sales calls as a result, allowing faster feedback cycles into product changes.",
+      "post_date": "2027-04-05",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 39 | Clip 6 | Alex Jukes | Fractional CTO",
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the cultural impacts of having everyone in a BU on a profit sharing plan and how engineers are much more willing to talk with customers and get on sales calls as a result, allowing faster feedback cycles into product changes.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the cultural impacts of having everyone in a BU on a profit sharing plan and how engineers are much more willing to talk with customers and get on sales calls as a result, allowing faster feedback cycles into product changes.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, tells @ctindel and @smayzak how putting a whole business unit on profit sharing gets engineers onto sales calls, closing the feedback loop into product faster."
+        },
+        "instagram": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the cultural impacts of having everyone in a BU on a profit sharing plan and how engineers are much more willing to talk with customers and get on sales calls as a result, allowing faster feedback cycles into product changes.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss the cultural impacts of having everyone in a BU on a profit sharing plan and how engineers are much more willing to talk with customers and get on sales calls as a result, allowing faster feedback cycles into product changes.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E39_clip6V.mp4",
+          "bytes": 277753941,
+          "sha256": "4d39fdc479137f3c5f9908ff7b0358d3aff9c26b3dcb1358c531c06ce6a19b2a",
+          "duration_s": 162.176,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E39_clip6H.mp4",
+          "bytes": 268324696,
+          "sha256": "ddc4f1917f9fc05933664dbf2471891b100a2e2da5825224dfe9e30bb12dff3b",
+          "duration_s": 158.272,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E39_clip6V_90s.mp4",
+          "bytes": 71757309,
+          "sha256": "d8ecb73735b76511c638527c2d8b2e063bd6604ae7c0217f285e00bc0cacad9a",
+          "duration_s": 80.367,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E39_clip6V_140s.mp4",
+          "bytes": 117673052,
+          "sha256": "02197087adcbf6a686f9c37786bb605089890cea50e39b531359b89f1e83d489",
+          "duration_s": 131.267,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "How a fractional CTO structures the role",
+      "description": "how he approaches the role of a fractional CTO, structuring his role by what CTO functions the company needs him to provide instead of by how much time he spends.",
+      "post_date": "2027-04-06",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 39 | Clip 7 | Alex Jukes | Fractional CTO",
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how he approaches the role of a fractional CTO, structuring his role by what CTO functions the company needs him to provide instead of by how much time he spends.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how he approaches the role of a fractional CTO, structuring his role by what CTO functions the company needs him to provide instead of by how much time he spends.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, tells @ctindel and @smayzak how he structures his fractional CTO role around the functions a company actually needs, not a fixed bucket of hours."
+        },
+        "instagram": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how he approaches the role of a fractional CTO, structuring his role by what CTO functions the company needs him to provide instead of by how much time he spends.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Alex Jukes, Fractional CTO, joins Chad Tindel and Steve Mayzak to discuss how he approaches the role of a fractional CTO, structuring his role by what CTO functions the company needs him to provide instead of by how much time he spends.\n\nView the full episode here:\n\nhttps://youtu.be/IH3VA-TIx3I\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E39_clip7V.mp4",
+          "bytes": 570518124,
+          "sha256": "a5f75cedb9b08ad16a26d3b0dd69862face18e7ef22d028799945a128996c18e",
+          "duration_s": 322.901,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E39_clip7H.mp4",
+          "bytes": 532528159,
+          "sha256": "11150f6df2b8117a46b8c54ad62ef40d966fd18c542f8f641a41f88a6b52de41",
+          "duration_s": 318.997,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E39_clip7V_90s.mp4",
+          "bytes": 72997115,
+          "sha256": "8084ea6fb5c2ccd42bb505597343474645fe835ebaa2c567d72b64d67b641c26",
+          "duration_s": 80.633,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E39_clip7V_140s.mp4",
+          "bytes": 121389368,
+          "sha256": "6ac63277dc249e582767aea46a1f3a3293ea99edb9566966bd4d0d31954cc246",
+          "duration_s": 133.233,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,399 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 43,
+  "guest": "Jon Soini",
+  "guest_title": "Founder/CEO at ProofSight",
+  "youtube_full": "https://youtu.be/L_IFhV2pdoI",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Carriers aren't afraid of Starlink or Wi-Fi",
+      "description": "why he says the big wireless carriers have no reason to fear Starlink or Wi-Fi",
+      "post_date": "2027-05-24",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 43 | Clip 1 | Jon Soini | Founder/CEO at ProofSight",
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss why he says the big wireless carriers have no reason to fear Starlink or Wi-Fi.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss why he says the big wireless carriers have no reason to fear Starlink or Wi-Fi.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Jon Soini, Founder/CEO at ProofSight, tells @ctindel and @smayzak why he says the big wireless carriers have no reason to fear Starlink or Wi-Fi."
+        },
+        "instagram": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss why he says the big wireless carriers have no reason to fear Starlink or Wi-Fi.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss why he says the big wireless carriers have no reason to fear Starlink or Wi-Fi.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E43_clip1V.mp4",
+          "bytes": 506310758,
+          "sha256": "ff166983318c462d148995ba9ed8c111d29573380e4ca4514260bd4c0f680656",
+          "duration_s": 285.248,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E43_clip1H.mp4",
+          "bytes": 504325420,
+          "sha256": "60c8d4ef139df2123d7841255d7ca76b82da55833c75eda2b17fdeb526f89aca",
+          "duration_s": 285.312,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E43_clip1V_90s.mp4",
+          "bytes": 70570303,
+          "sha256": "3d398e2135910bc0f52093583210e9d657e95ef75f1bad0006e10e5511a5a6e4",
+          "duration_s": 78.633,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E43_clip1V_140s.mp4",
+          "bytes": 120849005,
+          "sha256": "6aa292005b731fe8ce32f121afeb4b2821c471477e46776180f50c34397faad7",
+          "duration_s": 132.9,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "How much of a Mercedes talks to the cloud",
+      "description": "how much of a Mercedes-Benz talks to the cloud, from radio station artwork to remote locking, and why that takes serious security",
+      "post_date": "2027-05-25",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 43 | Clip 2 | Jon Soini | Founder/CEO at ProofSight",
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how much of a Mercedes-Benz talks to the cloud, from radio station artwork to remote locking, and why that takes serious security.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how much of a Mercedes-Benz talks to the cloud, from radio station artwork to remote locking, and why that takes serious security.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Jon Soini, Founder/CEO at ProofSight, tells @ctindel and @smayzak how much of a Mercedes-Benz talks to the cloud, from radio station artwork to remote locking, and why that takes serious security."
+        },
+        "instagram": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how much of a Mercedes-Benz talks to the cloud, from radio station artwork to remote locking, and why that takes serious security.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how much of a Mercedes-Benz talks to the cloud, from radio station artwork to remote locking, and why that takes serious security.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E43_clip2V.mp4",
+          "bytes": 135317233,
+          "sha256": "cc0a6de5bf9599e2e3ce4e7067f2889a0e70426e14f3702a4a70ecf1456c06f5",
+          "duration_s": 79.317,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E43_clip2H.mp4",
+          "bytes": 133307935,
+          "sha256": "0ef4863a94f6fe8b9f83560ad417979c2b7a113c02b8cd82eed6e01e17871e7e",
+          "duration_s": 78.4,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Remote assistance for stuck Cruise robotaxis",
+      "description": "how remote assistants got stuck Cruise robotaxis moving again, and why a firefighter slapping the hood only made things harder",
+      "post_date": "2027-05-26",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 43 | Clip 3 | Jon Soini | Founder/CEO at ProofSight",
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how remote assistants got stuck Cruise robotaxis moving again, and why a firefighter slapping the hood only made things harder.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how remote assistants got stuck Cruise robotaxis moving again, and why a firefighter slapping the hood only made things harder.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Jon Soini, Founder/CEO at ProofSight, tells @ctindel and @smayzak how remote assistants got stuck Cruise robotaxis moving again, and why a firefighter slapping the hood only made things harder."
+        },
+        "instagram": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how remote assistants got stuck Cruise robotaxis moving again, and why a firefighter slapping the hood only made things harder.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how remote assistants got stuck Cruise robotaxis moving again, and why a firefighter slapping the hood only made things harder.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E43_clip3V.mp4",
+          "bytes": 404357978,
+          "sha256": "8bd65eff1f8738fb3eb692cb12efce266b2feca90bd014b228ffa45b5b49ff41",
+          "duration_s": 228.181,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E43_clip3H.mp4",
+          "bytes": 402114729,
+          "sha256": "55dad153ea4240d9fb0938caf0ed539e31db268b8d0f6a67ff10263f30052da4",
+          "duration_s": 227.477,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E43_clip3V_90s.mp4",
+          "bytes": 78771422,
+          "sha256": "b4f9bcef33236f1ff6d765da04942882fe01ebcdaf82bbc235a3a340f40406fd",
+          "duration_s": 87.6,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E43_clip3V_140s.mp4",
+          "bytes": 120430197,
+          "sha256": "a97ad508ff64d7e52a4341ca996e776975fff6844ea642278bd412dc12bd4b2c",
+          "duration_s": 132.6,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "Cameras alone won't solve self-driving",
+      "description": "why he says cameras alone will not solve the self-driving problem",
+      "post_date": "2027-05-27",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 43 | Clip 4 | Jon Soini | Founder/CEO at ProofSight",
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss why he says cameras alone will not solve the self-driving problem.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss why he says cameras alone will not solve the self-driving problem.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Jon Soini, Founder/CEO at ProofSight, tells @ctindel and @smayzak why he says cameras alone will not solve the self-driving problem."
+        },
+        "instagram": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss why he says cameras alone will not solve the self-driving problem.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss why he says cameras alone will not solve the self-driving problem.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E43_clip4V.mp4",
+          "bytes": 214619416,
+          "sha256": "6b6ed912ec8071c2c1e369fbd1951f3533def3b72d67cd6581ba59b0d02b47e8",
+          "duration_s": 123.243,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E43_clip4H.mp4",
+          "bytes": 212516865,
+          "sha256": "08a1e487b388c2397baac788585cd59e716db86d38ad8f6d74fd2bded9b9f7a6",
+          "duration_s": 122.603,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E43_clip4V_90s.mp4",
+          "bytes": 38048219,
+          "sha256": "2c6611e04f0b6c904c7f95e7da41def845997a85855492030ef11d0afb75b4cf",
+          "duration_s": 41.5,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E43_clip4V_140s.mp4",
+          "bytes": 109463638,
+          "sha256": "982cdda981e561b576c4884140db03bf51565db55747e1fc7db061d8e426567d",
+          "duration_s": 120.4,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "What happens when a rider trashes a robotaxi",
+      "description": "what happens when a rider makes a mess in a robotaxi, and how the car gets back to the depot to be cleaned",
+      "post_date": "2027-05-28",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 43 | Clip 5 | Jon Soini | Founder/CEO at ProofSight",
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss what happens when a rider makes a mess in a robotaxi, and how the car gets back to the depot to be cleaned.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss what happens when a rider makes a mess in a robotaxi, and how the car gets back to the depot to be cleaned.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Jon Soini, Founder/CEO at ProofSight, tells @ctindel and @smayzak what happens when a rider makes a mess in a robotaxi, and how the car gets back to the depot to be cleaned."
+        },
+        "instagram": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss what happens when a rider makes a mess in a robotaxi, and how the car gets back to the depot to be cleaned.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss what happens when a rider makes a mess in a robotaxi, and how the car gets back to the depot to be cleaned.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E43_clip5V.mp4",
+          "bytes": 214296563,
+          "sha256": "fa5bfbf863763a40892d49d2b2ee521fda088acb4b32bde8c8ec76ceb046f766",
+          "duration_s": 122.475,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E43_clip5H.mp4",
+          "bytes": 212368817,
+          "sha256": "94c5525f80c5e26493294b41d5413a66087a5cd91bdbd736df1a2f294224489d",
+          "duration_s": 122.368,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E43_clip5V_90s.mp4",
+          "bytes": 64154214,
+          "sha256": "6659782c0ce313bf6e4d66c4b9ac77c6547466cab59f0d2dcd84958475972617",
+          "duration_s": 71.533,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E43_clip5V_140s.mp4",
+          "bytes": 107616345,
+          "sha256": "6ecac003a54cdb5624d4e8689c557726c3b9b81a758c88f0ff4d394002efa016",
+          "duration_s": 119.467,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "A layoff from Cruise and a photo of his son's schedule",
+      "description": "how a layoff from Cruise and a photo of his son's cross-country schedule led him to start his own company",
+      "post_date": "2027-06-01",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 43 | Clip 6 | Jon Soini | Founder/CEO at ProofSight",
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how a layoff from Cruise and a photo of his son's cross-country schedule led him to start his own company.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how a layoff from Cruise and a photo of his son's cross-country schedule led him to start his own company.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Jon Soini, Founder/CEO at ProofSight, tells @ctindel and @smayzak how a layoff from Cruise and a photo of his son's cross-country schedule led him to start his own company."
+        },
+        "instagram": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how a layoff from Cruise and a photo of his son's cross-country schedule led him to start his own company.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss how a layoff from Cruise and a photo of his son's cross-country schedule led him to start his own company.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E43_clip6V.mp4",
+          "bytes": 552728576,
+          "sha256": "b102dbfbc4a4fb84e08664d103ed0f5c01114d53d60294493346261b7cb6e7cf",
+          "duration_s": 316.117,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E43_clip6H.mp4",
+          "bytes": 550713080,
+          "sha256": "097249c06339dd401e453e6579e0a897713f32b9f8d78232ad7a6f7a89f3d22b",
+          "duration_s": 309.739,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E43_clip6V_90s.mp4",
+          "bytes": 74791433,
+          "sha256": "104c0ddc5e67c53389febc8a791fba11e4190058b34ca04df4a1ee13d0098b12",
+          "duration_s": 81.467,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E43_clip6V_140s.mp4",
+          "bytes": 102520363,
+          "sha256": "9fc28b577e844f162997e16bf30e66f74902aebb244cfc874bc6d5f28c103f66",
+          "duration_s": 113.3,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "What pre-seed investors want to see",
+      "description": "what pre-seed investors are telling him they want to see before investing: signed customers, product market fit and a real market",
+      "post_date": "2027-06-02",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 43 | Clip 7 | Jon Soini | Founder/CEO at ProofSight",
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss what pre-seed investors are telling him they want to see before investing: signed customers, product market fit and a real market.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss what pre-seed investors are telling him they want to see before investing: signed customers, product market fit and a real market.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Jon Soini, Founder/CEO at ProofSight, tells @ctindel and @smayzak what pre-seed investors are telling him they want to see before investing: signed customers, product market fit and a real market."
+        },
+        "instagram": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss what pre-seed investors are telling him they want to see before investing: signed customers, product market fit and a real market.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jon Soini, Founder/CEO at ProofSight, joins Chad Tindel and Steve Mayzak to discuss what pre-seed investors are telling him they want to see before investing: signed customers, product market fit and a real market.\n\nView the full episode here:\n\nhttps://youtu.be/L_IFhV2pdoI\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E43_clip7V.mp4",
+          "bytes": 184583778,
+          "sha256": "92aebca5c74b822030cd57388612bfc73d86c4f44affa9aafaa10e75f03681cc",
+          "duration_s": 106.645,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E43_clip7H.mp4",
+          "bytes": 181285791,
+          "sha256": "6ccec077db072f3d8a0a96f20de9d3d38e8fe64d810d99c5531ddc0ebbe3f24f",
+          "duration_s": 105.301,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E43_clip7V_90s.mp4",
+          "bytes": 74420422,
+          "sha256": "91f89003ebc646d6103fd998b4c139cc2c4529a2827edf0fcc77f8800f1b026c",
+          "duration_s": 82.467,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

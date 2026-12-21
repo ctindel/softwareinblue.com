@@ -1,0 +1,426 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 44,
+  "guest": "Ian Spandow",
+  "guest_title": "Founder at Spandow House Dog Rescue",
+  "youtube_full": "https://youtu.be/PWuYFU9Hf6Y",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "What happened when his book became an AI podcast",
+      "description": "what happened when his new book was turned into an AI generated podcast with NotebookLM",
+      "post_date": "2027-06-03",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 44 | Clip 1 | Ian Spandow | Founder at Spandow House Dog Rescue",
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss what happened when his new book was turned into an AI generated podcast with NotebookLM.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss what happened when his new book was turned into an AI generated podcast with NotebookLM.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Ian Spandow, Founder at Spandow House Dog Rescue, tells @ctindel and @smayzak what happened when his new book was turned into an AI generated podcast with NotebookLM."
+        },
+        "instagram": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss what happened when his new book was turned into an AI generated podcast with NotebookLM.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss what happened when his new book was turned into an AI generated podcast with NotebookLM.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E44_clip1V.mp4",
+          "bytes": 195938893,
+          "sha256": "4a549c3c312a81958c58820677221d07e16e9fefc84d5421b79fb0c9c8b0bf3b",
+          "duration_s": 113.344,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E44_clip1H.mp4",
+          "bytes": 171218273,
+          "sha256": "80b433ba749f1c9c48e45a774b9d5b669a5b6ca77fe945e25b0b022fe1debd8e",
+          "duration_s": 112.597,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E44_clip1V_90s.mp4",
+          "bytes": 62776958,
+          "sha256": "ace21a5dc5095c0674b57d432c006af1be92522f37cae6ccb75071a23f902f2a",
+          "duration_s": 75.767,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "A demo is about the customer, not the product",
+      "description": "why a demo is about your customer and not your product, from 1990s e-learning to software demos today",
+      "post_date": "2027-06-04",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 44 | Clip 2 | Ian Spandow | Founder at Spandow House Dog Rescue",
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why a demo is about your customer and not your product, from 1990s e-learning to software demos today.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why a demo is about your customer and not your product, from 1990s e-learning to software demos today.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Ian Spandow, Founder at Spandow House Dog Rescue, tells @ctindel and @smayzak why a demo is about your customer and not your product, from 1990s e-learning to software demos today."
+        },
+        "instagram": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why a demo is about your customer and not your product, from 1990s e-learning to software demos today.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why a demo is about your customer and not your product, from 1990s e-learning to software demos today.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E44_clip2V.mp4",
+          "bytes": 250069337,
+          "sha256": "a91a36991e7c4ad4d1cfebb805e04db2d85f1c4e431efed0b6ad8cffd0782a09",
+          "duration_s": 144.064,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E44_clip2H.mp4",
+          "bytes": 239218836,
+          "sha256": "6c0e16b49be83b3c37687fc9208fee49338462a7a5e88dbbaf3385454cf7dbca",
+          "duration_s": 143.765,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E44_clip2V_90s.mp4",
+          "bytes": 69353416,
+          "sha256": "3f72e6e40424d2aa885c9cff56f8758908e8f01c45874483b7c2ced4e3b2d262",
+          "duration_s": 78.433,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E44_clip2V_140s.mp4",
+          "bytes": 110218798,
+          "sha256": "8349c19d46543d97db41ff426ee9da70e47fee8df8f68cac6dfc907c537d34af",
+          "duration_s": 124.433,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Give me what I need, not what I asked for",
+      "description": "why he teaches people to \"give me what I need, not what I asked for,\" a rule he borrowed from the surgeon his wife works with",
+      "post_date": "2027-06-07",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 44 | Clip 3 | Ian Spandow | Founder at Spandow House Dog Rescue",
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why he teaches people to \"give me what I need, not what I asked for,\" a rule he borrowed from the surgeon his wife works with.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why he teaches people to \"give me what I need, not what I asked for,\" a rule he borrowed from the surgeon his wife works with.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Ian Spandow, Founder at Spandow House Dog Rescue, tells @ctindel and @smayzak why he teaches people to \"give me what I need, not what I asked for,\" a rule he borrowed from the surgeon his wife works with."
+        },
+        "instagram": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why he teaches people to \"give me what I need, not what I asked for,\" a rule he borrowed from the surgeon his wife works with.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why he teaches people to \"give me what I need, not what I asked for,\" a rule he borrowed from the surgeon his wife works with.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E44_clip3V.mp4",
+          "bytes": 264732428,
+          "sha256": "070199cbcc3485e219aaceba0679fdbe70994cb5293249c78c150bb51d2cab8e",
+          "duration_s": 151.317,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E44_clip3H.mp4",
+          "bytes": 262772366,
+          "sha256": "921cf88a475538ef39a1766f150b8c2437d58cdac4b3b5c9dde1cb72d019f325",
+          "duration_s": 150.549,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E44_clip3V_90s.mp4",
+          "bytes": 72203002,
+          "sha256": "a816648f6ce3c452620cd715bc50de9262c3bf67b4bd605602eb51e385327632",
+          "duration_s": 79.333,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "Freeze mobs and newspaper fashion shows in training",
+      "description": "why he builds play into every training session, from freeze mobs to newspaper fashion shows, to make enablement stick",
+      "post_date": "2027-06-08",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 44 | Clip 4 | Ian Spandow | Founder at Spandow House Dog Rescue",
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why he builds play into every training session, from freeze mobs to newspaper fashion shows, to make enablement stick.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why he builds play into every training session, from freeze mobs to newspaper fashion shows, to make enablement stick.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Ian Spandow, Founder at Spandow House Dog Rescue, tells @ctindel and @smayzak why he builds play into every training session, from freeze mobs to newspaper fashion shows, to make enablement stick."
+        },
+        "instagram": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why he builds play into every training session, from freeze mobs to newspaper fashion shows, to make enablement stick.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss why he builds play into every training session, from freeze mobs to newspaper fashion shows, to make enablement stick.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E44_clip4V.mp4",
+          "bytes": 305960652,
+          "sha256": "5ae9b93567deda81dbf9d6c7d8ccb6df34c77ba6c0e6e59cfb5c90e5b706b225",
+          "duration_s": 174.251,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E44_clip4H.mp4",
+          "bytes": 303566831,
+          "sha256": "11faf6fba6eee04f846e95a183e5e5c2695dc80b37fb9897843ef97637c9af79",
+          "duration_s": 173.248,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E44_clip4V_90s.mp4",
+          "bytes": 74646710,
+          "sha256": "031b6fee4cd3f5fa17a63ca774ab88b1776452d75b7cbde2c366df3f3e36e272",
+          "duration_s": 82.933,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "A tennis ball and the opposites game",
+      "description": "how he uses a tennis ball and an opposites game to get a tired training room moving and thinking again",
+      "post_date": "2027-06-09",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 44 | Clip 5 | Ian Spandow | Founder at Spandow House Dog Rescue",
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how he uses a tennis ball and an opposites game to get a tired training room moving and thinking again.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how he uses a tennis ball and an opposites game to get a tired training room moving and thinking again.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Ian Spandow, Founder at Spandow House Dog Rescue, tells @ctindel and @smayzak how he uses a tennis ball and an opposites game to get a tired training room moving and thinking again."
+        },
+        "instagram": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how he uses a tennis ball and an opposites game to get a tired training room moving and thinking again.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how he uses a tennis ball and an opposites game to get a tired training room moving and thinking again.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E44_clip5V.mp4",
+          "bytes": 233911653,
+          "sha256": "dcd73e5fb6907c5e8f73e8dc732bbb2724b09dea2d79ee0873048367ea6a03f3",
+          "duration_s": 134.144,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E44_clip5H.mp4",
+          "bytes": 232000920,
+          "sha256": "7de8bc491c6edf2c54a8380705698e95bda79edb39d2e1661e5b1195f91ba1a4",
+          "duration_s": 133.483,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E44_clip5V_90s.mp4",
+          "bytes": 73672560,
+          "sha256": "fde173a8793c426e0d67050398e9a1c5d46a7d18518bdbca5f37c5da9b732b90",
+          "duration_s": 81.8,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "Find common ground to build trust",
+      "description": "how finding common ground, from someone's hometown to a greeting in their own language, helps build trust",
+      "post_date": "2027-06-10",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 44 | Clip 6 | Ian Spandow | Founder at Spandow House Dog Rescue",
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how finding common ground, from someone's hometown to a greeting in their own language, helps build trust.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how finding common ground, from someone's hometown to a greeting in their own language, helps build trust.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Ian Spandow, Founder at Spandow House Dog Rescue, tells @ctindel and @smayzak how finding common ground, from someone's hometown to a greeting in their own language, helps build trust."
+        },
+        "instagram": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how finding common ground, from someone's hometown to a greeting in their own language, helps build trust.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how finding common ground, from someone's hometown to a greeting in their own language, helps build trust.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E44_clip6V.mp4",
+          "bytes": 247861809,
+          "sha256": "4789398e3cc8ad8130817ab09e192728dc54e98593e5aff7bcf92724f70e9a85",
+          "duration_s": 142.016,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E44_clip6H.mp4",
+          "bytes": 246159743,
+          "sha256": "4db08a72de5876a6263504564b7f1afffec29c07a4d17b131495e780b7cc1a34",
+          "duration_s": 140.672,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E44_clip6V_90s.mp4",
+          "bytes": 68384237,
+          "sha256": "50ea75aca4eb93347e83c821e1b109bbcbfab765ca3cec649a10031a38314779",
+          "duration_s": 77.233,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "Making a connection over Zoom",
+      "description": "how to read people and make a connection when every conversation happens over Zoom",
+      "post_date": "2027-06-11",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 44 | Clip 7 | Ian Spandow | Founder at Spandow House Dog Rescue",
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how to read people and make a connection when every conversation happens over Zoom.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how to read people and make a connection when every conversation happens over Zoom.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Ian Spandow, Founder at Spandow House Dog Rescue, tells @ctindel and @smayzak how to read people and make a connection when every conversation happens over Zoom."
+        },
+        "instagram": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how to read people and make a connection when every conversation happens over Zoom.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how to read people and make a connection when every conversation happens over Zoom.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E44_clip7V.mp4",
+          "bytes": 410149858,
+          "sha256": "daf24ef1193cdad8070088d3df24b5137b4fb681dbec473b81d962463907f5ad",
+          "duration_s": 233.109,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E44_clip7H.mp4",
+          "bytes": 402550536,
+          "sha256": "658f499ae2122c2779c24b8747955d90cee2102ebaa4de318f8b20ece7ac106c",
+          "duration_s": 232.299,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E44_clip7V_90s.mp4",
+          "bytes": 74645193,
+          "sha256": "40b0ddcd09d0d8120d836908bf3467bdc4db4588ed59989a265d90af778785d2",
+          "duration_s": 82.4,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 8,
+      "title": "Answer a question with a question",
+      "description": "how he runs a question-for-a-question game in training, and the lengths one salesperson went to win it",
+      "post_date": "2027-06-14",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 44 | Clip 8 | Ian Spandow | Founder at Spandow House Dog Rescue",
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how he runs a question-for-a-question game in training, and the lengths one salesperson went to win it.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how he runs a question-for-a-question game in training, and the lengths one salesperson went to win it.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Ian Spandow, Founder at Spandow House Dog Rescue, tells @ctindel and @smayzak how he runs a question-for-a-question game in training, and the lengths one salesperson went to win it."
+        },
+        "instagram": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how he runs a question-for-a-question game in training, and the lengths one salesperson went to win it.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Ian Spandow, Founder at Spandow House Dog Rescue, joins Chad Tindel and Steve Mayzak to discuss how he runs a question-for-a-question game in training, and the lengths one salesperson went to win it.\n\nView the full episode here:\n\nhttps://youtu.be/PWuYFU9Hf6Y\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E44_clip8V.mp4",
+          "bytes": 289726701,
+          "sha256": "e7eac42e69c217b2878f9f1b378c879e6efdedb6cde860d6eddfe8d44a5bfe3d",
+          "duration_s": 165.248,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E44_clip8H.mp4",
+          "bytes": 287839491,
+          "sha256": "150cb47916d71d120ec139dc6ec41587a39d59e9b5b8388733b0e53a675a8b66",
+          "duration_s": 163.648,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E44_clip8V_90s.mp4",
+          "bytes": 68139533,
+          "sha256": "6624c260df2d7f18c042c7ffaa8fb3caa2192032941db2590fc8c842f5cb8798",
+          "duration_s": 75.433,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,568 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 37,
+  "guest": "Bob van Luijt",
+  "guest_title": "CEO at Weaviate",
+  "youtube_full": "https://youtu.be/vRrL21inrp4",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Miles Davis and Kafka led him to software",
+      "description": "the time his bass guitar teacher had him listen to Fat Time with Miles Davis, and how it changed his perspective on music, or the time he got introduced to reading Kafka and how it blew his mind and led him to the realization that there are places where you go in the world if you want to be around the best at particular endeavors. In the end he decided this was the time to go into software and so that's the path he ultimately chose.",
+      "post_date": "2027-03-05",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 37 | Clip 1 | Bob van Luijt | CEO at Weaviate",
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the time his bass guitar teacher had him listen to Fat Time with Miles Davis, and how it changed his perspective on music, or the time he got introduced to reading Kafka and how it blew his mind and led him to the realization that there are places where you go in the world if you want to be around the best at particular endeavors. In the end he decided this was the time to go into software and so that's the path he ultimately chose.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the time his bass guitar teacher had him listen to Fat Time with Miles Davis, and how it changed his perspective on music, or the time he got introduced to reading Kafka and how it blew his mind and led him to the realization that there are places where you go in the world if you want to be around the best at particular endeavors. In the end he decided this was the time to go into software and so that's the path he ultimately chose.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, tells @ctindel and @smayzak how a bass lesson on Miles Davis and a deep dive into Kafka led him to realize he wanted to go all in on software."
+        },
+        "instagram": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the time his bass guitar teacher had him listen to Fat Time with Miles Davis, and how it changed his perspective on music, or the time he got introduced to reading Kafka and how it blew his mind and led him to the realization that there are places where you go in the world if you want to be around the best at particular endeavors. In the end he decided this was the time to go into software and so that's the path he ultimately chose.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the time his bass guitar teacher had him listen to Fat Time with Miles Davis, and how it changed his perspective on music, or the time he got introduced to reading Kafka and how it blew his mind and led him to the realization that there are places where you go in the world if you want to be around the best at particular endeavors. In the end he decided this was the time to go into software and so that's the path he ultimately chose.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E37_clip1V.mp4",
+          "bytes": 801127685,
+          "sha256": "26bbdf6ab1f7f665bb2b038091df067c48cf9f8c44e28c7203813b952fce8e00",
+          "duration_s": 326.3,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E37_clip1H.mp4",
+          "bytes": 563062668,
+          "sha256": "af636d18e77488f34355cee76ebb198953c25f15b5fe0f3607933fcd8b72322f",
+          "duration_s": 331.2,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E37_clip1V_90s.mp4",
+          "bytes": 77906984,
+          "sha256": "b12e9634a196ab54cef20fa233a7cc48f506545e7496ae9ac62e8a51026de2d1",
+          "duration_s": 88.9,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "Why musicians so often excel at engineering",
+      "description": "the possible reasons why there is a lot of overlap between people who play music and people who excel in technical roles like engineering and software. Chad's contention is that music and programming are both languages so they both train your brain in similar ways, whereas Bob thinks its more about the fact that being good at both requires a lot of pattern recognition.",
+      "post_date": "2027-03-08",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 37 | Clip 2 | Bob van Luijt | CEO at Weaviate",
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the possible reasons why there is a lot of overlap between people who play music and people who excel in technical roles like engineering and software. Chad's contention is that music and programming are both languages so they both train your brain in similar ways, whereas Bob thinks its more about the fact that being good at both requires a lot of pattern recognition.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the possible reasons why there is a lot of overlap between people who play music and people who excel in technical roles like engineering and software. Chad's contention is that music and programming are both languages so they both train your brain in similar ways, whereas Bob thinks its more about the fact that being good at both requires a lot of pattern recognition.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, and @ctindel debate why musicians and engineers overlap so much — shared language, Bob says, or just shared pattern recognition."
+        },
+        "instagram": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the possible reasons why there is a lot of overlap between people who play music and people who excel in technical roles like engineering and software. Chad's contention is that music and programming are both languages so they both train your brain in similar ways, whereas Bob thinks its more about the fact that being good at both requires a lot of pattern recognition.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the possible reasons why there is a lot of overlap between people who play music and people who excel in technical roles like engineering and software. Chad's contention is that music and programming are both languages so they both train your brain in similar ways, whereas Bob thinks its more about the fact that being good at both requires a lot of pattern recognition.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E37_clip2V.mp4",
+          "bytes": 418006909,
+          "sha256": "dc763169e8614e5f0e8f6d8128fd72bb8b7d08b325ca07641296a878ee467f0e",
+          "duration_s": 172.842,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E37_clip2H.mp4",
+          "bytes": 293707718,
+          "sha256": "cc692bfa8012ffe95dae8c4aa041edc90fd76cde2d8b7cbc20fa95b0352c94cd",
+          "duration_s": 171.349,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E37_clip2V_90s.mp4",
+          "bytes": 51929633,
+          "sha256": "77a8f949b624377a12cfc93479ff1e2d0c7f6794088a57ef874f6d264e485820",
+          "duration_s": 58.933,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E37_clip2V_140s.mp4",
+          "bytes": 100241711,
+          "sha256": "3a08dd91c216b00ee2edde3d8463cbbd224078a5203e6a6ff1fd336e2e0b531f",
+          "duration_s": 115.067,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "He writes ideas down instead of asking if they're possible",
+      "description": "the fact that he doesn't concern himself with whether or not an idea is possible or not possible, he likes to just conceptualize things and write them down as future possibilities to offload them from his brain, and perhaps revisit them later if they become possible.",
+      "post_date": "2027-03-09",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 37 | Clip 3 | Bob van Luijt | CEO at Weaviate",
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the fact that he doesn't concern himself with whether or not an idea is possible or not possible, he likes to just conceptualize things and write them down as future possibilities to offload them from his brain, and perhaps revisit them later if they become possible.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the fact that he doesn't concern himself with whether or not an idea is possible or not possible, he likes to just conceptualize things and write them down as future possibilities to offload them from his brain, and perhaps revisit them later if they become possible.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, tells @ctindel and @smayzak why he doesn't worry about whether an idea is possible — he just writes it down and revisits it later if it becomes real."
+        },
+        "instagram": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the fact that he doesn't concern himself with whether or not an idea is possible or not possible, he likes to just conceptualize things and write them down as future possibilities to offload them from his brain, and perhaps revisit them later if they become possible.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the fact that he doesn't concern himself with whether or not an idea is possible or not possible, he likes to just conceptualize things and write them down as future possibilities to offload them from his brain, and perhaps revisit them later if they become possible.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E37_clip3V.mp4",
+          "bytes": 715994255,
+          "sha256": "7b2ef1997de49da511a0c187635026ecc2dd2f58c3cdd1dfb8491898d11b2eac",
+          "duration_s": 291.605,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E37_clip3H.mp4",
+          "bytes": 501792263,
+          "sha256": "67449bc1adb41b2d55f589fad66faf0e684189802a7a141ed832e5387cd19e6d",
+          "duration_s": 288.938,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E37_clip3V_90s.mp4",
+          "bytes": 68710121,
+          "sha256": "27c9e181da034baba1bf2cc0931d0d10a231f3478274a6f5409ab5141092d900",
+          "duration_s": 73.5,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "The genesis story of Weaviate",
+      "description": "the genesis story of Weaviate and why word embeddings struck him as magic",
+      "post_date": "2027-03-10",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 37 | Clip 4 | Bob van Luijt | CEO at Weaviate",
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the genesis story of Weaviate and why word embeddings struck him as magic.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the genesis story of Weaviate and why word embeddings struck him as magic.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, tells @ctindel and @smayzak the genesis story of Weaviate and why word embeddings struck him as magic."
+        },
+        "instagram": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the genesis story of Weaviate and why word embeddings struck him as magic.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the genesis story of Weaviate and why word embeddings struck him as magic.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E37_clip4V.mp4",
+          "bytes": 526269171,
+          "sha256": "dcc771c3183cec70852f56318980772b2531915198c7b352ddc7038927656085",
+          "duration_s": 297.771,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E37_clip4H.mp4",
+          "bytes": 526722258,
+          "sha256": "7f7f95b38069855dc2c984c10074cc7210128b7eda006cbfc80f1e76d41627d7",
+          "duration_s": 295.147,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E37_clip4V_90s.mp4",
+          "bytes": 82076065,
+          "sha256": "dc1cde7c8e3ed5dd195b9bf69a26bfaf7cf21aece3c6b17041c351816f87162e",
+          "duration_s": 88.933,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E37_clip4V_140s.mp4",
+          "bytes": 109631025,
+          "sha256": "2b4dc2257366c62c083a02ef9cbe03a185bcdcdc4e7b6f80cd739fb9b042a959",
+          "duration_s": 119.4,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "Weaving data and AI models into one simple experience",
+      "description": "his vision is about making the developer experience simple by easily weaving together the data in the database with different AI embedding and generative models, and why he considers Weaviate as being an AI native database and not just another search engine technology.",
+      "post_date": "2027-03-11",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 37 | Clip 5 | Bob van Luijt | CEO at Weaviate",
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss his vision is about making the developer experience simple by easily weaving together the data in the database with different AI embedding and generative models, and why he considers Weaviate as being an AI native database and not just another search engine technology.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss his vision is about making the developer experience simple by easily weaving together the data in the database with different AI embedding and generative models, and why he considers Weaviate as being an AI native database and not just another search engine technology.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, tells @ctindel and @smayzak why he built Weaviate to be an AI-native database, not just another search engine wrapped around embeddings."
+        },
+        "instagram": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss his vision is about making the developer experience simple by easily weaving together the data in the database with different AI embedding and generative models, and why he considers Weaviate as being an AI native database and not just another search engine technology.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss his vision is about making the developer experience simple by easily weaving together the data in the database with different AI embedding and generative models, and why he considers Weaviate as being an AI native database and not just another search engine technology.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E37_clip5V.mp4",
+          "bytes": 365356952,
+          "sha256": "20db3b745d9d6e93fb126ae9d893cc1ca6c9ae2240f405e18eebd3cadd68ba79",
+          "duration_s": 208.341,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E37_clip5H.mp4",
+          "bytes": 366151757,
+          "sha256": "d48298bf1ef4396efcc713f162252a7afec8c1190534c30fcf6e7441b6d75f03",
+          "duration_s": 206.251,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E37_clip5V_90s.mp4",
+          "bytes": 54771521,
+          "sha256": "40750dfd72e4cbf4fbd17d954056e80c6db268b3ef69398122df5430624df683",
+          "duration_s": 58.8,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "From a meetup nobody attended to hot vector databases",
+      "description": "the transition from his first Weaviate meetup where nobody showed up to now where Vector databases are super hot and being used by most major players. But the developer experience and how stacks and frameworks are going to decide who the winners will be in the vector database market. AI has different language (python instead of nodejs), different frameworks (langchain, llama index), different databases (weaviate), and hybrid search makes things so easy for the AI native developer.",
+      "post_date": "2027-03-12",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 37 | Clip 6 | Bob van Luijt | CEO at Weaviate",
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the transition from his first Weaviate meetup where nobody showed up to now where Vector databases are super hot and being used by most major players. But the developer experience and how stacks and frameworks are going to decide who the winners will be in the vector database market. AI has different language (python instead of nodejs), different frameworks (langchain, llama index), different databases (weaviate), and hybrid search makes things so easy for the AI native developer.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the transition from his first Weaviate meetup where nobody showed up to now where Vector databases are super hot and being used by most major players. But the developer experience and how stacks and frameworks are going to decide who the winners will be in the vector database market. AI has different language (python instead of nodejs), different frameworks (langchain, llama index), different databases (weaviate), and hybrid search makes things so easy for the AI native developer.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, tells @ctindel and @smayzak how vector databases went from an empty first meetup to one of the hottest categories in AI — and why stacks like Python and LangChain will decide the winners."
+        },
+        "instagram": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the transition from his first Weaviate meetup where nobody showed up to now where Vector databases are super hot and being used by most major players. But the developer experience and how stacks and frameworks are going to decide who the winners will be in the vector database market. AI has different language (python instead of nodejs), different frameworks (langchain, llama index), different databases (weaviate), and hybrid search makes things so easy for the AI native developer.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the transition from his first Weaviate meetup where nobody showed up to now where Vector databases are super hot and being used by most major players. But the developer experience and how stacks and frameworks are going to decide who the winners will be in the vector database market. AI has different language (python instead of nodejs), different frameworks (langchain, llama index), different databases (weaviate), and hybrid search makes things so easy for the AI native developer.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E37_clip6V.mp4",
+          "bytes": 551439086,
+          "sha256": "a96eb362e774e6ec5610bd341c24c09142d3a190f96f726ad9528eb00ced28a8",
+          "duration_s": 311.701,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E37_clip6H.mp4",
+          "bytes": 552210608,
+          "sha256": "1ea7443488c423ddbd4edf00d3ea4943d4df70ac927e9803bfbc02e0b50b9314",
+          "duration_s": 309.675,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E37_clip6V_90s.mp4",
+          "bytes": 75843530,
+          "sha256": "5fefd843867f6de9925d8edc9c61bf0839421dde853a8eb37490ba2e39cb2da5",
+          "duration_s": 85.4,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E37_clip6V_140s.mp4",
+          "bytes": 121525353,
+          "sha256": "6467857dc029bb76e8b4942b1a24b2ba8e90f45a806f0c6140b6e014013eabec",
+          "duration_s": 135.833,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "What makes something AI native",
+      "description": "what makes something actually AI native using example with Weaviate use cases like filling gaps in product catalog data using generative models to write missing product descriptions, automatically generating product images that are targeted based on a user's interests, or auto-labeling banking transactions using classification patterns of previous transactions.",
+      "post_date": "2027-03-15",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 37 | Clip 7 | Bob van Luijt | CEO at Weaviate",
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss what makes something actually AI native using example with Weaviate use cases like filling gaps in product catalog data using generative models to write missing product descriptions, automatically generating product images that are targeted based on a user's interests, or auto-labeling banking transactions using classification patterns of previous transactions.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss what makes something actually AI native using example with Weaviate use cases like filling gaps in product catalog data using generative models to write missing product descriptions, automatically generating product images that are targeted based on a user's interests, or auto-labeling banking transactions using classification patterns of previous transactions.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, tells @ctindel and @smayzak what \"AI native\" really means — from filling gaps in product catalogs to auto-labeling bank transactions."
+        },
+        "instagram": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss what makes something actually AI native using example with Weaviate use cases like filling gaps in product catalog data using generative models to write missing product descriptions, automatically generating product images that are targeted based on a user's interests, or auto-labeling banking transactions using classification patterns of previous transactions.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss what makes something actually AI native using example with Weaviate use cases like filling gaps in product catalog data using generative models to write missing product descriptions, automatically generating product images that are targeted based on a user's interests, or auto-labeling banking transactions using classification patterns of previous transactions.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E37_clip7V.mp4",
+          "bytes": 574853771,
+          "sha256": "d75f81edb9bef48f04deb05ec70ced2149a944cba57b21adf0fbf0544566a378",
+          "duration_s": 324.715,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E37_clip7H.mp4",
+          "bytes": 575487254,
+          "sha256": "71c0412dcfd038179cde8aeca71b6a38bba1c2081eae330f4ba6ba745f5dbfe5",
+          "duration_s": 323.243,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E37_clip7V_90s.mp4",
+          "bytes": 82554711,
+          "sha256": "f5525bd844c0c28df0b0045e5eef3f4c202c65d868c4d5b9c0168f214c4d9552",
+          "duration_s": 89.967,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E37_clip7V_140s.mp4",
+          "bytes": 98765072,
+          "sha256": "f76a1e61a00c05103b76bb82c75105188c91944d235863c54ee3ca3d8c4c7997",
+          "duration_s": 107.533,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 8,
+      "title": "Will hallucinations make people give up on LLMs?",
+      "description": "the nature of LLM hallucinations and whether the inability to completely solve the problem of hallucinations will mean that people will give up on LLMs as a generative technology in the end.",
+      "post_date": "2027-03-16",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 37 | Clip 8 | Bob van Luijt | CEO at Weaviate",
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the nature of LLM hallucinations and whether the inability to completely solve the problem of hallucinations will mean that people will give up on LLMs as a generative technology in the end.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the nature of LLM hallucinations and whether the inability to completely solve the problem of hallucinations will mean that people will give up on LLMs as a generative technology in the end.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, tells @ctindel and @smayzak whether LLM hallucinations are a dealbreaker or just a problem we'll learn to live with."
+        },
+        "instagram": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the nature of LLM hallucinations and whether the inability to completely solve the problem of hallucinations will mean that people will give up on LLMs as a generative technology in the end.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the nature of LLM hallucinations and whether the inability to completely solve the problem of hallucinations will mean that people will give up on LLMs as a generative technology in the end.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E37_clip8V.mp4",
+          "bytes": 755090738,
+          "sha256": "317bd87c7460318ac758d4c94ec991c191e56a07dd2bfd859f08c230a5e746ac",
+          "duration_s": 424.683,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E37_clip8H.mp4",
+          "bytes": 755560268,
+          "sha256": "e9de64126178edbdb26134897487b9130d05022f6b186bc488f51a5e02338840",
+          "duration_s": 426.517,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E37_clip8V_90s.mp4",
+          "bytes": 72795697,
+          "sha256": "dc5957abdc4be8506965964982c0020baa59fdcaee7cc090c7b1e1df5fda6834",
+          "duration_s": 79.4,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 9,
+      "title": "LLM rot: training on AI-generated misinformation",
+      "description": "the problem of LLM rot where future LLMs will be trained on the massive amounts of misinformation that are being generated on the internet using current LLMs and if this will make the technology less useful over time, or if people will move to smaller models that are not trained on external data but are given the entire context for generating the response to avoid being corrupted by bad training data.",
+      "post_date": "2027-03-17",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 37 | Clip 9 | Bob van Luijt | CEO at Weaviate",
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the problem of LLM rot where future LLMs will be trained on the massive amounts of misinformation that are being generated on the internet using current LLMs and if this will make the technology less useful over time, or if people will move to smaller models that are not trained on external data but are given the entire context for generating the response to avoid being corrupted by bad training data.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the problem of LLM rot where future LLMs will be trained on the massive amounts of misinformation that are being generated on the internet using current LLMs and if this will make the technology less useful over time, or if people will move to smaller models that are not trained on external data but are given the entire context for generating the response to avoid being corrupted by bad training data.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, tells @ctindel and @smayzak about \"LLM rot\" — the risk of future models training on misinformation that today's LLMs are already generating."
+        },
+        "instagram": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the problem of LLM rot where future LLMs will be trained on the massive amounts of misinformation that are being generated on the internet using current LLMs and if this will make the technology less useful over time, or if people will move to smaller models that are not trained on external data but are given the entire context for generating the response to avoid being corrupted by bad training data.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss the problem of LLM rot where future LLMs will be trained on the massive amounts of misinformation that are being generated on the internet using current LLMs and if this will make the technology less useful over time, or if people will move to smaller models that are not trained on external data but are given the entire context for generating the response to avoid being corrupted by bad training data.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E37_clip9V.mp4",
+          "bytes": 996975324,
+          "sha256": "f60a8c0b9fe8b08738b1145cbe32cb798f153282cfdc92b4662b026c407f7e75",
+          "duration_s": 558.848,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E37_clip9H.mp4",
+          "bytes": 997598770,
+          "sha256": "759f54297f5a799bb8972ee446d391b8db5d41e58e69a6ae169e65a0d2b51994",
+          "duration_s": 556.672,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E37_clip9V_90s.mp4",
+          "bytes": 38131918,
+          "sha256": "161fa008a0f19d11d866f6ae9a98aec971547083f69a75bddf687d248acc61a8",
+          "duration_s": 41.5,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E37_clip9V_140s.mp4",
+          "bytes": 98898755,
+          "sha256": "c87e7d94e38b5589fdc49f37f6099439821846c701d38d1716511650b1cf5c12",
+          "duration_s": 110.5,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 10,
+      "title": "Why PMs can't just describe a product to an LLM",
+      "description": "his reasons for why he thinks Product Managers will never be able to just describe a product in human language and have an LLM build it, because making the requirements specific enough that an LLM could generate the final product will basically be the same as specifying it in code anyway. What we'll see sooner is using LLMs to copycat or make derivative products of something that already exists.",
+      "post_date": "2027-03-18",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 37 | Clip 10 | Bob van Luijt | CEO at Weaviate",
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss his reasons for why he thinks Product Managers will never be able to just describe a product in human language and have an LLM build it, because making the requirements specific enough that an LLM could generate the final product will basically be the same as specifying it in code anyway. What we'll see sooner is using LLMs to copycat or make derivative products of something that already exists.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss his reasons for why he thinks Product Managers will never be able to just describe a product in human language and have an LLM build it, because making the requirements specific enough that an LLM could generate the final product will basically be the same as specifying it in code anyway. What we'll see sooner is using LLMs to copycat or make derivative products of something that already exists.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, tells @ctindel and @smayzak why product managers will never just describe a product in English and get an LLM to build it."
+        },
+        "instagram": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss his reasons for why he thinks Product Managers will never be able to just describe a product in human language and have an LLM build it, because making the requirements specific enough that an LLM could generate the final product will basically be the same as specifying it in code anyway. What we'll see sooner is using LLMs to copycat or make derivative products of something that already exists.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Bob van Luijt, CEO at Weaviate, joins Chad Tindel and Steve Mayzak to discuss his reasons for why he thinks Product Managers will never be able to just describe a product in human language and have an LLM build it, because making the requirements specific enough that an LLM could generate the final product will basically be the same as specifying it in code anyway. What we'll see sooner is using LLMs to copycat or make derivative products of something that already exists.\n\nView the full episode here:\n\nhttps://youtu.be/vRrL21inrp4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E37_clip10V.mp4",
+          "bytes": 638617957,
+          "sha256": "c69c26c4d799fda7ba18dfe9964afc77c3377de9103193aae2072bcfd3461fbe",
+          "duration_s": 358.549,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E37_clip10H.mp4",
+          "bytes": 639395055,
+          "sha256": "2f6afefea7ed4875090b76671581d34f35ea6d94a7162d7c79774ec3b6075aff",
+          "duration_s": 356.501,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E37_clip10V_90s.mp4",
+          "bytes": 65135642,
+          "sha256": "6a987e9ecf1410e92256a39d80055fde62e235c1d5994ba357a6c533018059ed",
+          "duration_s": 72.267,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E37_clip10V_140s.mp4",
+          "bytes": 102238433,
+          "sha256": "3e642ec2220dacd40bd4cfd8db2403fa656b3f8c89660254f2697fe74db96662",
+          "duration_s": 112.567,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

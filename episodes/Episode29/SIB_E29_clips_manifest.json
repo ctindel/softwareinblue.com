@@ -1,0 +1,445 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 29,
+  "guest": "Tanya Bragin",
+  "guest_title": "VP Product at ClickHouse",
+  "youtube_full": "https://youtu.be/dy8ycg3Z5vA",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "No built-in UI for ClickHouse, many stacks on top",
+      "description": "why there's no built-in UI for visualizing data in ClickHouse. Instead of one main stack, there are different sets of stacks on top of ClickHouse depending on whether you're a data engineer, an an operational analytics engineer, or an ML engineer",
+      "post_date": "2026-12-18",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 29 | Clip 1 | Tanya Bragin | VP Product at ClickHouse",
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why there's no built-in UI for visualizing data in ClickHouse. Instead of one main stack, there are different sets of stacks on top of ClickHouse depending on whether you're a data engineer, an an operational analytics engineer, or an ML engineer. #clickhouse #cloud #analytics #database\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why there's no built-in UI for visualizing data in ClickHouse. Instead of one main stack, there are different sets of stacks on top of ClickHouse depending on whether you're a data engineer, an an operational analytics engineer, or an ML engineer. #clickhouse #cloud #analytics #database\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip from Episode 29 @tbragin, VP of Product at @ClickHouseDB joins @ctindel and @smayzak to discuss why there's no built-in UI for visualizing data in ClickHouse. https://softwareinblue.com/29"
+        },
+        "instagram": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why there's no built-in UI for visualizing data in ClickHouse. Instead of one main stack, there are different sets of stacks on top of ClickHouse depending on whether you're a data engineer, an an operational analytics engineer, or an ML engineer. #clickhouse #cloud #analytics #database\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why there's no built-in UI for visualizing data in ClickHouse. Instead of one main stack, there are different sets of stacks on top of ClickHouse depending on whether you're a data engineer, an an operational analytics engineer, or an ML engineer. #clickhouse #cloud #analytics #database\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E29_CLIP1V.mp4",
+          "bytes": 39823434,
+          "sha256": "f83f2d4a63b96d29ddcfaeb126e3b3e1d94281a872d9b6ab162146703a0c8925",
+          "duration_s": 103.976,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E29_CLIP1H.mp4",
+          "bytes": 24214774,
+          "sha256": "92dad5015a9bd6f353ee06d7e7b408989b1320ca288d212a61c8ff23fd0ab700",
+          "duration_s": 103.872,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E29_clip1V_90s.mp4",
+          "bytes": 75924864,
+          "sha256": "8785b69f6eacfb8964cd60d99699658137d3edea46b31c94c3dfd1458df2da19",
+          "duration_s": 83.867,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "Why she joined ClickHouse to define its cloud offering",
+      "description": "why she joined ClickHouse, so she could help define a new cloud offering from the beginning",
+      "post_date": "2026-12-22",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 29 | Clip 2 | Tanya Bragin | VP Product at ClickHouse",
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why she joined ClickHouse, so she could help define a new cloud offering from the beginning.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why she joined ClickHouse, so she could help define a new cloud offering from the beginning.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip from Episode 29 @tbragin, VP of Product at @ClickHouseDB joins @ctindel and @smayzak to discuss why she joined ClickHouse, so she could help define a new cloud offering from the beginning.. https://softwareinblue.com/29"
+        },
+        "instagram": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why she joined ClickHouse, so she could help define a new cloud offering from the beginning.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why she joined ClickHouse, so she could help define a new cloud offering from the beginning.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E29_CLIP2V.mp4",
+          "bytes": 16297866,
+          "sha256": "4ecbdb67bebd041c8373225dc776c5d9bd1609c0657b26e6d053dc844bf71811",
+          "duration_s": 45.717,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E29_CLIP2H.mp4",
+          "bytes": 9842706,
+          "sha256": "bbfb83ed9a226748255a8b15a7a66cc9e1a40ef89d34958c4ac04010ab88cfa7",
+          "duration_s": 45.717,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Why she hires product leaders from field roles",
+      "description": "why she likes to hire Product Management leaders from other field roles like Solution Architecture, Support, and Consulting",
+      "post_date": "2026-12-23",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 29 | Clip 3 | Tanya Bragin | VP Product at ClickHouse",
+          "text": "In this short clip from Episode 29 Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why she likes to hire Product Management leaders from other field roles like Solution Architecture, Support, and Consulting. \n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip from Episode 29 Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why she likes to hire Product Management leaders from other field roles like Solution Architecture, Support, and Consulting. \n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip from Episode 29, @tbragin, VP Product at @ClickHouseDB, joins @ctindel and @smayzak to discuss why she likes to hire Product Management leaders from other field roles like Solution Architecture, Support, and Consulting. https://softwareinblue.com/29"
+        },
+        "instagram": {
+          "text": "In this short clip from Episode 29 Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why she likes to hire Product Management leaders from other field roles like Solution Architecture, Support, and Consulting. \n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip from Episode 29 Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss why she likes to hire Product Management leaders from other field roles like Solution Architecture, Support, and Consulting. \n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E29_CLIP3V.mp4",
+          "bytes": 18649426,
+          "sha256": "45965cdfa585afe4231ae6b53a45d94ca6656a935491f29bcb52ebf1241b73ef",
+          "duration_s": 45.922,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E29_CLIP3H.mp4",
+          "bytes": 11017614,
+          "sha256": "c3dfb03c51adb8d2bd6ba9b9dfb1eafc8585818e56ebc9c55a15451ba7cc4609",
+          "duration_s": 45.909,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "How she assesses field people moving into Product Management",
+      "description": "how she assesses people in a field roles that want to make the transition to Product Management",
+      "post_date": "2026-12-24",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 29 | Clip 4 | Tanya Bragin | VP Product at ClickHouse",
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she assesses people in a field roles that want to make the transition to Product Management. \n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she assesses people in a field roles that want to make the transition to Product Management. \n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip from Episode 29, @tbragin, VP Product at @ClickHouseDB, joins @ctindel and @smayzak to discuss how she assesses people in a field roles that want to make the transition to Product Management. https://softwareinblue.com/29"
+        },
+        "instagram": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she assesses people in a field roles that want to make the transition to Product Management. \n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she assesses people in a field roles that want to make the transition to Product Management. \n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E29_CLIP4V.mp4",
+          "bytes": 25790594,
+          "sha256": "dc29f8100e205d47426d1e4ef609f0d1cab898f58cca3e1dc7bc6ec450c9a67e",
+          "duration_s": 59.712,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E29_CLIP4H.mp4",
+          "bytes": 15627385,
+          "sha256": "b16b2eea652e912047857513f23d61a393cf6e4139e71c94b7f77ddcffb4f400",
+          "duration_s": 59.84,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "She wants the whole company in feature prioritization",
+      "description": "how she likes when other people in the company engage in the feature/work prioritization",
+      "post_date": "2026-12-29",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 29 | Clip 5 | Tanya Bragin | VP Product at ClickHouse",
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she likes when other people in the company engage in the feature/work prioritization.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she likes when other people in the company engage in the feature/work prioritization.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip from Episode 29, @tbragin, VP Product at @ClickHouseDB, joins @ctindel and @smayzak to discuss how she likes when other people in the company engage in the feature/work prioritization process https://softwareinblue.com/29"
+        },
+        "instagram": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she likes when other people in the company engage in the feature/work prioritization.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she likes when other people in the company engage in the feature/work prioritization.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E29_CLIP5V.mp4",
+          "bytes": 18730216,
+          "sha256": "629117f0bb5fba106770bcf941350373177dfaca01dfe2c5c34e73277d9184f0",
+          "duration_s": 46.784,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E29_CLIP5H.mp4",
+          "bytes": 10848183,
+          "sha256": "14e53d3285192b87ef9cdc2eb79e1ab0c673705d0cd7cf7bf0b2a3bf8e3e5e2d",
+          "duration_s": 46.723,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "The KPIs she uses to measure individual-contributor PMs",
+      "description": "what KPIs she uses to measure the effectiveness of IC PMs on her team",
+      "post_date": "2026-12-30",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 29 | Clip 6 | Tanya Bragin | VP Product at ClickHouse",
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss what KPIs she uses to measure the effectiveness of IC PMs on her team.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss what KPIs she uses to measure the effectiveness of IC PMs on her team.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip from Episode 29, @tbragin, VP Product at @ClickHouseDB, joins @ctindel and @smayzak to discuss what KPIs she uses to measure the effectiveness of IC PMs on her team. https://softwareinblue.com/29"
+        },
+        "instagram": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss what KPIs she uses to measure the effectiveness of IC PMs on her team.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss what KPIs she uses to measure the effectiveness of IC PMs on her team.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E29_CLIP6V.mp4",
+          "bytes": 43856949,
+          "sha256": "2e37189ccff788125220c7b85022245311b76247b4721621bd391d9b96aa7c50",
+          "duration_s": 105.79,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E29_CLIP6H.mp4",
+          "bytes": 26033005,
+          "sha256": "3d40496f9b598b3736415aa232cd9983b66457b277e49549395f4b3b23fa0583",
+          "duration_s": 105.875,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E29_clip6V_90s.mp4",
+          "bytes": 74258491,
+          "sha256": "36c9f5f77dcd890ea909b6ad0f91c4614108f5c87b430f397ee5936306227519",
+          "duration_s": 80.567,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "How customer usage data feeds back into engineering",
+      "description": "how ClickHouse feeds data about customer usage back into the engineering process",
+      "post_date": "2026-12-31",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 29 | Clip 7 | Tanya Bragin | VP Product at ClickHouse",
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how ClickHouse feeds data about customer usage back into the engineering process.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how ClickHouse feeds data about customer usage back into the engineering process.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip from Episode 29, @tbragin, VP Product at @ClickHouseDB, joins @ctindel and @smayzak to discuss how ClickHouse feeds data about customer usage back into the engineering process. https://softwareinblue.com/29"
+        },
+        "instagram": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how ClickHouse feeds data about customer usage back into the engineering process.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how ClickHouse feeds data about customer usage back into the engineering process.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E29_CLIP7V.mp4",
+          "bytes": 39476860,
+          "sha256": "d39d272874a0c3b4eca424777690e1d08564539a013ac294e7ab0b2d8b702491",
+          "duration_s": 90.127,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E29_CLIP7H.mp4",
+          "bytes": 22945433,
+          "sha256": "382c6adb307232153fabc076b231b24120dee1fbe347d1bb38faae2aa6dad82e",
+          "duration_s": 90.127,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E29_clip7V_90s.mp4",
+          "bytes": 80101254,
+          "sha256": "ebc5f53e4d3be843b785d72012edea0dbde7cc6b31b4f084ad2a43227327a8ba",
+          "duration_s": 87.167,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 8,
+      "title": "She's not seeing analytics move on-prem for cost yet",
+      "description": "why she's not yet seeing a move on-prem for cost reasons in analytics workloads, and how she thinks about Bring Your Own Cloud and where Data Planes operate",
+      "post_date": "2027-01-05",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 29 | Clip 8 | Tanya Bragin | VP Product at ClickHouse",
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to say that she's not seeing the trend to move on-prem for costs reasons yet for analytics workloads, and how she thinks about Bring Your Own Cloud and where Data Planes operate.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to say that she's not seeing the trend to move on-prem for costs reasons yet for analytics workloads, and how she thinks about Bring Your Own Cloud and where Data Planes operate.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip from Episode 29, @tbragin, VP Product at @ClickHouseDB, joins @ctindel and @smayzak to say that she's not seeing the trend to move on-prem for costs reasons yet for analytics workloads and thoughts about BYOC. https://softwareinblue.com/29"
+        },
+        "instagram": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to say that she's not seeing the trend to move on-prem for costs reasons yet for analytics workloads, and how she thinks about Bring Your Own Cloud and where Data Planes operate.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to say that she's not seeing the trend to move on-prem for costs reasons yet for analytics workloads, and how she thinks about Bring Your Own Cloud and where Data Planes operate.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E29_CLIP8V.mp4",
+          "bytes": 45593110,
+          "sha256": "cea4bf886a4d27f14a36da9e5c8f11cd1ed6e891beddf19c4b0a9fd2dc99bfab",
+          "duration_s": 113.067,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E29_CLIP8H.mp4",
+          "bytes": 26715876,
+          "sha256": "950e471f251cbf5304aa3d493817e9258d6d01a1e6933821a545c8d4273b8acd",
+          "duration_s": 112.746,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E29_clip8V_90s.mp4",
+          "bytes": 78348253,
+          "sha256": "5b40c0133d1ff21a497f830615f3b1b5cc97647556f55dc6ed615987dcc91026",
+          "duration_s": 84.9,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 9,
+      "title": "How she priced the new ClickHouse Cloud",
+      "description": "how she came up with the pricing model for the new ClickHouse Cloud offering and why she likes a few dimensions that force the engineering team to really optimize their code based on how the customer is charged",
+      "post_date": "2027-01-06",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 29 | Clip 9 | Tanya Bragin | VP Product at ClickHouse",
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she came up with the pricing model for the new ClickHouse Cloud offering and why she likes a few dimensions that force the engineering team to really optimize their code based on how the customer is charged.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she came up with the pricing model for the new ClickHouse Cloud offering and why she likes a few dimensions that force the engineering team to really optimize their code based on how the customer is charged.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip from Episode 29, @tbragin, VP Product at @ClickHouseDB, joins @ctindel and @smayzak to discuss how she came up with the pricing model for the new ClickHouse Cloud offering and why she likes charging on only a few dimensions. https://softwareinblue.com/29"
+        },
+        "instagram": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she came up with the pricing model for the new ClickHouse Cloud offering and why she likes a few dimensions that force the engineering team to really optimize their code based on how the customer is charged.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Tanya Bragin, VP Product at ClickHouse, joins Chad Tindel and Steve Mayzak to discuss how she came up with the pricing model for the new ClickHouse Cloud offering and why she likes a few dimensions that force the engineering team to really optimize their code based on how the customer is charged.\n\nView the full episode here:\n\nhttps://youtu.be/dy8ycg3Z5vA\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E29_CLIP9V.mp4",
+          "bytes": 127408545,
+          "sha256": "7854258c9a035037339e87901cb42880321abf4f07840cfd9358f724d044faf2",
+          "duration_s": 276.401,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E29_CLIP9H.mp4",
+          "bytes": 74528981,
+          "sha256": "4328ce1ea6c2acce3c9ed5d88325b434c7f1801b7070b322d86efb3953f9901d",
+          "duration_s": 276.779,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E29_clip9V_90s.mp4",
+          "bytes": 78539732,
+          "sha256": "01471b1f1713c8fdd6a8b974c3a0867b8fa2121fb35a16e957b118c17cf60c06",
+          "duration_s": 85.0,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E29_clip9V_140s.mp4",
+          "bytes": 119929629,
+          "sha256": "09fb6d1ecb20d3e9055df1b8593933ee5c433957e81226f4d8364975437b1a27",
+          "duration_s": 131.3,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

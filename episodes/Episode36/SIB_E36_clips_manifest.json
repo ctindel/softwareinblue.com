@@ -1,0 +1,627 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 36,
+  "guest": "Jeff Yoshimura",
+  "guest_title": "Former CMO at Snyk",
+  "youtube_full": "https://youtu.be/aZX2D5fO9h4",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Company gear in taxis during the .com collapse",
+      "description": "the crazy times during the .com collapse when people were taking company gear and shoving it into taxis to take it home.",
+      "post_date": "2027-02-18",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 36 | Clip 1 | Jeff Yoshimura | Former CMO at Snyk",
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss the crazy times during the .com collapse when people were taking company gear and shoving it into taxis to take it home.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss the crazy times during the .com collapse when people were taking company gear and shoving it into taxis to take it home.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Jeff Yoshimura, former CMO at Snyk, tells @ctindel and @smayzak about the chaos of the dot-com collapse, when people were literally shoving company gear into taxis to take it home."
+        },
+        "instagram": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss the crazy times during the .com collapse when people were taking company gear and shoving it into taxis to take it home.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss the crazy times during the .com collapse when people were taking company gear and shoving it into taxis to take it home.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E36_clip1V.mp4",
+          "bytes": 151708264,
+          "sha256": "adb98fb64a8acb9610df7de66cb7e84673039739dc670a7b53992c1e6aef6b9c",
+          "duration_s": 65.4,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E36_clip1H.mp4",
+          "bytes": 105643072,
+          "sha256": "3be443670fe3cb235e8966c6d75bdd2dfc34d80cf3ce2c36f04b96ab1c18fd28",
+          "duration_s": 67.4,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "The first force.com apps were built by SEs",
+      "description": "how the first generation of apps on the force.com platform were actually built by SEs to showcase what the platform could do for working with data inside of salesforce.",
+      "post_date": "2027-02-19",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 36 | Clip 2 | Jeff Yoshimura | Former CMO at Snyk",
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the first generation of apps on the force.com platform were actually built by SEs to showcase what the platform could do for working with data inside of salesforce.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the first generation of apps on the force.com platform were actually built by SEs to showcase what the platform could do for working with data inside of salesforce.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Jeff Yoshimura, former CMO at Snyk, tells @ctindel and @smayzak how the first wave of apps on force.com were built by SEs just to show off what the platform could do with data inside Salesforce."
+        },
+        "instagram": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the first generation of apps on the force.com platform were actually built by SEs to showcase what the platform could do for working with data inside of salesforce.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the first generation of apps on the force.com platform were actually built by SEs to showcase what the platform could do for working with data inside of salesforce.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E36_clip2V.mp4",
+          "bytes": 578504008,
+          "sha256": "75ade1b3db1f883d816f05acd68a14e5053c235659f3e560aa862828cee01210",
+          "duration_s": 237.034,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E36_clip2H.mp4",
+          "bytes": 404019055,
+          "sha256": "50aec068371261d2e5ad6481ee9aec1404f4428c33df09568022df37363b996c",
+          "duration_s": 238.314,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E36_clip2V_90s.mp4",
+          "bytes": 80302498,
+          "sha256": "874d9bf4701ec67f3e26fefb5f7624638b7ef052474e9a58337f62dc69d4a395",
+          "duration_s": 89.133,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Marketing force.com inside and outside Salesforce",
+      "description": "how marketing force.com had new challenges because they not only had to market it externally to developers and customers but they also had to market it internally as well since it was a new product that other salesforce employees didn't know about yet. Moving from a word-of-mouth model to champion-based enterprise selling for displacing large enterprise systems like Siebel and SAP. They did lots of outbound cold calling as well as events that were so important for building a community of developers and partners.",
+      "post_date": "2027-02-22",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 36 | Clip 3 | Jeff Yoshimura | Former CMO at Snyk",
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how marketing force.com had new challenges because they not only had to market it externally to developers and customers but they also had to market it internally as well since it was a new product that other salesforce employees didn't know about yet. Moving from a word-of-mouth model to champion-based enterprise selling for displacing large enterprise systems like Siebel and SAP. They did lots of outbound cold calling as well as events that were so important for building a community of developers and partners.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how marketing force.com had new challenges because they not only had to market it externally to developers and customers but they also had to market it internally as well since it was a new product that other salesforce employees didn't know about yet. Moving from a word-of-mouth model to champion-based enterprise selling for displacing large enterprise systems like Siebel and SAP. They did lots of outbound cold calling as well as events that were so important for building a community of developers and partners.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Jeff Yoshimura, former CMO at Snyk, tells @ctindel and @smayzak how marketing force.com meant selling it to Salesforce's own employees first, then moving from word-of-mouth to champion-led deals that displaced giants like Siebel and SAP."
+        },
+        "instagram": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how marketing force.com had new challenges because they not only had to market it externally to developers and customers but they also had to market it internally as well since it was a new product that other salesforce employees didn't know about yet. Moving from a word-of-mouth model to champion-based enterprise selling for displacing large enterprise systems like Siebel and SAP. They did lots of outbound cold calling as well as events that were so important for building a community of developers and partners.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how marketing force.com had new challenges because they not only had to market it externally to developers and customers but they also had to market it internally as well since it was a new product that other salesforce employees didn't know about yet. Moving from a word-of-mouth model to champion-based enterprise selling for displacing large enterprise systems like Siebel and SAP. They did lots of outbound cold calling as well as events that were so important for building a community of developers and partners.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E36_clip3V.mp4",
+          "bytes": 310770880,
+          "sha256": "396b80450746b1fa9405f0292ae5a73348e394813ca10f545f691c4215e05af2",
+          "duration_s": 130.5,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E36_clip3H.mp4",
+          "bytes": 217445015,
+          "sha256": "c374426189200c67812092bc812851bd93979bc9466c68689391048195b0c642",
+          "duration_s": 130.5,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E36_clip3V_90s.mp4",
+          "bytes": 67366575,
+          "sha256": "0f8a7c00544e127c4ac0caedcb12367a36a3506c920d2ef2a54b542a0d9f3e01",
+          "duration_s": 77.933,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E36_clip3V_140s.mp4",
+          "bytes": 111591293,
+          "sha256": "3912e3c5c37f4b969240b6ea0895e03ba559c300b91532d873ddfaef0c22f7e0",
+          "duration_s": 125.167,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "How VC funding changed in 15 years",
+      "description": "how the VC world has changed over the last 15 years where it used to be reasonable amounts of money for Series A and B with clear targets for revenue and customers at each stage, then things in the 2018-2021 period where all the fundamentals were forgotten and you could get insane multiples with no revenue and no product yet. Now things have come back to earth at the early stage where in Seed and Series A VCs are expecting a good plan to get to the first million dollars in ARR with early design partners and customers.",
+      "post_date": "2027-02-23",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 36 | Clip 4 | Jeff Yoshimura | Former CMO at Snyk",
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the VC world has changed over the last 15 years where it used to be reasonable amounts of money for Series A and B with clear targets for revenue and customers at each stage, then things in the 2018-2021 period where all the fundamentals were forgotten and you could get insane multiples with no revenue and no product yet. Now things have come back to earth at the early stage where in Seed and Series A VCs are expecting a good plan to get to the first million dollars in ARR with early design partners and customers.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the VC world has changed over the last 15 years where it used to be reasonable amounts of money for Series A and B with clear targets for revenue and customers at each stage, then things in the 2018-2021 period where all the fundamentals were forgotten and you could get insane multiples with no revenue and no product yet. Now things have come back to earth at the early stage where in Seed and Series A VCs are expecting a good plan to get to the first million dollars in ARR with early design partners and customers.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Jeff Yoshimura, former CMO at Snyk, tells @ctindel and @smayzak how VC math has shifted over 15 years, from modest Series A/B targets to a much tougher bar today."
+        },
+        "instagram": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the VC world has changed over the last 15 years where it used to be reasonable amounts of money for Series A and B with clear targets for revenue and customers at each stage, then things in the 2018-2021 period where all the fundamentals were forgotten and you could get insane multiples with no revenue and no product yet. Now things have come back to earth at the early stage where in Seed and Series A VCs are expecting a good plan to get to the first million dollars in ARR with early design partners and customers.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the VC world has changed over the last 15 years where it used to be reasonable amounts of money for Series A and B with clear targets for revenue and customers at each stage, then things in the 2018-2021 period where all the fundamentals were forgotten and you could get insane multiples with no revenue and no product yet. Now things have come back to earth at the early stage where in Seed and Series A VCs are expecting a good plan to get to the first million dollars in ARR with early design partners and customers.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E36_clip4V.mp4",
+          "bytes": 442405315,
+          "sha256": "fbaebf353d7b7c597d132b03a818f2b2814575334de78385166093ed45df6eb3",
+          "duration_s": 181.44,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E36_clip4H.mp4",
+          "bytes": 308910201,
+          "sha256": "f82c877e5284f98222608b94cfed9f9ed758ac6c7bf0fa85a5a06b4487b622e5",
+          "duration_s": 184.064,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E36_clip4V_90s.mp4",
+          "bytes": 76585587,
+          "sha256": "d48c733cce6ad62d6fba9fa58d53094b46cabeeaada87a91a08bfebfa0919ec8",
+          "duration_s": 85.233,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E36_clip4V_140s.mp4",
+          "bytes": 120287400,
+          "sha256": "bfe2345f6dd288fb2a2e9ef6fe98d0806256e328d754ab73704a200aeee92afd",
+          "duration_s": 134.2,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "Pricing and packaging when the service costs money to run",
+      "description": "how to think about pricing and packaging, not just what variables to price on and how much customers are willing to pay but also how much it costs to run the underlying service both in terms of infrastructure and people costs.",
+      "post_date": "2027-02-24",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 36 | Clip 5 | Jeff Yoshimura | Former CMO at Snyk",
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how to think about pricing and packaging, not just what variables to price on and how much customers are willing to pay but also how much it costs to run the underlying service both in terms of infrastructure and people costs. \n\nHe sees pricing and packaging moving more to data-based pricing instead of user-based pricing so that it isn't so variable based on hiring and downsizing.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how to think about pricing and packaging, not just what variables to price on and how much customers are willing to pay but also how much it costs to run the underlying service both in terms of infrastructure and people costs.\n\nHe sees pricing and packaging moving more to data-based pricing instead of user-based pricing so that it isn't so variable based on hiring and downsizing.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Jeff Yoshimura, former CMO at Snyk, tells @ctindel and @smayzak how to think about pricing and packaging, from what to price on to what it actually costs to run the service."
+        },
+        "instagram": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how to think about pricing and packaging, not just what variables to price on and how much customers are willing to pay but also how much it costs to run the underlying service both in terms of infrastructure and people costs.\n\nHe sees pricing and packaging moving more to data-based pricing instead of user-based pricing so that it isn't so variable based on hiring and downsizing.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how to think about pricing and packaging, not just what variables to price on and how much customers are willing to pay but also how much it costs to run the underlying service both in terms of infrastructure and people costs.\n\nHe sees pricing and packaging moving more to data-based pricing instead of user-based pricing so that it isn't so variable based on hiring and downsizing.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E36_clip5V.mp4",
+          "bytes": 546239606,
+          "sha256": "fc3859fb665d3a3b53dfe382b0af92421dcb962ac76952bf005c88fe36f466f7",
+          "duration_s": 224.832,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E36_clip5H.mp4",
+          "bytes": 384031165,
+          "sha256": "af672b5b742e4a3451a53acc1e8af7d7f212727ee71628ee7f38ac448de7f3c1",
+          "duration_s": 222.677,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E36_clip5V_90s.mp4",
+          "bytes": 76434365,
+          "sha256": "866c54bb728c81db5aa4e91b6a65aa12cb103546ec43e7537d9c4b2c970ad9e2",
+          "duration_s": 83.7,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E36_clip5V_140s.mp4",
+          "bytes": 121613557,
+          "sha256": "973358b4ab36d8c7b39e2fc2dd644ab450695b7280c716d3c17f3583eb5702dc",
+          "duration_s": 135.367,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "TCO estimates are rarely checked after the sale",
+      "description": "how TCO estimates done before a sale are rarely if ever consulted later to see if the value was delivered, and whether or not its possible to measure the economic benefits of using a SaaS in real time to show and convey the value to customers.",
+      "post_date": "2027-02-25",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 36 | Clip 6 | Jeff Yoshimura | Former CMO at Snyk",
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how TCO estimates done before a sale are rarely if ever consulted later to see if the value was delivered, and whether or not its possible to measure the economic benefits of using a SaaS in real time to show and convey the value to customers.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how TCO estimates done before a sale are rarely if ever consulted later to see if the value was delivered, and whether or not its possible to measure the economic benefits of using a SaaS in real time to show and convey the value to customers.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Jeff Yoshimura, former CMO at Snyk, tells @ctindel and @smayzak why pre-sale TCO estimates rarely get revisited, and whether SaaS value can even be measured in real time."
+        },
+        "instagram": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how TCO estimates done before a sale are rarely if ever consulted later to see if the value was delivered, and whether or not its possible to measure the economic benefits of using a SaaS in real time to show and convey the value to customers.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how TCO estimates done before a sale are rarely if ever consulted later to see if the value was delivered, and whether or not its possible to measure the economic benefits of using a SaaS in real time to show and convey the value to customers.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E36_clip6V.mp4",
+          "bytes": 473225532,
+          "sha256": "9c3e920b8726057e84c916a6cdfdc81955df14b44ffeac5ab4cc71e3ce1254ec",
+          "duration_s": 196.0,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E36_clip6H.mp4",
+          "bytes": 332799910,
+          "sha256": "1ff14629bc5250c9a908f0ae7d9b773f4d503f445e7bfe85af34a5a4b1c2dc88",
+          "duration_s": 193.8,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E36_clip6V_90s.mp4",
+          "bytes": 68666092,
+          "sha256": "a5402f0cfe159f588793a63aff0543e6efa4a7251679b6b8fd066dea8aadc843",
+          "duration_s": 88.5,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "Marketing x-pack to engineers without upsetting them",
+      "description": "how he marketed commercial search features to engineers in the community without upsetting them and being too corporate, and how important it is to have marketing really integrated with all the other teams like sales, SAs, engineering. This allows you to codify the customer journey in a way that gets people to opt-in.",
+      "post_date": "2027-02-26",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 36 | Clip 7 | Jeff Yoshimura | Former CMO at Snyk",
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how he marketed commercial search features to engineers in the community without upsetting them and being too corporate, and how important it is to have marketing really integrated with all the other teams like sales, SAs, engineering. This allows you to codify the customer journey in a way that gets people to opt-in.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how he marketed commercial search features to engineers in the community without upsetting them and being too corporate, and how important it is to have marketing really integrated with all the other teams like sales, SAs, engineering. This allows you to codify the customer journey in a way that gets people to opt-in.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Jeff Yoshimura, former CMO at Snyk, tells @ctindel and @smayzak how he marketed commercial search features to engineers without going corporate, and why marketing has to sit inside the rest of the org."
+        },
+        "instagram": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how he marketed commercial search features to engineers in the community without upsetting them and being too corporate, and how important it is to have marketing really integrated with all the other teams like sales, SAs, engineering. This allows you to codify the customer journey in a way that gets people to opt-in.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how he marketed commercial search features to engineers in the community without upsetting them and being too corporate, and how important it is to have marketing really integrated with all the other teams like sales, SAs, engineering. This allows you to codify the customer journey in a way that gets people to opt-in.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E36_clip7V.mp4",
+          "bytes": 613965461,
+          "sha256": "c3953801befe0272787e4d056502126dc8e8aef1c21b26acf3efe8a3719cf8a7",
+          "duration_s": 249.216,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E36_clip7H.mp4",
+          "bytes": 431589703,
+          "sha256": "cf47f309fe286cd807b0d9c07c61e07418bb4e8fe1de7544363026e2dfad0977",
+          "duration_s": 249.578,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E36_clip7V_90s.mp4",
+          "bytes": 77678436,
+          "sha256": "f8494db3dea979430679c902ca218e51a5e2bc2df00f3f5a3190fed4794b5fa0",
+          "duration_s": 86.1,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E36_clip7V_140s.mp4",
+          "bytes": 116068776,
+          "sha256": "063dd07652580d7184f9d687d9a4762d52042511e5cbb55ef71903dd83b4d21c",
+          "duration_s": 127.7,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 8,
+      "title": "From counting downloads to buyer personas",
+      "description": "how the marketing focus shifted from the early days of looking at downloads, meetups, and unique website visitors to a greater focus on solutions of different buyer personas and many campaigns and touch points that influence large enterprise deals.",
+      "post_date": "2027-03-01",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 36 | Clip 8 | Jeff Yoshimura | Former CMO at Snyk",
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the marketing focus shifted from the early days of looking at downloads, meetups, and unique website visitors to a greater focus on solutions of different buyer personas and many campaigns and touch points that influence large enterprise deals.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the marketing focus shifted from the early days of looking at downloads, meetups, and unique website visitors to a greater focus on solutions of different buyer personas and many campaigns and touch points that influence large enterprise deals.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Jeff Yoshimura, former CMO at Snyk, tells @ctindel and @smayzak how marketing's focus moved from downloads and meetups to buyer personas and multi-touch campaigns."
+        },
+        "instagram": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the marketing focus shifted from the early days of looking at downloads, meetups, and unique website visitors to a greater focus on solutions of different buyer personas and many campaigns and touch points that influence large enterprise deals.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how the marketing focus shifted from the early days of looking at downloads, meetups, and unique website visitors to a greater focus on solutions of different buyer personas and many campaigns and touch points that influence large enterprise deals.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E36_clip8V.mp4",
+          "bytes": 374376666,
+          "sha256": "4331945cc73154a89e0b20a1b8dc8b4b7cb00406159d7b9bc05ab6cef2a35e83",
+          "duration_s": 154.88,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E36_clip8H.mp4",
+          "bytes": 263252732,
+          "sha256": "d58859d96555fe2fee4b40ab786530924a3e2683745723027b08954c6ea959a4",
+          "duration_s": 154.816,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E36_clip8V_90s.mp4",
+          "bytes": 74903241,
+          "sha256": "eb1e55c71ddcb79a66642f529caaecc55d3e181cd8e223b70da26352882d40df",
+          "duration_s": 87.1,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E36_clip8V_140s.mp4",
+          "bytes": 113376037,
+          "sha256": "04ac0a0d8ad6b7c005c7647b861222eeaeeaedf46817e2aa27ead163cdbe9c4a",
+          "duration_s": 129.8,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 9,
+      "title": "How Mr. Robot came to use Kibana",
+      "description": "the story of how Mr. Robot came to use a search engine and Kibana for one of the episodes and how that led to getting one of the show's consultants to speak at the company's user conference.",
+      "post_date": "2027-03-02",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 36 | Clip 9 | Jeff Yoshimura | Former CMO at Snyk",
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss the story of how Mr. Robot came to use a search engine and Kibana for one of the episodes and how that led to getting one of the show's consultants to speak at the company's user conference.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss the story of how Mr. Robot came to use a search engine and Kibana for one of the episodes and how that led to getting one of the show's consultants to speak at the company's user conference.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Jeff Yoshimura, former CMO at Snyk, tells @ctindel and @smayzak how Mr. Robot ended up using a search engine and Kibana on screen, and how that led to one of the show's consultants speaking at the company's user conference."
+        },
+        "instagram": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss the story of how Mr. Robot came to use a search engine and Kibana for one of the episodes and how that led to getting one of the show's consultants to speak at the company's user conference.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss the story of how Mr. Robot came to use a search engine and Kibana for one of the episodes and how that led to getting one of the show's consultants to speak at the company's user conference.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E36_clip9V.mp4",
+          "bytes": 374767205,
+          "sha256": "79d16e75e7797e61fd149dd922f8d3b281a87d40d3e49213ed005f2d31db366f",
+          "duration_s": 156.6,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E36_clip9H.mp4",
+          "bytes": 262418925,
+          "sha256": "0bb8158737492d1b4f934173e6696e7c617f6241ec31eb907a8a92a6a243e8bb",
+          "duration_s": 156.4,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E36_clip9V_90s.mp4",
+          "bytes": 80233936,
+          "sha256": "425c989607ea505068cee46992a30be25951768986a1d4cc45df487f799e535d",
+          "duration_s": 89.167,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E36_clip9V_140s.mp4",
+          "bytes": 122935827,
+          "sha256": "5178612a785fe3b83826da02b3b8f9a8fb42c453f4af5f881f8b25a1ffec460d",
+          "duration_s": 136.1,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 10,
+      "title": "Why he says cold emails and cold calls are dead",
+      "description": "how outbound marketing and sales techniques like emails and cold calls are dead, and what he views as the future of marketing and selling software in the modern influencer-led era.",
+      "post_date": "2027-03-03",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 36 | Clip 10 | Jeff Yoshimura | Former CMO at Snyk",
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how outbound marketing and sales techniques like emails and cold calls are dead, and what he views as the future of marketing and selling software in the modern influencer-led era.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how outbound marketing and sales techniques like emails and cold calls are dead, and what he views as the future of marketing and selling software in the modern influencer-led era.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Jeff Yoshimura, former CMO at Snyk, tells @ctindel and @smayzak why cold email and cold calling are dead, and what he thinks comes next for marketing and selling software."
+        },
+        "instagram": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how outbound marketing and sales techniques like emails and cold calls are dead, and what he views as the future of marketing and selling software in the modern influencer-led era.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss how outbound marketing and sales techniques like emails and cold calls are dead, and what he views as the future of marketing and selling software in the modern influencer-led era.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E36_clip10V.mp4",
+          "bytes": 960410070,
+          "sha256": "a0f8f8fe5d5a53cfed12908bc4184793da131895f6951ea744a6a97d24b839fc",
+          "duration_s": 386.6,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E36_clip10H.mp4",
+          "bytes": 674237928,
+          "sha256": "2cc8a53cd48db1da97121560fc0d381418a262c6ce6eb3ff0e3dc136b248354f",
+          "duration_s": 389.1,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E36_clip10V_90s.mp4",
+          "bytes": 70861836,
+          "sha256": "d41259cfee6af576e9be3e1a3994323ed2e482de29eaf87b9d8872271d139086",
+          "duration_s": 78.567,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E36_clip10V_140s.mp4",
+          "bytes": 108484355,
+          "sha256": "038d932a870b16a70cf2407b0a83000787a14a56b6380eb69b3c836df4936acc",
+          "duration_s": 121.533,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 11,
+      "title": "Investing directly or as an LP in VC funds",
+      "description": "his personal investing background, and how he decides whether to invest in companies directly versus allocating money as an LP in different VC funds.",
+      "post_date": "2027-03-04",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 36 | Clip 11 | Jeff Yoshimura | Former CMO at Snyk",
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss his personal investing background, and how he decides whether to invest in companies directly versus allocating money as an LP in different VC funds.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss his personal investing background, and how he decides whether to invest in companies directly versus allocating money as an LP in different VC funds.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Jeff Yoshimura, former CMO at Snyk, tells @ctindel and @smayzak how he decides between investing directly in companies versus going in as an LP in VC funds."
+        },
+        "instagram": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss his personal investing background, and how he decides whether to invest in companies directly versus allocating money as an LP in different VC funds.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Jeff Yoshimura, Former CMO at Snyk, joins Chad Tindel and Steve Mayzak to discuss his personal investing background, and how he decides whether to invest in companies directly versus allocating money as an LP in different VC funds.\n\nView the full episode here:\n\nhttps://youtu.be/aZX2D5fO9h4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E36_clip11V.mp4",
+          "bytes": 625729198,
+          "sha256": "c7b3b95cc411aa344a4ea6ed02c5bd9bb3bbb19b3c94f3e3550dc43137995733",
+          "duration_s": 255.104,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E36_clip11H.mp4",
+          "bytes": 440618045,
+          "sha256": "1b167bb302ab0a4acf2f13cb5f517fd33435f140d1ebc7c22c4e96fa00ddedce",
+          "duration_s": 255.04,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E36_clip11V_90s.mp4",
+          "bytes": 77606662,
+          "sha256": "04841da290ed40d653055b0266688950a8c7d2593f799585b6a83d8f84edb977",
+          "duration_s": 87.7,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E36_clip11V_140s.mp4",
+          "bytes": 114896681,
+          "sha256": "5888ca7fd4842ce9072fe0d847fabaec625ee8b40418fc1986124e8aff865549",
+          "duration_s": 130.233,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

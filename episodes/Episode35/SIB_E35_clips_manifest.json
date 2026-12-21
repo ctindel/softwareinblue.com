@@ -1,0 +1,458 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 35,
+  "guest": "Santona Tuli",
+  "guest_title": "Head of Data at Upsolver",
+  "youtube_full": "https://youtu.be/V6l2cxZu6eQ",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Milestones and OKRs in a CERN physics lab",
+      "description": "how she uses standard startup/corporate ideas like milestones and OKRs to track and motivate her team's progress in a theoretical physics research lab at CERN.",
+      "post_date": "2027-02-05",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 35 | Clip 1 | Santona Tuli | Head of Data at Upsolver",
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss how she uses standard startup/corporate ideas like milestones and OKRs to track and motivate her teams progress in a theoretical physics research lab at CERN.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss how she uses standard startup/corporate ideas like milestones and OKRs to track and motivate her teams progress in a theoretical physics research lab at CERN.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, tells @ctindel and @smayzak how she uses startup ideas like milestones and OKRs to track her team's progress in a theoretical physics research lab at CERN."
+        },
+        "instagram": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss how she uses standard startup/corporate ideas like milestones and OKRs to track and motivate her teams progress in a theoretical physics research lab at CERN.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss how she uses standard startup/corporate ideas like milestones and OKRs to track and motivate her teams progress in a theoretical physics research lab at CERN.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E35_clip1V.mp4",
+          "bytes": 556813132,
+          "sha256": "fb8e2e90e6d90ab492808704afd03717da3685a08bccd704ff140083e5eeb2c4",
+          "duration_s": 228.2,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E35_clip1H.mp4",
+          "bytes": 389888875,
+          "sha256": "f6452304038ca1151a5c83bf8544af1ae711c662359ddbfd3aab1e45048652b2",
+          "duration_s": 228.2,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E35_clip1V_90s.mp4",
+          "bytes": 78362069,
+          "sha256": "7508246ac1b597bf9a3ff905bd058681cf1f4099e77b39bb0b2d8a62f6e39d8b",
+          "duration_s": 85.533,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E35_clip1V_140s.mp4",
+          "bytes": 121562155,
+          "sha256": "22bf2338f17c705e602c1f60979ff556bb2c0c8edf14af58f36534af148ba46a",
+          "duration_s": 135.533,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "Open data and experimental controls at CERN",
+      "description": "the open data policy and experimental controls put in place at CERN due to the fact that other scientists are unlikely to be able to replicate your experiments anywhere else.",
+      "post_date": "2027-02-08",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 35 | Clip 2 | Santona Tuli | Head of Data at Upsolver",
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the open data policy and experimental controls put in place at CERN due to the fact that other scientists are unlikely to be able to replicate your experiments anywhere else.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the open data policy and experimental controls put in place at CERN due to the fact that other scientists are unlikely to be able to replicate your experiments anywhere else.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, tells @ctindel and @smayzak about the open data policies and experimental controls at CERN, since other scientists can rarely replicate your experiments anywhere else."
+        },
+        "instagram": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the open data policy and experimental controls put in place at CERN due to the fact that other scientists are unlikely to be able to replicate your experiments anywhere else.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the open data policy and experimental controls put in place at CERN due to the fact that other scientists are unlikely to be able to replicate your experiments anywhere else.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E35_clip2V.mp4",
+          "bytes": 495577644,
+          "sha256": "0c52297b28d8a16f43641a955c24425a0ffdc72fa40fd8de128cac5ed8e8b07c",
+          "duration_s": 203.8,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E35_clip2H.mp4",
+          "bytes": 346539204,
+          "sha256": "a119580c49cc7425d9b298a28adef000fef8bc9fb36738bbbde35555c39ed4a5",
+          "duration_s": 203.6,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E35_clip2V_90s.mp4",
+          "bytes": 79327245,
+          "sha256": "626191509229fded80e757533cde5d9f9e55dc094ab8c7291de67b1e438b9135",
+          "duration_s": 86.133,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E35_clip2V_140s.mp4",
+          "bytes": 88767592,
+          "sha256": "2ce4d6a3a64234022b7c763c0fb45e74c58e9ec861ba8b09bf74a67c9a684cf6",
+          "duration_s": 96.6,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Physicists use MongoDB, Airflow and old ROOT",
+      "description": "how sometimes theoretical physicists are using newer tools like MongoDB or Airflow and sometimes they are using antiquated data storage and analysis software like ROOT.",
+      "post_date": "2027-02-09",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 35 | Clip 3 | Santona Tuli | Head of Data at Upsolver",
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss how sometimes theoretical physicists are using newer tools like MongoDB or Airflow and sometimes they are using antiquated data storage and analysis software like ROOT.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss how sometimes theoretical physicists are using newer tools like MongoDB or Airflow and sometimes they are using antiquated data storage and analysis software like ROOT.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, tells @ctindel and @smayzak how theoretical physicists mix newer tools like MongoDB and Airflow with antiquated software like ROOT."
+        },
+        "instagram": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss how sometimes theoretical physicists are using newer tools like MongoDB or Airflow and sometimes they are using antiquated data storage and analysis software like ROOT.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss how sometimes theoretical physicists are using newer tools like MongoDB or Airflow and sometimes they are using antiquated data storage and analysis software like ROOT.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E35_clip3V.mp4",
+          "bytes": 386337656,
+          "sha256": "a2f18569cbf1b86e7fb4edeffda63e438b4818acbc901a88ccb51f194497fa94",
+          "duration_s": 160.6,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E35_clip3H.mp4",
+          "bytes": 267799082,
+          "sha256": "5c2970f720e4d780c8a990f635574e2eadf59736795c3a6652ba162413c75378",
+          "duration_s": 160.8,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E35_clip3V_90s.mp4",
+          "bytes": 56592501,
+          "sha256": "ba039486dc2193c11b9878f036fa49b15332c42609144cd2bbeca60aa268facc",
+          "duration_s": 63.333,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E35_clip3V_140s.mp4",
+          "bytes": 118520603,
+          "sha256": "2186e0f87f4025a3ea9d6ec7a2b856703f4bddf36ef136a940fbad8169d4ceb5",
+          "duration_s": 131.767,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "The frustration index: use it or build it",
+      "description": "her concept of the frustration index in using existing software versus deciding to build something new herself.",
+      "post_date": "2027-02-10",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 35 | Clip 4 | Santona Tuli | Head of Data at Upsolver",
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss her concept of the frustration index in using existing software versus deciding to build something new herself.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss her concept of the frustration index in using existing software versus deciding to build something new herself.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, tells @ctindel and @smayzak about her frustration index for deciding when to use existing software versus building something new."
+        },
+        "instagram": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss her concept of the frustration index in using existing software versus deciding to build something new herself.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss her concept of the frustration index in using existing software versus deciding to build something new herself.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E35_clip4V.mp4",
+          "bytes": 613354843,
+          "sha256": "6cb9c15d6ca724054cdd3b3ca3de02bde3ca3057edb17170779b1cfc5ed7f25a",
+          "duration_s": 251.4,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E35_clip4H.mp4",
+          "bytes": 430781095,
+          "sha256": "0d9e9f725f145c0ad5cad76cd50ecacf83da5d7967410d3a8934722d9ec3aacb",
+          "duration_s": 251.4,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E35_clip4V_90s.mp4",
+          "bytes": 62302949,
+          "sha256": "5675d0ff5000f98d133b48add3aa413c894e71486333671fe0f3dd501587cfa2",
+          "duration_s": 71.633,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E35_clip4V_140s.mp4",
+          "bytes": 118595318,
+          "sha256": "e67f948c8951958f74b99106f6c812c36cbb693bba1a3267d70333420580f89f",
+          "duration_s": 131.6,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "Why she moved from Astronomer to Upsolver",
+      "description": "why she moved from Astronomer, which was focused on scheduled jobs and batch processing, to Upsolver, which is focused on processing streaming data.",
+      "post_date": "2027-02-11",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 35 | Clip 5 | Santona Tuli | Head of Data at Upsolver",
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss why she moved from Astronomer which was focused on scheduled jobs and batch processing to upsolver which is really focused on processing streaming data.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss why she moved from Astronomer which was focused on scheduled jobs and batch processing to upsolver which is really focused on processing streaming data.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, tells @ctindel and @smayzak why she left Astronomer's batch-and-schedule world for Upsolver's focus on streaming data."
+        },
+        "instagram": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss why she moved from Astronomer, which was focused on scheduled jobs and batch processing, to Upsolver, which is focused on processing streaming data.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss why she moved from Astronomer which was focused on scheduled jobs and batch processing to upsolver which is really focused on processing streaming data.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E35_clip5V.mp4",
+          "bytes": 284257806,
+          "sha256": "8abd0a9444b9c7e78d7afd80aeb096c3aaafab36555fdff6ef3638f24b9386ec",
+          "duration_s": 119.9,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E35_clip5H.mp4",
+          "bytes": 198479990,
+          "sha256": "2124bf0597c68883b6fc6498add8364224b9eb91a79932e9c961f20bc65d178f",
+          "duration_s": 119.9,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E35_clip5V_90s.mp4",
+          "bytes": 66071444,
+          "sha256": "95a7110405c250ca84ce63b9c5275b058069e9ad2a2fb5791ea7fa963b73d6a6",
+          "duration_s": 71.933,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "Unifying the batch and streaming worlds",
+      "description": "the idea of unifying the batch and streaming worlds so you can process both kinds of data using the same tools.",
+      "post_date": "2027-02-12",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 35 | Clip 6 | Santona Tuli | Head of Data at Upsolver",
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the idea of unifying the batch and streaming worlds so you can process both kinds of data using the same tools\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the idea of unifying the batch and streaming worlds so you can process both kinds of data using the same tools\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, tells @ctindel and @smayzak about unifying the batch and streaming worlds, processing both kinds of data with the same tools."
+        },
+        "instagram": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the idea of unifying the batch and streaming worlds so you can process both kinds of data using the same tools.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the idea of unifying the batch and streaming worlds so you can process both kinds of data using the same tools.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E35_clip6V.mp4",
+          "bytes": 148641115,
+          "sha256": "7abeefc89c7765a32308095337f11b2aa6e5b802e00f801d97e0e84e22d790e3",
+          "duration_s": 66.0,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E35_clip6H.mp4",
+          "bytes": 103267323,
+          "sha256": "4674666cf5fe047d6331eead2903696686d4185d79ea0b78b6d2ba5b384b1bcf",
+          "duration_s": 66.0,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "Her unified theory of batch and stream processing",
+      "description": "her unified theory of batch and stream processing, and how Upsolver allows using SQL to link pre-calculated materialized views from one streaming table with synchronized views of other streaming tables.",
+      "post_date": "2027-02-16",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 35 | Clip 7 | Santona Tuli | Head of Data at Upsolver",
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss her unifited theory of batch and stream processing, and how upsolver allows using SQL to link pre-calculated materialized views from one streaming table with synchronized views of other streaming tables\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss her unifited theory of batch and stream processing, and how upsolver allows using SQL to link pre-calculated materialized views from one streaming table with synchronized views of other streaming tables\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, tells @ctindel and @smayzak about her unified theory of batch and stream processing, and how Upsolver uses SQL to link materialized views across streaming tables."
+        },
+        "instagram": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss her unifited theory of batch and stream processing, and how upsolver allows using SQL to link pre-calculated materialized views from one streaming table with synchronized views of other streaming tables\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss her unifited theory of batch and stream processing, and how upsolver allows using SQL to link pre-calculated materialized views from one streaming table with synchronized views of other streaming tables\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E35_clip7V.mp4",
+          "bytes": 431804833,
+          "sha256": "758308dfdff86556bcfa3e2acafa5cc643a15609d18ad9e6c7a7e102e971f7b2",
+          "duration_s": 179.0,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E35_clip7H.mp4",
+          "bytes": 303767804,
+          "sha256": "aca37a070e88f417b081078863cae6e965e44b9d41c800916cd691a4e8accb73",
+          "duration_s": 179.4,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E35_clip7V_90s.mp4",
+          "bytes": 51387799,
+          "sha256": "28fcbb1b48978be647f68bd2e782f77e2f693818fc208bc1ae02ea2c892c49d3",
+          "duration_s": 56.333,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E35_clip7V_140s.mp4",
+          "bytes": 114746519,
+          "sha256": "e27418cb206e1023061fb19db7938c98e83f14fd5a4e72624d4bf7876c54580c",
+          "duration_s": 126.767,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 8,
+      "title": "The IMAX film Secrets of the Universe",
+      "description": "the IMAX documentary she was featured in called \"Secrets of the Universe,\" about where CERN is today, how it got there, and what it's looking for next.",
+      "post_date": "2027-02-17",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 35 | Clip 8 | Santona Tuli | Head of Data at Upsolver",
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the IMAX documentary she was in featured in called \"Secrets of the Universe\" about where CERN is today, how they got here and what they're looking for.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the IMAX documentary she was in featured in called \"Secrets of the Universe\" about where CERN is today, how they got here and what they're looking for.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, tells @ctindel and @smayzak about the IMAX documentary \"Secrets of the Universe,\" featuring her work on where CERN is today and what they're looking for."
+        },
+        "instagram": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the IMAX documentary she was in featured in called \"Secrets of the Universe\" about where CERN is today, how they got here and what they're looking for.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Santona Tuli, Head of Data at Upsolver, joins Chad Tindel and Steve Mayzak to discuss the IMAX documentary she was in featured in called \"Secrets of the Universe\" about where CERN is today, how they got here and what they're looking for.\n\nView the full episode here:\n\nhttps://youtu.be/V6l2cxZu6eQ\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E35_clip8V.mp4",
+          "bytes": 408202171,
+          "sha256": "fd1c61683342938e49ca91e889d991d5a788ad71d9ff52a376da4b1f414f7496",
+          "duration_s": 169.1,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E35_clip8H.mp4",
+          "bytes": 285545354,
+          "sha256": "42beca54887ca4a1a05038570a161b02951c9eec3abaa7aab1a310067ff3f3e8",
+          "duration_s": 169.1,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E35_clip8V_90s.mp4",
+          "bytes": 67158450,
+          "sha256": "c53a1ef6a721198b4d5cc795a0dbcd4435ad38eb4de4e3fed9403b9df9195106",
+          "duration_s": 73.6,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E35_clip8V_140s.mp4",
+          "bytes": 121276859,
+          "sha256": "e4c58bc752b81357a4656236eeaadd6332e65da72979396bc5c724a68ee172cf",
+          "duration_s": 133.6,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

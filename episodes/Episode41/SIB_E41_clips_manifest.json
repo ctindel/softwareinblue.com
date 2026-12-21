@@ -1,0 +1,681 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 41,
+  "guest": "Niel Levonius",
+  "guest_title": "VP of Marketing at illumy",
+  "youtube_full": "https://youtu.be/97wtkXPCV0M",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Sight-reading in concert with the Temptations and Seal",
+      "description": "the high pressure situation of getting called in to sight-read in concert with professional groups like the Temptations, the Four Tops, Seal, Garth Brooks and many others.",
+      "post_date": "2027-04-21",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 1 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the high pressure situation of getting called in to sight-read in concert with professional groups like the Temptations, the Four Tops, Seal, Garth Brooks and many others.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the high pressure situation of getting called in to sight-read in concert with professional groups like the Temptations, the Four Tops, Seal, Garth Brooks and many others.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak about the pressure of being called in to sight-read cold in concert with acts like the Temptations, the Four Tops, Seal, and Garth Brooks."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the high pressure situation of getting called in to sight-read in concert with professional groups like the Temptations, the Four Tops, Seal, Garth Brooks and many others.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the high pressure situation of getting called in to sight-read in concert with professional groups like the Temptations, the Four Tops, Seal, Garth Brooks and many others.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip1V.mp4",
+          "bytes": 192740066,
+          "sha256": "4179171a333b06f9c75a4e2fe8b69c97cf6c6df2e876ad26d788cdfee209d31a",
+          "duration_s": 113.941,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip1H.mp4",
+          "bytes": 168204224,
+          "sha256": "53a7f75df9b436818876106bf12d7edf5daae34d9875b0a8f8929e140225f5f5",
+          "duration_s": 113.173,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E41_clip1V_90s.mp4",
+          "bytes": 68123132,
+          "sha256": "12f0467817b349cd317b8b207a6779cd9b3f2f6645ac3af2e682c216e452377d",
+          "duration_s": 78.967,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "Why he started the Local Edition Jazz Orchestra",
+      "description": "why he created the SF Bay Area super group called the Local Edition Jazz Orchestra to play on Tuesday nights so that these high level musicians could play what they want to play when they aren't gigging on the weekend.",
+      "post_date": "2027-04-22",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 2 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why he created the SF Bay Area super group called the Local Edition Jazz Orchestra to play on Tuesday nights so that these high level musicians could play what they want to play when they aren't gigging on the weekend.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why he created the SF Bay Area super group called the Local Edition Jazz Orchestra to play on Tuesday nights so that these high level musicians could play what they want to play when they aren't gigging on the weekend.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak why he started the SF Bay Area supergroup Local Edition Jazz Orchestra, a Tuesday night outlet for high-level musicians to play what they want, not just what pays the bills."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why he created the SF Bay Area super group called the Local Edition Jazz Orchestra to play on Tuesday nights so that these high level musicians could play what they want to play when they aren't gigging on the weekend.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why he created the SF Bay Area super group called the Local Edition Jazz Orchestra to play on Tuesday nights so that these high level musicians could play what they want to play when they aren't gigging on the weekend.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip2V.mp4",
+          "bytes": 205090642,
+          "sha256": "f540a098bd49aa3e02f262f1c8f36a6fe34ab95f34c4e76bb8c95a0d4c44511f",
+          "duration_s": 125.781,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip2H.mp4",
+          "bytes": 137558818,
+          "sha256": "6ece3f3d6749707dda72152abde46627efc58648b79bc17b7169564c16f9f1db",
+          "duration_s": 125.931,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E41_clip2V_90s.mp4",
+          "bytes": 66702437,
+          "sha256": "2841608a3c39e7ea423c3fa81936f82aec5f100ee536979fe691b2f05d698d84",
+          "duration_s": 83.333,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "$2,000,000 for zoom.com before the IPO",
+      "description": "paying $2,000,000 to acquire zoom.com before the IPO why he bought all the domain names for \"Local Edition Jazz Orchestra\" because he thought it was a great name for a band even if the venue ended up closing.",
+      "post_date": "2027-04-23",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 3 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss paying $2,000,000 to acquire zoom.com before the IPO why he bought all the domain names for \"Local Edition Jazz Orchestra\" because he thought it was a great name for a band even if the venue ended up closing.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss paying $2,000,000 to acquire zoom.com before the IPO why he bought all the domain names for \"Local Edition Jazz Orchestra\" because he thought it was a great name for a band even if the venue ended up closing.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak about paying $2,000,000 to land the zoom.com domain before the IPO, and why he snapped up every domain variant of Local Edition Jazz Orchestra just because he loved the name."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss paying $2,000,000 to acquire zoom.com before the IPO, and why he bought all the domain names for \"Local Edition Jazz Orchestra\" because he thought it was a great name for a band even if the venue ended up closing.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss paying $2,000,000 to acquire zoom.com before the IPO, and why he bought all the domain names for \"Local Edition Jazz Orchestra\" because he thought it was a great name for a band even if the venue ended up closing.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip3V.mp4",
+          "bytes": 130565669,
+          "sha256": "c4442d42455041993feb93353d15cb1601e1ee2e4d5d9604d0f2daf24a548000",
+          "duration_s": 76.971,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip3H.mp4",
+          "bytes": 107735081,
+          "sha256": "95f60ffb48c6d94cb26c37f7af95cc1745d7c6eb31f33802caf8292440447a02",
+          "duration_s": 76.565,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "A 3-year wait for a Monette trumpet",
+      "description": "the process of commissioning his Monette trumpet after a 3-year wait period, 1 year to find the right mouthpiece and multiple trips to Portland to play test other trumpets for feedback.",
+      "post_date": "2027-04-26",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 4 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the process of commissioning his Monette trumpet after a 3-year wait period, 1 year to find the right mouthpiece and multiple trips to Portland to play test other trumpets for feedback. \n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the process of commissioning his Monette trumpet after a 3-year wait period, 1 year to find the right mouthpiece and multiple trips to Portland to play test other trumpets for feedback. \n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak about commissioning his Monette trumpet — a 3-year wait, a year just to find the right mouthpiece, and multiple trips to Portland to test others."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the process of commissioning his Monette trumpet after a 3-year wait period, 1 year to find the right mouthpiece and multiple trips to Portland to play test other trumpets for feedback.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the process of commissioning his Monette trumpet after a 3-year wait period, 1 year to find the right mouthpiece and multiple trips to Portland to play test other trumpets for feedback.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip4V.mp4",
+          "bytes": 538056539,
+          "sha256": "fb67ab85f07c3cc25a9855c4c0fb026901b998e8f135cdac21421a0ecb82d0dd",
+          "duration_s": 305.579,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip4H.mp4",
+          "bytes": 330882875,
+          "sha256": "c8205c30614c66306d71ddb648f50dbafad00492fb8ed67d923d638562cf3e92",
+          "duration_s": 305.536,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E41_clip4V_90s.mp4",
+          "bytes": 61261545,
+          "sha256": "2ed128ed3d82b5ed1b7bba84b181eecd511865b727c41a95c1a7ee1de88ce25a",
+          "duration_s": 74.633,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E41_clip4V_140s.mp4",
+          "bytes": 97376677,
+          "sha256": "9e4e7c59a7de94bbee417ca1caf2f97369bd1fe7016cefe0229420f9acc64da5",
+          "duration_s": 115.133,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "A Jazz Mass in Latin at Skywalker Studios",
+      "description": "how Long Meadow Ranch Jazz Orchestra came to record a Jazz Mass sung in Latin at Skywalker Studios with top musicians like Wayne Bergeron, Kurt Elling, and Tierney Sutton.",
+      "post_date": "2027-04-27",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 5 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how Long Meadow Ranch Jazz Orchestra came to record a Jazz Mass sung in Latin at Skywalker Studios with top musicians like Wayne Bergeron, Kurt Elling, and Tierney Sutton.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how Long Meadow Ranch Jazz Orchestra came to record a Jazz Mass sung in Latin at Skywalker Studios with top musicians like Wayne Bergeron, Kurt Elling, and Tierney Sutton.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak how the Long Meadow Ranch Jazz Orchestra recorded a Jazz Mass sung in Latin at Skywalker Studios with Wayne Bergeron, Kurt Elling, and Tierney Sutton."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how Long Meadow Ranch Jazz Orchestra came to record a Jazz Mass sung in Latin at Skywalker Studios with top musicians like Wayne Bergeron, Kurt Elling, and Tierney Sutton.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how Long Meadow Ranch Jazz Orchestra came to record a Jazz Mass sung in Latin at Skywalker Studios with top musicians like Wayne Bergeron, Kurt Elling, and Tierney Sutton.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip5V.mp4",
+          "bytes": 362230432,
+          "sha256": "b1d225cd55c46ecf93e3849f70a36b0faeaf54fd0c11fcd37f5b975c012ea616",
+          "duration_s": 214.443,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip5H.mp4",
+          "bytes": 195332872,
+          "sha256": "bcd85918d35d030fe93c7472a53824b1f340d47c98cce0b0b1a615386cb094ff",
+          "duration_s": 215.403,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E41_clip5V_90s.mp4",
+          "bytes": 72406416,
+          "sha256": "d1082d68fbefba24179caef86fa3f0805cfee885b372f866a6e0b8303033895b",
+          "duration_s": 85.1,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E41_clip5V_140s.mp4",
+          "bytes": 100991842,
+          "sha256": "730fb285ef3dc062d970aa13f40ddc64bd76c83b9e9f199bffc332ef55e3c68a",
+          "duration_s": 115.0,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "A trumpet player in a car trunk at Skywalker Studios",
+      "description": "how Covid affected the recording process including a trumpet player sneaking into Skywalker Studios in the trunk of someone's car.",
+      "post_date": "2027-04-28",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 6 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how Covid affected the recording process including a trumpet player sneaking into Skywalker Studios in the trunk of someone's car.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how Covid affected the recording process including a trumpet player sneaking into Skywalker Studios in the trunk of someone's car.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak how Covid upended the recording process — including one trumpet player who snuck into Skywalker Studios in the trunk of someone's car."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how Covid affected the recording process including a trumpet player sneaking into Skywalker Studios in the trunk of someone's car.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how Covid affected the recording process including a trumpet player sneaking into Skywalker Studios in the trunk of someone's car.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip6V.mp4",
+          "bytes": 296659716,
+          "sha256": "b801ffdf7c0efa6678e2b5f1ebc022ff824bec09212e260de5267bb083953531",
+          "duration_s": 176.981,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip6H.mp4",
+          "bytes": 168999830,
+          "sha256": "b27deb52286160d5156a78002a4a3e54aa048e47c2393743acf2d1eb6e25d3e4",
+          "duration_s": 177.941,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E41_clip6V_90s.mp4",
+          "bytes": 75695848,
+          "sha256": "c1bbc29732b979d1885c4fc653b9ce9250f59e67f9e2fe5deb5baa26a52e447b",
+          "duration_s": 87.633,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E41_clip6V_140s.mp4",
+          "bytes": 114735299,
+          "sha256": "faf3534aec643767c2a2c71f2370f9e9753d1df7a5645c8abfa490d593dc2a23",
+          "duration_s": 134.133,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "He knew Zoom would hit big",
+      "description": "how he knew that Zoom was going to hit big when he joined because of their video-first mentality and how easy it was for people to use.",
+      "post_date": "2027-04-29",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 7 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how he knew that Zoom was going to hit big when he joined because of their video-first mentality and how easy it was for people to use. \n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how he knew that Zoom was going to hit big when he joined because of their video-first mentality and how easy it was for people to use. \n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak how he knew Zoom would hit big the moment he joined, thanks to its video-first mentality and dead-simple ease of use."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how he knew that Zoom was going to hit big when he joined because of their video-first mentality and how easy it was for people to use.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how he knew that Zoom was going to hit big when he joined because of their video-first mentality and how easy it was for people to use.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip7V.mp4",
+          "bytes": 320299236,
+          "sha256": "0945d29ef231563c0f533a9e3d11b65d016e73b5a0b2f844d45611cad7035fd4",
+          "duration_s": 191.637,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip7H.mp4",
+          "bytes": 204962760,
+          "sha256": "f074e8868194170e1bb225a04bd5dee64b8035cb84ede54315633c762d0ad5da",
+          "duration_s": 191.531,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E41_clip7V_90s.mp4",
+          "bytes": 74492635,
+          "sha256": "6271d3ea6986665cc2cc11403e0e9d80088148599cc99b89cc3f47fb9de94685",
+          "duration_s": 87.1,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E41_clip7V_140s.mp4",
+          "bytes": 103068751,
+          "sha256": "d85cce58d38ebccab100720cec9f94fcc2ca751aa5c0046eb4e5de3781dcb006",
+          "duration_s": 120.5,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 8,
+      "title": "How freemium made Zoom the pandemic's first choice",
+      "description": "how the freemium model at Zoom positioned them to be the first choice for people during the pandemic, how Skype dropped the ball and is now being turned off completely by Microsoft.",
+      "post_date": "2027-04-30",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 8 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how the freemium model at Zoom positioned them to be the first choice for people during the pandemic, how Skype dropped the ball and is now being turned off completely by Microsoft.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how the freemium model at Zoom positioned them to be the first choice for people during the pandemic, how Skype dropped the ball and is now being turned off completely by Microsoft.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak how Zoom's freemium model made it the default choice during the pandemic, while Skype dropped the ball and is now being shut down by Microsoft."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how the freemium model at Zoom positioned them to be the first choice for people during the pandemic, how Skype dropped the ball and is now being turned off completely by Microsoft.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how the freemium model at Zoom positioned them to be the first choice for people during the pandemic, how Skype dropped the ball and is now being turned off completely by Microsoft.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip8V.mp4",
+          "bytes": 195951637,
+          "sha256": "75c2e96e0769423fbb595d8ad0dd51d874f57368f4d6948e4a49d287228a1aef",
+          "duration_s": 111.467,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip8H.mp4",
+          "bytes": 174023627,
+          "sha256": "be393138112a076a8d889b68b743c79495ae0ea65fb11b758ea75da050ee2f8e",
+          "duration_s": 111.765,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E41_clip8V_90s.mp4",
+          "bytes": 70339101,
+          "sha256": "8f4a1d69948969c7cbb5b99193b344522763ab35cb08fe1994674c44d042c1e1",
+          "duration_s": 83.6,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 9,
+      "title": "Pricing and messaging the Zoom Phone launch",
+      "description": "how he built out the product pricing and messaging for the Zoom Phone product's first launch and why businesses realize they don't need to buy a separate phone system but still want to give their customer's a business phone number.",
+      "post_date": "2027-05-03",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 9 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how he built out the product pricing and messaging for the Zoom Phone product's first launch and why businesses realize they don't need to buy a separate phone system but still want to give their customer's a business phone number.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how he built out the product pricing and messaging for the Zoom Phone product's first launch and why businesses realize they don't need to buy a separate phone system but still want to give their customer's a business phone number.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak how he built the pricing and messaging for Zoom Phone's first launch, giving businesses a real phone number without a whole new phone system."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how he built out the product pricing and messaging for the Zoom Phone product's first launch and why businesses realize they don't need to buy a separate phone system but still want to give their customer's a business phone number.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss how he built out the product pricing and messaging for the Zoom Phone product's first launch and why businesses realize they don't need to buy a separate phone system but still want to give their customer's a business phone number.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip9V.mp4",
+          "bytes": 147516643,
+          "sha256": "b003ee1583dfeef4d2c2414f85bd0f72d5ca234c9e0d3cbb9cdb399075016f4d",
+          "duration_s": 91.072,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip9H.mp4",
+          "bytes": 104095406,
+          "sha256": "672549c14118e3e8ccf19b836c9f6f822d0bc1755f9283160a0acbc858aefc18",
+          "duration_s": 91.435,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E41_clip9V_90s.mp4",
+          "bytes": 71233108,
+          "sha256": "7d1311c97c96da2749e6d3bf7d94b7fc44e8fb93a3aadc388ec1f4180de81c74",
+          "duration_s": 84.467,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 10,
+      "title": "A Facebook group for Zoom musicians",
+      "description": "why he started a Facebook group for Zoom Musicians and how it was helpful to do user research",
+      "post_date": "2027-05-04",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 10 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why he started a Facebook group for Zoom Musicians and how it was helpful to do user research\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why he started a Facebook group for Zoom Musicians and how it was helpful to do user research\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak why he started a Facebook group for Zoom Musicians, and how it became a goldmine for user research."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why he started a Facebook group for Zoom Musicians and how it was helpful to do user research.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why he started a Facebook group for Zoom Musicians and how it was helpful to do user research.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip10V.mp4",
+          "bytes": 125182486,
+          "sha256": "c3e17294e0ac3654f8205185be64046c3e53b3c6ef788575a50e267912dd3cc0",
+          "duration_s": 78.507,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip10H.mp4",
+          "bytes": 84233232,
+          "sha256": "8f6aba218b7a8c819f8402debc48c80ebaf82d363b0c4bdea9bd9969576ee04a",
+          "duration_s": 77.739,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 11,
+      "title": "Does the .com domain still matter?",
+      "description": "the $2,000,000 purchase of the zoom.com domain name and whether the .com domain name matters as much anymore",
+      "post_date": "2027-05-05",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 11 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the $2,000,000 purchase of the zoom.com domain name and whether the .com domain name matters as much anymore\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the $2,000,000 purchase of the zoom.com domain name and whether the .com domain name matters as much anymore\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak about the $2,000,000 purchase of zoom.com, and whether a .com domain even matters that much anymore."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the $2,000,000 purchase of the zoom.com domain name and whether the .com domain name matters as much anymore.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the $2,000,000 purchase of the zoom.com domain name and whether the .com domain name matters as much anymore.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip11V.mp4",
+          "bytes": 89150360,
+          "sha256": "ba10a2c97ef71bebb788c5f846cb88a04629de026c3898ccb1b7852ecb0dfeaf",
+          "duration_s": 57.067,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip11H.mp4",
+          "bytes": 58096634,
+          "sha256": "fbabfbb3b950d37053bdde45d2412b28a8811c03f928b2ae46bac3ecebdc3606",
+          "duration_s": 56.597,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 12,
+      "title": "Unifying email and instant messaging at Illumy",
+      "description": "the vision of unifying email and instant messaging at his new startup Illumy",
+      "post_date": "2027-05-06",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 12 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the vision of unifying email and instant messaging at his new startup Illumy\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the vision of unifying email and instant messaging at his new startup Illumy\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak about his new startup's vision: unifying email and instant messaging into one app."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the vision of unifying email and instant messaging at his new startup Illumy.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss the vision of unifying email and instant messaging at his new startup Illumy\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip12V.mp4",
+          "bytes": 200362047,
+          "sha256": "1ec8a6a3a32491aa1054639d3545c592fb3690971894e8934dcbfc33ff115edc",
+          "duration_s": 119.445,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip12H.mp4",
+          "bytes": 110389281,
+          "sha256": "1dde7078148b2f54cab0e8429eb46e2028d205390aae0314559d49d78fbf0cf3",
+          "duration_s": 119.04,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E41_clip12V_90s.mp4",
+          "bytes": 73284699,
+          "sha256": "29fa8dfdee465c7236497ca3cd0fc7ffe4b6284c70da8fe598cbf79570824153",
+          "duration_s": 83.833,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 13,
+      "title": "Why people won't change calendar platforms",
+      "description": "why it's harder to get people to change calendaring platforms but that Illumy does want to be the everything-in-one app eventually, much like WeChat in China.",
+      "post_date": "2027-05-07",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 41 | Clip 13 | Niel Levonius | VP of Marketing at illumy",
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why it's harder to get people to change calendaring platforms but that Illumy does want to be the everything-in-one app eventually, much like WeChat in China.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why it's harder to get people to change calendaring platforms but that Illumy does want to be the everything-in-one app eventually, much like WeChat in China.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Niel Levonius, VP of Marketing at illumy, tells @ctindel and @smayzak why people are slow to switch calendar apps, but why Illumy still wants to be the everything app, like WeChat in China."
+        },
+        "instagram": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why it's harder to get people to change calendaring platforms but that Illumy does want to be the everything-in-one app eventually, much like WeChat in China.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Niel Levonius, VP of Marketing at illumy, joins Chad Tindel and Steve Mayzak to discuss why it's harder to get people to change calendaring platforms but that Illumy does want to be the everything-in-one app eventually, much like WeChat in China.\n\nView the full episode here:\n\nhttps://youtu.be/97wtkXPCV0M\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E41_clip13V.mp4",
+          "bytes": 158907856,
+          "sha256": "8f21963ae999d49b012aab5f97295b779cd23b045522bca719508493e439be6d",
+          "duration_s": 92.245,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E41_clip13H.mp4",
+          "bytes": 115625827,
+          "sha256": "73f7adaba6bf17c1e7b5bf85db685fd32dcad1971add9b84e686876c385acb50",
+          "duration_s": 92.843,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E41_clip13V_90s.mp4",
+          "bytes": 77209039,
+          "sha256": "b66359262798da1f9a198c690dece1b92ebf4b8ead78bc1cf94c37ab27df0693",
+          "duration_s": 87.267,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

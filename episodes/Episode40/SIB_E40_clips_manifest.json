@@ -1,0 +1,560 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 40,
+  "guest": "Kevin Hanson",
+  "guest_title": "Founder and CTO at Vectroid",
+  "youtube_full": "https://youtu.be/0XVEjYEvge4",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Why he moved from Solution Architect to Account Executive",
+      "description": "his motivation for making the career change from Solution Architect to Account Executive.",
+      "post_date": "2027-04-07",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 40 | Clip 1 | Kevin Hanson | Founder and CTO at Vectroid",
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss his motivation for making the career change from Solution Architect to Account Executive.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss his motivation for making the career change from Solution Architect to Account Executive.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, tells @ctindel and @smayzak what pushed him to trade the Solution Architect seat for an Account Executive one."
+        },
+        "instagram": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss his motivation for making the career change from Solution Architect to Account Executive.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss his motivation for making the career change from Solution Architect to Account Executive.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E40_clip1V.mp4",
+          "bytes": 697240110,
+          "sha256": "0c201ea0d3f3c2b6ac91bd7689db2171d4aeb91c1b5e8fe21db37b6ed685a8c5",
+          "duration_s": 390.912,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E40_clip1H.mp4",
+          "bytes": 694932360,
+          "sha256": "1b32e83e257437d477f39139b7ea6a0bd2afc6326ae01988afae40eef23d3a8d",
+          "duration_s": 389.717,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E40_clip1V_90s.mp4",
+          "bytes": 75221618,
+          "sha256": "2ae041c5ad49829b9c0e9ec1db8c86603679c17e263b3f45e69f34f217aede01",
+          "duration_s": 82.8,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E40_clip1V_140s.mp4",
+          "bytes": 120276369,
+          "sha256": "f6cf0164a6140d12cc08eac0481a4641dc2a703f07e3f7cc2c7d892ed5746d94",
+          "duration_s": 133.9,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "He felt great about the meeting, then replayed it",
+      "description": "a funny story about feeling great about one of his first meetings as a combined SA/Sales Rep and then playing it back in his head and realizing how many mistakes he made, leading to his growth process for becoming a better Sales Rep.",
+      "post_date": "2027-04-08",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 40 | Clip 2 | Kevin Hanson | Founder and CTO at Vectroid",
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss a funny story about feeling great about one of his first meetings as a combined SA/Sales Rep and then playing it back in his head and realizing how many mistakes he made, leading to his growth process for becoming a better Sales Rep.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss a funny story about feeling great about one of his first meetings as a combined SA/Sales Rep and then playing it back in his head and realizing how many mistakes he made, leading to his growth process for becoming a better Sales Rep.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, tells @ctindel and @smayzak about nailing his first meeting as a combined SA/Sales Rep, then replaying it in his head and cringing at every mistake."
+        },
+        "instagram": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss a funny story about feeling great about one of his first meetings as a combined SA/Sales Rep and then playing it back in his head and realizing how many mistakes he made, leading to his growth process for becoming a better Sales Rep.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss a funny story about feeling great about one of his first meetings as a combined SA/Sales Rep and then playing it back in his head and realizing how many mistakes he made, leading to his growth process for becoming a better Sales Rep.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E40_clip2V.mp4",
+          "bytes": 253531739,
+          "sha256": "9b1880f72a917500e88d26645302f0179af2ff6f0b07a56b212af851c78dc7a6",
+          "duration_s": 145.536,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E40_clip2H.mp4",
+          "bytes": 251773876,
+          "sha256": "ee050fe258c5569f5c1298b277ea9e2b572d6694ea5584e9d4e59f5d9c5a5ff1",
+          "duration_s": 143.765,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E40_clip2V_90s.mp4",
+          "bytes": 77749028,
+          "sha256": "0f4ae3117355c098e655e51f5eb7a1f6b6cf0a4ea890829a916b712d7114031c",
+          "duration_s": 86.433,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E40_clip2V_140s.mp4",
+          "bytes": 101609579,
+          "sha256": "52f6783f7dadf7de4bb8882f386acb1a101e861fd2a444584bd85d94d5d701c2",
+          "duration_s": 111.433,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Reading MSA red lines for negotiation leverage",
+      "description": "how he learned to do the things that great sales reps do, like reading through MSA red lines and pulling out things like business issues vs legal issues and using them as negotiation points to get a better deal in the end.",
+      "post_date": "2027-04-09",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 40 | Clip 3 | Kevin Hanson | Founder and CTO at Vectroid",
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he learned to do the things that great sales reps do, like reading through MSA red lines and pulling out things like business issues vs legal issues and using them as negotiation points to get a better deal in the end.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he learned to do the things that great sales reps do, like reading through MSA red lines and pulling out things like business issues vs legal issues and using them as negotiation points to get a better deal in the end.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, tells @ctindel and @smayzak how reading MSA red lines for business vs. legal issues became his best negotiating leverage."
+        },
+        "instagram": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he learned to do the things that great sales reps do, like reading through MSA red lines and pulling out things like business issues vs legal issues and using them as negotiation points to get a better deal in the end.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he learned to do the things that great sales reps do, like reading through MSA red lines and pulling out things like business issues vs legal issues and using them as negotiation points to get a better deal in the end.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E40_clip3V.mp4",
+          "bytes": 513702365,
+          "sha256": "c7f377b3b456b739e9b6baa7921880c234381b20ca430bdd068d2bf374d4e5c1",
+          "duration_s": 292.309,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E40_clip3H.mp4",
+          "bytes": 507524841,
+          "sha256": "3b87ce7e1e300ec0da4bc5029015c69d34a74014d02d42c5db80dac67714446e",
+          "duration_s": 289.365,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E40_clip3V_90s.mp4",
+          "bytes": 74822469,
+          "sha256": "5b9fb2eb837830d4069bdb65c450b354612f37848b063fb0c798ec037e4e90d5",
+          "duration_s": 82.933,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E40_clip3V_140s.mp4",
+          "bytes": 120713577,
+          "sha256": "46bbd2836ec3f6f52a4684e40d4c386f7285de0a9f47449bfc95b9b1a3c6aa24",
+          "duration_s": 133.033,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "Territory plans, prospecting and procurement as a new rep",
+      "description": "how he learned to create a territory plan, do prospecting and deal with procurement at his customers and how he's using AI tools to help him now.",
+      "post_date": "2027-04-12",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 40 | Clip 4 | Kevin Hanson | Founder and CTO at Vectroid",
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he learned to create a territory plan, do prospecting and deal with procurement at his customers and how he's using AI tools to help him now.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he learned to create a territory plan, do prospecting and deal with procurement at his customers and how he's using AI tools to help him now.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, tells @ctindel and @smayzak how he built territory plans, prospected, and handled procurement, and how AI tools help him do it now."
+        },
+        "instagram": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he learned to create a territory plan, do prospecting and deal with procurement at his customers and how he's using AI tools to help him now.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he learned to create a territory plan, do prospecting and deal with procurement at his customers and how he's using AI tools to help him now.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E40_clip4V.mp4",
+          "bytes": 603041840,
+          "sha256": "747b74bc3334903c573d6e2e5f93eda4ddca6d8879e0d54e324aca10bbd0d4f5",
+          "duration_s": 341.44,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E40_clip4H.mp4",
+          "bytes": 599608935,
+          "sha256": "c8a9e70713a81201830e505c3eda4467b298c4d24f986e5d0275f53229577e85",
+          "duration_s": 337.6,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E40_clip4V_90s.mp4",
+          "bytes": 78013613,
+          "sha256": "4a8087110db4ffbb7ca25ac284721953ac87cb94b70e87b68973c2964cc65bb2",
+          "duration_s": 85.4,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E40_clip4V_140s.mp4",
+          "bytes": 96432149,
+          "sha256": "954d38202024059a813224591e350d8e246a8cd799dc8d5340a9f22f34d75a8f",
+          "duration_s": 107.233,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "How being an SA shapes how he works with SAs now",
+      "description": "how being an SA previously informs the way he interacts with SAs now that he's a sales rep and how he coaches sales reps to work better with SAs by giving them enough time to prepare properly for meetings.",
+      "post_date": "2027-04-13",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 40 | Clip 5 | Kevin Hanson | Founder and CTO at Vectroid",
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how being an SA previously informs the way he interacts with SAs now that he's a sales rep and how he coaches sales reps to work better with SAs by giving them enough time to prepare properly for meetings.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how being an SA previously informs the way he interacts with SAs now that he's a sales rep and how he coaches sales reps to work better with SAs by giving them enough time to prepare properly for meetings.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, tells @ctindel and @smayzak how his SA background shapes how he coaches reps to give SAs real prep time before meetings."
+        },
+        "instagram": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how being an SA previously informs the way he interacts with SAs now that he's a sales rep and how he coaches sales reps to work better with SAs by giving them enough time to prepare properly for meetings.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how being an SA previously informs the way he interacts with SAs now that he's a sales rep and how he coaches sales reps to work better with SAs by giving them enough time to prepare properly for meetings.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E40_clip5V.mp4",
+          "bytes": 685061162,
+          "sha256": "1897e9c570da4f7e7a67e2512f9d591350e1aa80eff03d41b8ddf977165675bb",
+          "duration_s": 390.379,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E40_clip5H.mp4",
+          "bytes": 684467017,
+          "sha256": "5e3ef41efb77a662a1567dda6bb3db4c998ede1cd081eba7fec3748cc26f276a",
+          "duration_s": 383.616,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E40_clip5V_90s.mp4",
+          "bytes": 70312171,
+          "sha256": "eac9f76f9157fa8565af1573339709074da967ef312a03518f0254194c937d71",
+          "duration_s": 76.7,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E40_clip5V_140s.mp4",
+          "bytes": 107243259,
+          "sha256": "9a395acac9231071eb19cd1c5a50b85e10b79ab75731e66164faa5fe5a3f0f3c",
+          "duration_s": 118.267,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "How he engages and compensates engineers in the sales process",
+      "description": "how he likes to engage and compensate engineering in the sales process now that he's an entrepreneur and building his own business",
+      "post_date": "2027-04-14",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 40 | Clip 6 | Kevin Hanson | Founder and CTO at Vectroid",
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he likes to engage and compensate engineering in the sales process now that he's an entrepreneur and building his own business\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he likes to engage and compensate engineering in the sales process now that he's an entrepreneur and building his own business\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, tells @ctindel and @smayzak how he engages and compensates engineering in sales now that he's building his own company."
+        },
+        "instagram": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he likes to engage and compensate engineering in the sales process now that he's an entrepreneur and building his own business\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how he likes to engage and compensate engineering in the sales process now that he's an entrepreneur and building his own business\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E40_clip6V.mp4",
+          "bytes": 622119378,
+          "sha256": "8bff3e60623b3299ac01a6c90d049fef603f44a9ef16132e391dd0945c9cb162",
+          "duration_s": 350.507,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E40_clip6H.mp4",
+          "bytes": 619677283,
+          "sha256": "3fb1806ece3d4ee1f247c691e547275533a1d25c0b3a42d5b49ec71db5442d57",
+          "duration_s": 346.539,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E40_clip6V_90s.mp4",
+          "bytes": 71244763,
+          "sha256": "f0306f738f0569adcb36c53cfc245116a393cb12ff92502ec04c849bee2e08b9",
+          "duration_s": 81.233,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E40_clip6V_140s.mp4",
+          "bytes": 119272745,
+          "sha256": "01b44f8e34cf3e2a887b6ef7abe10db2c92c0571969589f412ee9ca1259dd586",
+          "duration_s": 134.333,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "Vectroid: a low-latency vector database, serverless first",
+      "description": "his new company Vectroid, what problems they're trying to solve in the low latency vector database space, why they're starting as a serverless cloud product, and whether or not they'll open source it eventually.",
+      "post_date": "2027-04-15",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 40 | Clip 7 | Kevin Hanson | Founder and CTO at Vectroid",
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss his new company Vectroid, what problems they're trying to solve in the low latency vector database space, why they're starting as a serverless cloud product, and whether or not they'll open source it eventually.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss his new company Vectroid, what problems they're trying to solve in the low latency vector database space, why they're starting as a serverless cloud product, and whether or not they'll open source it eventually.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, tells @ctindel and @smayzak about Vectroid's bet on low-latency vector search, why they're starting serverless, and whether open source is next."
+        },
+        "instagram": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss his new company Vectroid, what problems they're trying to solve in the low latency vector database space, why they're starting as a serverless cloud product, and whether or not they'll open source it eventually.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss his new company Vectroid, what problems they're trying to solve in the low latency vector database space, why they're starting as a serverless cloud product, and whether or not they'll open source it eventually.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E40_clip7V.mp4",
+          "bytes": 361048125,
+          "sha256": "1f13f28272d6e0c7eaf6ea9363950cb3618e18f02acb31561a9b6c5871766a1c",
+          "duration_s": 208.0,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E40_clip7H.mp4",
+          "bytes": 351087706,
+          "sha256": "a04824691e08acc57124262a4252e10ddc1b06178be61a29abbfcafe08f9c972",
+          "duration_s": 204.117,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E40_clip7V_90s.mp4",
+          "bytes": 55783944,
+          "sha256": "8f6c87a536603fa7e4cccce683d84379e436757a5036ca706d32ea4742d67279",
+          "duration_s": 60.567,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E40_clip7V_140s.mp4",
+          "bytes": 118561702,
+          "sha256": "4de432848c03b57301018832c896fe00dc67c6fb81c61edc02c89138da54cbc1",
+          "duration_s": 132.667,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 8,
+      "title": "A cloud service that can become on-prem later",
+      "description": "building a cloud service on top of other cloud services but abstracting things in a way that they can convert it to an on-premise product eventually.",
+      "post_date": "2027-04-16",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 40 | Clip 8 | Kevin Hanson | Founder and CTO at Vectroid",
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss building a cloud service on top of other cloud services but abstracting things in a way that they can convert it to an on-premise product eventually.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss building a cloud service on top of other cloud services but abstracting things in a way that they can convert it to an on-premise product eventually.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, tells @ctindel and @smayzak how Vectroid is building its cloud service in a way that could convert to an on-premise product down the road."
+        },
+        "instagram": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss building a cloud service on top of other cloud services but abstracting things in a way that they can convert it to an on-premise product eventually.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss building a cloud service on top of other cloud services but abstracting things in a way that they can convert it to an on-premise product eventually.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E40_clip8V.mp4",
+          "bytes": 220198851,
+          "sha256": "fea7922d77981ed71b22095a010546e962d6d3f18ea7840a3513ab81b27287d5",
+          "duration_s": 129.365,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E40_clip8H.mp4",
+          "bytes": 218319879,
+          "sha256": "e638909a253997f2cc7e19b48c656854cbcac06b4738517c46fb37250eb1fbac",
+          "duration_s": 125.141,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E40_clip8V_90s.mp4",
+          "bytes": 59789816,
+          "sha256": "a670c2c036a929bc49103807aafc768c572d1e0a5ff4f45e321f6f3724de9c0e",
+          "duration_s": 68.7,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 9,
+      "title": "Pricing a new product: it's OK to change it over time",
+      "description": "how they are thinking about pricing their new offering and the fact that it's OK to change pricing over time as long as you aren't messing up your existing customer base.",
+      "post_date": "2027-04-19",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 40 | Clip 9 | Kevin Hanson | Founder and CTO at Vectroid",
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how they are thinking about pricing their new offering and the fact that it's OK to change pricing over time as long as you aren't messing up your existing customer base.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how they are thinking about pricing their new offering and the fact that it's OK to change pricing over time as long as you aren't messing up your existing customer base.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, tells @ctindel and @smayzak how Vectroid is thinking about pricing, and why it is fine to adjust it over time as long as existing customers are not hurt."
+        },
+        "instagram": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how they are thinking about pricing their new offering and the fact that it's OK to change pricing over time as long as you aren't messing up your existing customer base.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how they are thinking about pricing their new offering and the fact that it's OK to change pricing over time as long as you aren't messing up your existing customer base.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E40_clip9V.mp4",
+          "bytes": 126953969,
+          "sha256": "92933385fa3e9cabb6d28a37557acc25a74e11731355850977d4c6f7c9c65c0b",
+          "duration_s": 77.504,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E40_clip9H.mp4",
+          "bytes": 118220055,
+          "sha256": "ce79d7fca488d85a5d71bb211d9df0f55d0f21fc6fc9db5cbbac8e2c2ac77c93",
+          "duration_s": 74.347,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 10,
+      "title": "Vectroid's $2.5M pre-seed round",
+      "description": "how Vectroid raised a $2.5M pre-seed round from ScaleX Ventures, Logo Venture, and Race Capital.",
+      "post_date": "2027-04-20",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 40 | Clip 10 | Kevin Hanson | Founder and CTO at Vectroid",
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how Vectroid raised a $2.5M pre-seed round from ScaleX Ventures, Logo Venture, and Race Capital.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how Vectroid raised a $2.5M pre-seed round from ScaleX Ventures, Logo Venture, and Race Capital.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, tells @ctindel and @smayzak how Vectroid raised a $2.5M pre-seed round from ScaleX Ventures, Logo Venture, and Race Capital."
+        },
+        "instagram": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how Vectroid raised a $2.5M pre-seed round from ScaleX Ventures, Logo Venture, and Race Capital.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Kevin Hanson, Founder and CTO at Vectroid, joins Chad Tindel and Steve Mayzak to discuss how Vectroid raised a $2.5M pre-seed round from ScaleX Ventures, Logo Venture, and Race Capital.\n\nView the full episode here:\n\nhttps://youtu.be/0XVEjYEvge4\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E40_clip10V.mp4",
+          "bytes": 99266230,
+          "sha256": "2b391eb46031792290eb99185099f8cac4a84b5e551ea8217312de538f8df220",
+          "duration_s": 62.165,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E40_clip10H.mp4",
+          "bytes": 97523426,
+          "sha256": "82ba46fe31849818677a939ad7af598d72f9ce4d31c3d0013093a25822d34f87",
+          "duration_s": 59.051,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    }
+  ]
+}

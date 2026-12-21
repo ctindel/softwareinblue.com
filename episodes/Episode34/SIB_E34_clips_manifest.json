@@ -1,0 +1,442 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 34,
+  "guest": "Shane Connelly",
+  "guest_title": "Head of Product at Vectara",
+  "youtube_full": "https://youtu.be/RpKTBeVvcX0",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Precision, recall and one bad result",
+      "description": "the standard ways to measure how good a search engine is at relevance, from precision and recall to combined scores like NDCG, and why most customers start from a CEO noticing one bad result",
+      "post_date": "2027-08-02",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 34 | Clip 1 | Shane Connelly | CPO at SPREAD AI",
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss the standard ways to measure how good a search engine is at relevance, from precision and recall to combined scores like NDCG, and why most customers start from a CEO noticing one bad result.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss the standard ways to measure how good a search engine is at relevance, from precision and recall to combined scores like NDCG, and why most customers start from a CEO noticing one bad result.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Shane Connelly, CPO at SPREAD AI, joins @ctindel and @smayzak to discuss the standard ways to measure search relevance, from precision and recall to NDCG, and why most customers start from a CEO noticing one bad result."
+        },
+        "instagram": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss the standard ways to measure how good a search engine is at relevance, from precision and recall to combined scores like NDCG, and why most customers start from a CEO noticing one bad result.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss the standard ways to measure how good a search engine is at relevance, from precision and recall to combined scores like NDCG, and why most customers start from a CEO noticing one bad result.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "E34_1v.mp4",
+          "bytes": 5924788,
+          "sha256": "e17735d8fb0f0e5a861d3e653980090ba8609dd3802e1e28d4dff81be3ef031d",
+          "duration_s": 59.086,
+          "width": 480,
+          "height": 854
+        },
+        "H": {
+          "name": "E34_1h.mp4",
+          "bytes": 16410150,
+          "sha256": "627e54a50d4edcb99aa7b0097e7f61aeadad6feaa1f0f7794f13505ff31431f0",
+          "duration_s": 59.074,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "Measuring hallucinations is still open",
+      "description": "how to measure whether an LLM is hallucinating, why a universal truth is so hard to define, and how retrieval augmented generation builds an answer from the information in an index or corpus",
+      "post_date": "2027-08-03",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 34 | Clip 2 | Shane Connelly | CPO at SPREAD AI",
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how to measure whether an LLM is hallucinating, why a universal truth is so hard to define, and how retrieval augmented generation builds an answer from the information in an index or corpus.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how to measure whether an LLM is hallucinating, why a universal truth is so hard to define, and how retrieval augmented generation builds an answer from the information in an index or corpus.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Shane Connelly, CPO at SPREAD AI, joins @ctindel and @smayzak to discuss how to measure whether an LLM is hallucinating, why a universal truth is so hard to define, and how retrieval augmented generation answers from an index or corpus."
+        },
+        "instagram": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how to measure whether an LLM is hallucinating, why a universal truth is so hard to define, and how retrieval augmented generation builds an answer from the information in an index or corpus.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how to measure whether an LLM is hallucinating, why a universal truth is so hard to define, and how retrieval augmented generation builds an answer from the information in an index or corpus.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "E34_2v.mp4",
+          "bytes": 16055455,
+          "sha256": "105125d6245369bd6b4aa7058e96cbc524bf8b893ca5fc8ef6668689974b9e9e",
+          "duration_s": 170.103,
+          "width": 480,
+          "height": 854
+        },
+        "H": {
+          "name": "E34_2h.mp4",
+          "bytes": 41503439,
+          "sha256": "13d4522b293adcc6ed1afcacd0eb34845d38e908ae904679f64052d0cc9fb06d",
+          "duration_s": 164.751,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E34_clip2V_90s.mp4",
+          "bytes": 11543098,
+          "sha256": "62b0dd746d1ad5e4117c07a227ec2ac9a9d2e335e7a9912b3319f3b604a03d03",
+          "duration_s": 80.366,
+          "width": 480,
+          "height": 854
+        },
+        "V_140s": {
+          "name": "SIB_E34_clip2V_140s.mp4",
+          "bytes": 16340343,
+          "sha256": "88124ed45a78c37fead5620da3dacf30cf1b4874d00026f627ccaf978d9d2f09",
+          "duration_s": 119.366,
+          "width": 480,
+          "height": 854
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "A cup or a glass",
+      "description": "what it takes to tune relevancy in a keyword search engine, from synonyms and stemming to language-specific rules, and why he says most of the industry now combines a semantic model with keyword search",
+      "post_date": "2027-08-04",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 34 | Clip 3 | Shane Connelly | CPO at SPREAD AI",
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss what it takes to tune relevancy in a keyword search engine, from synonyms and stemming to language-specific rules, and why he says most of the industry now combines a semantic model with keyword search.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss what it takes to tune relevancy in a keyword search engine, from synonyms and stemming to language-specific rules, and why he says most of the industry now combines a semantic model with keyword search.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Shane Connelly, CPO at SPREAD AI, joins @ctindel and @smayzak to discuss what it takes to tune relevancy in a keyword search engine, and why he says most of the industry now combines a semantic model with keyword search."
+        },
+        "instagram": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss what it takes to tune relevancy in a keyword search engine, from synonyms and stemming to language-specific rules, and why he says most of the industry now combines a semantic model with keyword search.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss what it takes to tune relevancy in a keyword search engine, from synonyms and stemming to language-specific rules, and why he says most of the industry now combines a semantic model with keyword search.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "E34_3V.mp4",
+          "bytes": 24122526,
+          "sha256": "f5f6372bf59a657ff1b0f83b55471d664dd57c0ea62830f8d8ede21ddd5ce478",
+          "duration_s": 236.129,
+          "width": 480,
+          "height": 854
+        },
+        "H": {
+          "name": "E34_3H.mp4",
+          "bytes": 64958359,
+          "sha256": "b7f61018ec9f4024f80a104fc3215d11ca3f5808e25ceddd53dcce99d7a01c4f",
+          "duration_s": 231.295,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E34_clip3V_90s.mp4",
+          "bytes": 12727866,
+          "sha256": "162de587becb9046d767b2f318dde1ea382173ff2e498692edb052ec0fb677fe",
+          "duration_s": 78.467,
+          "width": 480,
+          "height": 854
+        },
+        "V_140s": {
+          "name": "SIB_E34_clip3V_140s.mp4",
+          "bytes": 20224923,
+          "sha256": "76159e2c04120aadd219cc71cb653e36a68d5486bdfa7ad147f2a45ceb5d380b",
+          "duration_s": 126.433,
+          "width": 480,
+          "height": 854
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "Synonyms and zero-hit queries",
+      "description": "what he saw in the market that led him to Vectara, from users asking how to integrate BERT into their search engine to the time and money saved by not having teams manage synonyms and zero-hit queries",
+      "post_date": "2027-08-05",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 34 | Clip 4 | Shane Connelly | CPO at SPREAD AI",
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss what he saw in the market that led him to Vectara, from users asking how to integrate BERT into their search engine to the time and money saved by not having teams manage synonyms and zero-hit queries.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss what he saw in the market that led him to Vectara, from users asking how to integrate BERT into their search engine to the time and money saved by not having teams manage synonyms and zero-hit queries.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Shane Connelly, CPO at SPREAD AI, joins @ctindel and @smayzak to discuss what led him to Vectara, from users asking how to integrate BERT into their search engine to not having teams manage synonyms and zero-hit queries."
+        },
+        "instagram": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss what he saw in the market that led him to Vectara, from users asking how to integrate BERT into their search engine to the time and money saved by not having teams manage synonyms and zero-hit queries.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss what he saw in the market that led him to Vectara, from users asking how to integrate BERT into their search engine to the time and money saved by not having teams manage synonyms and zero-hit queries.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "E34_4v.mp4",
+          "bytes": 14141077,
+          "sha256": "3ad1baaf662828a71588d7857fd1c51a60662c4d6d256a7236e3840af5ad6323",
+          "duration_s": 140.134,
+          "width": 480,
+          "height": 854
+        },
+        "H": {
+          "name": "E34_4h.mp4",
+          "bytes": 36306196,
+          "sha256": "7496bf150dec7abf3d954b61c88a4bcd1d7ad2b7bb0941c3b3558b57c1151fad",
+          "duration_s": 136.314,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E34_clip4V_90s.mp4",
+          "bytes": 13203065,
+          "sha256": "a2dc52ee71541fbe33f48e935a257e1286948bc97c41bb1b6ff1f3c95b2f1c0c",
+          "duration_s": 86.266,
+          "width": 480,
+          "height": 854
+        },
+        "V_140s": {
+          "name": "SIB_E34_clip4V_140s.mp4",
+          "bytes": 20365035,
+          "sha256": "28d7440f3393597c329616a83cbd85013eac29aab5829cfe5675f7fb6f3b0aad",
+          "duration_s": 131.533,
+          "width": 480,
+          "height": 854
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "Vectara is not a vector database",
+      "description": "why Vectara is not a vector database but an all-in-one system for semantic search and generative text applications, from chunking PDFs to blending keyword and vector results and citing sources",
+      "post_date": "2027-08-06",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 34 | Clip 5 | Shane Connelly | CPO at SPREAD AI",
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss why Vectara is not a vector database but an all-in-one system for semantic search and generative text applications, from chunking PDFs to blending keyword and vector results and citing sources.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss why Vectara is not a vector database but an all-in-one system for semantic search and generative text applications, from chunking PDFs to blending keyword and vector results and citing sources.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Shane Connelly, CPO at SPREAD AI, joins @ctindel and @smayzak to discuss why Vectara is not a vector database but an all-in-one system for semantic search and generative text applications."
+        },
+        "instagram": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss why Vectara is not a vector database but an all-in-one system for semantic search and generative text applications, from chunking PDFs to blending keyword and vector results and citing sources.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss why Vectara is not a vector database but an all-in-one system for semantic search and generative text applications, from chunking PDFs to blending keyword and vector results and citing sources.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "E34_5v.mp4",
+          "bytes": 17041027,
+          "sha256": "82b0093bcff2852e64e0d7f8cdc6b8ffffbdfd5221dd943055a6fdfe065ac799",
+          "duration_s": 164.096,
+          "width": 480,
+          "height": 854
+        },
+        "H": {
+          "name": "E34_5h.mp4",
+          "bytes": 44442763,
+          "sha256": "7b56b3a12874b76c83a77029f05961879d45ed99b1a41dbcc04997938ffa53a1",
+          "duration_s": 160.748,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E34_clip5V_90s.mp4",
+          "bytes": 11919054,
+          "sha256": "1044394a63e0a895753177c4ebba571f55cdeaa6fd1724b43f111ba79ec2f9c7",
+          "duration_s": 79.566,
+          "width": 480,
+          "height": 854
+        },
+        "V_140s": {
+          "name": "SIB_E34_clip5V_140s.mp4",
+          "bytes": 20292198,
+          "sha256": "eef3de4627bd55514a6ab43996bda69376d07a9a1a7400c6cc3cf1c8a67e1340",
+          "duration_s": 127.933,
+          "width": 480,
+          "height": 854
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "Search in German, get results in Japanese",
+      "description": "how Vectara's embedding model lets you search in one language and get results back in another without translation, why that helps with terms like heart attack versus cardiac event, and why Vectara does not train on customer data",
+      "post_date": "2027-08-09",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 34 | Clip 6 | Shane Connelly | CPO at SPREAD AI",
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how Vectara's embedding model lets you search in one language and get results back in another without translation, why that helps with terms like heart attack versus cardiac event, and why Vectara does not train on customer data.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how Vectara's embedding model lets you search in one language and get results back in another without translation, why that helps with terms like heart attack versus cardiac event, and why Vectara does not train on customer data.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Shane Connelly, CPO at SPREAD AI, joins @ctindel and @smayzak to discuss how Vectara's model returns results across languages without translation, why that helps with terms like heart attack and cardiac event, and and it does not train on customer data."
+        },
+        "instagram": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how Vectara's embedding model lets you search in one language and get results back in another without translation, why that helps with terms like heart attack versus cardiac event, and why Vectara does not train on customer data.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how Vectara's embedding model lets you search in one language and get results back in another without translation, why that helps with terms like heart attack versus cardiac event, and why Vectara does not train on customer data.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "E34_6v.mp4",
+          "bytes": 26782105,
+          "sha256": "e7d8a06abba0b223972266d183f6bc8fac07866996011e5d0aaf7f4b27e36030",
+          "duration_s": 279.083,
+          "width": 480,
+          "height": 854
+        },
+        "H": {
+          "name": "E34_6h.mp4",
+          "bytes": 66617441,
+          "sha256": "81da114fbc1cf8a5d8c22d0f73f64d5d3fdb9841b46ec85a87f6a1df7029a6d2",
+          "duration_s": 268.172,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E34_clip6V_90s.mp4",
+          "bytes": 12350924,
+          "sha256": "ef6843fa1968299966ea7c52393c63a953f1a23ec95e8a0b8251fa469ae2e391",
+          "duration_s": 80.667,
+          "width": 480,
+          "height": 854
+        },
+        "V_140s": {
+          "name": "SIB_E34_clip6V_140s.mp4",
+          "bytes": 17415842,
+          "sha256": "3f3dae6acb3746c65cd83c43a63a0333e08bb52d80ba1b7f4d9b68d66b4cfdc6",
+          "duration_s": 119.266,
+          "width": 480,
+          "height": 854
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "Is fine-tuning actually necessary?",
+      "description": "why customers are wary of giving their data to a company to fine-tune a model, and why he says a hybrid of keyword and vector search covers most of what people want from fine-tuning",
+      "post_date": "2027-08-10",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 34 | Clip 7 | Shane Connelly | CPO at SPREAD AI",
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss why customers are wary of giving their data to a company to fine-tune a model, and why he says a hybrid of keyword and vector search covers most of what people want from fine-tuning.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss why customers are wary of giving their data to a company to fine-tune a model, and why he says a hybrid of keyword and vector search covers most of what people want from fine-tuning.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Shane Connelly, CPO at SPREAD AI, joins @ctindel and @smayzak to discuss why customers are wary of handing over data to fine-tune a model, and why he says hybrid keyword and vector search covers most of what people want."
+        },
+        "instagram": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss why customers are wary of giving their data to a company to fine-tune a model, and why he says a hybrid of keyword and vector search covers most of what people want from fine-tuning.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss why customers are wary of giving their data to a company to fine-tune a model, and why he says a hybrid of keyword and vector search covers most of what people want from fine-tuning.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "E34_7v.mp4",
+          "bytes": 7464802,
+          "sha256": "7b917e81357f091096e598d5e823e12dc136737e75c18ae2be45d0452b601370",
+          "duration_s": 82.699,
+          "width": 480,
+          "height": 854
+        },
+        "H": {
+          "name": "E34_7h.mp4",
+          "bytes": 18689315,
+          "sha256": "464d160584385953807c1283d9aec0de9d0ecdb883152a1c5b7dc95af8a0bef8",
+          "duration_s": 82.118,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 8,
+      "title": "On-prem slows engineering by 60 to 90 percent",
+      "description": "how he as a product manager thinks about SaaS versus on-prem, and why he says shipping software outside your firewall slows an engineering team by sixty to ninety percent by most estimates",
+      "post_date": "2027-08-11",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 34 | Clip 8 | Shane Connelly | CPO at SPREAD AI",
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how he as a product manager thinks about SaaS versus on-prem, and why he says shipping software outside your firewall slows an engineering team by sixty to ninety percent by most estimates.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how he as a product manager thinks about SaaS versus on-prem, and why he says shipping software outside your firewall slows an engineering team by sixty to ninety percent by most estimates.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Shane Connelly, CPO at SPREAD AI, joins @ctindel and @smayzak to discuss how he as a product manager thinks about SaaS versus on-prem, and why he says on-prem slows an engineering team by sixty to ninety percent."
+        },
+        "instagram": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how he as a product manager thinks about SaaS versus on-prem, and why he says shipping software outside your firewall slows an engineering team by sixty to ninety percent by most estimates.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, Shane Connelly, CPO at SPREAD AI and former Head of Product at Vectara, joins Chad Tindel and Steve Mayzak to discuss how he as a product manager thinks about SaaS versus on-prem, and why he says shipping software outside your firewall slows an engineering team by sixty to ninety percent by most estimates.\n\nView the full episode here:\n\nhttps://youtu.be/RpKTBeVvcX0\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "E34_8v.mp4",
+          "bytes": 10453142,
+          "sha256": "100297b6113e6e84cd5431da4141c7b4f9f024572bd483c940cc952272acb2ce",
+          "duration_s": 100.251,
+          "width": 480,
+          "height": 854
+        },
+        "H": {
+          "name": "E34_8h.mp4",
+          "bytes": 26452990,
+          "sha256": "6a78b315c2382dbad497f62916d0fe169990ba255662d90df61997fd809b40dd",
+          "duration_s": 97.396,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E34_clip8V_90s.mp4",
+          "bytes": 13874082,
+          "sha256": "af550d8ae4aa65d4fc9dd0988c56ecceb13bbd5c38f8b29d719925b2b189a025",
+          "duration_s": 84.433,
+          "width": 480,
+          "height": 854
+        }
+      }
+    }
+  ]
+}

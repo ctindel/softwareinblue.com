@@ -1,0 +1,364 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 38,
+  "guest": "John Engates",
+  "guest_title": "Field CTO at Cloudflare",
+  "youtube_full": "https://youtu.be/pYHXfQmmwjU",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Rackspace and the early days of AWS",
+      "description": "the time when AWS was just starting to launch cloud services and how Rackspace could potentially have made the move a bit earlier to helping customers with a hybrid and multi-cloud strategy.",
+      "post_date": "2027-03-19",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 38 | Clip 1 | John Engates | Field CTO at Cloudflare",
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the time when AWS was just starting to launch cloud services and how Rackspace could potentially have made the move a bit earlier to helping customers with a hybrid and multi-cloud strategy.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the time when AWS was just starting to launch cloud services and how Rackspace could potentially have made the move a bit earlier to helping customers with a hybrid and multi-cloud strategy.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare and former CTO at Rackspace, tells @ctindel and @smayzak how Rackspace could have moved earlier into hybrid and multi-cloud as AWS was just getting started."
+        },
+        "instagram": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the time when AWS was just starting to launch cloud services and how Rackspace could potentially have made the move a bit earlier to helping customers with a hybrid and multi-cloud strategy.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the time when AWS was just starting to launch cloud services and how Rackspace could potentially have made the move a bit earlier to helping customers with a hybrid and multi-cloud strategy.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E38_clip1V.mp4",
+          "bytes": 498104092,
+          "sha256": "324042b28986ca18033f7b24bff3676b4df7cda19a8598fc259e9207901c9d5a",
+          "duration_s": 207.765,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E38_clip1H.mp4",
+          "bytes": 349489410,
+          "sha256": "1c41710792511ac56ab40581fb976a91671df28c8a3e59b2ccaacc33d6f87e6c",
+          "duration_s": 203.136,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E38_clip1V_90s.mp4",
+          "bytes": 74028688,
+          "sha256": "c1cb0668b38094ded463402508dceb281fd949556e10a5ef342742c46d56cd7d",
+          "duration_s": 80.7,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E38_clip1V_140s.mp4",
+          "bytes": 119670511,
+          "sha256": "53d29a6f406fa9aecee578a56b4a4670546ca00064ae0e3868663a66949e9813",
+          "duration_s": 131.2,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "Cloudflare brings sanity and control to remote work",
+      "description": "how Cloudflare is a powerful platform because it brings sanity and control to a world where we're not working from central offices and datacenters anymore.",
+      "post_date": "2027-03-22",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 38 | Clip 2 | John Engates | Field CTO at Cloudflare",
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss how Cloudflare is a powerful platform because it brings sanity and control to a world where we're not working from central offices and datacenters anymore.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss how Cloudflare is a powerful platform because it brings sanity and control to a world where we're not working from central offices and datacenters anymore.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip John Engates, Field CTO at Cloudflare, tells @ctindel and @smayzak why Cloudflare's platform brings sanity and control now that nobody works from a central office or datacenter anymore."
+        },
+        "instagram": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss how Cloudflare is a powerful platform because it brings sanity and control to a world where we're not working from central offices and datacenters anymore.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss how Cloudflare is a powerful platform because it brings sanity and control to a world where we're not working from central offices and datacenters anymore.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E38_clip2V.mp4",
+          "bytes": 301535010,
+          "sha256": "6c5d63b31922778985f635aad81b526a999badacdf1e73578e75c0d35c0f43dd",
+          "duration_s": 126.378,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E38_clip2H.mp4",
+          "bytes": 210675176,
+          "sha256": "a163527a2a111222bda6b91b1b7fc6dca8320e282d2ad11fe14322b709753569",
+          "duration_s": 125.312,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E38_clip2V_90s.mp4",
+          "bytes": 59323568,
+          "sha256": "58da990271ffe5dc63531e74511398cea404ee34a2585b394d70bfe72fab30b1",
+          "duration_s": 63.833,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E38_clip2V_140s.mp4",
+          "bytes": 109693066,
+          "sha256": "8ce339816c649757858704f6e74dede7d5a0c2a7289f3d12fb53722220dfdc1d",
+          "duration_s": 120.833,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Cloudflare as a zero trust proxy in both directions",
+      "description": "the fact that Cloudflare is a large zero trust proxy that goes both ways, protecting websites and services but also securing end users in a way that allows them to optimize all traffic and defend against attacks flowing across their network.",
+      "post_date": "2027-03-23",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 38 | Clip 3 | John Engates | Field CTO at Cloudflare",
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the fact that Cloudflare is a large zero trust proxy that goes both ways, protecting websites and services but also securing end users in a way that allows them to optimize all traffic and defend against attacks flowing across their network.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the fact that Cloudflare is a large zero trust proxy that goes both ways, protecting websites and services but also securing end users in a way that allows them to optimize all traffic and defend against attacks flowing across their network.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, tells @ctindel and @smayzak how Cloudflare works as a zero trust proxy in both directions, protecting websites and services while also securing end users and their traffic."
+        },
+        "instagram": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the fact that Cloudflare is a large zero trust proxy that goes both ways, protecting websites and services but also securing end users in a way that allows them to optimize all traffic and defend against attacks flowing across their network.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the fact that Cloudflare is a large zero trust proxy that goes both ways, protecting websites and services but also securing end users in a way that allows them to optimize all traffic and defend against attacks flowing across their network.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E38_clip3V.mp4",
+          "bytes": 421713835,
+          "sha256": "8e57ce9067312780fdd7cc361cd32531a8f1b353a0f4f4845984bb589a1aed76",
+          "duration_s": 175.21,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E38_clip3H.mp4",
+          "bytes": 295524699,
+          "sha256": "e9b246337b7e4088ebd5fc93864f4f277f4078662c27880ab6e21a200de7b8c7",
+          "duration_s": 172.33,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E38_clip3V_90s.mp4",
+          "bytes": 71574655,
+          "sha256": "9a1299334ca7e175996cd1b247623620618173971ab02f3b74e6c34d496695e6",
+          "duration_s": 77.6,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E38_clip3V_140s.mp4",
+          "bytes": 95945275,
+          "sha256": "d99058aff992cacb78f670ea572cb2a7d0e8d8984c98709e58ff0f3a68fb3c4c",
+          "duration_s": 105.2,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "What a Field CTO actually does",
+      "description": "the distinction between being Field CTO at Cloudflare and how he is an interface / bridge between the outside world and the inside world, also acting as a proxy for what the founder would say if he were in front of the customer.",
+      "post_date": "2027-03-24",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 38 | Clip 4 | John Engates | Field CTO at Cloudflare",
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the distinction between being Field CTO at Cloudflare and how he is an interface / bridge between the outside world and the inside world, also acting as a proxy for what the founder would say if he were in front of the customer.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the distinction between being Field CTO at Cloudflare and how he is an interface / bridge between the outside world and the inside world, also acting as a proxy for what the founder would say if he were in front of the customer.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, John Engates explains to @ctindel and @smayzak what a Field CTO actually does: bridging the outside world and the inside of Cloudflare, and channeling what the founder would say if he were in the room."
+        },
+        "instagram": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the distinction between being Field CTO at Cloudflare and how he is an interface / bridge between the outside world and the inside world, also acting as a proxy for what the founder would say if he were in front of the customer.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss the distinction between being Field CTO at Cloudflare and how he is an interface / bridge between the outside world and the inside world, also acting as a proxy for what the founder would say if he were in front of the customer.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E38_clip4V.mp4",
+          "bytes": 610626475,
+          "sha256": "37af692012929d6373d3cbad6caee90b366b9e06d1d698c3d0e5a371f7d7e96e",
+          "duration_s": 249.834,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E38_clip4H.mp4",
+          "bytes": 428394284,
+          "sha256": "ac338dbedbb94afa63de1305f50090adcb0489822aeb9e170af544623ac8e629",
+          "duration_s": 248.106,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E38_clip4V_90s.mp4",
+          "bytes": 80309058,
+          "sha256": "64ddb7165d7b3dc4eb34a413d70406cd117da2a7f0d9b81879f00c1585ed644d",
+          "duration_s": 87.667,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E38_clip4V_140s.mp4",
+          "bytes": 105813064,
+          "sha256": "039ee6f9aea5b84c7136b9f1f5ad9c444c6f6ac3d129c46c83ec3f7c8e3aff88",
+          "duration_s": 115.9,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "Will the internet last forever?",
+      "description": "his thoughts on whether the internet as a technology will last forever or if, like every other technology, it will be replaced by something newer and better eventually.",
+      "post_date": "2027-03-25",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 38 | Clip 5 | John Engates | Field CTO at Cloudflare",
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss his thoughts on whether the internet as a technology will last forever or if, like every other technology, it will be replaced by something newer and better eventually.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss his thoughts on whether the internet as a technology will last forever or if, like every other technology, it will be replaced by something newer and better eventually.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, John Engates tells @ctindel and @smayzak whether he thinks the internet itself is forever, or just another technology destined to be replaced by something newer."
+        },
+        "instagram": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss his thoughts on whether the internet as a technology will last forever or if, like every other technology, it will be replaced by something newer and better eventually.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss his thoughts on whether the internet as a technology will last forever or if, like every other technology, it will be replaced by something newer and better eventually.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E38_clip5V.mp4",
+          "bytes": 1075734878,
+          "sha256": "97431ed617ecf0c9095e016e19ee04f28b6b08b1b51e2b9c753c6760573e6d3a",
+          "duration_s": 437.3,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E38_clip5H.mp4",
+          "bytes": 753970686,
+          "sha256": "0b5c3af575ac14b862ff798fd4ff7f48cd5871e472df8f645180573b4ecb0e35",
+          "duration_s": 432.874,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E38_clip5V_90s.mp4",
+          "bytes": 76763697,
+          "sha256": "615fb583c6377894de5e5676f99a652246a86149f6e50dec62878a0e5653f628",
+          "duration_s": 83.433,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E38_clip5V_140s.mp4",
+          "bytes": 113463421,
+          "sha256": "1e2ecd14042658a43a1d804a2a5c7b38d5adab2ef194115fc750101c3b465415",
+          "duration_s": 125.2,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "GPUs at the edge for AI inference",
+      "description": "Cloudflare's vision of helping customers use AI at the edge by putting GPUs into their points of presence around the world so inference can happen at the edge instead of a centralized data center.",
+      "post_date": "2027-03-26",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 38 | Clip 6 | John Engates | Field CTO at Cloudflare",
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss Cloudflare's vision of helping customers use AI at the edge by putting GPUs into their points of presence around the world so inference can happen at the edge instead of a centralized data center.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss Cloudflare's vision of helping customers use AI at the edge by putting GPUs into their points of presence around the world so inference can happen at the edge instead of a centralized data center.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip, John Engates tells @ctindel and @smayzak about Cloudflare's vision for AI at the edge: GPUs in their points of presence worldwide so inference happens close to users instead of in a centralized data center."
+        },
+        "instagram": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss Cloudflare's vision of helping customers use AI at the edge by putting GPUs into their points of presence around the world so inference can happen at the edge instead of a centralized data center.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip, John Engates, Field CTO at Cloudflare, joins Chad Tindel and Steve Mayzak to discuss Cloudflare's vision of helping customers use AI at the edge by putting GPUs into their points of presence around the world so inference can happen at the edge instead of a centralized data center.\n\nView the full episode here:\n\nhttps://youtu.be/pYHXfQmmwjU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E38_clip6V.mp4",
+          "bytes": 540665518,
+          "sha256": "ecbfe9bc1c819d321d6a74960958ea43f7e0b93fde717ea4bef91d59d1a378c2",
+          "duration_s": 220.864,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E38_clip6H.mp4",
+          "bytes": 379140967,
+          "sha256": "fe3a2e0aec97fbb21e56d44b01ef58450abcdb60e9ab1f60043e909ba48dc168",
+          "duration_s": 220.33,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E38_clip6V_90s.mp4",
+          "bytes": 75922386,
+          "sha256": "bcf358887e7ba9851db6f3ca53e6843db75633212135459a65bd24a55ac50565",
+          "duration_s": 83.0,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E38_clip6V_140s.mp4",
+          "bytes": 111130093,
+          "sha256": "6abaceb94148401c277487ab375f08f06be00a116918dd53bf9804d0a89ce485",
+          "duration_s": 121.8,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

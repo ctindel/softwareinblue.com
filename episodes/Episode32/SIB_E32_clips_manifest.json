@@ -1,0 +1,391 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 32,
+  "guest": "Matt Riley",
+  "guest_title": "VP/GM of Search",
+  "youtube_full": "https://youtu.be/gaf7zE3M64U",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Get GTM and Finance operations right early",
+      "description": "how important it is to get GTM and Finance operations right early on in the beginning of a startup's life",
+      "post_date": "2027-01-26",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 32 | Clip 1 | Matt Riley | VP/GM of Search",
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss how important it is to get GTM and Finance operations right early on in the beginning of a startup's life.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss how important it is to get GTM and Finance operations right early on in the beginning of a startup's life.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip @matthewriley, VP/GM of Search, joins @ctindel and @smayzak to discuss the importance of getting early GTM right in startups. https://softwareinblue.com/32"
+        },
+        "instagram": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss how important it is to get GTM and Finance operations right early on in the beginning of a startup's life.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss how important it is to get GTM and Finance operations right early on in the beginning of a startup's life.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E32_Clip1V.mp4",
+          "bytes": 74494082,
+          "sha256": "cd4be2e83b64888d34dbf990951409d30f0267fe77cdf2051af46e01cc2c8261",
+          "duration_s": 221.239,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E32_Clip1H.mp4",
+          "bytes": 42615032,
+          "sha256": "fc59bd640813ea301e08505eaf58c2f72460dfe4e141d0d7cbca3eaab2dc1be5",
+          "duration_s": 221.394,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E32_clip1V_90s.mp4",
+          "bytes": 74019102,
+          "sha256": "8b40be8de25c49090ae6622fe9160b8c008deea2117e22314152480c53c120cf",
+          "duration_s": 82.792,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "How Swiftype found its product abstractions",
+      "description": "how they came up with interesting product abstractions at Swiftype after seeing common problems that early users were struggling with",
+      "post_date": "2027-01-27",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 32 | Clip 2 | Matt Riley | VP/GM of Search",
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss how they came up with interesting product abstractions at Swiftype after seeing common problems that early users were struggling with.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss how they came up with interesting product abstractions at Swiftype after seeing common problems that early users were struggling with.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip @matthewriley, VP/GM of Search, joins @ctindel and @smayzak to discuss product innovations based on early customer struggles. https://softwareinblue.com/32"
+        },
+        "instagram": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss how they came up with interesting product abstractions at Swiftype after seeing common problems that early users were struggling with.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss how they came up with interesting product abstractions at Swiftype after seeing common problems that early users were struggling with.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E32_Clip2V.mp4",
+          "bytes": 87960418,
+          "sha256": "0f31ff8328d172c3a96d6b9739ee853dcedb2834f359996146f8e384b8493741",
+          "duration_s": 247.477,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E32_Clip2H.mp4",
+          "bytes": 53535747,
+          "sha256": "dd15c6ec8660e65f8dc3492a6e30632cde1eb0856fecac2c38159cec43dac84d",
+          "duration_s": 248.467,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E32_clip2V_90s.mp4",
+          "bytes": 46577663,
+          "sha256": "6061e9672385eb1616bc81bf7d033bdb83031fea8d4c0425eb7119a9821dc5a2",
+          "duration_s": 55.75,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E32_clip2V_140s.mp4",
+          "bytes": 117728837,
+          "sha256": "86bc0b51cc41f99a45ba3b484626c03578fe9713cd5d0d7e96ac126b060aa704",
+          "duration_s": 129.958,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Why Swiftype added a second product line",
+      "description": "their thought process and decision to add a second product line at Swiftype",
+      "post_date": "2027-01-28",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 32 | Clip 3 | Matt Riley | VP/GM of Search",
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss their thought process and decision to add a second product line at Swiftype.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss their thought process and decision to add a second product line at Swiftype.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip @matthewriley, VP/GM of Search, joins @ctindel and @smayzak to discuss the decision process to add a second product line at Swiftype. https://softwareinblue.com/32"
+        },
+        "instagram": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss their thought process and decision to add a second product line at Swiftype.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss their thought process and decision to add a second product line at Swiftype.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E32_Clip3V.mp4",
+          "bytes": 107892442,
+          "sha256": "93ed52171676e99d3d06159ffe476776b82af16174510d7820b65423e16adda0",
+          "duration_s": 301.397,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E32_Clip3H.mp4",
+          "bytes": 64225580,
+          "sha256": "f76009aea9d41e2f7a8a31c496d538dc4676ddef979136b9a2c8345db3e3c330",
+          "duration_s": 302.326,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E32_clip3V_90s.mp4",
+          "bytes": 63982441,
+          "sha256": "9213dfa27287035fd20e84841a17191e47d53a93b4378c853227c9ae957a9e47",
+          "duration_s": 70.5,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E32_clip3V_140s.mp4",
+          "bytes": 117243459,
+          "sha256": "d46e60541e683118e7cc7eac2c198c74673e27fd2b7b400077f41b7d0acdf659",
+          "duration_s": 131.875,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "Keyword and vector search in one engine",
+      "description": "the power of having data in one system which has both powerful keyword and vector search engines",
+      "post_date": "2027-01-29",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 32 | Clip 4 | Matt Riley | VP/GM of Search",
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss the power of having data in one system which has both powerful keyword and vector search engines.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss the power of having data in one system which has both powerful keyword and vector search engines.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip @matthewriley, VP/GM of Search, joins @ctindel and @smayzak to discuss the power of one system that has both powerful keyword and vector search engines. https://softwareinblue.com/32"
+        },
+        "instagram": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss the power of having data in one system which has both powerful keyword and vector search engines.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to discuss the power of having data in one system which has both powerful keyword and vector search engines.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E32_Clip4V.mp4",
+          "bytes": 137100390,
+          "sha256": "c0b45697bfa09b8aa8f7d9ec6ed12328b20e3e866e6041b8aa535f6bea583633",
+          "duration_s": 377.918,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E32_Clip4H.mp4",
+          "bytes": 82230250,
+          "sha256": "f8854282243cd39591611744629257ef5048983a808c248009175405209f39e5",
+          "duration_s": 377.685,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E32_clip4V_90s.mp4",
+          "bytes": 76208241,
+          "sha256": "2e06a4d14878f1b7e2cf77004e3a5c528a798aa7298b055209e6cb59a12f4656",
+          "duration_s": 84.75,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E32_clip4V_140s.mp4",
+          "bytes": 107616448,
+          "sha256": "875c9f0f833629b7e5ae48431c2bd7a84ce539b9d3a33162939917bb5ed301fb",
+          "duration_s": 119.042,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "All the pieces of a RAG architecture",
+      "description": "all the components involved in using an embedding model to vectorize data for a RAG architecture with LLMs",
+      "post_date": "2027-02-02",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 32 | Clip 5 | Matt Riley | VP/GM of Search",
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to explain all the components involved in using an embedding model to vectorize data for a RAG architecture with LLMs.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to explain all the components involved in using an embedding model to vectorize data for a RAG architecture with LLMs.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip @matthewriley, VP/GM of Search, joins @ctindel and @smayzak to explain components involved with an embedding model to vectorize data for a RAG architecture with LLMs. https://softwareinblue.com/32"
+        },
+        "instagram": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to explain all the components involved in using an embedding model to vectorize data for a RAG architecture with LLMs.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to explain all the components involved in using an embedding model to vectorize data for a RAG architecture with LLMs.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E32_Clip5V.mp4",
+          "bytes": 72918661,
+          "sha256": "cd2e1eaccfb0fa524f88d3f9af8d959404b7b06d47720017859f783f51f76b19",
+          "duration_s": 198.887,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E32_Clip5H.mp4",
+          "bytes": 46011108,
+          "sha256": "ec9baba840700e33f59ab168ce5dc7e2d67472c1fc6fb0bf218a56969a0b7882",
+          "duration_s": 199.144,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E32_clip5V_90s.mp4",
+          "bytes": 71692678,
+          "sha256": "933a776f9266ea127258cbd37f9347ca873e011ad2f655d85bd51a578287750c",
+          "duration_s": 79.958,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 6,
+      "title": "Going deeper on RAG architecture with LLMs",
+      "description": "the RAG architecture with LLMs in more depth",
+      "post_date": "2027-02-03",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 32 | Clip 6 | Matt Riley | VP/GM of Search",
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to dive deeper into the RAG architecture with LLMs.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to dive deeper into the RAG architecture with LLMs.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip @matthewriley, VP/GM of Search, joins @ctindel and @smayzak to dive deeper into the RAG architecture with LLMs. https://softwareinblue.com/32"
+        },
+        "instagram": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to dive deeper into the RAG architecture with LLMs.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to dive deeper into the RAG architecture with LLMs.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E32_Clip6V.mp4",
+          "bytes": 97619790,
+          "sha256": "c241985d87578921e1ba39df2b8d66b1ff1508c7e76c8e2c2dbb95bc14326002",
+          "duration_s": 280.528,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E32_Clip6H.mp4",
+          "bytes": 61468891,
+          "sha256": "f28e17e0a0f1b8bd9846dfa2ec197efcd216a16e0f3c2b9e5ca61e6a116d72a7",
+          "duration_s": 282.415,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E32_clip6V_90s.mp4",
+          "bytes": 77549444,
+          "sha256": "84b74a3a3d97c379053884007bed22b36addc4dd2bd1201d38200cbb528ba594",
+          "duration_s": 86.25,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 7,
+      "title": "RAG's strength over individualized LLM fine-tuning",
+      "description": "the strength of a RAG architecture over individualized LLM fine-tuning",
+      "post_date": "2027-02-04",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 32 | Clip 7 | Matt Riley | VP/GM of Search",
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to explain the strength of a RAG architecture over individualized LLM fine-tuning.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to explain the strength of a RAG architecture over individualized LLM fine-tuning.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip @matthewriley, VP/GM of Search, joins @ctindel and @smayzak to discuss the strength of a RAG architecture over individualized LLM fine-tuning. https://youtu.be/A1-woKzyML4"
+        },
+        "instagram": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to explain the strength of a RAG architecture over individualized LLM fine-tuning.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Matt Riley, VP/GM of Search, joins Chad Tindel and Steve Mayzak to explain the strength of a RAG architecture over individualized LLM fine-tuning.\n\nView the full episode here:\n\nhttps://youtu.be/gaf7zE3M64U\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E32_Clip7V.mp4",
+          "bytes": 71067561,
+          "sha256": "d3ff01907d3872f058bce636e58f2a91e039097f1adeaeedc8a83f6f9519b456",
+          "duration_s": 200.722,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E32_Clip7H.mp4",
+          "bytes": 43255998,
+          "sha256": "f1fd1d3673fad00bbc54ae19cfd9752164fcd1697c7ef1be1677a02aff95d1cf",
+          "duration_s": 201.965,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E32_clip7V_90s.mp4",
+          "bytes": 69347999,
+          "sha256": "d80fe4d4e2dba47ff040101dd9686d5c068b257046139bd44b0f83957ba77a5e",
+          "duration_s": 77.958,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}

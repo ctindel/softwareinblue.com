@@ -1,0 +1,273 @@
+{
+  "schema": "sib-clips-manifest",
+  "version": 1,
+  "episode": 31,
+  "guest": "Mark Green",
+  "guest_title": "Director of Presales at Consensus",
+  "youtube_full": "https://youtu.be/zaiLLJOBxDU",
+  "clips": [
+    {
+      "clip": 1,
+      "title": "Automating demo prep before a prospect conversation",
+      "description": "how you can automate parts of the demo process to prepare for conversations with prospects",
+      "post_date": "2027-01-15",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 31 | Clip 1 | Mark Green | Director of Presales at Consensus",
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss how you can automate parts of the demo process to prepare for conversations with prospects.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss how you can automate parts of the demo process to prepare for conversations with prospects.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Mark Green, Director of Presales at @goconsensus, joins @ctindel and @smayzak to discuss how you can automate parts of the demo process to prepare for conversations with prospects. https://softwareinblue.com/31"
+        },
+        "instagram": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss how you can automate parts of the demo process to prepare for conversations with prospects.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss how you can automate parts of the demo process to prepare for conversations with prospects.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E31_Clip1V.mp4",
+          "bytes": 81883087,
+          "sha256": "6db73d3f7dadbea491613ee6eccf7ac2f95e821bceac8a03aa68cc03a247cb13",
+          "duration_s": 107.968,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E31_Clip1H.mp4",
+          "bytes": 59485365,
+          "sha256": "1ac06503aa999501b4041359334d885ef128e94864db8724ce8fc17c3a323a4a",
+          "duration_s": 107.968,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E31_clip1V_90s.mp4",
+          "bytes": 76275956,
+          "sha256": "b596101ba7a378c8b056da30c8c8b1a3c39bb2cb1be8262a8175dacd0572ec08",
+          "duration_s": 84.875,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 2,
+      "title": "Stakeholder analytics in the pre-sales process",
+      "description": "the analytics around stakeholder management that Consensus delivers in the pre-sales process",
+      "post_date": "2027-01-19",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 31 | Clip 2 | Mark Green | Director of Presales at Consensus",
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the analytics around stakeholder management that Consensus delivers in the pre-sales process.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the analytics around stakeholder management that Consensus delivers in the pre-sales process.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Mark Green, Director of Presales at @goconsensus, joins @ctindel and @smayzak to discuss how you can automate parts of the demo process to prepare for conversations with prospects. https://softwareinblue.com/31"
+        },
+        "instagram": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the analytics around stakeholder management that Consensus delivers in the pre-sales process.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the analytics around stakeholder management that Consensus delivers in the pre-sales process.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E31_Clip2V.mp4",
+          "bytes": 78120906,
+          "sha256": "28bd57472797eb59d9b28783020dc4fc166ab3f27cfc7459b35727b21e2efff6",
+          "duration_s": 104.469,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E31_Clip2H.mp4",
+          "bytes": 55875603,
+          "sha256": "1d2719dc5b8a5dc2548dc0b4076ae1e8e4f05172807789624b97e202f9d5ad6c",
+          "duration_s": 104.213,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E31_clip2V_90s.mp4",
+          "bytes": 79096107,
+          "sha256": "31efaa8e05c66383905140fe5e9d8a7fe3178006548951dd29aa30a82fc9e756",
+          "duration_s": 87.583,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 3,
+      "title": "Send recorded demos to non-champions before the live meeting",
+      "description": "why providing pre-recorded information to non-champion stakeholders before a live meeting happens is so valuable",
+      "post_date": "2027-01-20",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 31 | Clip 3 | Mark Green | Director of Presales at Consensus",
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss why providing pre-recorded information to non-champion stakeholders before a live meeting happens is so valuable.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss why providing pre-recorded information to non-champion stakeholders before a live meeting happens is so valuable.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Mark Green, Director of Presales at @goconsensus, joins @ctindel and @smayzak to discuss why providing pre-recorded information to non-champion stakeholders before a live meeting happens is so valuable. https://softwareinblue.com/31"
+        },
+        "instagram": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss why providing pre-recorded information to non-champion stakeholders before a live meeting happens is so valuable.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss why providing pre-recorded information to non-champion stakeholders before a live meeting happens is so valuable.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E31_Clip3V.mp4",
+          "bytes": 135020780,
+          "sha256": "73b61b7407d88921b104bf0f36160872ad3cfd0eea01941a9e708741e6e09a13",
+          "duration_s": 177.6,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E31_Clip3H.mp4",
+          "bytes": 98392533,
+          "sha256": "04879a75787aa923773ace716b9dc058bdde005afea4f75f15ad624d0252a7cc",
+          "duration_s": 177.557,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E31_clip3V_90s.mp4",
+          "bytes": 78412324,
+          "sha256": "135effeb864a34f1b3b823a8f68196e7dc298c8424c1389a21d3a639e54ecb4b",
+          "duration_s": 88.0,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E31_clip3V_140s.mp4",
+          "bytes": 123806960,
+          "sha256": "ab43dbbab8a3a12a677e7e3ba0e599e05f5d61f2b5b5b6776f5322309b9d8c32",
+          "duration_s": 137.333,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    },
+    {
+      "clip": 4,
+      "title": "What a champion who won't share your demo tells you",
+      "description": "the existence of champions who don't share product information internally and how it's useful information to know even when people AREN'T watching your pre-recorded demos",
+      "post_date": "2027-01-21",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 31 | Clip 4 | Mark Green | Director of Presales at Consensus",
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the existence of champions who don't share product information internally and how it's useful information to know even when people AREN'T watching your pre-recorded demos.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the existence of champions who don't share product information internally and how it's useful information to know even when people AREN'T watching your pre-recorded demos.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Mark Green, Director of Presales at @goconsensus, joins @ctindel and @smayzak to discuss champions who don't share product info internally and why it's useful to know even when people AREN'T watching your pre-recorded demos. https://softwareinblue.com/31"
+        },
+        "instagram": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the existence of champions who don't share product information internally and how it's useful information to know even when people AREN'T watching your pre-recorded demos.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the existence of champions who don't share product information internally and how it's useful information to know even when people AREN'T watching your pre-recorded demos.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E31_Clip4V.mp4",
+          "bytes": 62226784,
+          "sha256": "0ebdaa3ee71c83547b18fa718f52018882ed2a2cdc04ab47661009d9e6ed4a72",
+          "duration_s": 89.515,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E31_Clip4H.mp4",
+          "bytes": 44276858,
+          "sha256": "59b125ed16198eb2d8420e31e48e39a89d23bb436381db8a962438811284ae26",
+          "duration_s": 89.301,
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    },
+    {
+      "clip": 5,
+      "title": "Trust changes state throughout the buyer's journey",
+      "description": "the powerful idea of trust state changes throughout the buyer's journey",
+      "post_date": "2027-01-22",
+      "thumbnail": null,
+      "copy": {
+        "youtube": {
+          "title": "Episode 31 | Clip 5 | Mark Green | Director of Presales at Consensus",
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the powerful idea of trust state changes throughout the buyer's journey.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "linkedin_page": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the powerful idea of trust state changes throughout the buyer's journey.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "x": {
+          "text": "In this short clip Mark Green, Director of Presales at @goconsensus, joins @ctindel and @smayzak to discuss the powerful idea of trust state changes throughout the buyer's journey. https://softwareinblue.com/31"
+        },
+        "instagram": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the powerful idea of trust state changes throughout the buyer's journey.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        },
+        "facebook": {
+          "text": "In this short clip Mark Green, Director of Presales at Consensus, joins Chad Tindel and Steve Mayzak to discuss the powerful idea of trust state changes throughout the buyer's journey.\n\nView the full episode here:\n\nhttps://youtu.be/zaiLLJOBxDU\n\nSubscribe to us on your favorite social media platforms to get notified about new episodes!\n\nOur website: https://softwareinblue.com\n\nTwitter: https://twitter.com/softwareinblue\n\nLinkedIn: https://linkedin.com/company/softwareinblue\n\nYoutube:  https://youtube.com/channel/UC8qfPUKO_rPmtvuB4nV87rg\n\nTikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/us/podcast/can-i-get-that-software-in-blue/id1561899125\n\nSpotify: https://open.spotify.com/show/25r9ckggqIv6rGU8ca0WP2"
+        }
+      },
+      "files": {
+        "V": {
+          "name": "SIB_E31_Clip5V.mp4",
+          "bytes": 300927216,
+          "sha256": "250f643dbc1d11b99b5b87450c16bdba46c814cacbf38e4f91917b564babf067",
+          "duration_s": 389.376,
+          "width": 1080,
+          "height": 1920
+        },
+        "H": {
+          "name": "SIB_E31_Clip5H.mp4",
+          "bytes": 226456709,
+          "sha256": "ab9140360ff393282da459efce902ef9412144f4ac1e7d1f920aa6906081c7b3",
+          "duration_s": 389.141,
+          "width": 1920,
+          "height": 1080
+        },
+        "V_90s": {
+          "name": "SIB_E31_clip5V_90s.mp4",
+          "bytes": 72788265,
+          "sha256": "3bb46619ae39189761e250cabddcfd77db25d4a38cdb2cb057de56ff1da50729",
+          "duration_s": 80.208,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E31_clip5V_140s.mp4",
+          "bytes": 114653536,
+          "sha256": "cf107bff3af8de3657d9e5c33b7d9915f7a62e6ea4b25aa8c61c0dd7427c8b29",
+          "duration_s": 128.042,
+          "width": 1080,
+          "height": 1920
+        }
+      }
+    }
+  ]
+}
