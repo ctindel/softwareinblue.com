@@ -1,7 +1,8 @@
 """The gate for outward-facing actions: scheduling posts, making Drive files public.
 
 Two rules:
-- Clip posts and Drive shares need a person at a terminal (human_gate.require_human). Nothing else passes.
+- Clip posts and Drive shares need a person at a terminal (human_gate.require_human). The one other way is the owner-approved
+  --unattended mode of publish-clip-socials and top-up-clip-socials (unattended.py): no typed digest, every check fails closed.
 - The episode announcement may also run as the release engine's child, but only with the per-start token the
   engine recorded (sha256 in the private grants store, one scope per step). The token is consumed on
   use. An environment variable that is not on that record is refused, so setting SIB_RELEASE_CHILD by hand

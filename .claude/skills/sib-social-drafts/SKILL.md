@@ -71,3 +71,7 @@ The tool completes the subtask only when its gates are complete in Asana and its
 ## SIB LinkedIn page post (full episode)
 
 The full-episode post on the SIB LinkedIn showcase page uses the same text as the episode's YouTube description (hook, guest paragraphs, show blurb, social block, subscribe links, links mentioned), exactly like earlier full-episode posts (the VA sheet's "Full Episode" rows). Check it in as the "SIB LinkedIn page post" section of `episodes/EpisodeNN/LINKEDIN-POST-TEXT.md`, next to the personal-profile post.
+
+## Clip posts per platform
+
+The clip post text comes from the metadata YAML templates (`clip_long` for LinkedIn, Instagram and Facebook; `clip_twitter` for X). `publish-clip-socials` checks each platform's limits before posting (`scripts/podcast_lib/platform_limits.py`, sources cited there): X 280 weighted characters (URLs count 23), Instagram captions 2200 characters, plus the video length, size and shape limits. A platform whose limit a clip breaks is skipped for that clip with the reason printed. Nothing rewrites the text to fit: when a platform is skipped, tighten the copy for that platform and rerun the dry run.
