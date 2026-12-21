@@ -307,7 +307,7 @@ def test_verify_accepts_a_v_only_clip_without_the_platforms_that_were_already_po
     assert not any("yt-v" in p or "li-co-v" in p or "li-me" in p for p in problems)   # no subtask, so not required
     assert any("ig-v" in p and "not complete" in p for p in problems)                 # the ones that exist are
     legacy = at.verify_problems(remote, "ep42/clip14")
-    assert any("li-me-h" in p for p in legacy)                                         # legacy tasks keep the old rule
+    assert any("yt-h" in p and "missing" in p for p in legacy)                          # legacy tasks keep the whole-set rule (personal LinkedIn is no longer a clip target)
     client.close()
 
 

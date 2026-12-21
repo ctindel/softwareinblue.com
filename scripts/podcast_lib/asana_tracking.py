@@ -197,18 +197,10 @@ LEGACY_RELEASE_SUBTASKS: tuple[SubSpec, ...] = tuple(
         ("site-images", "publish_site_assets"), ("live-page", "verify_podtrac_feed"),
         ("sync-assets", "sync_assets")))
 
-# Subtasks of the V-only clip template (asana_clip_schedule): every platform once, from the full vertical clip or
-# its _90s/_140s cut. The company LinkedIn page only; never the personal profile. The legacy CLIP_SUBTASKS above
-# are what `plan`/`apply` create for a batch; the V-only subtasks below are added by `schedule-clips`.
-CLIP_V_EXTRA: tuple[SubSpec, ...] = (
-    SubSpec("x-v", "Schedule vertical X post for E{ep} clip {n}", None, True, X_HOSTS),
-    SubSpec("ig-v", "Schedule vertical Instagram Reel for E{ep} clip {n}", None, True, INSTAGRAM_HOSTS),
-    SubSpec("fb-v", "Schedule vertical Facebook Reel for E{ep} clip {n}", None, True, FACEBOOK_HOSTS),
-)
 # a parent carrying any of these is a legacy-template clip task: verify keeps requiring the whole legacy set
 LEGACY_ONLY_CLIP_SLUGS = frozenset({"li-me-h", "li-me-v", "yt-h", "li-co-h"})
 
-CLIP_BY_SLUG = {s.slug: s for s in (*CLIP_SUBTASKS, *CLIP_V_EXTRA)}
+CLIP_BY_SLUG = {s.slug: s for s in CLIP_SUBTASKS}
 RELEASE_BY_SLUG = {s.slug: s for s in RELEASE_SUBTASKS}
 LEGACY_RELEASE_BY_SLUG = {s.slug: s for s in LEGACY_RELEASE_SUBTASKS}
 
@@ -634,20 +626,23 @@ def _norm(text: str) -> str:
     return "\n".join(line.rstrip() for line in (text or "").strip().splitlines())
 
 
-def _body(notes: str) -> str:
-    """The part of the notes apply owns: no URL lines, no Evidence lines, no manifest or posting block."""
-    stripped = MANIFEST_RE.sub("", POSTING_RE.sub("", notes or ""))
+def _body(notes: str, own_posting: bool = False) -> str:
+    """The part of the notes apply owns: no URL lines, no Evidence lines, no manifest or posting block.
+    own_posting: the desired notes carry their own POSTING INFO block (schedule-clips writes it), so the
+    block is part of what is compared and is not stripped."""
+    stripped = MANIFEST_RE.sub("", notes or "" if own_posting else POSTING_RE.sub("", notes or ""))
     return _norm("\n".join(ln for ln in stripped.splitlines()
                            if not URL_LINE_RE.match(ln) and not EVIDENCE_LINE_RE.match(ln)))
 
 
-def _with_kept(new_body: str, old_notes: str) -> str:
+def _with_kept(new_body: str, old_notes: str, own_posting: bool = False) -> str:
     """New body plus what apply must not drop: exactly one manifest block and every POSTING INFO block (verbatim),
-    and URL and Evidence lines. A second manifest block or a half posting block is refused rather than guessed at."""
+    and URL and Evidence lines. A second manifest block or a half posting block is refused rather than guessed at.
+    own_posting: new_body carries its own POSTING INFO block, so the old ones are replaced, not kept."""
     raw = old_notes or ""
     if raw.count("<sib-manifest") > 1:
         raise TrackingError("the task notes hold more than one <sib-manifest> block; refusing to rewrite them")
-    posting = [b.rstrip() for b in POSTING_RE.findall(raw)]
+    posting = [] if own_posting else [b.rstrip() for b in POSTING_RE.findall(raw)]
     outside = POSTING_RE.sub("", raw)    # lines inside a block are kept with the block, not twice
     if "=== POSTING INFO" in outside or "=== END POSTING INFO" in outside:
         raise TrackingError("the task notes hold a POSTING INFO block without both its start and end lines; "
@@ -695,8 +690,9 @@ def _diff_action(task: Task, existing: Optional[RemoteTask], kind: str,
     changes: dict[str, Any] = {}
     if existing.name != task.name:
         changes["name"] = task.name
-    if _body(existing.notes) != _norm(task.notes):
-        changes["notes"] = _with_kept(_norm(task.notes), existing.notes)
+    own_posting = bool(POSTING_RE.search(task.notes or ""))
+    if _body(existing.notes, own_posting) != _norm(task.notes):
+        changes["notes"] = _with_kept(_norm(task.notes), existing.notes, own_posting)
     if existing.due != task.due:
         changes["due_at"] = to_wire(task.due) if task.due else None
     place = task.section if (kind == "parent" and existing.section_gid is None and task.section) else None
@@ -970,7 +966,6 @@ def verify_problems(remote: Remote, parent_key: str) -> list[str]:
             # V-only template: a platform that was already posted before tracking has no subtask, so only the
             # subtasks that exist are required (plus the verify subtask, checked below)
             required = [s for s in CLIP_SUBTASKS if s.verify or has(s.slug)]
-        required += [s for s in CLIP_V_EXTRA if has(s.slug)]
     for s in required:
         if s.verify:
             continue
