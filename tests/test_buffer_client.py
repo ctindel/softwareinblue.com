@@ -611,5 +611,5 @@ def test_a_wrapped_refusal_is_still_a_refusal_and_a_wrapped_create_still_returns
     fake = FakeBuffer()
     fake.wrapped = True
     fake.isError["create_post"] = "channel is locked"
-    with client(fake) as c, pytest.raises(BufferRefused):
+    with client(fake) as c, pytest.raises(BufferRefused, match="channel is locked"):
         c.create_post({"organizationId": ORG_ID, "channelId": CH_YT, "text": "t"})

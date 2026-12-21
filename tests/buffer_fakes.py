@@ -143,8 +143,11 @@ class FakeBuffer:
             return httpx.Response(429, headers={"retry-after": str(wait)},
                                   json={"errors": [{"message": "slow down", "extensions": {"window": "15m"}}]})
         if name in self.isError:
+            text = self.isError[name]
+            if self.wrapped:
+                text = json.dumps([text, {"rateLimit": [{"remaining": 140, "resetSeconds": 800}]}])
             return httpx.Response(200, json={"jsonrpc": "2.0", "id": 2, "result": {
-                "isError": True, "content": [{"type": "text", "text": self.isError[name]}]}})
+                "isError": True, "content": [{"type": "text", "text": text}]}})
         data = self._tool(name, args)
         rate = {"rateLimit": [{"remaining": 140, "resetSeconds": 800}]}
         if self.wrapped:
