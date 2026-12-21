@@ -65,6 +65,9 @@ FACEBOOK_HOSTS = ("facebook.com", "fb.watch")
 YOUTUBE_HOSTS = ("youtube.com", "youtu.be")
 DRIVE_HOSTS = ("drive.google.com",)
 SPOTIFY_HOSTS = ("open.spotify.com",)
+X_HOSTS = ("x.com", "twitter.com")
+INSTAGRAM_HOSTS = ("instagram.com",)
+FACEBOOK_HOSTS = ("facebook.com", "fb.watch")
 
 FORBIDDEN_IN_SHEET = ("<sib-manifest", "</sib-manifest>",   # would forge a manifest block
                       "=== POSTING INFO", "=== END POSTING INFO")   # would forge a posting block
@@ -193,6 +196,9 @@ LEGACY_RELEASE_SUBTASKS: tuple[SubSpec, ...] = tuple(
         ("thumbnails", "thumbnails"), ("youtube-publish", "youtube_publish"),
         ("site-images", "publish_site_assets"), ("live-page", "verify_podtrac_feed"),
         ("sync-assets", "sync_assets")))
+
+# a parent carrying any of these is a legacy-template clip task: verify keeps requiring the whole legacy set
+LEGACY_ONLY_CLIP_SLUGS = frozenset({"li-me-h", "li-me-v", "yt-h", "li-co-h"})
 
 CLIP_BY_SLUG = {s.slug: s for s in CLIP_SUBTASKS}
 RELEASE_BY_SLUG = {s.slug: s for s in RELEASE_SUBTASKS}
@@ -627,17 +633,22 @@ def _body(notes: str) -> str:
                            if not URL_LINE_RE.match(ln) and not EVIDENCE_LINE_RE.match(ln)))
 
 
+def _refuse_malformed(raw: str) -> None:
+    if raw.count("<sib-manifest") > 1:
+        raise TrackingError("the task notes hold more than one <sib-manifest> block; refusing to rewrite them")
+    outside = POSTING_RE.sub("", raw)
+    if "=== POSTING INFO" in outside or "=== END POSTING INFO" in outside:
+        raise TrackingError("the task notes hold a POSTING INFO block without both its start and end lines; "
+                            "fix it in Asana before rewriting them")
+
+
 def _with_kept(new_body: str, old_notes: str) -> str:
     """New body plus what apply must not drop: exactly one manifest block and every POSTING INFO block (verbatim),
     and URL and Evidence lines. A second manifest block or a half posting block is refused rather than guessed at."""
     raw = old_notes or ""
-    if raw.count("<sib-manifest") > 1:
-        raise TrackingError("the task notes hold more than one <sib-manifest> block; refusing to rewrite them")
+    _refuse_malformed(raw)
     posting = [b.rstrip() for b in POSTING_RE.findall(raw)]
     outside = POSTING_RE.sub("", raw)    # lines inside a block are kept with the block, not twice
-    if "=== POSTING INFO" in outside or "=== END POSTING INFO" in outside:
-        raise TrackingError("the task notes hold a POSTING INFO block without both its start and end lines; "
-                            "fix it in Asana before rewriting them")
     kept = (MANIFEST_RE.findall(outside) + posting + [f"URL: {u}" for u in recorded_urls(outside)]
             + EVIDENCE_LINE_RE.findall(outside))
     return "\n".join([new_body, *kept]) if kept else new_body
@@ -681,7 +692,13 @@ def _diff_action(task: Task, existing: Optional[RemoteTask], kind: str,
     changes: dict[str, Any] = {}
     if existing.name != task.name:
         changes["name"] = task.name
-    if _body(existing.notes) != _norm(task.notes):
+    if POSTING_RE.search(task.notes or ""):
+        # The caller (schedule-clips) writes the whole notes, its own POSTING INFO block included, and copies
+        # the text around the old block, so the manifest, URL and Evidence lines are already in task.notes.
+        if _norm(existing.notes) != _norm(task.notes):
+            _refuse_malformed(existing.notes or "")
+            changes["notes"] = _norm(task.notes)
+    elif _body(existing.notes) != _norm(task.notes):
         changes["notes"] = _with_kept(_norm(task.notes), existing.notes)
     if existing.due != task.due:
         changes["due_at"] = to_wire(task.due) if task.due else None
@@ -948,7 +965,15 @@ def verify_problems(remote: Remote, parent_key: str) -> list[str]:
     if parent is None:
         return [f"no Asana parent task with marker {parent_key}"]
     problems: list[str] = []
-    for s in templates:
+    required = list(templates)
+    if CLIP_PARENT_RE.fullmatch(parent_key):
+        has = lambda slug: f"{parent_key}/{slug}" in remote.by_key  # noqa: E731
+        legacy = any(has(slug) for slug in LEGACY_ONLY_CLIP_SLUGS)
+        if not legacy:
+            # V-only template: a platform that was already posted before tracking has no subtask, so only the
+            # subtasks that exist are required (plus the verify subtask, checked below)
+            required = [s for s in CLIP_SUBTASKS if s.verify or has(s.slug)]
+    for s in required:
         if s.verify:
             continue
         key = f"{parent_key}/{s.slug}"
@@ -1138,6 +1163,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--legacy-obsolete", action="store_true",
                    help="close a subtask of the old release template as superseded (no check)")
     p.add_argument("--apply", action="store_true")
+    p = sub.add_parser("schedule-clips", help="one task per clip for every platform, one clip per weekday, oldest "
+                                              "first, in Needs approval (dry run unless --apply)")
+    p.add_argument("--start", type=date.fromisoformat, required=True, help="first slot, YYYY-MM-DD (today or later)")
+    p.add_argument("--time", default=None, help=f"post time HH:MM {ZONE_LABEL} (default {DEFAULT_TIME}, marked DEFAULT)")
+    p.add_argument("--inventory", default="~/Downloads/sib-work/short_versions_inventory/inventory_nas.csv")
+    p.add_argument("--shorts-root", default="~/Documents/Business/Software_in_Blue",
+                   help="folder holding Episode<N>/short/manifest.csv")
+    p.add_argument("--keep-dates", action="append", default=[], metavar="EP:FROM-TO",
+                   help="clips that keep their existing due date and occupy that day, e.g. 42:11-20")
+    p.add_argument("--last-episodes", default="", metavar="EP,EP",
+                   help="episodes scheduled after every other clip, in episode order, e.g. 33,34")
+    p.add_argument("--reslot", action="append", default=[], metavar="EP:N",
+                   help="one clip leaves the sequence and takes the next free weekday after its own date, e.g. 30:3")
+    p.add_argument("--apply", action="store_true")
     sub.add_parser("status", help="open tasks and subtasks with due dates (reads only)")
     return parser
 
@@ -1154,7 +1193,14 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
         args.time = args.time or DEFAULT_TIME
     try:
         if client is None:
-            client = AsanaClient(load_token(), writes_enabled=apply)
+            if args.command == "schedule-clips":
+                from scripts.podcast_lib.asana_clip_schedule import PacedClient as _Client
+            else:
+                _Client = AsanaClient
+            client = _Client(load_token(), writes_enabled=apply)
+        if args.command == "schedule-clips":
+            from scripts.podcast_lib import asana_clip_schedule
+            return asana_clip_schedule.run(args, client, out, sources=sources, today=today, apply=apply)
         if args.command == "plan" or args.command == "apply":
             tasks, va_count, skipped, time_label, window = _load_tasks(args, va_values, episodes_dir, today)
             remote = load_remote(client)

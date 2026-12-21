@@ -27,6 +27,21 @@ python3 -m scripts.podcast_lib.asana_tracking complete-step --key ep46/release/t
 python3 -m scripts.podcast_lib.asana_tracking status                  # open tasks and subtasks with due dates
 ```
 
+### schedule-clips (every clip, every platform, one clip per weekday)
+
+```bash
+python3 -m scripts.podcast_lib.asana_tracking schedule-clips --start 2026-12-18 --keep-dates 42:11-20            # dry run
+python3 -m scripts.podcast_lib.asana_tracking schedule-clips --start 2026-12-18 --keep-dates 42:11-20 --apply
+```
+
+Reads the NAS inventory CSV, the `Episode<N>/short/manifest.csv` files (the `_90s` / `_140s` cuts), the VA sheet (all three tabs) and Buffer's post history (read-only, both accounts). Per clip it reuses the one parent task (never a second), creates the missing subtasks and writes the POSTING INFO notes Maggie reads. Everything stays in Needs approval; Scheduled and Posted tasks are never touched. Dates: Mon-Fri from `--start`, oldest episode and clip first, no US federal holiday, `--keep-dates EP:FROM-TO` clips keep their due date and their day is not reused. `--last-episodes 33,34` schedules those episodes after every other clip (so after the current last date); `--reslot 30:3` moves one clip (never an approved one) to the next free weekday after its own date, the others flow around it. Time of day is the 07:00 DEFAULT.
+
+- Subtasks: `drive` (media on the public host), `yt-v`, `li-co-v` (company page only), `x-v`, `ig-v`, `fb-v`, `verify`. A platform where the clip is already posted gets none (the notes say where the evidence is). Where the record is missing the subtask is created and says `VERIFY NOT ALREADY POSTED BEFORE POSTING`, and its POSTING INFO status says "check Studio first" so the planner hands it to the owner.
+- Files: YouTube / LinkedIn / Instagram the full V clip; X the `_140s` cut, else `_90s`, else the full clip if 140 s or less; Facebook the `_90s` cut, else the full clip if 90 s or less. A platform with no fitting file gets no subtask; the notes say why.
+- A task that already has its own YouTube / LinkedIn subtasks or sections (E42 clips 11-20) keeps them; only X, Instagram and Facebook are added.
+- `verify` for a V-only clip requires the subtasks that exist; a legacy task (one with `yt-h`, `li-co-h` or `li-me-*`) still requires the whole legacy set.
+- Writes are paced (about 0.55 s each) to stay under Asana's free-plan rate limit; a 429 is never retried, so rerun (idempotent).
+
 `--time HH:MM` (America/New_York) defaults to 07:00 and is marked DEFAULT in the output and in each clip note ("default time, adjust before approving"). `--release-episode 0` omits the release task. `--release-date YYYY-MM-DD` (with optional `--release-time HH:MM`, default 07:00 marked DEFAULT in the release notes) sets the release day for an episode that has no release state or metadata yet; the task is then named "Release Episode N | Guest TBD" until the metadata exists, and the next `apply` renames it. With a release state, `--release-date` alone is checked against the day of its `publish_at` and the state's time is used (not marked DEFAULT); with `--release-time` the full instant is compared. A contradiction, or a past date, is refused.
 
 ## Release order
