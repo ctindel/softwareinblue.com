@@ -77,7 +77,10 @@ NO_SKIP = (date(1, 1, 1), date(1, 1, 1))
 YOUTUBE_TITLE_MAX = 100
 
 PUBLIC_HOSTS = ("youtube.com", "youtu.be", "softwareinblue.com", "open.spotify.com", "podcasts.apple.com",
-                "twitter.com", "x.com", "linkedin.com", "instagram.com")
+                "twitter.com", "x.com", "linkedin.com", "instagram.com", "tiktok.com")
+# The show's own public ids, in the approved footer: the YouTube channel, the Spotify show and the Apple podcast.
+# Exactly these three; any other id in the same shape is still refused.
+SHOW_PUBLIC_IDS = ("UC8qfPUKO_rPmtvuB4nV87rg", "25r9ckggqIv6rGU8ca0WP2", "id1561899125")
 YOUTUBE_QUERY = frozenset({"v", "t", "list", "si"})
 _URL = re.compile(r"https?://[^\s<>\"']+")
 _HOSTING = re.compile(r"(?:drive|docs)\.google\.com|googleusercontent|amazonaws\.com|cloudfront\.net|dropbox|1drv\.ms",
@@ -136,9 +139,12 @@ def _mixed(piece: str) -> bool:
 
 
 def _scan_private(text: str, where: str, *, piecewise: bool = False) -> None:
-    """Nothing shaped like a file hosting link, email, key, token or Drive id (the repo is public). `piecewise`
+    """Nothing shaped like a file hosting link, email, key, token or Drive id (the repo is public); the show's own
+    public ids (SHOW_PUBLIC_IDS) are not private. `piecewise`
     (file names, link paths and anchors) looks at the pieces between separators, so a descriptive name such as
     SIB_E46_clip1_thumbnail_final is not mistaken for an id, while an id with a `_` or `-` inside it still is."""
+    for known in SHOW_PUBLIC_IDS:       # only the whole id: one character more or less is another id
+        text = re.sub(rf"(?<![A-Za-z0-9_-]){re.escape(known)}(?![A-Za-z0-9_-])", " ", text)
     for pattern, what in ((_HOSTING, "a file hosting link"), (_EMAIL, "an email address"), (_SECRET, "a key or token")):
         if pattern.search(text):
             raise ManifestError(f"{where} holds {what}; the repo is public")
