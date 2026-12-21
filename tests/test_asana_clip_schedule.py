@@ -514,3 +514,19 @@ def test_a_channel_of_a_service_with_no_target_spec_stays_untagged():
     posts = [{"id": 1, "channelId": "c-ig"}]
     cs.tag_posts(posts, [ig])
     assert "_channelKey" not in posts[0] or posts[0]["_channelKey"] != cs.NOT_A_TARGET
+
+
+def test_a_service_whose_spec_could_not_be_evaluated_stays_untagged(monkeypatch):
+    """Why: if a spec of a service fails, we cannot tell target from non-target there; tagging the real company page
+    as a non-target would hide its posts and the clip would be posted again. Fall back to matching by service."""
+    from scripts.podcast_lib import buffer_client as bcl
+
+    def boom():
+        raise RuntimeError("no profile name configured")
+    monkeypatch.setattr(bcl, "linkedin_profile_name", boom)
+    page = bcl.Channel("c-page", "softwareinblue", "softwareinblue", "linkedin", "page", False, False)
+    other = bcl.Channel("c-other", "someone", "Someone", "linkedin", "profile", False, False)
+    posts = [{"id": 1, "channelId": "c-page"}, {"id": 2, "channelId": "c-other"}]
+    cs.tag_posts(posts, [page, other])
+    assert posts[0]["_channelKey"] == "linkedin_page"
+    assert "_channelKey" not in posts[1]
