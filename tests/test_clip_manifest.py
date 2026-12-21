@@ -722,3 +722,10 @@ def test_an_id_with_two_or_more_separators_is_refused_in_names_and_link_parts(me
     bad["clips"][0]["copy"]["x"]["text"] = f"read https://softwareinblue.com/x#{ident}"
     with pytest.raises(cm.ManifestError):
         cm.build_manifest(46, bad, media, probe=probe)
+
+
+@pytest.mark.parametrize("name", ["SIB_E46_Clip1_Thumbnail_Final2_Review.png", "SIB_Ep46_Clip1_Thumbnail_Final2.png",
+                                  "Episode46_Clip1_ThumbV2_FinalCut3.png"])
+def test_capitalized_clip_and_digit_suffixed_words_are_not_ids(name: str):
+    """Why: a digit at the end of a word (Clip1, Final2) is how people number files; an id has digits inside."""
+    cm._scan_private(name, "thumbnail name", piecewise=True)
