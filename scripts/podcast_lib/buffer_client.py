@@ -96,7 +96,9 @@ class OutcomeUnknown(BufferError):
 
 
 def _is_rate_wrapped(p: Any) -> bool:
-    return (isinstance(p, list) and len(p) == 2 and isinstance(p[1], dict) and set(p[1]) == {"rateLimit"})
+    """The live server's reply shape: [payload, {"rateLimit": ...}]."""
+    return (isinstance(p, list) and len(p) == 2
+            and isinstance(p[1], dict) and set(p[1]) == {"rateLimit"})
 
 
 def key_names(account: str) -> tuple[str, ...]:
@@ -297,17 +299,16 @@ class BufferClient:
             raise BufferError(_scrub(f"{tool}: JSON-RPC error {err.get('code')}: {err.get('message')}", self._key))
         items = result.get("content") or []
         texts = [i.get("text", "") for i in items if i.get("type") == "text"]
-        payloads_raw = []
+        payloads = []
         for t in texts:
             try:
-                payloads_raw.append(json.loads(t))
+                p = json.loads(t)
             except ValueError:
-                payloads_raw.append(t)
-        # The live server may send one item holding [payload, {"rateLimit": ...}]: keep the payload, drop the wrapper.
-        payloads = [p[0] if _is_rate_wrapped(p) else p for p in payloads_raw]
-        for p in payloads_raw:
-            if _is_rate_wrapped(p):
+                p = t
+            if _is_rate_wrapped(p):  # keep the payload, record the wrapper's rate limit
                 self.last_rate_limit = p[1]["rateLimit"]
+                p = p[0]
+            payloads.append(p)
         for p in payloads:
             if isinstance(p, dict) and "rateLimit" in p:
                 self.last_rate_limit = p["rateLimit"]

@@ -598,3 +598,18 @@ def test_a_wrapped_empty_list_is_an_empty_list_not_an_error():
     fake.channels = []
     with client(fake) as c:
         assert c.list_channels(ORG_ID) == []
+
+
+def test_a_wrapped_refusal_is_still_a_refusal_and_a_wrapped_create_still_returns_the_post():
+    # Why: a write answered in the live shape must still end as BufferRefused (nothing created) or as the new post,
+    # never as an OutcomeUnknown from a shape the client failed to read.
+    fake = FakeBuffer()
+    fake.wrapped = True
+    with client(fake) as c:
+        post = c.create_post({"organizationId": ORG_ID, "channelId": CH_YT, "text": "t"})
+    assert post["post"]["status"] == "scheduled"
+    fake = FakeBuffer()
+    fake.wrapped = True
+    fake.isError["create_post"] = "channel is locked"
+    with client(fake) as c, pytest.raises(BufferRefused):
+        c.create_post({"organizationId": ORG_ID, "channelId": CH_YT, "text": "t"})
