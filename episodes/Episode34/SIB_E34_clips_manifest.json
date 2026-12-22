@@ -252,33 +252,33 @@
       },
       "files": {
         "V": {
-          "name": "E34_clip5V.mp4",
-          "bytes": 16358158,
-          "sha256": "354754162fb7758ca8931ca819af7d8b573483884d88c0dbf617faf543367096",
+          "name": "E34_clip5V.m4v",
+          "bytes": 15867439,
+          "sha256": "9b91eb0eacc89b38a4c486f5267478fb3b93c7ce1fb1783f34f595e755dfabac",
           "duration_s": 164.096,
           "width": 480,
           "height": 854
         },
         "H": {
-          "name": "E34_clip5H.mp4",
-          "bytes": 42277359,
-          "sha256": "dfb5176107271b5621558f4262c7faf4f82388fd8f8734ed7a83c0b9b7af7c0b",
+          "name": "E34_clip5H.m4v",
+          "bytes": 40692811,
+          "sha256": "b830f6d935aa23dd88fb7651200768b03e18e6122e49c1cc4a187661e12de7a0",
           "duration_s": 160.748,
           "width": 1920,
           "height": 1080
         },
         "V_90s": {
-          "name": "E34_clip5V_90s.mp4",
-          "bytes": 8292011,
-          "sha256": "1a1cce9acee6f6db0df45ca8aaac80b981bdace12b4b8c1a0c791d3064f4545c",
+          "name": "E34_clip5V_90s.m4v",
+          "bytes": 8371697,
+          "sha256": "07c588a9d1e113a73c7998aea9dadf16aece43082fded111974d6c99bde3c243",
           "duration_s": 79.566,
           "width": 480,
           "height": 854
         },
         "V_140s": {
-          "name": "E34_clip5V_140s.mp4",
-          "bytes": 14030895,
-          "sha256": "a0e7dbeeff20a57161c44ee9aa49f35aa547f17385f9ae3c73847bdbb31ad5ae",
+          "name": "E34_clip5V_140s.m4v",
+          "bytes": 14365856,
+          "sha256": "ff20529e7990e615723ed087140c2c0ea0311bc80fa074f5a128200c4ca41ac6",
           "duration_s": 127.933,
           "width": 480,
           "height": 854
