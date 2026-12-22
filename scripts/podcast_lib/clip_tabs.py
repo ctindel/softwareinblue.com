@@ -52,8 +52,7 @@ class TabCheckError(ValueError):
     """The check could not be run (no OCR backend, unreadable frame, empty timeline). Never treated as a pass."""
 
 
-def _norm(text: str) -> str:
-    return " ".join(re.sub(r"[^\w ]", " ", text.casefold()).split())
+_norm = speaker_map.norm_name   # case, accents, spaces, apostrophes, hyphens and punctuation do not matter
 
 
 def _matches(line: str, name: str) -> bool:

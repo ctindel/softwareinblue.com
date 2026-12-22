@@ -13,6 +13,7 @@ from __future__ import annotations
 import array
 import math
 import subprocess
+import unicodedata
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
 
@@ -26,7 +27,7 @@ MAX_UNKNOWN_S = 1.5       # speech nobody can be attributed to for longer than t
 SAMPLE_RATE = 16000
 DECODE_TIMEOUT_S = 600
 TITLES = {"dr", "prof", "mr", "mrs", "ms", "mx"}              # dropped from the tab (compared without the dot)
-SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}                     # kept: part of the name
+SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "phd", "ph.d", "md", "esq"}   # kept after the surname
 PARTICLES = {"de", "del", "della", "di", "da", "dos", "das", "do", "du", "la", "le", "van", "von", "der", "den",
              "ter", "bin", "ibn", "al", "el", "st"}            # kept: part of the surname (Maria de la Cruz)
 
@@ -36,20 +37,38 @@ class SpeakerError(Exception):
 
 
 def _bare(word: str) -> str:
-    return word.lower().rstrip(".")
+    return word.lower().strip(",").rstrip(".")
+
+
+def norm_name(text: str) -> str:
+    """Comparison form of a name: NFKC, casefolded, accents and combining marks, apostrophes, hyphens, spaces and
+    all other punctuation removed, so José NFC/NFD, O'Neil/ONeil and Krihely-Price/Krihely Price are equal."""
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    plain = "".join(c for c in unicodedata.normalize("NFD", folded) if not unicodedata.combining(c))
+    return "".join(c for c in plain if c.isalnum())
 
 
 def tab_name(full_name: str, override: Optional[str] = None) -> str:
-    """What the tab shows: first and last name. Drops titles and middle names, keeps surname particles and suffixes.
+    """What the tab shows: first and last name. Drops titles, keeps surname particles and suffixes.
+
+    Rule for middle names (owner: the tab shows first and last name): after removing titles (Dr., Prof., ...) and
+    suffixes (Jr., III, PhD, MD, Esq., ...), a surname may carry particles ("de la Cruz"). Exactly one more token
+    between the first name and the surname is a middle name and is dropped, but only if the first name is not itself a
+    particle: "Dr. Roberta Lenger Kang" is "Roberta Kang". Anything else (two or more such tokens, e.g. "Mary Jane
+    Watson Parker", or a first-name particle such as "La Toya Jackson") cannot be shortened without guessing, so it
+    raises SpeakerError and needs an explicit `tab_name` in the metadata.
 
     `override` is an explicit tab name from the metadata; it must still have a first and a last name.
     """
     if override is not None:
+        if not isinstance(override, str):
+            raise SpeakerError(f"tab_name for {full_name!r} must be text, got {override!r}")
         words = override.split()
         if len(words) < 2:
             raise SpeakerError(f"tab name {override!r} for {full_name!r} has no first and last name; the tab needs both")
         return " ".join(words)
-    words = [w for w in full_name.split() if _bare(w) not in TITLES]
+    words = [w.strip(",") for w in full_name.split()]
+    words = [w for w in words if w and _bare(w) not in TITLES]
     suffix: list[str] = []
     while len(words) > 2 and _bare(words[-1]) in SUFFIXES:
         suffix.insert(0, words.pop())
@@ -58,6 +77,10 @@ def tab_name(full_name: str, override: Optional[str] = None) -> str:
     start = len(words) - 1
     while start > 1 and _bare(words[start - 1]) in PARTICLES:
         start -= 1
+    middle = words[1:start]
+    if len(middle) > 1 or (middle and _bare(words[0]) in PARTICLES):
+        raise SpeakerError(f"cannot tell which part of {full_name!r} the tab should show (first and last name); "
+                           f"set tab_name for this person in the episode metadata, tooling does not guess")
     return " ".join([words[0], *words[start:], *suffix])
 
 
@@ -80,7 +103,14 @@ def _first(full: str) -> str:
 
 def tab_names(meta: Mapping[str, Any]) -> dict[str, str]:
     """Full name -> the name its tab must show, for every host and the guest."""
-    return {full: tab_name(full, override) for full, override in _people(meta)}
+    tabs = {full: tab_name(full, override) for full, override in _people(meta)}
+    seen: dict[str, str] = {}
+    for full, tab in tabs.items():
+        other = seen.setdefault(norm_name(tab), full)
+        if other != full:
+            raise SpeakerError(f"{other!r} and {full!r} would show the same tab {tab!r}; two people with one tab "
+                               f"cannot be told apart, set a different tab_name")
+    return tabs
 
 
 def resolve_full_names(first_names: Sequence[str], meta: Mapping[str, Any]) -> dict[str, str]:

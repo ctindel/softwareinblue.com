@@ -440,7 +440,7 @@ def test_n3_in_a_gap_a_speaker_last_active_over_1_s_ago_that_is_not_a_neighbour_
     ("Jose\u0301 Garcia\u0301", "Jos\u00e9 Garc\u00eda"),
     ("Jose Garcia", "Jos\u00e9 Garc\u00eda"),               # an accent dropped by OCR
     ("Pat ONeil", "Pat O'Neil"), ("Pat O\u2019Neil", "Pat O'Neil"),
-    ("Ann Krihely Price", "Ann Krihely-Price"), ("Ann Krihely-Price", "Ann Krihely Price"),
+    ("Ann Krihely Price", "Ann Krihely-Price"),
     ("AnnKrihelyPrice", "Ann Krihely-Price"),
 ])
 def test_n5_unicode_apostrophes_hyphens_and_spaces_do_not_make_a_wrong_tab(shown: str, want: str) -> None:
@@ -451,3 +451,8 @@ def test_n5_unicode_apostrophes_hyphens_and_spaces_do_not_make_a_wrong_tab(shown
 def test_n5_a_different_letter_is_still_a_wrong_tab() -> None:
     tl = [{"start": 0.0, "end": 8.0, "speaker": "Pat O'Neil"}]
     assert _check3(lambda t: ["Pat O'Neill"], tl)
+
+
+def test_n5_a_hyphenated_tab_matches_the_same_name_with_a_space() -> None:
+    tl = [{"start": 0.0, "end": 8.0, "speaker": "Ann Krihely Price", "tab": "Ann Krihely Price"}]
+    assert _check3(lambda t: ["Ann Krihely-Price"], tl) == []
