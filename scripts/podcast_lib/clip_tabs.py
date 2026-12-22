@@ -4,7 +4,7 @@ Why: nothing upstream guarantees the tab. E42 clip 14 V had three tabs stacked f
 showed the wrong speaker for a few seconds, and some had a first name only or no tab. Owner rule: exactly one tab,
 the active speaker's FIRST AND LAST name, switching within LAG_S of the speaker changing.
 
-check_name_tab samples the tab region every STEP_S and at each speaker change, reads it with an OCR backend (macOS
+check_name_tab samples the tab region every STEP_S and at the start, middle and end of each speaker segment, reads it with an OCR backend (macOS
 Vision, or comparison against clean tab images) and returns a list of problems; empty means the tab is right.
     python3 -m scripts.podcast_lib.clip_tabs check-clip-tabs --clip SIB_E42_clip14V.mp4 --box x,y,w,h \\
         --audio chad=...chad_audio.wav --audio steve=...steve_audio.wav --meta SIB_E42_metadata.yaml
@@ -12,7 +12,6 @@ Vision, or comparison against clean tab images) and returns a list of problems; 
 from __future__ import annotations
 
 import argparse
-import difflib
 import io
 import json
 import re
@@ -30,9 +29,9 @@ from scripts.podcast_lib.clip_files import FFProbeError, probe_video
 from scripts.podcast_lib.secrets_env import subprocess_env
 from scripts.podcast_lib.speaker_map import SpeakerError, tab_name
 
-STEP_S = 0.5
+STEP_S = 0.25
 LAG_S = 1.0
-MATCH_RATIO = 0.85          # OCR may misread a letter; "Chad" against "Chad Tindel" is 0.57 and fails
+MIN_OWN_S = 0.8             # a segment this long must show its own name at least once
 PIXEL_DELTA = 60            # grey-level difference that counts as a changed pixel
 CLEAN_FRACTION = 0.01       # at most this share of changed pixels still counts as the same tab image
 VISION_SRC = Path(__file__).with_name("vision_ocr.swift")
@@ -50,7 +49,12 @@ def _norm(text: str) -> str:
 
 
 def _matches(line: str, name: str) -> bool:
-    return difflib.SequenceMatcher(None, _norm(line), _norm(name)).ratio() >= MATCH_RATIO
+    """Exact after case, whitespace and punctuation only: a title, an extra or a missing token, or a misread letter is a wrong tab."""
+    return _norm(line) == _norm(name)
+
+
+def _tab_of(seg: dict[str, Any]) -> str:
+    return seg.get("tab") or tab_name(seg["speaker"])
 
 
 def ffmpeg_frame(clip: Path, t: float, box: Box) -> Image.Image:
@@ -119,20 +123,27 @@ def template_ocr(templates: dict[str, Image.Image], blank: Image.Image) -> Ocr:
 
 
 def _sample_times(timeline: Sequence[dict[str, Any]], duration_s: float) -> list[float]:
-    times = {round(k * STEP_S, 3) for k in range(1, int(duration_s / STEP_S) + 1)}
+    times = {round(k * STEP_S, 3) for k in range(0, int(duration_s / STEP_S) + 1)}
     for seg in timeline:
-        times.update({round(seg["start"], 3), round(seg["start"] + LAG_S + 0.05, 3)})
+        s, e = seg["start"], seg["end"]
+        times.update(round(t, 3) for t in (s, s + 0.05, s + LAG_S + 0.05, (s + e) / 2, e - 0.1))
     return sorted(t for t in times if 0 <= t < duration_s)
 
 
 def check_name_tab(clip: Path, box: Box, timeline: Sequence[dict[str, Any]], *, duration_s: float,
                    ocr: Ocr, frame_at: Optional[FrameAt] = None, known_names: Sequence[str] = ()) -> list[str]:
-    """Problems found in the clip's name tab (empty list: the tab is right). Raises TabCheckError if it cannot look."""
+    """Problems found in the clip's name tab (empty list: the tab is right). Raises TabCheckError if it cannot look.
+
+    known_names are the tab names of everyone who could appear (all hosts and the guest), so a second name from
+    someone who does not speak in this clip is still recognised as a name.
+    """
     if not timeline:
         raise TabCheckError("the speaker timeline is empty; cannot say which name the tab should show")
     frame_at = frame_at or ffmpeg_frame
     segs = sorted(timeline, key=lambda s: s["start"])
-    known = [_norm(tab_name(n)) for n in {*known_names, *(s["speaker"] for s in segs)}]
+    names = sorted({*known_names, *(_tab_of(s) for s in segs)})
+    known = [_norm(n) for n in names]
+    own = [False] * len(segs)
     problems: list[str] = []
     for t in _sample_times(segs, duration_s):
         lines = [ln for ln in ocr(frame_at(clip, t, box)) if _norm(ln)]
@@ -140,22 +151,38 @@ def check_name_tab(clip: Path, box: Box, timeline: Sequence[dict[str, Any]], *, 
         if overprint:
             problems.append(f"{t:.2f} s: more than one name visible ({' | '.join(lines)})")
             continue
-        idx = next((i for i, s in enumerate(segs) if s["start"] <= t < s["end"]), None)
-        if idx is None:
-            continue   # nobody clearly speaking: one name may stay up
-        want = tab_name(segs[idx]["speaker"])
         shown = lines[0] if lines else None
+        idx = next((i for i, s in enumerate(segs) if s["start"] <= t < s["end"]), None)
+        if idx is None:   # nobody clearly speaking: nothing, or a neighbouring speaker's name, may stay up
+            if shown is None:
+                continue
+            neighbours = [_tab_of(s) for s in (next((s for s in reversed(segs) if s["end"] <= t), None),
+                                               next((s for s in segs if s["start"] > t), None)) if s]
+            if not any(_matches(shown, n) for n in names):
+                problems.append(f"{t:.2f} s: {shown!r} is not a known tab name (nobody is clearly speaking)")
+            elif not any(_matches(shown, n) for n in neighbours):
+                problems.append(f"{t:.2f} s: {shown!r} is not the speaker before or after this gap "
+                                f"({' / '.join(neighbours)})")
+            continue
+        want = _tab_of(segs[idx])
+        if shown is not None and _matches(shown, want):
+            own[idx] = True
+            continue
         if idx > 0 and t - segs[idx]["start"] <= LAG_S:
-            prev = tab_name(segs[idx - 1]["speaker"])
-            if shown is None or _matches(shown, want) or _matches(shown, prev):
+            prev = _tab_of(segs[idx - 1])
+            if shown is None or _matches(shown, prev):
                 continue   # the tab may take up to LAG_S to follow a change
         if shown is None:
             problems.append(f"{t:.2f} s: no name on the tab while {want} speaks")
-        elif not _matches(shown, want):
-            lag = idx > 0 and _matches(shown, tab_name(segs[idx - 1]["speaker"]))
+        else:
+            lag = idx > 0 and _matches(shown, _tab_of(segs[idx - 1]))
             problems.append(f"{t:.2f} s: expected {want}, saw {shown!r}"
                             + (f" (name lags the change at {segs[idx]['start']:.2f} s by more than {LAG_S:g} s)"
                                if lag else ""))
+    for seg, shown_own in zip(segs, own):
+        if seg["end"] - seg["start"] >= MIN_OWN_S and not shown_own:
+            problems.append(f"{seg['start']:.2f}-{seg['end']:.2f} s: {_tab_of(seg)} speaks but the tab never shows "
+                            f"that name")
     return problems
 
 
@@ -204,10 +231,12 @@ def main(argv: Optional[Sequence[str]] = None, *, ocr: Optional[Ocr] = None, fra
     args = build_parser().parse_args(argv)
     out, err = out or sys.stdout, err or sys.stderr
     try:
+        meta = (yaml.safe_load(args.meta.read_text()) or {}) if args.meta else None
+        known = list(speaker_map.tab_names(meta).values()) if meta else []
         if args.timeline:
             timeline = json.loads(args.timeline.read_text())
         else:
-            if not args.meta:
+            if meta is None:
                 raise TabCheckError("--audio needs --meta to expand first names to full names")
             audio = {}
             for item in args.audio:
@@ -215,12 +244,12 @@ def main(argv: Optional[Sequence[str]] = None, *, ocr: Optional[Ocr] = None, fra
                 if not first or not path:
                     raise TabCheckError(f"--audio wants FIRST=PATH, got {item!r}")
                 audio[first] = Path(path)
-            timeline = speaker_map.speaker_timeline(audio, yaml.safe_load(args.meta.read_text()) or {})
+            timeline = speaker_map.speaker_timeline(audio, meta)
         duration = args.duration
         if duration is None:
             duration = probe_video(args.clip).duration_s
         problems = check_name_tab(args.clip, args.box, timeline, duration_s=duration, ocr=ocr or _backend(args),
-                                  frame_at=frame_at)
+                                  frame_at=frame_at, known_names=known)
     except (TabCheckError, SpeakerError, FFProbeError, OSError, ValueError) as e:
         print(f"tab check could not run: {e}", file=err)
         return 1
