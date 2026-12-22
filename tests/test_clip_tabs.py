@@ -86,7 +86,7 @@ def test_s3_samples_every_quarter_second_and_inside_each_segment() -> None:
     ct.check_name_tab(Path("c.mp4"), BOX, tl, duration_s=8.0, known_names=KNOWN,
                       frame_at=lambda c, t, b: seen.append(t) or t, ocr=lambda t: [CHAD] if t < 4.4 else [STEVE])
     assert {0.25, 0.75, 7.75} <= set(seen)
-    assert {4.1, 4.15, 6.05, 7.9} <= {round(t, 2) for t in seen}   # start, start+0.05, middle, end-0.05
+    assert {4.1, 4.15, 6.05, 7.9} <= {round(t, 2) for t in seen}   # start, start+0.05, middle, end-0.1
 
 
 def test_an_empty_timeline_is_refused_rather_than_passed() -> None:
@@ -431,3 +431,23 @@ def test_n3_in_a_gap_a_known_name_not_active_within_1_s_fails() -> None:
 def test_n3_in_a_gap_a_speaker_last_active_over_1_s_ago_that_is_not_a_neighbour_fails() -> None:
     assert any("Chad Tindel" in p for p in _check3(lambda t: [CHAD] if t < 3.6 else ([STEVE] if t >= 4.5 else []),
                                                    _N3_TL))
+
+
+# ---- review round 2 (N5): Unicode and punctuation folding ----------------------------------------------------------
+
+@pytest.mark.parametrize("shown, want", [
+    ("Jos\u00e9 Garc\u00eda", "Jose\u0301 Garcia\u0301"),     # NFC vs NFD
+    ("Jose\u0301 Garcia\u0301", "Jos\u00e9 Garc\u00eda"),
+    ("Jose Garcia", "Jos\u00e9 Garc\u00eda"),               # an accent dropped by OCR
+    ("Pat ONeil", "Pat O'Neil"), ("Pat O\u2019Neil", "Pat O'Neil"),
+    ("Ann Krihely Price", "Ann Krihely-Price"), ("Ann Krihely-Price", "Ann Krihely Price"),
+    ("AnnKrihelyPrice", "Ann Krihely-Price"),
+])
+def test_n5_unicode_apostrophes_hyphens_and_spaces_do_not_make_a_wrong_tab(shown: str, want: str) -> None:
+    tl = [{"start": 0.0, "end": 8.0, "speaker": want}]
+    assert _check3(lambda t: [shown], tl) == []
+
+
+def test_n5_a_different_letter_is_still_a_wrong_tab() -> None:
+    tl = [{"start": 0.0, "end": 8.0, "speaker": "Pat O'Neil"}]
+    assert _check3(lambda t: ["Pat O'Neill"], tl)

@@ -199,3 +199,58 @@ def test_s6_a_one_word_override_is_refused_because_the_tab_needs_first_and_last(
     meta = {"episode": {"hosts": [], "guest": {"full_name": "Roberta Kang", "tab_name": "Roberta"}}}
     with pytest.raises(sm.SpeakerError, match="first and last"):
         sm.tab_names(meta)
+
+
+# ---- review round 2 (N4, N6) -----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("full, tab", [
+    ("Roberta Kang, PhD", "Roberta Kang PhD"), ("Dr. Roberta Kang MD", "Roberta Kang MD"),
+    ("Pat Doe Esq.", "Pat Doe Esq."), ("Chad Tindel III", "Chad Tindel III"), ("Chad Tindel IV", "Chad Tindel IV"),
+    ("Chad Tindel II", "Chad Tindel II"),
+])
+def test_n4_credentials_and_generational_suffixes_stay_after_the_surname(full: str, tab: str) -> None:
+    assert sm.tab_name(full) == tab
+
+
+def test_n4_a_compound_given_name_without_an_override_is_refused() -> None:
+    # Why: "La Toya Jackson" would become "La Jackson", a wrong name on air; tooling must not guess.
+    with pytest.raises(sm.SpeakerError, match="tab_name"):
+        sm.tab_name("La Toya Jackson")
+    assert sm.tab_name("La Toya Jackson", "La Toya Jackson") == "La Toya Jackson"
+
+
+def test_n4_four_real_name_tokens_are_refused_without_an_override() -> None:
+    with pytest.raises(sm.SpeakerError, match="tab_name"):
+        sm.tab_name("Mary Jane Watson Parker")
+    with pytest.raises(sm.SpeakerError, match="tab_name"):
+        sm.tab_name("Dr. Mary Jane Watson Parker")
+    assert sm.tab_name("Mary Jane Watson Parker", "Mary Parker") == "Mary Parker"
+
+
+def test_n4_a_single_middle_name_is_dropped_only_in_first_middle_last() -> None:
+    # The documented middle-name rule: title? + first + middle + last (+ particles, suffixes) shows first and last.
+    assert sm.tab_name("Dr. Roberta Lenger Kang") == "Roberta Kang"
+    assert sm.tab_name("Roberta Lenger Kang Jr.") == "Roberta Kang Jr."
+    assert sm.tab_name("Maria Elena de la Cruz") == "Maria de la Cruz"
+
+
+def test_n4_a_particle_as_the_middle_token_is_never_dropped() -> None:
+    assert sm.tab_name("Maria de Cruz") == "Maria de Cruz"
+
+
+def test_n6_two_people_with_the_same_tab_name_are_refused() -> None:
+    meta = {"episode": {"hosts": ["Chad Tindel", "Steve Mayzak"], "tab_names": {"Steve Mayzak": "chad  TINDEL"}}}
+    with pytest.raises(sm.SpeakerError, match="same tab"):
+        sm.tab_names(meta)
+
+
+def test_n6_a_guest_override_equal_to_a_host_tab_is_refused() -> None:
+    meta = {"episode": {"hosts": ["Chad Tindel"], "guest": {"full_name": "Pat Doe", "tab_name": "Chad Tindel"}}}
+    with pytest.raises(sm.SpeakerError, match="same tab"):
+        sm.tab_names(meta)
+
+
+def test_nit_a_non_string_tab_name_gets_a_clear_error() -> None:
+    meta = {"episode": {"hosts": ["Chad Tindel"], "tab_names": {"Chad Tindel": 5}}}
+    with pytest.raises(sm.SpeakerError, match="tab_name"):
+        sm.tab_names(meta)
