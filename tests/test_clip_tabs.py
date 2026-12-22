@@ -414,15 +414,20 @@ def test_n2_stacked_names_for_0_3_s_in_the_pre_roll_still_fail() -> None:
     assert any("more than one name" in p for p in _check3(lambda t: [CHAD, STEVE] if 3.7 <= t < 4.0 else _right(t)))
 
 
+_N3_TL = [{"start": 0.0, "end": 2.0, "speaker": CHAD}, {"start": 2.2, "end": 2.5, "speaker": STEVE},
+          {"start": 5.0, "end": 8.0, "speaker": STEVE}]
+
+
 def test_n3_in_a_gap_the_name_of_a_speaker_active_within_1_s_may_stay_up() -> None:
-    # Chad 0-2, Steve 2.2-2.5 (blip), gap, Chad 5-8. At 2.9 s Chad was active 0.9 s ago but is not a direct neighbour.
-    tl = [{"start": 0.0, "end": 2.0, "speaker": CHAD}, {"start": 2.2, "end": 2.5, "speaker": STEVE},
-          {"start": 5.0, "end": 8.0, "speaker": CHAD}]
-    assert _check3(lambda t: [CHAD] if t < 2.95 or t >= 4.5 else [], tl) == []
+    # Chad 0-2, Steve 2.2-2.5 (blip), gap, Steve 5-8. At 2.9 s Chad was active 0.9 s ago but is not a direct neighbour.
+    assert _check3(lambda t: [CHAD] if t < 2.95 else ([STEVE] if t >= 4.5 else []), _N3_TL) == []
 
 
 def test_n3_in_a_gap_a_known_name_not_active_within_1_s_fails() -> None:
-    tl = [{"start": 0.0, "end": 2.0, "speaker": CHAD}, {"start": 2.2, "end": 2.5, "speaker": STEVE},
-          {"start": 5.0, "end": 8.0, "speaker": CHAD}]
     assert any("Roberta Kang" in p for p in _check3(lambda t: [THIRD] if 3.5 <= t < 3.8 else
-                                                    ([CHAD] if t < 2.95 or t >= 4.5 else []), tl))
+                                                    ([CHAD] if t < 2.95 else ([STEVE] if t >= 4.5 else [])), _N3_TL))
+
+
+def test_n3_in_a_gap_a_speaker_last_active_over_1_s_ago_that_is_not_a_neighbour_fails() -> None:
+    assert any("Chad Tindel" in p for p in _check3(lambda t: [CHAD] if t < 3.6 else ([STEVE] if t >= 4.5 else []),
+                                                   _N3_TL))
