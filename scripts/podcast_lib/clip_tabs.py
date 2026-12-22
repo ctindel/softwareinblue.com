@@ -1,0 +1,238 @@
+"""Check the burned-in speaker name tab of a rendered clip against who is speaking.
+
+Why: nothing upstream guarantees the tab. E42 clip 14 V had three tabs stacked for the whole clip, other clips
+showed the wrong speaker for a few seconds, and some had a first name only or no tab. Owner rule: exactly one tab,
+the active speaker's FIRST AND LAST name, switching within LAG_S of the speaker changing.
+
+check_name_tab samples the tab region every STEP_S and at each speaker change, reads it with an OCR backend (macOS
+Vision, or comparison against clean tab images) and returns a list of problems; empty means the tab is right.
+    python3 -m scripts.podcast_lib.clip_tabs check-clip-tabs --clip SIB_E42_clip14V.mp4 --box x,y,w,h \\
+        --audio chad=...chad_audio.wav --audio steve=...steve_audio.wav --meta SIB_E42_metadata.yaml
+"""
+from __future__ import annotations
+
+import argparse
+import difflib
+import io
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Callable, Optional, Sequence, TextIO
+
+import yaml
+from PIL import Image, ImageChops
+
+from scripts.podcast_lib import speaker_map
+from scripts.podcast_lib.clip_files import FFProbeError, probe_video
+from scripts.podcast_lib.secrets_env import subprocess_env
+from scripts.podcast_lib.speaker_map import SpeakerError, tab_name
+
+STEP_S = 0.5
+LAG_S = 1.0
+MATCH_RATIO = 0.85          # OCR may misread a letter; "Chad" against "Chad Tindel" is 0.57 and fails
+PIXEL_DELTA = 60            # grey-level difference that counts as a changed pixel
+CLEAN_FRACTION = 0.01       # at most this share of changed pixels still counts as the same tab image
+VISION_SRC = Path(__file__).with_name("vision_ocr.swift")
+Box = tuple[int, int, int, int]   # x, y, width, height of the tab region in the clip's pixels
+Ocr = Callable[[Image.Image], list[str]]
+FrameAt = Callable[[Path, float, Box], Image.Image]
+
+
+class TabCheckError(ValueError):
+    """The check could not be run (no OCR backend, unreadable frame, empty timeline). Never treated as a pass."""
+
+
+def _norm(text: str) -> str:
+    return " ".join(re.sub(r"[^\w ]", " ", text.casefold()).split())
+
+
+def _matches(line: str, name: str) -> bool:
+    return difflib.SequenceMatcher(None, _norm(line), _norm(name)).ratio() >= MATCH_RATIO
+
+
+def ffmpeg_frame(clip: Path, t: float, box: Box) -> Image.Image:
+    x, y, w, h = box
+    argv = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{t:.3f}", "-i", str(clip), "-frames:v", "1",
+            "-vf", f"crop={w}:{h}:{x}:{y}", "-f", "image2pipe", "-c:v", "png", "-"]
+    try:
+        proc = subprocess.run(argv, capture_output=True, env=subprocess_env(), timeout=120, stdin=subprocess.DEVNULL)
+    except (FileNotFoundError, subprocess.TimeoutExpired) as e:
+        raise TabCheckError(f"ffmpeg could not read {clip.name}: {e}") from e
+    if proc.returncode != 0 or not proc.stdout:
+        raise TabCheckError(f"no frame at {t:.2f} s in {clip.name} (box {box}): "
+                            f"{proc.stderr.decode(errors='replace').strip()[-200:]}")
+    return Image.open(io.BytesIO(proc.stdout)).convert("RGB")
+
+
+_vision_bin: Optional[Path] = None
+
+
+def vision_ocr(image: Image.Image) -> list[str]:
+    """Text lines macOS Vision reads in `image` (needs swiftc; compiled once per machine into ~/.cache)."""
+    global _vision_bin
+    cache = Path.home() / ".cache" / "sib" / "vision_ocr"
+    if _vision_bin is None or not _vision_bin.is_file():
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        if not cache.is_file() or cache.stat().st_mtime < VISION_SRC.stat().st_mtime:
+            try:
+                subprocess.run(["swiftc", "-O", str(VISION_SRC), "-o", str(cache)], check=True, capture_output=True,
+                               timeout=300, stdin=subprocess.DEVNULL)
+            except (FileNotFoundError, subprocess.SubprocessError) as e:
+                raise TabCheckError(f"cannot build the macOS Vision helper (needs swiftc): {e}") from e
+        _vision_bin = cache
+    if image.height < 160:   # Vision reads small text badly
+        image = image.resize((round(image.width * 160 / image.height), 160), Image.LANCZOS)
+    with tempfile.TemporaryDirectory() as d:
+        png = Path(d) / "tab.png"
+        image.save(png)
+        proc = subprocess.run([str(_vision_bin), str(png)], capture_output=True, text=True, timeout=60,
+                              stdin=subprocess.DEVNULL)
+    if proc.returncode != 0:
+        raise TabCheckError(f"Vision OCR failed: {proc.stderr.strip()[-200:]}")
+    return [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+
+
+def _changed(a: Image.Image, b: Image.Image) -> float:
+    b = b.convert("RGB").resize(a.size) if b.size != a.size else b.convert("RGB")
+    diff = ImageChops.difference(a.convert("RGB"), b).convert("L").point(lambda v: 255 if v > PIXEL_DELTA else 0)
+    return diff.histogram()[255] / (a.width * a.height)
+
+
+def template_ocr(templates: dict[str, Image.Image], blank: Image.Image) -> Ocr:
+    """Fallback backend: compare the tab pixels with a clean tab image per name and with an empty tab.
+
+    Returns [name] for a clean match, [] for an empty tab, and a placeholder that matches no name for anything else
+    (overprint, garble, wrong font), so it fails the check instead of passing.
+    """
+    def read(image: Image.Image) -> list[str]:
+        image = image.convert("RGB")
+        if _changed(image, blank) <= CLEAN_FRACTION:
+            return []
+        scored = sorted((_changed(image, tpl), name) for name, tpl in templates.items())
+        if scored and scored[0][0] <= CLEAN_FRACTION:
+            return [scored[0][1]]
+        return ["<unrecognised tab>"]
+    return read
+
+
+def _sample_times(timeline: Sequence[dict[str, Any]], duration_s: float) -> list[float]:
+    times = {round(k * STEP_S, 3) for k in range(1, int(duration_s / STEP_S) + 1)}
+    for seg in timeline:
+        times.update({round(seg["start"], 3), round(seg["start"] + LAG_S + 0.05, 3)})
+    return sorted(t for t in times if 0 <= t < duration_s)
+
+
+def check_name_tab(clip: Path, box: Box, timeline: Sequence[dict[str, Any]], *, duration_s: float,
+                   ocr: Ocr, frame_at: Optional[FrameAt] = None, known_names: Sequence[str] = ()) -> list[str]:
+    """Problems found in the clip's name tab (empty list: the tab is right). Raises TabCheckError if it cannot look."""
+    if not timeline:
+        raise TabCheckError("the speaker timeline is empty; cannot say which name the tab should show")
+    frame_at = frame_at or ffmpeg_frame
+    segs = sorted(timeline, key=lambda s: s["start"])
+    known = [_norm(tab_name(n)) for n in {*known_names, *(s["speaker"] for s in segs)}]
+    problems: list[str] = []
+    for t in _sample_times(segs, duration_s):
+        lines = [ln for ln in ocr(frame_at(clip, t, box)) if _norm(ln)]
+        overprint = len(lines) > 1 or any(sum(k in _norm(ln) for k in known) > 1 for ln in lines)
+        if overprint:
+            problems.append(f"{t:.2f} s: more than one name visible ({' | '.join(lines)})")
+            continue
+        idx = next((i for i, s in enumerate(segs) if s["start"] <= t < s["end"]), None)
+        if idx is None:
+            continue   # nobody clearly speaking: one name may stay up
+        want = tab_name(segs[idx]["speaker"])
+        shown = lines[0] if lines else None
+        if idx > 0 and t - segs[idx]["start"] <= LAG_S:
+            prev = tab_name(segs[idx - 1]["speaker"])
+            if shown is None or _matches(shown, want) or _matches(shown, prev):
+                continue   # the tab may take up to LAG_S to follow a change
+        if shown is None:
+            problems.append(f"{t:.2f} s: no name on the tab while {want} speaks")
+        elif not _matches(shown, want):
+            lag = idx > 0 and _matches(shown, tab_name(segs[idx - 1]["speaker"]))
+            problems.append(f"{t:.2f} s: expected {want}, saw {shown!r}"
+                            + (f" (name lags the change at {segs[idx]['start']:.2f} s by more than {LAG_S:g} s)"
+                               if lag else ""))
+    return problems
+
+
+def _parse_box(text: str) -> Box:
+    try:
+        x, y, w, h = (int(v) for v in text.split(","))
+    except ValueError as e:
+        raise argparse.ArgumentTypeError("box is x,y,w,h in pixels") from e
+    if w <= 0 or h <= 0 or x < 0 or y < 0:
+        raise argparse.ArgumentTypeError("box needs x,y >= 0 and w,h > 0")
+    return x, y, w, h
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="clip_tabs", description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    chk = sub.add_parser("check-clip-tabs", help="fail if the clip's name tab is wrong, stacked, missing or late")
+    chk.add_argument("--clip", type=Path, required=True)
+    chk.add_argument("--box", type=_parse_box, required=True, help="tab region x,y,w,h in the clip's pixels")
+    src = chk.add_mutually_exclusive_group(required=True)
+    src.add_argument("--timeline", type=Path, help="JSON list of {start,end,speaker} with full names")
+    src.add_argument("--audio", action="append", metavar="FIRST=PATH",
+                     help="per-person audio aligned to the clip (needs --meta); repeat per person")
+    chk.add_argument("--meta", type=Path, help="episode metadata YAML (hosts, guest) to expand first names")
+    chk.add_argument("--duration", type=float, default=None, help="clip seconds (default: ffprobe)")
+    chk.add_argument("--templates", type=Path, default=None,
+                     help="folder of clean tab images '<Full Name>.png' plus blank.png, for the fallback backend")
+    chk.add_argument("--ocr", choices=("auto", "vision", "template"), default="auto")
+    return parser
+
+
+def _backend(args: argparse.Namespace) -> Ocr:
+    if args.ocr in ("auto", "vision") and sys.platform == "darwin":
+        return vision_ocr
+    if args.ocr == "vision":
+        raise TabCheckError("macOS Vision is only available on macOS")
+    if not args.templates or not (args.templates / "blank.png").is_file():
+        raise TabCheckError("no OCR backend: not on macOS and no --templates folder with blank.png; "
+                            "cannot check the tab (this is a failure, not a pass)")
+    tpl = {p.stem: Image.open(p).convert("RGB") for p in args.templates.glob("*.png") if p.stem != "blank"}
+    return template_ocr(tpl, Image.open(args.templates / "blank.png").convert("RGB"))
+
+
+def main(argv: Optional[Sequence[str]] = None, *, ocr: Optional[Ocr] = None, frame_at: Optional[FrameAt] = None,
+         out: Optional[TextIO] = None, err: Optional[TextIO] = None) -> int:
+    args = build_parser().parse_args(argv)
+    out, err = out or sys.stdout, err or sys.stderr
+    try:
+        if args.timeline:
+            timeline = json.loads(args.timeline.read_text())
+        else:
+            if not args.meta:
+                raise TabCheckError("--audio needs --meta to expand first names to full names")
+            audio = {}
+            for item in args.audio:
+                first, _, path = item.partition("=")
+                if not first or not path:
+                    raise TabCheckError(f"--audio wants FIRST=PATH, got {item!r}")
+                audio[first] = Path(path)
+            timeline = speaker_map.speaker_timeline(audio, yaml.safe_load(args.meta.read_text()) or {})
+        duration = args.duration
+        if duration is None:
+            duration = probe_video(args.clip).duration_s
+        problems = check_name_tab(args.clip, args.box, timeline, duration_s=duration, ocr=ocr or _backend(args),
+                                  frame_at=frame_at)
+    except (TabCheckError, SpeakerError, FFProbeError, OSError, ValueError) as e:
+        print(f"tab check could not run: {e}", file=err)
+        return 1
+    if problems:
+        print(f"TAB CHECK FAILED for {args.clip.name}: {len(problems)} problem(s)", file=err)
+        for p in problems[:20]:
+            print(f"  {p}", file=err)
+        return 1
+    print(f"tab check OK for {args.clip.name}: one correct full-name tab for {len(timeline)} speaker segment(s)",
+          file=out)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

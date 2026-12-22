@@ -1,0 +1,159 @@
+"""Who is speaking when, for one clip, from each person's own audio track. Never guesses.
+
+Owner rules: the name tab always shows FIRST AND LAST name; the per-person StreamYard source file names
+(SIB_E<N>_sy_local_<first-name>_audio.wav) say who is who; tooling must never be unsure who is speaking, so an
+unknown speaker or an unknown full name raises SpeakerError.
+
+A person is active when their own track is the loudest and at least MARGIN_DB above every other track for at least
+MIN_SPEECH_S (every mic hears the others a little, and a cough is not a turn). Local energy analysis only: ffmpeg
+decodes, no cloud ASR, no LLM. The audio files must be aligned with the clip (same time zero, cuts applied).
+"""
+from __future__ import annotations
+
+import array
+import math
+import subprocess
+from pathlib import Path
+from typing import Any, Callable, Mapping, Optional, Sequence
+
+from scripts.podcast_lib.secrets_env import subprocess_env
+
+HOP_S = 0.1
+MARGIN_DB = 6.0
+MIN_SPEECH_S = 0.8
+FLOOR_DB = -50.0          # below this a track is silence
+MAX_UNKNOWN_S = 1.5       # speech nobody can be attributed to for longer than this is an error
+SAMPLE_RATE = 16000
+DECODE_TIMEOUT_S = 600
+HONORIFICS = {"dr", "dr.", "prof", "prof.", "mr", "mr.", "mrs", "mrs.", "ms", "ms.", "mx", "mx."}
+
+
+class SpeakerError(Exception):
+    """A speaker or a person's full name is unknown, or the audio cannot be read."""
+
+
+def tab_name(full_name: str) -> str:
+    """What the tab shows: first and last name, without a title or middle names."""
+    words = [w for w in full_name.split() if w.lower() not in HONORIFICS]
+    if len(words) < 2:
+        raise SpeakerError(f"{full_name!r} has no first and last name; the tab needs both")
+    return f"{words[0]} {words[-1]}"
+
+
+def resolve_full_names(first_names: Sequence[str], meta: Mapping[str, Any]) -> dict[str, str]:
+    """Expand file-name first names to full names from the episode metadata (hosts, then the guest)."""
+    ep = meta.get("episode") or {}
+    people = [str(h) for h in (ep.get("hosts") or [])]
+    guest = ((ep.get("guest") or {}).get("full_name") or "").strip()
+    if guest:
+        people.append(guest)
+    by_first: dict[str, str] = {}
+    for full in people:
+        words = [w for w in full.split() if w.lower() not in HONORIFICS]
+        if words:
+            by_first.setdefault(words[0].lower(), full)
+    out: dict[str, str] = {}
+    for first in first_names:
+        full = by_first.get(first.lower())
+        if not full:
+            raise SpeakerError(f"no full name for {first!r}: not a host or the guest in the episode metadata "
+                               f"(known: {', '.join(sorted(by_first)) or 'none'}); fix the metadata, do not guess")
+        tab_name(full)   # refuses a one-word name
+        out[first] = full
+    return out
+
+
+def levels_from_audio(path: Path, hop_s: float = HOP_S, *,
+                      run: Optional[Callable[..., subprocess.CompletedProcess]] = None) -> list[float]:
+    """RMS level in dB per hop_s window of the file, decoded by ffmpeg to 16 kHz mono."""
+    runner = run or subprocess.run
+    argv = ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(SAMPLE_RATE),
+            "-f", "s16le", "-"]
+    try:
+        proc = runner(argv, capture_output=True, env=subprocess_env(), timeout=DECODE_TIMEOUT_S,
+                      stdin=subprocess.DEVNULL)
+    except FileNotFoundError as e:
+        raise SpeakerError("ffmpeg is not installed (brew install ffmpeg); cannot analyse the speakers") from e
+    except subprocess.TimeoutExpired as e:
+        raise SpeakerError(f"ffmpeg timed out reading {path.name}") from e
+    if proc.returncode != 0 or not proc.stdout:
+        err = (proc.stderr or b"").decode(errors="replace").strip()[-200:]
+        raise SpeakerError(f"ffmpeg could not read audio from {path.name}: {err or 'no samples'}")
+    samples = array.array("h")
+    samples.frombytes(proc.stdout[: len(proc.stdout) // 2 * 2])
+    win = max(1, round(hop_s * SAMPLE_RATE))
+    out: list[float] = []
+    for i in range(0, len(samples) - win + 1, win):
+        chunk = samples[i:i + win]
+        rms = math.sqrt(sum(s * s for s in chunk) / win) / 32768.0
+        out.append(20 * math.log10(rms) if rms > 0 else -120.0)
+    return out
+
+
+def _runs(labels: Sequence[Optional[str]]) -> list[tuple[int, int, Optional[str]]]:
+    runs: list[tuple[int, int, Optional[str]]] = []
+    for i, lab in enumerate(labels):
+        if runs and runs[-1][2] == lab:
+            runs[-1] = (runs[-1][0], i + 1, lab)
+        else:
+            runs.append((i, i + 1, lab))
+    return runs
+
+
+def _labels(levels: Mapping[str, Sequence[float]], margin_db: float, floor_db: float) -> tuple[list[Optional[str]], list[bool]]:
+    n = min(len(v) for v in levels.values())
+    labels: list[Optional[str]] = []
+    loud: list[bool] = []
+    for i in range(n):
+        ranked = sorted(((levels[p][i], p) for p in levels), reverse=True)
+        top_db, top = ranked[0]
+        second_db = ranked[1][0] if len(ranked) > 1 else -math.inf
+        loud.append(top_db > floor_db)
+        labels.append(top if top_db > floor_db and top_db - second_db >= margin_db else None)
+    return labels, loud
+
+
+def activity_timeline(levels: Mapping[str, Sequence[float]], hop_s: float = HOP_S, *, margin_db: float = MARGIN_DB,
+                      min_s: float = MIN_SPEECH_S, floor_db: float = FLOOR_DB) -> list[dict[str, Any]]:
+    """[{start, end, speaker}] keyed by the level names; nobody-clearly-speaking is a gap, never the last speaker."""
+    if not levels:
+        raise SpeakerError("no audio tracks given")
+    labels, _ = _labels(levels, margin_db, floor_db)
+    min_n = max(1, round(min_s / hop_s))
+    # A run too short to be a turn (a cough, bleed) is dropped; its neighbours then join if they are the same person.
+    kept = [lab if lab is not None and e - s >= min_n else None for s, e, lab in _runs(labels) for _ in range(e - s)]
+    runs = _runs(kept)
+    for k in range(1, len(runs) - 1):   # a short hole between two stretches of the same person is not a change
+        s, e, lab = runs[k]
+        if lab is None and e - s < min_n and runs[k - 1][2] == runs[k + 1][2]:
+            runs[k] = (s, e, runs[k - 1][2])
+    return [{"start": round(s * hop_s, 3), "end": round(e * hop_s, 3), "speaker": lab}
+            for s, e, lab in _runs([lab for s, e, lab in runs for _ in range(e - s)]) if lab is not None]
+
+
+def speaker_timeline_from_levels(levels: Mapping[str, Sequence[float]], hop_s: float, meta: Mapping[str, Any], *,
+                                 max_unknown_s: float = MAX_UNKNOWN_S) -> list[dict[str, Any]]:
+    """The timeline with full names. Raises when a speaker has no full name or speech cannot be attributed."""
+    names = resolve_full_names(list(levels), meta)
+    labels, loud = _labels(levels, MARGIN_DB, FLOOR_DB)
+    tl = activity_timeline(levels, hop_s)
+    attributed = [False] * len(labels)
+    for seg in tl:
+        for i in range(round(seg["start"] / hop_s), round(seg["end"] / hop_s)):
+            attributed[i] = True
+    run = 0
+    for i, (is_loud, ok) in enumerate(zip(loud, attributed)):
+        run = run + 1 if is_loud and not ok else 0
+        if run * hop_s > max_unknown_s:
+            t = (i + 1 - run) * hop_s
+            raise SpeakerError(f"cannot tell who is speaking from {t:.1f} s (tracks too close, within {MARGIN_DB:g} dB); "
+                               f"resolve it by hand, the tab must not be left to chance")
+    return [{**seg, "speaker": names[seg["speaker"]]} for seg in tl]
+
+
+def speaker_timeline(audio: Mapping[str, Path], meta: Mapping[str, Any], *, hop_s: float = HOP_S,
+                     run: Optional[Callable[..., subprocess.CompletedProcess]] = None) -> list[dict[str, Any]]:
+    """Per-person audio files keyed by first name (from the file names) -> timeline of full names."""
+    resolve_full_names(list(audio), meta)   # fail on an unknown name before decoding anything
+    levels = {first: levels_from_audio(p, hop_s, run=run) for first, p in audio.items()}
+    return speaker_timeline_from_levels(levels, hop_s, meta)

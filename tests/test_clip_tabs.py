@@ -129,6 +129,7 @@ def _make_clip(path: Path, tab_at) -> None:
 
 
 @needs_ffmpeg
+@pytest.mark.real_process
 def test_rendered_clip_with_correct_tabs_passes(tmp_path: Path) -> None:
     clip = tmp_path / "ok.mp4"
     _make_clip(clip, lambda t: _tab(CHAD) if t < 4.25 else _tab(STEVE))
@@ -136,6 +137,7 @@ def test_rendered_clip_with_correct_tabs_passes(tmp_path: Path) -> None:
 
 
 @needs_ffmpeg
+@pytest.mark.real_process
 def test_rendered_clip_with_a_stacked_tab_fails(tmp_path: Path) -> None:
     clip = tmp_path / "bad.mp4"
     _make_clip(clip, lambda t: _tab(CHAD, STEVE) if t < 4.25 else _tab(STEVE))
@@ -143,6 +145,7 @@ def test_rendered_clip_with_a_stacked_tab_fails(tmp_path: Path) -> None:
 
 
 @needs_ffmpeg
+@pytest.mark.real_process
 def test_rendered_clip_with_the_wrong_name_fails(tmp_path: Path) -> None:
     clip = tmp_path / "wrong.mp4"
     _make_clip(clip, lambda t: _tab(STEVE))
@@ -150,6 +153,7 @@ def test_rendered_clip_with_the_wrong_name_fails(tmp_path: Path) -> None:
                ct.check_name_tab(clip, BOX, TL, duration_s=8.0, known_names=KNOWN, ocr=_template_ocr()))
 
 
+@pytest.mark.real_process
 @pytest.mark.skipif(shutil.which("swift") is None,
                     reason="swift is not installed: the macOS Vision OCR test was NOT run")
 def test_macos_vision_reads_a_rendered_name(tmp_path: Path) -> None:

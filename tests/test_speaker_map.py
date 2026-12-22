@@ -128,6 +128,7 @@ def _wav(path: Path, spans: list[tuple[float, float, float]], total: float) -> N
         w.writeframes(bytes(frames))
 
 
+@pytest.mark.real_process
 @pytest.mark.skipif(shutil.which("ffmpeg") is None,
                     reason="ffmpeg is not installed: the audio decoding tests were NOT run")
 def test_timeline_from_real_per_person_audio_files(tmp_path: Path) -> None:
@@ -139,6 +140,9 @@ def test_timeline_from_real_per_person_audio_files(tmp_path: Path) -> None:
     assert abs(tl[0]["end"] - 3.0) < 0.3 and abs(tl[1]["start"] - 3.0) < 0.3
 
 
+@pytest.mark.real_process
+@pytest.mark.skipif(shutil.which("ffmpeg") is None,
+                    reason="ffmpeg is not installed: the audio decoding tests were NOT run")
 def test_unreadable_audio_is_an_error(tmp_path: Path) -> None:
     (tmp_path / "bad.wav").write_bytes(b"not audio")
     with pytest.raises(sm.SpeakerError, match="bad.wav"):
