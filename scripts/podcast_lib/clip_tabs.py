@@ -2,7 +2,10 @@
 
 Why: nothing upstream guarantees the tab. E42 clip 14 V had three tabs stacked for the whole clip, other clips
 showed the wrong speaker for a few seconds, and some had a first name only or no tab. Owner rule: exactly one tab,
-the active speaker's FIRST AND LAST name, switching within LAG_S of the speaker changing.
+the active speaker's FIRST AND LAST name, switching no earlier than PRE_S before and no later than LAG_S after the
+speaker changes (the previous speaker's tab may linger for LAG_S, the next speaker's may appear PRE_S early). A segment
+of MIN_OWN_S or more must show its own name at some sample in [start - PRE_S, end + LAG_S]. In a gap the name of anyone
+speaking within LAG_S either side may stay up. Any other name, an unknown name or two names fails.
 
 check_name_tab samples the tab region every STEP_S and at the start, middle and end of each speaker segment, reads it with an OCR backend (macOS
 Vision, or comparison against clean tab images) and returns a list of problems; empty means the tab is right.
@@ -32,7 +35,9 @@ from scripts.podcast_lib.secrets_env import subprocess_env
 from scripts.podcast_lib.speaker_map import SpeakerError, tab_name
 
 STEP_S = 0.25
-LAG_S = 1.0
+LAG_S = 1.0                 # the tab may follow a speaker change up to this late
+PRE_S = 0.5                 # the tab may show the next speaker up to this early
+EPS = 1e-9
 MIN_OWN_S = 0.8             # a segment this long must show its own name at least once
 PIXEL_DELTA = 60            # grey-level difference that counts as a changed pixel
 CLEAN_FRACTION = 0.01       # at most this share of changed pixels still counts as the same tab image
@@ -144,7 +149,7 @@ def _sample_times(timeline: Sequence[dict[str, Any]], duration_s: float) -> list
     times = {round(k * STEP_S, 3) for k in range(0, int(duration_s / STEP_S) + 1)}
     for seg in timeline:
         s, e = seg["start"], seg["end"]
-        times.update(round(t, 3) for t in (s, s + 0.05, s + LAG_S + 0.05, (s + e) / 2, e - 0.1))
+        times.update(round(t, 3) for t in (s - PRE_S - 0.05, s, s + 0.05, s + LAG_S + 0.05, (s + e) / 2, e - 0.1))
     return sorted(t for t in times if 0 <= t < duration_s)
 
 
@@ -170,37 +175,43 @@ def check_name_tab(clip: Path, box: Box, timeline: Sequence[dict[str, Any]], *, 
             problems.append(f"{t:.2f} s: more than one name visible ({' | '.join(lines)})")
             continue
         shown = lines[0] if lines else None
+        if shown is not None:   # a name counts as a segment's own name inside [start - PRE_S, end + LAG_S]
+            for k, seg in enumerate(segs):
+                if seg["start"] - PRE_S - EPS <= t <= seg["end"] + LAG_S + EPS and _matches(shown, _tab_of(seg)):
+                    own[k] = True
         idx = next((i for i, s in enumerate(segs) if s["start"] <= t < s["end"]), None)
-        if idx is None:   # nobody clearly speaking: nothing, or a neighbouring speaker's name, may stay up
+        if idx is None:   # nobody clearly speaking: nothing, or the name of someone active within LAG_S, may stay up
             if shown is None:
                 continue
-            neighbours = [_tab_of(s) for s in (next((s for s in reversed(segs) if s["end"] <= t), None),
-                                               next((s for s in segs if s["start"] > t), None)) if s]
+            before = next((s for s in reversed(segs) if s["end"] <= t), None)
+            after = next((s for s in segs if s["start"] > t), None)
+            near = [s for s in segs if s["start"] <= t + LAG_S + EPS and s["end"] >= t - LAG_S - EPS]
+            allowed = [_tab_of(s) for s in (before, after, *near) if s]
             if not any(_matches(shown, n) for n in names):
                 problems.append(f"{t:.2f} s: {shown!r} is not a known tab name (nobody is clearly speaking)")
-            elif not any(_matches(shown, n) for n in neighbours):
-                problems.append(f"{t:.2f} s: {shown!r} is not the speaker before or after this gap "
-                                f"({' / '.join(neighbours)})")
+            elif not any(_matches(shown, n) for n in allowed):
+                problems.append(f"{t:.2f} s: {shown!r} is not the speaker before or after this gap or anyone "
+                                f"speaking within {LAG_S:g} s ({' / '.join(dict.fromkeys(allowed))})")
             continue
         want = _tab_of(segs[idx])
         if shown is not None and _matches(shown, want):
-            own[idx] = True
             continue
-        if idx > 0 and t - segs[idx]["start"] <= LAG_S:
-            prev = _tab_of(segs[idx - 1])
-            if shown is None or _matches(shown, prev):
-                continue   # the tab may take up to LAG_S to follow a change
-        if shown is None:
-            problems.append(f"{t:.2f} s: no name on the tab while {want} speaks")
-        else:
-            lag = idx > 0 and _matches(shown, _tab_of(segs[idx - 1]))
-            problems.append(f"{t:.2f} s: expected {want}, saw {shown!r}"
-                            + (f" (name lags the change at {segs[idx]['start']:.2f} s by more than {LAG_S:g} s)"
-                               if lag else ""))
+        prev = _tab_of(segs[idx - 1]) if idx > 0 else None
+        nxt = _tab_of(segs[idx + 1]) if idx + 1 < len(segs) else None
+        if shown is None or (prev and t - segs[idx]["start"] <= LAG_S + EPS and _matches(shown, prev)):
+            if shown is None and not (prev and t - segs[idx]["start"] <= LAG_S + EPS):
+                problems.append(f"{t:.2f} s: no name on the tab while {want} speaks")
+            continue   # the tab may take up to LAG_S to follow a change
+        if nxt and segs[idx + 1]["start"] - t <= PRE_S + EPS and _matches(shown, nxt):
+            continue   # the tab may show the next speaker up to PRE_S before the change
+        lag = prev is not None and _matches(shown, prev)
+        problems.append(f"{t:.2f} s: expected {want}, saw {shown!r}"
+                        + (f" (name lags the change at {segs[idx]['start']:.2f} s by more than {LAG_S:g} s)"
+                           if lag else ""))
     for seg, shown_own in zip(segs, own):
         if seg["end"] - seg["start"] >= MIN_OWN_S and not shown_own:
             problems.append(f"{seg['start']:.2f}-{seg['end']:.2f} s: {_tab_of(seg)} speaks but the tab never shows "
-                            f"that name")
+                            f"that name between {PRE_S:g} s before the segment and {LAG_S:g} s after it")
     return problems
 
 
