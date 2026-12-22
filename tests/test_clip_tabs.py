@@ -1,0 +1,167 @@
+"""The burned-in speaker tab is checked on the rendered clip, because nothing upstream guarantees it.
+
+Why: E42 clip 14 V had three name tabs stacked for the whole clip, several clips showed the wrong speaker for a few
+seconds, and some had a first name only or no tab. The rule (owner): exactly one tab, showing the active speaker's
+first and last name, switching within 1 s of the speaker changing.
+"""
+from __future__ import annotations
+
+import io
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw, ImageFont
+
+from scripts.podcast_lib import clip_tabs as ct
+
+CHAD, STEVE = "Chad Tindel", "Steve Mayzak"
+TL = [{"start": 0.0, "end": 4.0, "speaker": CHAD}, {"start": 4.0, "end": 8.0, "speaker": STEVE}]
+KNOWN = (CHAD, STEVE)
+BOX = (0, 0, 200, 40)
+
+
+def _check(shown, timeline=TL, duration=8.0):
+    """shown(t) -> list of lines the OCR reads at time t."""
+    return ct.check_name_tab(Path("clip.mp4"), BOX, timeline, duration_s=duration, known_names=KNOWN,
+                             frame_at=lambda clip, t, box: t, ocr=shown)
+
+
+def test_correct_tab_that_switches_with_the_speaker_passes() -> None:
+    assert _check(lambda t: [CHAD] if t < 4.3 else [STEVE]) == []
+
+
+def test_three_stacked_tabs_fail_as_in_e42_clip_14() -> None:
+    problems = _check(lambda t: [CHAD, STEVE, "Dr. Roberta Kang"])
+    assert problems and all("more than one name" in p for p in problems)
+
+
+def test_two_names_run_together_in_one_line_count_as_overprint() -> None:
+    assert any("more than one name" in p for p in _check(lambda t: [f"{CHAD} {STEVE}"]))
+
+
+def test_wrong_speakers_name_for_a_few_seconds_fails() -> None:
+    problems = _check(lambda t: [STEVE] if 1.0 <= t <= 3.0 else ([CHAD] if t < 4.3 else [STEVE]))
+    assert any("expected Chad Tindel" in p and "Steve Mayzak" in p for p in problems)
+
+
+def test_first_name_only_fails_because_the_tab_needs_first_and_last() -> None:
+    assert _check(lambda t: ["Chad"] if t < 4.3 else [STEVE])
+
+
+def test_no_tab_while_someone_speaks_fails() -> None:
+    assert any("no name" in p for p in _check(lambda t: [] if t > 5 else [CHAD]))
+
+
+def test_name_that_lags_a_change_by_more_than_1s_fails() -> None:
+    assert any("lag" in p or "expected Steve" in p for p in _check(lambda t: [CHAD] if t < 5.5 else [STEVE]))
+
+
+def test_name_that_lags_a_change_by_under_1s_passes() -> None:
+    assert _check(lambda t: [CHAD] if t < 4.6 else [STEVE]) == []
+
+
+def test_a_name_may_stay_up_while_nobody_is_speaking() -> None:
+    tl = [{"start": 0.0, "end": 2.0, "speaker": CHAD}, {"start": 5.0, "end": 8.0, "speaker": STEVE}]
+    assert _check(lambda t: [CHAD] if t < 5.4 else [STEVE], tl) == []
+
+
+def test_ocr_noise_in_one_letter_still_matches_the_name() -> None:
+    assert _check(lambda t: ["Chad Tindei"] if t < 4.3 else ["Steve Mayzak"]) == []
+
+
+def test_samples_include_every_half_second_and_each_speaker_change() -> None:
+    seen: list[float] = []
+    ct.check_name_tab(Path("c.mp4"), BOX, TL, duration_s=8.0, known_names=KNOWN,
+                      frame_at=lambda c, t, b: seen.append(t) or t, ocr=lambda t: [CHAD] if t < 4.3 else [STEVE])
+    assert {0.5, 1.0, 7.5} <= set(seen) and 4.0 in seen and any(4.0 < t <= 5.1 for t in seen)
+
+
+def test_an_empty_timeline_is_refused_rather_than_passed() -> None:
+    with pytest.raises(ct.TabCheckError, match="timeline"):
+        _check(lambda t: [CHAD], [])
+
+
+# ---- real pixels: Pillow frames, a tiny ffmpeg clip, the template backend ----------------------------------
+
+def _font() -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    return ImageFont.load_default(size=22)
+
+
+def _tab(*names: str) -> Image.Image:
+    img = Image.new("RGB", (200, 40), (100, 149, 237))
+    d = ImageDraw.Draw(img)
+    for i, n in enumerate(names):
+        d.text((6 + 3 * i, 6 + 3 * i), n, fill="white", font=_font())   # a second name overprints the first
+    return img
+
+
+def _template_ocr():
+    return ct.template_ocr({CHAD: _tab(CHAD), STEVE: _tab(STEVE)}, blank=_tab())
+
+
+def test_template_backend_reads_a_clean_tab_and_a_blank_tab() -> None:
+    ocr = _template_ocr()
+    assert ocr(_tab(CHAD)) == [CHAD]
+    assert ocr(_tab(STEVE)) == [STEVE]
+    assert ocr(_tab()) == []
+
+
+def test_template_backend_flags_an_overprinted_tab_as_not_a_clean_name() -> None:
+    assert _template_ocr()(_tab(CHAD, STEVE)) != [CHAD]
+
+
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None,
+                                  reason="ffmpeg is not installed: the rendered-clip tests were NOT run")
+
+
+def _make_clip(path: Path, tab_at) -> None:
+    """A 8 s 320x240 clip at 4 fps whose top-left 200x40 holds tab_at(t)."""
+    frames = io.BytesIO()
+    for i in range(32):
+        img = Image.new("RGB", (320, 240), (20, 20, 20))
+        img.paste(tab_at(i / 4), (0, 0))
+        img.save(frames, "PNG")
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "image2pipe", "-framerate", "4", "-c:v", "png",
+                    "-i", "-", "-c:v", "libx264", "-crf", "10", "-pix_fmt", "yuv420p", str(path)],
+                   input=frames.getvalue(), check=True)
+
+
+@needs_ffmpeg
+def test_rendered_clip_with_correct_tabs_passes(tmp_path: Path) -> None:
+    clip = tmp_path / "ok.mp4"
+    _make_clip(clip, lambda t: _tab(CHAD) if t < 4.25 else _tab(STEVE))
+    assert ct.check_name_tab(clip, BOX, TL, duration_s=8.0, known_names=KNOWN, ocr=_template_ocr()) == []
+
+
+@needs_ffmpeg
+def test_rendered_clip_with_a_stacked_tab_fails(tmp_path: Path) -> None:
+    clip = tmp_path / "bad.mp4"
+    _make_clip(clip, lambda t: _tab(CHAD, STEVE) if t < 4.25 else _tab(STEVE))
+    assert ct.check_name_tab(clip, BOX, TL, duration_s=8.0, known_names=KNOWN, ocr=_template_ocr())
+
+
+@needs_ffmpeg
+def test_rendered_clip_with_the_wrong_name_fails(tmp_path: Path) -> None:
+    clip = tmp_path / "wrong.mp4"
+    _make_clip(clip, lambda t: _tab(STEVE))
+    assert any("expected Chad Tindel" in p for p in
+               ct.check_name_tab(clip, BOX, TL, duration_s=8.0, known_names=KNOWN, ocr=_template_ocr()))
+
+
+@pytest.mark.skipif(shutil.which("swift") is None,
+                    reason="swift is not installed: the macOS Vision OCR test was NOT run")
+def test_macos_vision_reads_a_rendered_name(tmp_path: Path) -> None:
+    lines = ct.vision_ocr(_tab(CHAD).resize((800, 160)))
+    assert any("tindel" in ln.lower() for ln in lines), lines
+
+
+def test_cli_exits_nonzero_and_names_the_problem(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import json
+    tl = tmp_path / "tl.json"
+    tl.write_text(json.dumps(TL))
+    argv = ["check-clip-tabs", "--clip", "x.mp4", "--box", "0,0,200,40", "--timeline", str(tl), "--duration", "8"]
+    rc = ct.main(argv, ocr=lambda t: [STEVE], frame_at=lambda c, t, b: t)
+    assert rc == 1 and "expected Chad Tindel" in capsys.readouterr().err
+    assert ct.main(argv, ocr=lambda t: [CHAD] if t < 4.3 else [STEVE], frame_at=lambda c, t, b: t) == 0
