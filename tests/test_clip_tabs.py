@@ -468,6 +468,7 @@ def _stale_helper(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: bytes, 
     monkeypatch.setattr(ct, "VISION_CACHE", cache)
 
 
+@pytest.mark.real_process
 @pytest.mark.parametrize("body, mode", [(b"not a binary", 0o644), (b"not a binary", 0o755), (b"#!/bin/sh\nexit 3\n", 0o755)])
 def test_n6_a_cached_vision_helper_that_cannot_run_is_not_chosen_in_auto_mode(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str],
@@ -489,6 +490,7 @@ def test_n6_a_cached_vision_helper_that_cannot_run_is_not_chosen_in_auto_mode(
     assert ct.main([*_auto_args(tpl), "--timeline", str(tl)], frame_at=frames) == 0
 
 
+@pytest.mark.real_process
 def test_n6_a_cached_vision_helper_that_runs_is_chosen(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _stale_helper(monkeypatch, tmp_path, b"#!/bin/sh\nexit 0\n", 0o755)
     assert ct._vision_available() is True

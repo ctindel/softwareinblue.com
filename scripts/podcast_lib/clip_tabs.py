@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -83,23 +84,41 @@ _vision_bin: Optional[Path] = None
 
 def _build_vision_helper(cache: Path, run: Callable[..., Any] = subprocess.run) -> None:
     """Compile the helper in a private (0700) directory and move it into place, so a half-written file is never run."""
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix="vision-build-", dir=cache.parent))   # mkdtemp creates it 0700
+    work: Optional[Path] = None
     try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix="vision-build-", dir=cache.parent))   # mkdtemp creates it 0700
         out = work / cache.name
         run(["swiftc", "-O", str(VISION_SRC), "-o", str(out)], check=True, capture_output=True, timeout=300,
             stdin=subprocess.DEVNULL)
         if not out.is_file():
             raise TabCheckError("swiftc produced no Vision helper")
         os.replace(out, cache)
-    except (FileNotFoundError, subprocess.SubprocessError) as e:
-        raise TabCheckError(f"cannot build the macOS Vision helper (needs swiftc): {e}") from e
+    except (OSError, subprocess.SubprocessError) as e:   # FileNotFoundError (no swiftc) is an OSError
+        raise TabCheckError(f"cannot build the macOS Vision helper (needs swiftc and a writable {cache.parent}): "
+                            f"{e}") from e
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        if work is not None:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def _helper_runs(binary: Path) -> bool:
+    """True if the cached helper really executes (a stale, truncated or wrong-architecture file does not)."""
+    if not binary.is_file():
+        return False
+    with tempfile.TemporaryDirectory() as d:
+        png = Path(d) / "blank.png"
+        Image.new("RGB", (16, 16), "white").save(png)
+        try:
+            proc = subprocess.run([str(binary), str(png)], capture_output=True, timeout=30,
+                                  stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            return False
+    return proc.returncode == 0
 
 
 def _vision_available() -> bool:
-    return sys.platform == "darwin" and (shutil.which("swiftc") is not None or VISION_CACHE.is_file())
+    return sys.platform == "darwin" and (shutil.which("swiftc") is not None or _helper_runs(VISION_CACHE))
 
 
 def vision_ocr(image: Image.Image) -> list[str]:
@@ -114,8 +133,12 @@ def vision_ocr(image: Image.Image) -> list[str]:
     with tempfile.TemporaryDirectory() as d:
         png = Path(d) / "tab.png"
         image.save(png)
-        proc = subprocess.run([str(_vision_bin), str(png)], capture_output=True, text=True, timeout=60,
-                              stdin=subprocess.DEVNULL)
+        try:
+            proc = subprocess.run([str(_vision_bin), str(png)], capture_output=True, text=True, timeout=60,
+                                  stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise TabCheckError(f"the Vision helper {_vision_bin} cannot run (delete it and rebuild with swiftc): "
+                                f"{e}") from e
     if proc.returncode != 0:
         raise TabCheckError(f"Vision OCR failed: {proc.stderr.strip()[-200:]}")
     return [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
@@ -144,30 +167,57 @@ def template_ocr(templates: dict[str, Image.Image], blank: Image.Image) -> Ocr:
     return read
 
 
-def _sample_times(timeline: Sequence[dict[str, Any]], duration_s: float) -> list[float]:
+def last_video_frame_s(clip: Path) -> float:
+    """Presentation time of the last frame of the first video stream (the container can be longer than the video)."""
+    argv = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0",
+            str(clip)]
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, env=subprocess_env(), timeout=120,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise TabCheckError(f"ffprobe could not read the frames of {clip.name}: {e}") from e
+    times = []
+    for ln in proc.stdout.split():
+        try:
+            times.append(float(ln.strip(",")))
+        except ValueError:
+            continue
+    if proc.returncode != 0 or not times:
+        raise TabCheckError(f"ffprobe found no video frames in {clip.name}: {(proc.stderr or '').strip()[-200:]}")
+    return math.floor(max(times) * 1000) / 1000
+
+
+def _sample_times(timeline: Sequence[dict[str, Any]], duration_s: float,
+                  last_frame_s: Optional[float] = None) -> list[float]:
     times = {round(k * STEP_S, 3) for k in range(0, int(duration_s / STEP_S) + 1)}
     for seg in timeline:
         s, e = seg["start"], seg["end"]
         times.update(round(t, 3) for t in (s - PRE_S - 0.05, s, s + 0.05, s + LAG_S + 0.05, (s + e) / 2, e - 0.1))
-    return sorted(t for t in times if 0 <= t < duration_s)
+    if last_frame_s is not None:   # nothing to look at after the last video frame
+        times = {min(t, last_frame_s) for t in times if t < duration_s}
+    return sorted(t for t in times if 0 <= t < duration_s or t == last_frame_s)
 
 
 def check_name_tab(clip: Path, box: Box, timeline: Sequence[dict[str, Any]], *, duration_s: float,
-                   ocr: Ocr, frame_at: Optional[FrameAt] = None, known_names: Sequence[str] = ()) -> list[str]:
+                   ocr: Ocr, frame_at: Optional[FrameAt] = None, known_names: Sequence[str] = (),
+                   last_frame_s: Optional[float] = None) -> list[str]:
     """Problems found in the clip's name tab (empty list: the tab is right). Raises TabCheckError if it cannot look.
 
     known_names are the tab names of everyone who could appear (all hosts and the guest), so a second name from
-    someone who does not speak in this clip is still recognised as a name.
+    someone who does not speak in this clip is still recognised as a name. last_frame_s is the time of the last
+    video frame (probed from the clip when the real frame reader is used): sample times are clamped to it.
     """
     if not timeline:
         raise TabCheckError("the speaker timeline is empty; cannot say which name the tab should show")
+    if last_frame_s is None and frame_at is None:
+        last_frame_s = last_video_frame_s(clip)
     frame_at = frame_at or ffmpeg_frame
     segs = sorted(timeline, key=lambda s: s["start"])
     names = sorted({*known_names, *(_tab_of(s) for s in segs)})
     known = [_norm(n) for n in names]
     own = [False] * len(segs)
     problems: list[str] = []
-    for t in _sample_times(segs, duration_s):
+    for t in _sample_times(segs, duration_s, last_frame_s):
         lines = [ln for ln in ocr(frame_at(clip, t, box)) if _norm(ln)]
         overprint = len(lines) > 1 or any(sum(k in _norm(ln) for k in known) > 1 for ln in lines)
         if overprint:
@@ -231,6 +281,8 @@ def _load_timeline(path: Path) -> list[dict[str, Any]]:
                 bad = f"lacks {', '.join(missing)}"
             elif not nums or not isinstance(seg["speaker"], str) or not seg["speaker"].strip():
                 bad = "needs numeric start and end and a speaker name"
+            elif "tab" in seg and (not isinstance(seg["tab"], str) or not seg["tab"].strip()):
+                bad = "has a tab that is not a non-empty text"
             elif seg["end"] <= seg["start"]:
                 bad = "has an end that is not after its start"
         if bad:
@@ -289,6 +341,10 @@ def main(argv: Optional[Sequence[str]] = None, *, ocr: Optional[Ocr] = None, fra
         known = list(speaker_map.tab_names(meta).values()) if meta else []
         if args.timeline:
             timeline = _load_timeline(args.timeline)
+            if meta:   # the metadata's tab names (overrides) apply unless the segment sets its own
+                tabs = speaker_map.tab_names(meta)
+                timeline = [{**seg, "tab": tabs[seg["speaker"]]} if "tab" not in seg and seg["speaker"] in tabs
+                            else seg for seg in timeline]
         else:
             if meta is None:
                 raise TabCheckError("--audio needs --meta to expand first names to full names")
