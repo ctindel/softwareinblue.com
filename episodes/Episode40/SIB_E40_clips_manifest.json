@@ -32,10 +32,10 @@
       },
       "files": {
         "V": {
-          "name": "SIB_E40_clip1V.mp4",
-          "bytes": 697240110,
-          "sha256": "0c201ea0d3f3c2b6ac91bd7689db2171d4aeb91c1b5e8fe21db37b6ed685a8c5",
-          "duration_s": 390.912,
+          "name": "E40_clip1V.mp4",
+          "bytes": 695135862,
+          "sha256": "2d10f396775acbe15fd1d014e3bef96ac99f67376d204969bf2ace3464602482",
+          "duration_s": 390.868,
           "width": 1080,
           "height": 1920
         },

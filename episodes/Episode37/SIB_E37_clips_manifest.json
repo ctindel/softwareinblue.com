@@ -303,10 +303,10 @@
       },
       "files": {
         "V": {
-          "name": "SIB_E37_clip6V.mp4",
-          "bytes": 551439086,
-          "sha256": "a96eb362e774e6ec5610bd341c24c09142d3a190f96f726ad9528eb00ced28a8",
-          "duration_s": 311.701,
+          "name": "E37_clip6V.mp4",
+          "bytes": 536992805,
+          "sha256": "2f730c59a77ec24fc79d5a5ed7924227c89cce93f9f0680d0f7c9880baa5ecd8",
+          "duration_s": 311.658,
           "width": 1080,
           "height": 1920
         },

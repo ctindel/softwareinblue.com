@@ -91,9 +91,9 @@
       },
       "files": {
         "V": {
-          "name": "SIB_E45_clip2V.mov",
-          "bytes": 534056399,
-          "sha256": "3883b6401102703309afd39616819b95436549329f7af3bc0b9a11b01e1c9f2c",
+          "name": "SIB_E45_clip2V.mp4",
+          "bytes": 521113400,
+          "sha256": "e00f3a3372de0c626e0e67a46c3f89a40a15f66cea5cacacf44aa3ca479f06cc",
           "duration_s": 302.016,
           "width": 1080,
           "height": 1920
