@@ -791,9 +791,9 @@
       },
       "files": {
         "V": {
-          "name": "SIB_E42_clip14V.mov",
-          "bytes": 244061577,
-          "sha256": "6a70ae92e8770bb2da791ed4271a85af0ca72d9745fe8f9a7622a17e6281848f",
+          "name": "SIB_E42_clip14V.mp4",
+          "bytes": 88211255,
+          "sha256": "f23fdb8ce47a9e7e5db936c7e1402f65ae1fb719e43b343ef1425da440395464",
           "duration_s": 141.984,
           "width": 1080,
           "height": 1920
@@ -807,17 +807,17 @@
           "height": 1080
         },
         "V_90s": {
-          "name": "SIB_E42_clip14V_90s.mp4",
-          "bytes": 73979119,
-          "sha256": "02daf4eee21124d322ca83ff796d5ea90e7d5d87bbea83fa2ac84e2262eab0c7",
-          "duration_s": 81.367,
+          "name": "E42_clip14V_90s.mp4",
+          "bytes": 72978943,
+          "sha256": "3462665d3c04dd963be8528888eba99900ce6b7fa3f3ae714f15797de8b68ccf",
+          "duration_s": 81.4,
           "width": 1080,
           "height": 1920
         },
         "V_140s": {
-          "name": "SIB_E42_clip14V_140s.mp4",
-          "bytes": 118740583,
-          "sha256": "f278cadba9b484e67d79ea2f71029718640c7d475d01dcb2e670005ca9ec7b15",
+          "name": "E42_clip14V_140s.mp4",
+          "bytes": 116818186,
+          "sha256": "9b36274ecd09666ecb5a9e43954c77722a524434f09708cd1e05e79f993a9e05",
           "duration_s": 130.4,
           "width": 1080,
           "height": 1920
@@ -917,9 +917,9 @@
           "height": 1920
         },
         "H": {
-          "name": "SIB_E42_clip16H.mov",
-          "bytes": 142652941,
-          "sha256": "e83c000c0f0f6e7507b4e8631085a7c3bdb3be4010892060832f90d23efffddb",
+          "name": "SIB_E42_clip16H.mp4",
+          "bytes": 138432343,
+          "sha256": "ecf3fa81a36517dde81be7a5c3283f38e37bf1838c9fcb658825d80d62729458",
           "duration_s": 97.368,
           "width": 1920,
           "height": 1080
