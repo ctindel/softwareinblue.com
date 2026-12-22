@@ -23,6 +23,10 @@ META = {"episode": {"hosts": ["Chad Tindel", "Steve Mayzak"],
                     "guest": {"full_name": "Dr. Roberta Lenger Kang"}}}
 
 
+META_HOSTS = {"episode": {"hosts": ["Chad Tindel", "Steve Mayzak"]}}
+META_CHAD = {"episode": {"hosts": ["Chad Tindel"]}}
+
+
 def _levels(spec: dict[str, list[tuple[float, float, float]]], total: float) -> dict[str, list[float]]:
     """spec: person -> [(start, end, dB)]; everything else is QUIET."""
     n = round(total / HOP)
@@ -96,18 +100,18 @@ def test_speech_nobody_can_be_attributed_to_is_an_error() -> None:
     # Both mics hot and equal for 3 s: we do not know who is talking, and the tab must not be left to chance.
     lv = _levels({"chad": [(0, 3, -20)], "steve": [(0, 3, -20)]}, 3)
     with pytest.raises(sm.SpeakerError, match="who is speaking"):
-        sm.speaker_timeline_from_levels(lv, HOP, META)
+        sm.speaker_timeline_from_levels(lv, HOP, META_HOSTS)
 
 
 def test_short_crosstalk_is_tolerated_but_long_crosstalk_is_not() -> None:
     lv = _levels({"chad": [(0, 2, -20), (2, 3, -20), (3, 6, -20)], "steve": [(2, 3, -21)]}, 6)
-    tl = sm.speaker_timeline_from_levels(lv, HOP, META)
+    tl = sm.speaker_timeline_from_levels(lv, HOP, META_HOSTS)
     assert {s["speaker"] for s in tl} == {"Chad Tindel"}
 
 
 def test_timeline_carries_full_names() -> None:
     lv = _levels({"chad": [(0, 4, -20)], "steve": [(4, 8, -20)]}, 8)
-    tl = sm.speaker_timeline_from_levels(lv, HOP, META)
+    tl = sm.speaker_timeline_from_levels(lv, HOP, META_HOSTS)
     assert [s["speaker"] for s in tl] == ["Chad Tindel", "Steve Mayzak"]
 
 
@@ -146,4 +150,52 @@ def test_timeline_from_real_per_person_audio_files(tmp_path: Path) -> None:
 def test_unreadable_audio_is_an_error(tmp_path: Path) -> None:
     (tmp_path / "bad.wav").write_bytes(b"not audio")
     with pytest.raises(sm.SpeakerError, match="bad.wav"):
-        sm.speaker_timeline({"chad": tmp_path / "bad.wav"}, META, hop_s=HOP)
+        sm.speaker_timeline({"chad": tmp_path / "bad.wav"}, META_CHAD, hop_s=HOP)
+
+
+# ---- review round 1 (S2, S5, S6) ----------------------------------------------------------------------------
+
+def test_s2_a_person_named_in_the_metadata_without_a_track_is_an_error() -> None:
+    # Why: the missing guest's voice bleeds into the other mics and would be credited to a host, so the tab would
+    # show the wrong name with full confidence.
+    lv = _levels({"chad": [(0, 4, -20)], "steve": [(4, 8, -20)]}, 8)
+    with pytest.raises(sm.SpeakerError, match="Roberta"):
+        sm.speaker_timeline_from_levels(lv, HOP, META)
+
+
+def test_s2_missing_track_fails_before_any_audio_is_decoded() -> None:
+    def boom(*a, **k):
+        raise AssertionError("audio must not be decoded when a track is missing")
+    with pytest.raises(sm.SpeakerError, match="Roberta"):
+        sm.speaker_timeline({"chad": Path("c.wav"), "steve": Path("s.wav")}, META, run=boom)
+
+
+def test_s5_two_people_with_the_same_first_name_are_ambiguous() -> None:
+    meta = {"episode": {"hosts": ["Chad Tindel", "Chad Smith"]}}
+    with pytest.raises(sm.SpeakerError, match="ambiguous"):
+        sm.resolve_full_names(["chad"], meta)
+
+
+def test_s6_surname_particles_and_suffixes_are_kept() -> None:
+    assert sm.tab_name("Maria de la Cruz") == "Maria de la Cruz"
+    assert sm.tab_name("Chad Tindel Jr.") == "Chad Tindel Jr."
+    assert sm.tab_name("Prof. Maria Elena de la Cruz Jr.") == "Maria de la Cruz Jr."
+    assert sm.tab_name("Mrs. Jane Q. Doe") == "Jane Doe"
+    assert sm.tab_name("Ms. Ann Lee") == "Ann Lee"
+
+
+def test_s6_explicit_tab_name_in_the_metadata_overrides_the_rule() -> None:
+    meta = {"episode": {"hosts": ["Chad Tindel", "Steve Mayzak"],
+                        "guest": {"full_name": "Dr. Roberta Lenger Kang", "tab_name": "Bert Kang"},
+                        "tab_names": {"Steve Mayzak": "Steve M. Mayzak"}}}
+    assert sm.tab_names(meta) == {"Chad Tindel": "Chad Tindel", "Steve Mayzak": "Steve M. Mayzak",
+                                  "Dr. Roberta Lenger Kang": "Bert Kang"}
+    lv = _levels({"chad": [(0, 3, -20)], "steve": [(3, 6, -20)], "roberta": [(6, 9, -20)]}, 9)
+    tl = sm.speaker_timeline_from_levels(lv, HOP, meta)
+    assert [s["tab"] for s in tl] == ["Chad Tindel", "Steve M. Mayzak", "Bert Kang"]
+
+
+def test_s6_a_one_word_override_is_refused_because_the_tab_needs_first_and_last() -> None:
+    meta = {"episode": {"hosts": [], "guest": {"full_name": "Roberta Kang", "tab_name": "Roberta"}}}
+    with pytest.raises(sm.SpeakerError, match="first and last"):
+        sm.tab_names(meta)
