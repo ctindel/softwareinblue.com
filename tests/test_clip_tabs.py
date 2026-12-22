@@ -67,8 +67,10 @@ def test_a_name_may_stay_up_while_nobody_is_speaking() -> None:
     assert _check(lambda t: [CHAD] if t < 5.4 else [STEVE], tl) == []
 
 
-def test_ocr_noise_in_one_letter_still_matches_the_name() -> None:
-    assert _check(lambda t: ["Chad Tindei"] if t < 4.3 else ["Steve Mayzak"]) == []
+def test_s4_ocr_noise_in_one_letter_is_not_the_name() -> None:
+    # Why: a fuzzy match let "Roberta Kana" stand in for "Roberta Kang"; a wrong tab must fail, so only case,
+    # whitespace and punctuation may differ.
+    assert _check(lambda t: ["Chad Tindei"] if t < 4.3 else [STEVE])
 
 
 def test_samples_include_every_half_second_and_each_speaker_change() -> None:
@@ -76,6 +78,15 @@ def test_samples_include_every_half_second_and_each_speaker_change() -> None:
     ct.check_name_tab(Path("c.mp4"), BOX, TL, duration_s=8.0, known_names=KNOWN,
                       frame_at=lambda c, t, b: seen.append(t) or t, ocr=lambda t: [CHAD] if t < 4.3 else [STEVE])
     assert {0.5, 1.0, 7.5} <= set(seen) and 4.0 in seen and any(4.0 < t <= 5.1 for t in seen)
+
+
+def test_s3_samples_every_quarter_second_and_inside_each_segment() -> None:
+    seen: list[float] = []
+    tl = [{"start": 0.0, "end": 4.1, "speaker": CHAD}, {"start": 4.1, "end": 8.0, "speaker": STEVE}]
+    ct.check_name_tab(Path("c.mp4"), BOX, tl, duration_s=8.0, known_names=KNOWN,
+                      frame_at=lambda c, t, b: seen.append(t) or t, ocr=lambda t: [CHAD] if t < 4.4 else [STEVE])
+    assert {0.25, 0.75, 7.75} <= set(seen)
+    assert {4.1, 4.15, 6.05, 7.95} <= {round(t, 2) for t in seen}   # start, start+0.05, middle, end-0.05
 
 
 def test_an_empty_timeline_is_refused_rather_than_passed() -> None:
@@ -169,3 +180,101 @@ def test_cli_exits_nonzero_and_names_the_problem(tmp_path: Path, capsys: pytest.
     rc = ct.main(argv, ocr=lambda t: [STEVE], frame_at=lambda c, t, b: t)
     assert rc == 1 and "expected Chad Tindel" in capsys.readouterr().err
     assert ct.main(argv, ocr=lambda t: [CHAD] if t < 4.3 else [STEVE], frame_at=lambda c, t, b: t) == 0
+
+
+# ---- review round 1 (S1, S3, S4) ----------------------------------------------------------------------------
+
+THIRD = "Roberta Kang"
+KNOWN3 = (CHAD, STEVE, THIRD)
+
+
+def _check3(shown, timeline=TL, duration=8.0, known=KNOWN3):
+    return ct.check_name_tab(Path("clip.mp4"), BOX, timeline, duration_s=duration, known_names=known,
+                             frame_at=lambda clip, t, box: t, ocr=shown)
+
+
+def _right(t):
+    return [CHAD] if t < 4.3 else [STEVE]
+
+
+def test_s3_a_wrong_name_for_only_0_3_s_fails() -> None:
+    # Why: viewers see a 0.3 s wrong tab; 0.5 s sampling could step over it.
+    assert _check3(lambda t: [STEVE] if 2.1 <= t < 2.4 else _right(t))
+
+
+def test_s3_a_stacked_tab_for_only_0_3_s_fails() -> None:
+    problems = _check3(lambda t: [CHAD, STEVE] if 6.1 <= t < 6.4 else _right(t))
+    assert any("more than one name" in p for p in problems)
+
+
+def test_s3_a_wrong_name_for_0_6_s_in_the_second_segment_fails() -> None:
+    assert _check3(lambda t: [CHAD] if 5.1 <= t < 5.7 else _right(t))
+
+
+def test_s3_a_short_segment_must_show_its_own_name() -> None:
+    # Steve speaks 0.9 s, entirely inside the 1 s lag grace; the tab never leaves Chad. That is still wrong.
+    tl = [{"start": 0.0, "end": 4.0, "speaker": CHAD}, {"start": 4.0, "end": 4.9, "speaker": STEVE},
+          {"start": 4.9, "end": 8.0, "speaker": CHAD}]
+    assert any("never shows" in p for p in _check3(lambda t: [CHAD], tl))
+    assert _check3(lambda t: [STEVE] if 4.1 <= t < 5.0 else [CHAD], tl) == []
+
+
+def test_s3_a_one_second_segment_must_show_its_own_name() -> None:
+    tl = [{"start": 0.0, "end": 3.0, "speaker": CHAD}, {"start": 3.0, "end": 4.0, "speaker": STEVE},
+          {"start": 4.0, "end": 8.0, "speaker": CHAD}]
+    assert _check3(lambda t: [CHAD], tl)
+
+
+def test_s3_a_name_that_is_not_a_known_tab_name_fails_in_a_gap() -> None:
+    tl = [{"start": 0.0, "end": 2.0, "speaker": CHAD}, {"start": 5.0, "end": 8.0, "speaker": STEVE}]
+    problems = _check3(lambda t: ["Pat Garbage"] if 3.0 <= t < 3.5 else (_right(t) if t >= 5 else [CHAD]), tl)
+    assert any("3." in p and "Pat Garbage" in p for p in problems)
+
+
+def test_s3_a_known_name_that_is_neither_neighbour_fails_in_a_gap() -> None:
+    tl = [{"start": 0.0, "end": 2.0, "speaker": CHAD}, {"start": 5.0, "end": 8.0, "speaker": STEVE}]
+    problems = _check3(lambda t: [THIRD] if 3.0 <= t < 3.5 else ([STEVE] if t >= 4.5 else [CHAD]), tl)
+    assert any("Roberta Kang" in p for p in problems)
+
+
+def test_s3_either_neighbour_may_stay_up_in_a_gap() -> None:
+    tl = [{"start": 0.0, "end": 2.0, "speaker": CHAD}, {"start": 5.0, "end": 8.0, "speaker": STEVE}]
+    assert _check3(lambda t: [CHAD] if t < 3.5 else [STEVE], tl) == []
+
+
+def test_s4_a_title_on_the_tab_fails() -> None:
+    tl = [{"start": 0.0, "end": 4.0, "speaker": "Roberta Kang"}, {"start": 4.0, "end": 8.0, "speaker": STEVE}]
+    assert _check3(lambda t: ["Dr. Roberta Kang"] if t < 4.3 else [STEVE], tl)
+
+
+@pytest.mark.parametrize("shown, want", [("Steven Mayzak", STEVE), ("Roberta Kana", THIRD),
+                                         ("Dr. Roberta Kang", THIRD)])
+def test_s4_near_misses_of_the_name_fail(shown: str, want: str) -> None:
+    tl = [{"start": 0.0, "end": 8.0, "speaker": want}]
+    assert _check3(lambda t: [shown], tl)
+
+
+def test_s4_case_whitespace_and_punctuation_may_differ() -> None:
+    tl = [{"start": 0.0, "end": 8.0, "speaker": "Maria de la Cruz Jr."}]
+    assert _check3(lambda t: ["  MARIA  de la  cruz, JR "], tl, known=KNOWN3) == []
+
+
+def test_s3_a_segment_tab_override_is_what_the_tab_must_show() -> None:
+    tl = [{"start": 0.0, "end": 8.0, "speaker": "Dr. Roberta Lenger Kang", "tab": "Bert Kang"}]
+    assert _check3(lambda t: ["Bert Kang"], tl) == []
+    assert _check3(lambda t: ["Roberta Kang"], tl)
+
+
+def test_s1_main_passes_every_host_and_guest_tab_name_as_known(tmp_path: Path,
+                                                               capsys: pytest.CaptureFixture[str]) -> None:
+    # Why: only Chad and Steve speak in this clip, but the guest's name stuck on the same line as Chad's must still be
+    # recognised as a second name; the timeline alone does not know the guest.
+    import json
+    tl = tmp_path / "tl.json"
+    tl.write_text(json.dumps(TL))
+    meta = tmp_path / "meta.yaml"
+    meta.write_text("episode:\n  hosts: [Chad Tindel, Steve Mayzak]\n  guest:\n    full_name: Dr. Roberta Kang\n")
+    argv = ["check-clip-tabs", "--clip", "x.mp4", "--box", "0,0,200,40", "--timeline", str(tl), "--meta", str(meta),
+            "--duration", "8"]
+    rc = ct.main(argv, ocr=lambda t: [f"{CHAD} {THIRD}"] if t < 4.3 else [STEVE], frame_at=lambda c, t, b: t)
+    assert rc == 1 and "more than one name" in capsys.readouterr().err
