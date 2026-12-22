@@ -64,7 +64,8 @@ def test_name_that_lags_a_change_by_under_1s_passes() -> None:
 
 def test_a_name_may_stay_up_while_nobody_is_speaking() -> None:
     tl = [{"start": 0.0, "end": 2.0, "speaker": CHAD}, {"start": 5.0, "end": 8.0, "speaker": STEVE}]
-    assert _check(lambda t: [CHAD] if t < 5.4 else [STEVE], tl) == []
+    # (round 3, M5: the name must be gone by the time the next speaker starts after a gap over 1 s)
+    assert _check(lambda t: [CHAD] if t < 5.0 else [STEVE], tl) == []
 
 
 def test_s4_ocr_noise_in_one_letter_is_not_the_name() -> None:
@@ -465,6 +466,7 @@ def _stale_helper(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: bytes, 
     cache = tmp_path / "vision_ocr"
     cache.write_bytes(body)
     cache.chmod(mode)
+    tmp_path.chmod(0o700)   # a cached helper is only trusted in a private directory
     monkeypatch.setattr(ct, "VISION_CACHE", cache)
 
 

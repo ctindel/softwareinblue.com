@@ -26,8 +26,9 @@ FLOOR_DB = -50.0          # below this a track is silence
 MAX_UNKNOWN_S = 1.5       # speech nobody can be attributed to for longer than this is an error
 SAMPLE_RATE = 16000
 DECODE_TIMEOUT_S = 600
-TITLES = {"dr", "prof", "mr", "mrs", "ms", "mx"}              # dropped from the tab (compared without the dot)
-SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "phd", "ph.d", "md", "esq"}   # kept after the surname
+TITLES = {"dr", "prof", "mr", "mrs", "ms", "mx"}              # dropped from the tab (compared without dots)
+SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}                    # generational: kept after the surname
+CREDENTIALS = {"phd", "md", "esq", "mba", "cpa", "jd", "dds", "dvm", "rn"}   # dropped like titles (first and last name only)
 PARTICLES = {"de", "del", "della", "di", "da", "dos", "das", "do", "du", "la", "le", "van", "von", "der", "den",
              "ter", "bin", "ibn", "al", "el", "st"}            # kept: part of the surname (Maria de la Cruz)
 
@@ -37,7 +38,7 @@ class SpeakerError(Exception):
 
 
 def _bare(word: str) -> str:
-    return word.lower().strip(",").rstrip(".")
+    return word.lower().strip(",").replace(".", "")
 
 
 def norm_name(text: str) -> str:
@@ -49,14 +50,15 @@ def norm_name(text: str) -> str:
 
 
 def tab_name(full_name: str, override: Optional[str] = None) -> str:
-    """What the tab shows: first and last name. Drops titles, keeps surname particles and suffixes.
+    """What the tab shows: first and last name. Drops titles, credentials and middle initials, keeps particles and suffixes.
 
-    Rule for middle names (owner: the tab shows first and last name): after removing titles (Dr., Prof., ...) and
-    suffixes (Jr., III, PhD, MD, Esq., ...), a surname may carry particles ("de la Cruz"). Exactly one more token
-    between the first name and the surname is a middle name and is dropped, but only if the first name is not itself a
-    particle: "Dr. Roberta Lenger Kang" is "Roberta Kang". Anything else (two or more such tokens, e.g. "Mary Jane
-    Watson Parker", or a first-name particle such as "La Toya Jackson") cannot be shortened without guessing, so it
-    raises SpeakerError and needs an explicit `tab_name` in the metadata.
+    Owner rule: the tab shows first and last name. Dropped: titles (Dr., Prof., ...), credentials (PhD, M.D., MBA, CPA,
+    Esq., ... compared without dots) and single-letter middle initials. Kept after the surname: Jr., Sr., II, III, IV.
+    A surname may carry particles ("Maria de la Cruz", kept). Any other token between the first name and the surname
+    (a middle name: "Roberta Lenger Kang", "Jo Ann Smith"), a first name that is itself a particle ("La Toya Jackson"),
+    or a last token that is not a plausible surname (a digit, a dot inside it, or two or more capitals only, e.g. "XYZ")
+    cannot be shortened without guessing, so it raises SpeakerError and needs an explicit `tab_name` in the metadata.
+    That per-person override is the explicit list of middle names: tooling never decides which token to drop.
 
     `override` is an explicit tab name from the metadata; it must still have a first and a last name.
     """
@@ -70,15 +72,23 @@ def tab_name(full_name: str, override: Optional[str] = None) -> str:
     words = [w.strip(",") for w in full_name.split()]
     words = [w for w in words if w and _bare(w) not in TITLES]
     suffix: list[str] = []
-    while len(words) > 2 and _bare(words[-1]) in SUFFIXES:
-        suffix.insert(0, words.pop())
+    while len(words) > 2 and _bare(words[-1]) in SUFFIXES | CREDENTIALS:
+        word = words.pop()
+        if _bare(word) in SUFFIXES:
+            suffix.insert(0, word)
     if len(words) < 2:
         raise SpeakerError(f"{full_name!r} has no first and last name; the tab needs both")
+    last = words[-1]
+    core = last.rstrip(".")
+    letters = [c for c in core if c.isalpha()]
+    if any(c.isdigit() for c in last) or "." in core or (len(letters) >= 2 and core.isupper()):
+        raise SpeakerError(f"{last!r} in {full_name!r} does not look like a surname; set tab_name for this person in "
+                           f"the episode metadata, tooling does not guess")
     start = len(words) - 1
     while start > 1 and _bare(words[start - 1]) in PARTICLES:
         start -= 1
-    middle = words[1:start]
-    if len(middle) > 1 or (middle and _bare(words[0]) in PARTICLES):
+    middle = [w for w in words[1:start] if len(_bare(w)) > 1]   # a single letter is an initial: dropped
+    if middle or (start > 1 and _bare(words[0]) in PARTICLES):
         raise SpeakerError(f"cannot tell which part of {full_name!r} the tab should show (first and last name); "
                            f"set tab_name for this person in the episode metadata, tooling does not guess")
     return " ".join([words[0], *words[start:], *suffix])

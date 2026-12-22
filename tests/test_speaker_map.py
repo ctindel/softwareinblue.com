@@ -20,7 +20,7 @@ from scripts.podcast_lib import speaker_map as sm
 HOP = 0.1
 QUIET = -80.0
 META = {"episode": {"hosts": ["Chad Tindel", "Steve Mayzak"],
-                    "guest": {"full_name": "Dr. Roberta Lenger Kang"}}}
+                    "guest": {"full_name": "Dr. Roberta Lenger Kang", "tab_name": "Roberta Kang"}}}
 
 
 META_HOSTS = {"episode": {"hosts": ["Chad Tindel", "Steve Mayzak"]}}
@@ -93,7 +93,8 @@ def test_a_one_word_full_name_is_refused_because_the_tab_needs_first_and_last() 
 
 def test_tab_name_is_first_and_last_without_title_or_middle_names() -> None:
     assert sm.tab_name("Chad Tindel") == "Chad Tindel"
-    assert sm.tab_name("Dr. Roberta Lenger Kang") == "Roberta Kang"
+    assert sm.tab_name("Dr. Roberta Kang") == "Roberta Kang"
+    assert sm.tab_name("Dr. Roberta Lenger Kang", "Roberta Kang") == "Roberta Kang"
 
 
 def test_speech_nobody_can_be_attributed_to_is_an_error() -> None:
@@ -179,7 +180,7 @@ def test_s5_two_people_with_the_same_first_name_are_ambiguous() -> None:
 def test_s6_surname_particles_and_suffixes_are_kept() -> None:
     assert sm.tab_name("Maria de la Cruz") == "Maria de la Cruz"
     assert sm.tab_name("Chad Tindel Jr.") == "Chad Tindel Jr."
-    assert sm.tab_name("Prof. Maria Elena de la Cruz Jr.") == "Maria de la Cruz Jr."
+    assert sm.tab_name("Prof. Maria E. de la Cruz Jr.") == "Maria de la Cruz Jr."
     assert sm.tab_name("Mrs. Jane Q. Doe") == "Jane Doe"
     assert sm.tab_name("Ms. Ann Lee") == "Ann Lee"
 
@@ -203,15 +204,6 @@ def test_s6_a_one_word_override_is_refused_because_the_tab_needs_first_and_last(
 
 # ---- review round 2 (N4, N6) -----------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("full, tab", [
-    ("Roberta Kang, PhD", "Roberta Kang PhD"), ("Dr. Roberta Kang MD", "Roberta Kang MD"),
-    ("Pat Doe Esq.", "Pat Doe Esq."), ("Chad Tindel III", "Chad Tindel III"), ("Chad Tindel IV", "Chad Tindel IV"),
-    ("Chad Tindel II", "Chad Tindel II"),
-])
-def test_n4_credentials_and_generational_suffixes_stay_after_the_surname(full: str, tab: str) -> None:
-    assert sm.tab_name(full) == tab
-
-
 def test_n4_a_compound_given_name_without_an_override_is_refused() -> None:
     # Why: "La Toya Jackson" would become "La Jackson", a wrong name on air; tooling must not guess.
     with pytest.raises(sm.SpeakerError, match="tab_name"):
@@ -227,11 +219,10 @@ def test_n4_four_real_name_tokens_are_refused_without_an_override() -> None:
     assert sm.tab_name("Mary Jane Watson Parker", "Mary Parker") == "Mary Parker"
 
 
-def test_n4_a_single_middle_name_is_dropped_only_in_first_middle_last() -> None:
-    # The documented middle-name rule: title? + first + middle + last (+ particles, suffixes) shows first and last.
-    assert sm.tab_name("Dr. Roberta Lenger Kang") == "Roberta Kang"
-    assert sm.tab_name("Roberta Lenger Kang Jr.") == "Roberta Kang Jr."
-    assert sm.tab_name("Maria Elena de la Cruz") == "Maria de la Cruz"
+def test_n4_a_single_middle_name_is_no_longer_dropped_without_an_override() -> None:
+    # Superseded by round 3 (M3): "Roberta Lenger Kang" and "Jo Ann Smith" look the same to code, so neither is guessed.
+    with pytest.raises(sm.SpeakerError, match="tab_name"):
+        sm.tab_name("Maria Elena de la Cruz")
 
 
 def test_n4_a_particle_as_the_middle_token_is_never_dropped() -> None:

@@ -3,9 +3,13 @@
 Why: nothing upstream guarantees the tab. E42 clip 14 V had three tabs stacked for the whole clip, other clips
 showed the wrong speaker for a few seconds, and some had a first name only or no tab. Owner rule: exactly one tab,
 the active speaker's FIRST AND LAST name, switching no earlier than PRE_S before and no later than LAG_S after the
-speaker changes (the previous speaker's tab may linger for LAG_S, the next speaker's may appear PRE_S early). A segment
-of MIN_OWN_S or more must show its own name at some sample in [start - PRE_S, end + LAG_S]. In a gap the name of anyone
-speaking within LAG_S either side may stay up. Any other name, an unknown name or two names fails.
+speaker changes (the previous speaker's tab may linger for LAG_S, the next speaker's may appear PRE_S early). The
+previous speaker's name only counts as lingering if that speaker stopped no more than LAG_S before the segment began; a
+blank tab is fine for the first LAG_S of any segment (including the first one of the clip). A segment of MIN_OWN_S or
+more must show its own name at some sample in [start, end + OWN_AFTER_S): the pre-roll does not count (the name shown
+only before the turn, with another name for the whole turn, is a wrong tab), nor does a name long after the turn. In a
+gap the name of anyone speaking within LAG_S either side may stay up. Any other name, an unknown name or two names
+fails. A known name inside another known name ("Ann Lee" in "Jo Ann Lee") is not an overprint.
 
 check_name_tab samples the tab region every STEP_S and at the start, middle and end of each speaker segment, reads it with an OCR backend (macOS
 Vision, or comparison against clean tab images) and returns a list of problems; empty means the tab is right.
@@ -21,6 +25,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -39,6 +44,7 @@ STEP_S = 0.25
 LAG_S = 1.0                 # the tab may follow a speaker change up to this late
 PRE_S = 0.5                 # the tab may show the next speaker up to this early
 EPS = 1e-9
+OWN_AFTER_S = 0.5           # the own name may still first show this long after the segment ended
 MIN_OWN_S = 0.8             # a segment this long must show its own name at least once
 PIXEL_DELTA = 60            # grey-level difference that counts as a changed pixel
 CLEAN_FRACTION = 0.01       # at most this share of changed pixels still counts as the same tab image
@@ -59,6 +65,20 @@ _norm = speaker_map.norm_name   # case, accents, spaces, apostrophes, hyphens an
 def _matches(line: str, name: str) -> bool:
     """Exact after case, whitespace and punctuation only: a title, an extra or a missing token, or a misread letter is a wrong tab."""
     return _norm(line) == _norm(name)
+
+
+def _is_overprint(lines: Sequence[str], known: Sequence[str]) -> bool:
+    """More than one line, or one line that is not a known name and holds two different known names.
+
+    A known name nested inside another one ("annlee" in "joannlee") only counts as a second name when it also appears
+    outside the longer one, so equality is checked first and nested names are dropped before counting.
+    """
+    if len(lines) > 1:
+        return True
+    if not lines or any(_norm(lines[0]) == k for k in known):
+        return False
+    found = {k for k in known if k and k in _norm(lines[0])}
+    return len({k for k in found if not any(k != o and k in o for o in found)}) > 1
 
 
 def _tab_of(seg: dict[str, Any]) -> str:
@@ -86,13 +106,15 @@ def _build_vision_helper(cache: Path, run: Callable[..., Any] = subprocess.run) 
     """Compile the helper in a private (0700) directory and move it into place, so a half-written file is never run."""
     work: Optional[Path] = None
     try:
-        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(cache.parent, 0o700)   # the helper is run later: nobody else may be able to replace it
         work = Path(tempfile.mkdtemp(prefix="vision-build-", dir=cache.parent))   # mkdtemp creates it 0700
         out = work / cache.name
         run(["swiftc", "-O", str(VISION_SRC), "-o", str(out)], check=True, capture_output=True, timeout=300,
             stdin=subprocess.DEVNULL)
         if not out.is_file():
             raise TabCheckError("swiftc produced no Vision helper")
+        os.chmod(out, 0o700)
         os.replace(out, cache)
     except (OSError, subprocess.SubprocessError) as e:   # FileNotFoundError (no swiftc) is an OSError
         raise TabCheckError(f"cannot build the macOS Vision helper (needs swiftc and a writable {cache.parent}): "
@@ -102,9 +124,21 @@ def _build_vision_helper(cache: Path, run: Callable[..., Any] = subprocess.run) 
             shutil.rmtree(work, ignore_errors=True)
 
 
+def _helper_trusted(binary: Path) -> bool:
+    """True if the cached helper is a regular file owned by this user, not group/world writable, in a directory owned
+    by this user that nobody else can enter or write (0700). Anything else is never executed, only rebuilt."""
+    try:
+        f, d = binary.lstat(), binary.parent.lstat()
+    except OSError:
+        return False
+    uid = os.getuid()
+    return (stat.S_ISREG(f.st_mode) and f.st_uid == uid and not f.st_mode & 0o022
+            and stat.S_ISDIR(d.st_mode) and d.st_uid == uid and not d.st_mode & 0o077)
+
+
 def _helper_runs(binary: Path) -> bool:
-    """True if the cached helper really executes (a stale, truncated or wrong-architecture file does not)."""
-    if not binary.is_file():
+    """True if the cached helper is trusted and really executes (a stale, truncated or wrong-architecture file does not)."""
+    if not _helper_trusted(binary):
         return False
     with tempfile.TemporaryDirectory() as d:
         png = Path(d) / "blank.png"
@@ -124,9 +158,12 @@ def _vision_available() -> bool:
 def vision_ocr(image: Image.Image) -> list[str]:
     """Text lines macOS Vision reads in `image` (needs swiftc; compiled once per machine into ~/.cache)."""
     global _vision_bin
-    if _vision_bin is None or not _vision_bin.is_file():
-        if not VISION_CACHE.is_file() or VISION_CACHE.stat().st_mtime < VISION_SRC.stat().st_mtime:
-            _build_vision_helper(VISION_CACHE)
+    if _vision_bin is None or _vision_bin != VISION_CACHE or not _helper_trusted(_vision_bin):
+        if not _helper_trusted(VISION_CACHE) or VISION_CACHE.stat().st_mtime < VISION_SRC.stat().st_mtime:
+            _build_vision_helper(VISION_CACHE)   # an untrusted file is replaced, never run
+            if not _helper_trusted(VISION_CACHE):
+                raise TabCheckError(f"the Vision helper {VISION_CACHE} is not owned by you, is writable by others or is "
+                                    f"in a shared directory after the rebuild; fix the permissions of {VISION_CACHE.parent}")
         _vision_bin = VISION_CACHE
     if image.height < 160:   # Vision reads small text badly
         image = image.resize((round(image.width * 160 / image.height), 160), Image.LANCZOS)
@@ -219,14 +256,13 @@ def check_name_tab(clip: Path, box: Box, timeline: Sequence[dict[str, Any]], *, 
     problems: list[str] = []
     for t in _sample_times(segs, duration_s, last_frame_s):
         lines = [ln for ln in ocr(frame_at(clip, t, box)) if _norm(ln)]
-        overprint = len(lines) > 1 or any(sum(k in _norm(ln) for k in known) > 1 for ln in lines)
-        if overprint:
+        if _is_overprint(lines, known):
             problems.append(f"{t:.2f} s: more than one name visible ({' | '.join(lines)})")
             continue
         shown = lines[0] if lines else None
-        if shown is not None:   # a name counts as a segment's own name inside [start - PRE_S, end + LAG_S]
+        if shown is not None:   # a name counts as a segment's own name inside [start, end + OWN_AFTER_S)
             for k, seg in enumerate(segs):
-                if seg["start"] - PRE_S - EPS <= t <= seg["end"] + LAG_S + EPS and _matches(shown, _tab_of(seg)):
+                if seg["start"] - EPS <= t < seg["end"] + OWN_AFTER_S - EPS and _matches(shown, _tab_of(seg)):
                     own[k] = True
         idx = next((i for i, s in enumerate(segs) if s["start"] <= t < s["end"]), None)
         if idx is None:   # nobody clearly speaking: nothing, or the name of someone active within LAG_S, may stay up
@@ -245,12 +281,14 @@ def check_name_tab(clip: Path, box: Box, timeline: Sequence[dict[str, Any]], *, 
         want = _tab_of(segs[idx])
         if shown is not None and _matches(shown, want):
             continue
-        prev = _tab_of(segs[idx - 1]) if idx > 0 else None
+        prev = (_tab_of(segs[idx - 1])   # lingers only if that speaker stopped no more than LAG_S before this turn
+                if idx > 0 and segs[idx]["start"] - segs[idx - 1]["end"] <= LAG_S + EPS else None)
         nxt = _tab_of(segs[idx + 1]) if idx + 1 < len(segs) else None
-        if shown is None or (prev and t - segs[idx]["start"] <= LAG_S + EPS and _matches(shown, prev)):
-            if shown is None and not (prev and t - segs[idx]["start"] <= LAG_S + EPS):
+        lag_ok = t - segs[idx]["start"] <= LAG_S + EPS   # the tab may take up to LAG_S to follow a change
+        if shown is None or (prev and lag_ok and _matches(shown, prev)):
+            if shown is None and not lag_ok:
                 problems.append(f"{t:.2f} s: no name on the tab while {want} speaks")
-            continue   # the tab may take up to LAG_S to follow a change
+            continue
         if nxt and segs[idx + 1]["start"] - t <= PRE_S + EPS and _matches(shown, nxt):
             continue   # the tab may show the next speaker up to PRE_S before the change
         lag = prev is not None and _matches(shown, prev)
@@ -260,7 +298,7 @@ def check_name_tab(clip: Path, box: Box, timeline: Sequence[dict[str, Any]], *, 
     for seg, shown_own in zip(segs, own):
         if seg["end"] - seg["start"] >= MIN_OWN_S and not shown_own:
             problems.append(f"{seg['start']:.2f}-{seg['end']:.2f} s: {_tab_of(seg)} speaks but the tab never shows "
-                            f"that name between {PRE_S:g} s before the segment and {LAG_S:g} s after it")
+                            f"that name between its start and {OWN_AFTER_S:g} s after it ends")
     return problems
 
 
