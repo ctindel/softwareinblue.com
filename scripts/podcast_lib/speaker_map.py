@@ -25,42 +25,93 @@ FLOOR_DB = -50.0          # below this a track is silence
 MAX_UNKNOWN_S = 1.5       # speech nobody can be attributed to for longer than this is an error
 SAMPLE_RATE = 16000
 DECODE_TIMEOUT_S = 600
-HONORIFICS = {"dr", "dr.", "prof", "prof.", "mr", "mr.", "mrs", "mrs.", "ms", "ms.", "mx", "mx."}
+TITLES = {"dr", "prof", "mr", "mrs", "ms", "mx"}              # dropped from the tab (compared without the dot)
+SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}                     # kept: part of the name
+PARTICLES = {"de", "del", "della", "di", "da", "dos", "das", "do", "du", "la", "le", "van", "von", "der", "den",
+             "ter", "bin", "ibn", "al", "el", "st"}            # kept: part of the surname (Maria de la Cruz)
 
 
 class SpeakerError(Exception):
     """A speaker or a person's full name is unknown, or the audio cannot be read."""
 
 
-def tab_name(full_name: str) -> str:
-    """What the tab shows: first and last name, without a title or middle names."""
-    words = [w for w in full_name.split() if w.lower() not in HONORIFICS]
+def _bare(word: str) -> str:
+    return word.lower().rstrip(".")
+
+
+def tab_name(full_name: str, override: Optional[str] = None) -> str:
+    """What the tab shows: first and last name. Drops titles and middle names, keeps surname particles and suffixes.
+
+    `override` is an explicit tab name from the metadata; it must still have a first and a last name.
+    """
+    if override is not None:
+        words = override.split()
+        if len(words) < 2:
+            raise SpeakerError(f"tab name {override!r} for {full_name!r} has no first and last name; the tab needs both")
+        return " ".join(words)
+    words = [w for w in full_name.split() if _bare(w) not in TITLES]
+    suffix: list[str] = []
+    while len(words) > 2 and _bare(words[-1]) in SUFFIXES:
+        suffix.insert(0, words.pop())
     if len(words) < 2:
         raise SpeakerError(f"{full_name!r} has no first and last name; the tab needs both")
-    return f"{words[0]} {words[-1]}"
+    start = len(words) - 1
+    while start > 1 and _bare(words[start - 1]) in PARTICLES:
+        start -= 1
+    return " ".join([words[0], *words[start:], *suffix])
+
+
+def _people(meta: Mapping[str, Any]) -> list[tuple[str, Optional[str]]]:
+    """(full name, explicit tab name or None) for the hosts, then the guest."""
+    ep = meta.get("episode") or {}
+    overrides = ep.get("tab_names") or {}
+    people = [(str(h), overrides.get(str(h))) for h in (ep.get("hosts") or [])]
+    guest = ep.get("guest") or {}
+    full = (guest.get("full_name") or "").strip()
+    if full:
+        people.append((full, guest.get("tab_name") or overrides.get(full)))
+    return people
+
+
+def _first(full: str) -> str:
+    words = [w for w in full.split() if _bare(w) not in TITLES]
+    return words[0].lower() if words else ""
+
+
+def tab_names(meta: Mapping[str, Any]) -> dict[str, str]:
+    """Full name -> the name its tab must show, for every host and the guest."""
+    return {full: tab_name(full, override) for full, override in _people(meta)}
 
 
 def resolve_full_names(first_names: Sequence[str], meta: Mapping[str, Any]) -> dict[str, str]:
     """Expand file-name first names to full names from the episode metadata (hosts, then the guest)."""
-    ep = meta.get("episode") or {}
-    people = [str(h) for h in (ep.get("hosts") or [])]
-    guest = ((ep.get("guest") or {}).get("full_name") or "").strip()
-    if guest:
-        people.append(guest)
-    by_first: dict[str, str] = {}
-    for full in people:
-        words = [w for w in full.split() if w.lower() not in HONORIFICS]
-        if words:
-            by_first.setdefault(words[0].lower(), full)
+    people = _people(meta)
+    by_first: dict[str, list[tuple[str, Optional[str]]]] = {}
+    for person in people:
+        if _first(person[0]):
+            by_first.setdefault(_first(person[0]), []).append(person)
     out: dict[str, str] = {}
     for first in first_names:
-        full = by_first.get(first.lower())
-        if not full:
+        matches = by_first.get(first.lower())
+        if not matches:
             raise SpeakerError(f"no full name for {first!r}: not a host or the guest in the episode metadata "
                                f"(known: {', '.join(sorted(by_first)) or 'none'}); fix the metadata, do not guess")
-        tab_name(full)   # refuses a one-word name
+        if len(matches) > 1:
+            raise SpeakerError(f"first name {first!r} is ambiguous in the episode metadata "
+                               f"({' and '.join(m[0] for m in matches)}); the file names cannot say who is who")
+        full, override = matches[0]
+        tab_name(full, override)   # refuses a one-word name
         out[first] = full
     return out
+
+
+def require_all_tracks(first_names: Sequence[str], meta: Mapping[str, Any]) -> None:
+    """Every host and guest named in the metadata needs an audio track, else their bleed is credited to someone else."""
+    have = {f.lower() for f in first_names}
+    missing = [full for full, _ in _people(meta) if _first(full) not in have]
+    if missing:
+        raise SpeakerError(f"no audio track for {', '.join(missing)}: one track per host and guest named in the "
+                           f"metadata is required, otherwise their voice is credited to another speaker")
 
 
 def levels_from_audio(path: Path, hop_s: float = HOP_S, *,
@@ -135,6 +186,8 @@ def speaker_timeline_from_levels(levels: Mapping[str, Sequence[float]], hop_s: f
                                  max_unknown_s: float = MAX_UNKNOWN_S) -> list[dict[str, Any]]:
     """The timeline with full names. Raises when a speaker has no full name or speech cannot be attributed."""
     names = resolve_full_names(list(levels), meta)
+    require_all_tracks(list(levels), meta)
+    tabs = tab_names(meta)
     labels, loud = _labels(levels, MARGIN_DB, FLOOR_DB)
     tl = activity_timeline(levels, hop_s)
     attributed = [False] * len(labels)
@@ -148,12 +201,13 @@ def speaker_timeline_from_levels(levels: Mapping[str, Sequence[float]], hop_s: f
             t = (i + 1 - run) * hop_s
             raise SpeakerError(f"cannot tell who is speaking from {t:.1f} s (tracks too close, within {MARGIN_DB:g} dB); "
                                f"resolve it by hand, the tab must not be left to chance")
-    return [{**seg, "speaker": names[seg["speaker"]]} for seg in tl]
+    return [{**seg, "speaker": names[seg["speaker"]], "tab": tabs[names[seg["speaker"]]]} for seg in tl]
 
 
 def speaker_timeline(audio: Mapping[str, Path], meta: Mapping[str, Any], *, hop_s: float = HOP_S,
                      run: Optional[Callable[..., subprocess.CompletedProcess]] = None) -> list[dict[str, Any]]:
     """Per-person audio files keyed by first name (from the file names) -> timeline of full names."""
-    resolve_full_names(list(audio), meta)   # fail on an unknown name before decoding anything
+    resolve_full_names(list(audio), meta)   # fail on an unknown name or a missing track before decoding anything
+    require_all_tracks(list(audio), meta)
     levels = {first: levels_from_audio(p, hop_s, run=run) for first, p in audio.items()}
     return speaker_timeline_from_levels(levels, hop_s, meta)

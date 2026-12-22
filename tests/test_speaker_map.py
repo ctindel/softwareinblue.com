@@ -139,7 +139,7 @@ def test_timeline_from_real_per_person_audio_files(tmp_path: Path) -> None:
     _wav(tmp_path / "SIB_E99_sy_local_chad_audio.wav", [(0, 3, -12)], 6)
     _wav(tmp_path / "SIB_E99_sy_local_steve_audio.wav", [(3, 6, -12)], 6)
     tl = sm.speaker_timeline({"chad": tmp_path / "SIB_E99_sy_local_chad_audio.wav",
-                              "steve": tmp_path / "SIB_E99_sy_local_steve_audio.wav"}, META, hop_s=HOP)
+                              "steve": tmp_path / "SIB_E99_sy_local_steve_audio.wav"}, META_HOSTS, hop_s=HOP)
     assert [s["speaker"] for s in tl] == ["Chad Tindel", "Steve Mayzak"]
     assert abs(tl[0]["end"] - 3.0) < 0.3 and abs(tl[1]["start"] - 3.0) < 0.3
 
