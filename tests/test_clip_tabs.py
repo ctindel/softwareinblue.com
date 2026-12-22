@@ -361,3 +361,68 @@ def test_s9_a_malformed_timeline_file_gets_a_clear_error(tmp_path: Path, capsys:
                   "--duration", "8"], ocr=lambda t: [CHAD], frame_at=lambda c, t, b: t)
     err = capsys.readouterr().err
     assert rc == 1 and "--timeline" in err and message in err and "KeyError" not in err
+
+
+# ---- review round 2 (N1, N2, N3): timing window of the tab around a speaker change ---------------------------------
+
+def _short_steve(switch_at: float):
+    """Chad 0-4, Steve 4-4.85 (0.85 s), Chad 4.85-8. The tab shows Steve from switch_at for 0.6 s, else Chad."""
+    tl = [{"start": 0.0, "end": 4.0, "speaker": CHAD}, {"start": 4.0, "end": 4.85, "speaker": STEVE},
+          {"start": 4.85, "end": 8.0, "speaker": CHAD}]
+    return tl, (lambda t: [STEVE] if switch_at <= t < switch_at + 0.6 else [CHAD])
+
+
+def test_n1_a_085_s_segment_whose_tab_switches_at_0_9_s_passes() -> None:
+    # Why: the tab may lag a change by 1 s, so a clean edit whose switch lands 0.9 s after Steve starts is legal; the
+    # own-name rule must look at the lag window too, else a lag-compliant clean edit fails.
+    tl, shown = _short_steve(4.9)
+    assert _check3(shown, tl) == []
+
+
+def test_n1_a_085_s_segment_that_never_shows_its_name_still_fails() -> None:
+    tl, _ = _short_steve(4.9)
+    assert any("never shows" in p for p in _check3(lambda t: [CHAD], tl))
+
+
+def test_n1_the_own_name_must_appear_inside_the_window_not_long_after_it() -> None:
+    tl, shown = _short_steve(6.2)   # Steve's tab at 6.2 s: 1.35 s after he stopped
+    assert _check3(shown, tl)
+
+
+def _preroll_check(switch_at: float):
+    # Chad 0-4, Steve 4-8; the tab shows Steve from switch_at (before the 4.0 s boundary).
+    return _check3(lambda t: [STEVE] if t >= switch_at else [CHAD])
+
+
+def test_n2_a_tab_that_pre_rolls_the_next_speaker_by_0_4_s_passes() -> None:
+    assert _preroll_check(3.6) == []
+
+
+def test_n2_a_tab_that_pre_rolls_the_next_speaker_by_0_7_s_fails() -> None:
+    assert any("Steve Mayzak" in p for p in _preroll_check(3.3))
+
+
+def test_n2_a_pre_roll_of_exactly_0_5_s_passes() -> None:
+    assert _preroll_check(3.5) == []
+
+
+def test_n2_a_name_that_is_not_the_next_speaker_never_passes_in_the_pre_roll() -> None:
+    assert _check3(lambda t: [THIRD] if 3.7 <= t < 4.0 else _right(t))
+
+
+def test_n2_stacked_names_for_0_3_s_in_the_pre_roll_still_fail() -> None:
+    assert any("more than one name" in p for p in _check3(lambda t: [CHAD, STEVE] if 3.7 <= t < 4.0 else _right(t)))
+
+
+def test_n3_in_a_gap_the_name_of_a_speaker_active_within_1_s_may_stay_up() -> None:
+    # Chad 0-2, Steve 2.2-2.5 (blip), gap, Chad 5-8. At 2.9 s Chad was active 0.9 s ago but is not a direct neighbour.
+    tl = [{"start": 0.0, "end": 2.0, "speaker": CHAD}, {"start": 2.2, "end": 2.5, "speaker": STEVE},
+          {"start": 5.0, "end": 8.0, "speaker": CHAD}]
+    assert _check3(lambda t: [CHAD] if t < 2.95 or t >= 4.5 else [], tl) == []
+
+
+def test_n3_in_a_gap_a_known_name_not_active_within_1_s_fails() -> None:
+    tl = [{"start": 0.0, "end": 2.0, "speaker": CHAD}, {"start": 2.2, "end": 2.5, "speaker": STEVE},
+          {"start": 5.0, "end": 8.0, "speaker": CHAD}]
+    assert any("Roberta Kang" in p for p in _check3(lambda t: [THIRD] if 3.5 <= t < 3.8 else
+                                                    ([CHAD] if t < 2.95 or t >= 4.5 else []), tl))
