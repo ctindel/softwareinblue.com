@@ -14,7 +14,9 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -35,6 +37,7 @@ MIN_OWN_S = 0.8             # a segment this long must show its own name at leas
 PIXEL_DELTA = 60            # grey-level difference that counts as a changed pixel
 CLEAN_FRACTION = 0.01       # at most this share of changed pixels still counts as the same tab image
 VISION_SRC = Path(__file__).with_name("vision_ocr.swift")
+VISION_CACHE = Path.home() / ".cache" / "sib" / "vision_ocr"
 Box = tuple[int, int, int, int]   # x, y, width, height of the tab region in the clip's pixels
 Ocr = Callable[[Image.Image], list[str]]
 FrameAt = Callable[[Path, float, Box], Image.Image]
@@ -74,19 +77,34 @@ def ffmpeg_frame(clip: Path, t: float, box: Box) -> Image.Image:
 _vision_bin: Optional[Path] = None
 
 
+def _build_vision_helper(cache: Path, run: Callable[..., Any] = subprocess.run) -> None:
+    """Compile the helper in a private (0700) directory and move it into place, so a half-written file is never run."""
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="vision-build-", dir=cache.parent))   # mkdtemp creates it 0700
+    try:
+        out = work / cache.name
+        run(["swiftc", "-O", str(VISION_SRC), "-o", str(out)], check=True, capture_output=True, timeout=300,
+            stdin=subprocess.DEVNULL)
+        if not out.is_file():
+            raise TabCheckError("swiftc produced no Vision helper")
+        os.replace(out, cache)
+    except (FileNotFoundError, subprocess.SubprocessError) as e:
+        raise TabCheckError(f"cannot build the macOS Vision helper (needs swiftc): {e}") from e
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _vision_available() -> bool:
+    return sys.platform == "darwin" and (shutil.which("swiftc") is not None or VISION_CACHE.is_file())
+
+
 def vision_ocr(image: Image.Image) -> list[str]:
     """Text lines macOS Vision reads in `image` (needs swiftc; compiled once per machine into ~/.cache)."""
     global _vision_bin
-    cache = Path.home() / ".cache" / "sib" / "vision_ocr"
     if _vision_bin is None or not _vision_bin.is_file():
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        if not cache.is_file() or cache.stat().st_mtime < VISION_SRC.stat().st_mtime:
-            try:
-                subprocess.run(["swiftc", "-O", str(VISION_SRC), "-o", str(cache)], check=True, capture_output=True,
-                               timeout=300, stdin=subprocess.DEVNULL)
-            except (FileNotFoundError, subprocess.SubprocessError) as e:
-                raise TabCheckError(f"cannot build the macOS Vision helper (needs swiftc): {e}") from e
-        _vision_bin = cache
+        if not VISION_CACHE.is_file() or VISION_CACHE.stat().st_mtime < VISION_SRC.stat().st_mtime:
+            _build_vision_helper(VISION_CACHE)
+        _vision_bin = VISION_CACHE
     if image.height < 160:   # Vision reads small text badly
         image = image.resize((round(image.width * 160 / image.height), 160), Image.LANCZOS)
     with tempfile.TemporaryDirectory() as d:
@@ -186,6 +204,30 @@ def check_name_tab(clip: Path, box: Box, timeline: Sequence[dict[str, Any]], *, 
     return problems
 
 
+def _load_timeline(path: Path) -> list[dict[str, Any]]:
+    try:
+        data = json.loads(path.read_text())
+    except json.JSONDecodeError as e:
+        raise TabCheckError(f"--timeline {path.name} is not valid JSON: {e}") from e
+    if not isinstance(data, list):
+        raise TabCheckError(f"--timeline {path.name} must be a JSON list of {{start, end, speaker}}")
+    for i, seg in enumerate(data):
+        bad = (None if isinstance(seg, dict) else "is not an object")
+        if bad is None:
+            missing = [k for k in ("start", "end", "speaker") if k not in seg]
+            nums = all(isinstance(seg.get(k), (int, float)) and not isinstance(seg.get(k), bool)
+                       for k in ("start", "end"))
+            if missing:
+                bad = f"lacks {', '.join(missing)}"
+            elif not nums or not isinstance(seg["speaker"], str) or not seg["speaker"].strip():
+                bad = "needs numeric start and end and a speaker name"
+            elif seg["end"] <= seg["start"]:
+                bad = "has an end that is not after its start"
+        if bad:
+            raise TabCheckError(f"--timeline {path.name} entry {i} {bad}")
+    return data
+
+
 def _parse_box(text: str) -> Box:
     try:
         x, y, w, h = (int(v) for v in text.split(","))
@@ -215,13 +257,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _backend(args: argparse.Namespace) -> Ocr:
-    if args.ocr in ("auto", "vision") and sys.platform == "darwin":
-        return vision_ocr
     if args.ocr == "vision":
-        raise TabCheckError("macOS Vision is only available on macOS")
+        if not _vision_available():
+            raise TabCheckError("macOS Vision is not available (needs macOS and swiftc)")
+        return vision_ocr
+    if args.ocr == "auto" and _vision_available():
+        return vision_ocr
     if not args.templates or not (args.templates / "blank.png").is_file():
-        raise TabCheckError("no OCR backend: not on macOS and no --templates folder with blank.png; "
-                            "cannot check the tab (this is a failure, not a pass)")
+        raise TabCheckError("no OCR backend: macOS Vision needs macOS and swiftc, and there is no --templates "
+                            "folder with blank.png; cannot check the tab (this is a failure, not a pass)")
     tpl = {p.stem: Image.open(p).convert("RGB") for p in args.templates.glob("*.png") if p.stem != "blank"}
     return template_ocr(tpl, Image.open(args.templates / "blank.png").convert("RGB"))
 
@@ -234,7 +278,7 @@ def main(argv: Optional[Sequence[str]] = None, *, ocr: Optional[Ocr] = None, fra
         meta = (yaml.safe_load(args.meta.read_text()) or {}) if args.meta else None
         known = list(speaker_map.tab_names(meta).values()) if meta else []
         if args.timeline:
-            timeline = json.loads(args.timeline.read_text())
+            timeline = _load_timeline(args.timeline)
         else:
             if meta is None:
                 raise TabCheckError("--audio needs --meta to expand first names to full names")
