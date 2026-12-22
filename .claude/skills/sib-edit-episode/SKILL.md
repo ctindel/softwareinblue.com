@@ -76,6 +76,15 @@ The scripting API has no razor or split. Write a cut list (keep segments, in clo
 - Transition: `SIB_Transition_Clip.mp4` only where a cut changes topic abruptly. Judgment call, not required.
 - The intro and outro are 24 fps; check their length and sound on the 30 fps timeline.
 
+## Speaker identity and name tabs
+
+Clips cut from this timeline carry a name tab (see `sib-viral-clips`). Rules (owner):
+
+- The tab always shows the speaker's FIRST AND LAST name.
+- The per-person StreamYard source file names (`sy_local_<first-name>`) are authoritative for who is who. Keep one audio track per person, named by that person, so a clip's speaker timeline can be built from it.
+- Never be unsure who is speaking: if two tracks are too close to tell, or a person's full name is not in the episode metadata, stop and ask the owner. Do not default to the last speaker or to a first name.
+- After a clip is rendered, run the tab check: `python3 -m scripts.podcast_lib.clip_tabs check-clip-tabs --clip CLIP.mp4 --box x,y,w,h --audio <first>=<per-person audio aligned to the clip> ... --meta episodes/Episode<N>/SIB_E<N>_metadata.yaml`. It fails on a stacked or garbled tab, a wrong name, a missing tab, or a switch later than 1 s after the speaker changes. Report its result with the render.
+
 ## 4. Audio
 
 Only the Fairlight Dynamics gate on the dialogue tracks actually used (A2..). No other processing, no level changes.
