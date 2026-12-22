@@ -278,3 +278,86 @@ def test_s1_main_passes_every_host_and_guest_tab_name_as_known(tmp_path: Path,
             "--duration", "8"]
     rc = ct.main(argv, ocr=lambda t: [f"{CHAD} {THIRD}"] if t < 4.3 else [STEVE], frame_at=lambda c, t, b: t)
     assert rc == 1 and "more than one name" in capsys.readouterr().err
+
+
+# ---- review round 1 (S7, S8, S9) ----------------------------------------------------------------------------
+
+def test_s7_the_vision_helper_is_built_in_a_private_directory_and_moved_into_place(tmp_path: Path) -> None:
+    # Why: compiling straight to the shared cache path lets a second run execute a half-written binary.
+    import os
+    import stat
+    cache = tmp_path / "sib" / "vision_ocr"
+    seen: dict[str, object] = {}
+
+    def fake_swiftc(argv, **kw):
+        out = Path(argv[argv.index("-o") + 1])
+        seen["out"], seen["mode"] = out, stat.S_IMODE(os.stat(out.parent).st_mode)
+        out.write_text("binary")
+        return subprocess.CompletedProcess(argv, 0)
+
+    ct._build_vision_helper(cache, run=fake_swiftc)
+    assert seen["out"] != cache and seen["mode"] == 0o700
+    assert cache.read_text() == "binary" and not Path(seen["out"]).exists()
+
+
+def test_s7_a_failed_build_never_leaves_a_binary_at_the_cache_path(tmp_path: Path) -> None:
+    cache = tmp_path / "sib" / "vision_ocr"
+
+    def failing_swiftc(argv, **kw):
+        Path(argv[argv.index("-o") + 1]).write_text("partial")
+        raise subprocess.CalledProcessError(1, argv)
+
+    with pytest.raises(ct.TabCheckError, match="swiftc"):
+        ct._build_vision_helper(cache, run=failing_swiftc)
+    assert not cache.exists()
+
+
+def _auto_args(templates: Path | None) -> list[str]:
+    return ["check-clip-tabs", "--clip", "x.mp4", "--box", "0,0,200,40", "--duration", "8", "--ocr", "auto",
+            *(["--templates", str(templates)] if templates else [])]
+
+
+def _no_swiftc(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import sys
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(ct.shutil, "which", lambda name: None)
+    monkeypatch.setattr(ct, "VISION_CACHE", tmp_path / "no-such-helper")
+
+
+def test_s8_auto_without_swiftc_falls_back_to_templates(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                                                        capsys: pytest.CaptureFixture[str]) -> None:
+    import json
+    _no_swiftc(monkeypatch, tmp_path)
+    tpl = tmp_path / "tpl"
+    tpl.mkdir()
+    _tab().save(tpl / "blank.png")
+    _tab(CHAD).save(tpl / f"{CHAD}.png")
+    _tab(STEVE).save(tpl / f"{STEVE}.png")
+    tl = tmp_path / "tl.json"
+    tl.write_text(json.dumps(TL))
+    frames = lambda c, t, b: _tab(CHAD) if t < 4.3 else _tab(STEVE)   # noqa: E731
+    assert ct.main([*_auto_args(tpl), "--timeline", str(tl)], frame_at=frames) == 0
+
+
+def test_s8_auto_without_swiftc_and_without_templates_fails_loudly(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                                                                   capsys: pytest.CaptureFixture[str]) -> None:
+    import json
+    _no_swiftc(monkeypatch, tmp_path)
+    tl = tmp_path / "tl.json"
+    tl.write_text(json.dumps(TL))
+    assert ct.main([*_auto_args(None), "--timeline", str(tl)], frame_at=lambda c, t, b: t) == 1
+    assert "swiftc" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("body, message", [("not json {", "not valid JSON"), ('{"start": 0}', "list"),
+                                           ('[{"start": 0, "end": 4}]', "speaker"),
+                                           ('[{"start": 5, "end": 4, "speaker": "Chad Tindel"}]', "end"),
+                                           ('["Chad Tindel"]', "entry 0")])
+def test_s9_a_malformed_timeline_file_gets_a_clear_error(tmp_path: Path, capsys: pytest.CaptureFixture[str],
+                                                         body: str, message: str) -> None:
+    tl = tmp_path / "tl.json"
+    tl.write_text(body)
+    rc = ct.main(["check-clip-tabs", "--clip", "x.mp4", "--box", "0,0,200,40", "--timeline", str(tl),
+                  "--duration", "8"], ocr=lambda t: [CHAD], frame_at=lambda c, t, b: t)
+    err = capsys.readouterr().err
+    assert rc == 1 and "--timeline" in err and message in err and "KeyError" not in err
