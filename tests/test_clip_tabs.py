@@ -580,3 +580,171 @@ def test_n7_samples_are_clamped_to_the_given_last_frame_time() -> None:
     ct.check_name_tab(Path("c.mp4"), BOX, TL, duration_s=8.0, known_names=KNOWN, last_frame_s=7.0,
                       frame_at=lambda c, t, b: seen.append(t) or t, ocr=lambda t: [CHAD] if t < 4.3 else [STEVE])
     assert max(seen) == 7.0
+
+
+# ---- review round 3 (M1, M4, M5, M7) ---------------------------------------------------------------------------------
+
+def _ann():
+    tl = [{"start": 0.0, "end": 4.0, "speaker": "Ann Lee", "tab": "Ann Lee"},
+          {"start": 4.0, "end": 8.0, "speaker": "Jo Ann Lee", "tab": "Jo Ann Lee"}]
+    return tl, ("Ann Lee", "Jo Ann Lee")
+
+
+def test_m1_a_085_s_segment_shown_only_in_the_pre_roll_then_the_other_name_fails() -> None:
+    # Why: Steve's name in the 0.5 s before his turn is not Steve's turn; Chad's name for all of it is a wrong tab.
+    tl, _ = _short_steve(4.9)
+    problems = _check3(lambda t: [STEVE] if 3.6 <= t < 4.0 else [CHAD], tl)
+    assert any("never shows" in p for p in problems)
+
+
+def test_m1_a_085_s_segment_shown_only_after_it_ended_fails() -> None:
+    tl = [{"start": 0.0, "end": 4.0, "speaker": CHAD}, {"start": 4.0, "end": 4.85, "speaker": STEVE},
+          {"start": 7.0, "end": 8.0, "speaker": CHAD}]
+    shown = lambda t: ([CHAD] if t < 4.9 else [STEVE] if 5.5 <= t < 5.85 else [CHAD] if t >= 6.6 else [])  # noqa: E731
+    assert any("never shows" in p for p in _check3(shown, tl))
+
+
+def test_m1_a_name_half_a_second_after_the_segment_ended_still_counts() -> None:
+    tl = [{"start": 0.0, "end": 4.0, "speaker": CHAD}, {"start": 4.0, "end": 4.85, "speaker": STEVE},
+          {"start": 7.0, "end": 8.0, "speaker": CHAD}]
+    shown = lambda t: ([CHAD] if t < 4.9 else [STEVE] if 4.9 <= t < 5.3 else [CHAD] if t >= 6.6 else [])  # noqa: E731
+    assert _check3(shown, tl) == []
+
+
+def test_m1_clean_edits_still_pass() -> None:
+    assert _preroll_check(3.6) == []                                             # tab switches 0.4 s early
+    assert _check3(lambda t: [STEVE] if t >= 4.9 else [CHAD]) == []              # tab switches 0.9 s late
+
+
+def test_m4_a_known_name_nested_in_another_known_name_is_not_an_overprint() -> None:
+    tl, known = _ann()
+    shown = lambda t: ["Ann Lee"] if t < 4.0 else ["Jo Ann Lee"]  # noqa: E731
+    assert _check3(shown, tl, known=known) == []
+
+
+def test_m4_two_different_names_in_one_line_still_overprint() -> None:
+    tl, known = _ann()
+    problems = _check3(lambda t: ["Ann Lee Jo Ann Lee"] if 1.0 <= t < 1.3 else
+                       (["Ann Lee"] if t < 4.0 else ["Jo Ann Lee"]), tl, known=(*known, CHAD))
+    assert problems
+    problems = _check3(lambda t: ["Ann Lee Chad Tindel"] if 1.0 <= t < 1.3 else
+                       (["Ann Lee"] if t < 4.0 else ["Jo Ann Lee"]), tl, known=(*known, CHAD))
+    assert any("more than one name" in p for p in problems)
+
+
+def test_m5_an_empty_tab_in_the_first_second_of_the_first_segment_passes() -> None:
+    assert _check3(lambda t: [] if t < 1.0 else _right(t)) == []
+    late = [{"start": 2.0, "end": 4.0, "speaker": CHAD}, {"start": 4.0, "end": 8.0, "speaker": STEVE}]
+    assert _check3(lambda t: [] if t < 3.0 else _right(t), late) == []
+
+
+def test_m5_an_empty_tab_later_in_the_first_segment_or_a_wrong_name_early_fails() -> None:
+    assert _check3(lambda t: [] if t < 1.5 else _right(t))
+    assert _check3(lambda t: [STEVE] if 0.4 <= t < 0.7 else _right(t))
+
+
+_M5_GAP = [{"start": 0.0, "end": 2.0, "speaker": CHAD}, {"start": 5.0, "end": 8.0, "speaker": STEVE}]
+
+
+def _m5_shown(gap_s_start: float):
+    return lambda t: [CHAD] if t < 3.0 or gap_s_start <= t < gap_s_start + 0.6 else ([] if t < gap_s_start else [STEVE])
+
+
+def test_m5_the_previous_speakers_name_after_a_gap_longer_than_1_s_fails() -> None:
+    problems = _check3(_m5_shown(5.0), _M5_GAP)
+    assert any("expected Steve Mayzak" in p for p in problems)
+
+
+def test_m5_the_previous_speakers_name_after_a_gap_of_up_to_1_s_may_linger() -> None:
+    tl = [{"start": 0.0, "end": 4.0, "speaker": CHAD}, {"start": 4.8, "end": 8.0, "speaker": STEVE}]
+    assert _check3(lambda t: [CHAD] if t < 5.5 else [STEVE], tl) == []
+
+
+# ---- review round 3 (M7): the cached Vision helper is only run when it is ours and private -----------------------
+
+def _cached(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: int, dir_mode: int = 0o700):
+    """A cached helper that, if executed, leaves a marker file."""
+    import sys
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(ct.shutil, "which", lambda name: None)
+    d = tmp_path / "cache"
+    d.mkdir()
+    cache = d / "vision_ocr"
+    marker = tmp_path / "ran"
+    cache.write_text(f"#!/bin/sh\ntouch {marker}\nexit 0\n")
+    cache.chmod(mode)
+    d.chmod(dir_mode)
+    monkeypatch.setattr(ct, "VISION_CACHE", cache)
+    return cache, marker
+
+
+@pytest.mark.real_process
+def test_m7_an_owned_private_cached_helper_is_trusted_and_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _, marker = _cached(monkeypatch, tmp_path, 0o755)
+    assert ct._vision_available() is True and marker.exists()
+
+
+@pytest.mark.real_process
+@pytest.mark.parametrize("mode, dir_mode", [(0o775, 0o700), (0o757, 0o700), (0o777, 0o700), (0o755, 0o755),
+                                            (0o755, 0o770), (0o755, 0o707)])
+def test_m7_a_writable_helper_or_a_shared_directory_is_not_executed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                                                                    mode: int, dir_mode: int) -> None:
+    # Why: another user could replace the file and get code run as the owner by the next tab check.
+    _, marker = _cached(monkeypatch, tmp_path, mode, dir_mode)
+    assert ct._vision_available() is False and not marker.exists()
+
+
+@pytest.mark.real_process
+def test_m7_a_helper_owned_by_someone_else_is_not_executed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import os
+    _, marker = _cached(monkeypatch, tmp_path, 0o755)
+    monkeypatch.setattr(os, "getuid", lambda: os.stat(tmp_path).st_uid + 1)
+    assert ct._vision_available() is False and not marker.exists()
+
+
+@pytest.mark.real_process
+def test_m7_an_untrusted_cached_helper_is_rebuilt_not_executed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from PIL import Image as PILImage
+    cache, marker = _cached(monkeypatch, tmp_path, 0o777)
+    monkeypatch.setattr(ct, "_vision_bin", None)
+    built: list[Path] = []
+
+    def fake_build(path, run=None):
+        built.append(path)
+        path.write_text("#!/bin/sh\necho 'Chad Tindel'\n")
+        path.chmod(0o700)
+
+    monkeypatch.setattr(ct, "_build_vision_helper", fake_build)
+    assert ct.vision_ocr(PILImage.new("RGB", (40, 20), "white")) == ["Chad Tindel"]
+    assert built == [cache] and not marker.exists()
+
+
+@pytest.mark.real_process
+def test_m7_a_helper_that_is_still_untrusted_after_the_rebuild_is_an_error(monkeypatch: pytest.MonkeyPatch,
+                                                                           tmp_path: Path) -> None:
+    from PIL import Image as PILImage
+    _, marker = _cached(monkeypatch, tmp_path, 0o777)
+    monkeypatch.setattr(ct, "_vision_bin", None)
+    monkeypatch.setattr(ct, "_build_vision_helper", lambda path, run=None: None)
+    with pytest.raises(ct.TabCheckError, match="trust|owned|writable"):
+        ct.vision_ocr(PILImage.new("RGB", (40, 20), "white"))
+    assert not marker.exists()
+
+
+def test_m7_a_built_helper_is_private_and_its_directory_is_made_0700(tmp_path: Path) -> None:
+    import os
+    import stat
+    cache = tmp_path / "sib" / "vision_ocr"
+    cache.parent.mkdir(mode=0o755)
+    os.chmod(cache.parent, 0o755)
+
+    def swiftc(argv, **kw):
+        out = Path(argv[argv.index("-o") + 1])
+        out.write_text("binary")
+        out.chmod(0o777)
+        return subprocess.CompletedProcess(argv, 0)
+
+    ct._build_vision_helper(cache, run=swiftc)
+    assert stat.S_IMODE(cache.stat().st_mode) & 0o077 == 0
+    assert stat.S_IMODE(cache.parent.stat().st_mode) == 0o700
+    assert ct._helper_trusted(cache)

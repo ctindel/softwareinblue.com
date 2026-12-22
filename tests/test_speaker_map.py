@@ -254,3 +254,39 @@ def test_nit_a_non_string_tab_name_gets_a_clear_error() -> None:
     meta = {"episode": {"hosts": ["Chad Tindel"], "tab_names": {"Chad Tindel": 5}}}
     with pytest.raises(sm.SpeakerError, match="tab_name"):
         sm.tab_names(meta)
+
+
+# ---- review round 3 (M2, M3): credentials, plausible surname, middle names ------------------------------------------
+
+@pytest.mark.parametrize("full, tab", [
+    ("Roberta Kang M.D.", "Roberta Kang"), ("Roberta Kang MD", "Roberta Kang"), ("Roberta Kang MBA", "Roberta Kang"),
+    ("Roberta Kang, PhD", "Roberta Kang"), ("Roberta Kang Ph.D.", "Roberta Kang"), ("Dr. Roberta Kang CPA", "Roberta Kang"),
+    ("Pat Doe Esq.", "Pat Doe"), ("Roberta Kang, MBA, CPA", "Roberta Kang"),
+    ("Chad Tindel Jr.", "Chad Tindel Jr."), ("Chad Tindel Sr", "Chad Tindel Sr"), ("Chad Tindel II", "Chad Tindel II"),
+    ("Chad Tindel III", "Chad Tindel III"), ("Chad Tindel IV", "Chad Tindel IV"),
+    ("Chad Tindel Jr., PhD", "Chad Tindel Jr."),
+])
+def test_m2_credentials_are_dropped_and_generational_suffixes_kept(full: str, tab: str) -> None:
+    # Why: owner rule is first and last name; "Roberta M.D." or "Roberta MBA" on air is a wrong name.
+    assert sm.tab_name(full) == tab
+
+
+@pytest.mark.parametrize("full", ["Roberta K4ng", "Roberta XYZ", "Roberta K.ang", "Roberta KANG", "Roberta Kang7"])
+def test_m2_an_implausible_surname_is_refused(full: str) -> None:
+    with pytest.raises(sm.SpeakerError, match="tab_name"):
+        sm.tab_name(full)
+
+
+@pytest.mark.parametrize("full", ["Jo Ann Smith", "Dr. Roberta Lenger Kang", "Roberta Lenger Kang Jr.",
+                                  "Maria Elena de la Cruz", "La Toya Jackson"])
+def test_m3_a_middle_token_that_is_not_a_particle_needs_an_override(full: str) -> None:
+    # Why: "Jo Ann Smith" silently became "Jo Smith"; tooling must not guess which token is the middle name.
+    with pytest.raises(sm.SpeakerError, match="tab_name"):
+        sm.tab_name(full)
+
+
+def test_m3_an_override_resolves_the_ambiguous_name_and_particles_and_initials_still_work() -> None:
+    assert sm.tab_name("Jo Ann Smith", "Jo Ann Smith") == "Jo Ann Smith"
+    assert sm.tab_name("La Toya Jackson", "La Toya Jackson") == "La Toya Jackson"
+    assert sm.tab_name("Maria de la Cruz") == "Maria de la Cruz"
+    assert sm.tab_name("Mrs. Jane Q. Doe") == "Jane Doe"
