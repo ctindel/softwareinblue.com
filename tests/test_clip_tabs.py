@@ -456,3 +456,125 @@ def test_n5_a_different_letter_is_still_a_wrong_tab() -> None:
 def test_n5_a_hyphenated_tab_matches_the_same_name_with_a_space() -> None:
     tl = [{"start": 0.0, "end": 8.0, "speaker": "Ann Krihely Price", "tab": "Ann Krihely Price"}]
     assert _check3(lambda t: ["Ann Krihely-Price"], tl) == []
+
+
+# ---- review round 2 (N6, N7, N8) -----------------------------------------------------------------------------------
+
+def _stale_helper(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: bytes, mode: int) -> None:
+    _no_swiftc(monkeypatch, tmp_path)
+    cache = tmp_path / "vision_ocr"
+    cache.write_bytes(body)
+    cache.chmod(mode)
+    monkeypatch.setattr(ct, "VISION_CACHE", cache)
+
+
+@pytest.mark.parametrize("body, mode", [(b"not a binary", 0o644), (b"not a binary", 0o755), (b"#!/bin/sh\nexit 3\n", 0o755)])
+def test_n6_a_cached_vision_helper_that_cannot_run_is_not_chosen_in_auto_mode(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+        body: bytes, mode: int) -> None:
+    # Why: with no swiftc, a stale or broken cached helper made --ocr auto pick Vision and then die on the first frame.
+    import json
+    _stale_helper(monkeypatch, tmp_path, body, mode)
+    tl = tmp_path / "tl.json"
+    tl.write_text(json.dumps(TL))
+    assert ct._vision_available() is False
+    assert ct.main([*_auto_args(None), "--timeline", str(tl)], frame_at=lambda c, t, b: t) == 1
+    assert "swiftc" in capsys.readouterr().err
+    tpl = tmp_path / "tpl"
+    tpl.mkdir()
+    _tab().save(tpl / "blank.png")
+    _tab(CHAD).save(tpl / f"{CHAD}.png")
+    _tab(STEVE).save(tpl / f"{STEVE}.png")
+    frames = lambda c, t, b: _tab(CHAD) if t < 4.3 else _tab(STEVE)   # noqa: E731
+    assert ct.main([*_auto_args(tpl), "--timeline", str(tl)], frame_at=frames) == 0
+
+
+def test_n6_a_cached_vision_helper_that_runs_is_chosen(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _stale_helper(monkeypatch, tmp_path, b"#!/bin/sh\nexit 0\n", 0o755)
+    assert ct._vision_available() is True
+
+
+def test_n6_metadata_overrides_apply_to_timeline_segments(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import json
+    tl = tmp_path / "tl.json"
+    tl.write_text(json.dumps([{"start": 0.0, "end": 8.0, "speaker": "Dr. Roberta Lenger Kang"}]))
+    meta = tmp_path / "meta.yaml"
+    meta.write_text("episode:\n  hosts: [Chad Tindel]\n  guest:\n    full_name: Dr. Roberta Lenger Kang\n"
+                    "    tab_name: Bert Kang\n")
+    argv = ["check-clip-tabs", "--clip", "x.mp4", "--box", "0,0,200,40", "--timeline", str(tl), "--meta", str(meta),
+            "--duration", "8"]
+    assert ct.main(argv, ocr=lambda t: ["Bert Kang"], frame_at=lambda c, t, b: t) == 0
+    assert ct.main(argv, ocr=lambda t: ["Roberta Kang"], frame_at=lambda c, t, b: t) == 1
+    assert "expected Bert Kang" in capsys.readouterr().err
+
+
+def test_n6_a_segment_tab_beats_the_metadata_override(tmp_path: Path) -> None:
+    import json
+    tl = tmp_path / "tl.json"
+    tl.write_text(json.dumps([{"start": 0.0, "end": 8.0, "speaker": "Pat Doe", "tab": "Patty Doe"}]))
+    meta = tmp_path / "meta.yaml"
+    meta.write_text("episode:\n  hosts: [Chad Tindel]\n  tab_names:\n    Pat Doe: Pat D Doe\n")
+    argv = ["check-clip-tabs", "--clip", "x.mp4", "--box", "0,0,200,40", "--timeline", str(tl), "--meta", str(meta),
+            "--duration", "8"]
+    assert ct.main(argv, ocr=lambda t: ["Patty Doe"], frame_at=lambda c, t, b: t) == 0
+
+
+def test_nit_a_non_string_tab_in_the_timeline_gets_a_clear_error(tmp_path: Path,
+                                                                 capsys: pytest.CaptureFixture[str]) -> None:
+    tl = tmp_path / "tl.json"
+    tl.write_text('[{"start": 0, "end": 8, "speaker": "Chad Tindel", "tab": 5}]')
+    rc = ct.main(["check-clip-tabs", "--clip", "x.mp4", "--box", "0,0,200,40", "--timeline", str(tl),
+                  "--duration", "8"], ocr=lambda t: [CHAD], frame_at=lambda c, t, b: t)
+    err = capsys.readouterr().err
+    assert rc == 1 and "tab" in err and "AttributeError" not in err and "Traceback" not in err
+
+
+def test_n8_a_failed_install_of_the_built_helper_is_a_clear_error(monkeypatch: pytest.MonkeyPatch,
+                                                                  tmp_path: Path) -> None:
+    cache = tmp_path / "sib" / "vision_ocr"
+
+    def swiftc(argv, **kw):
+        Path(argv[argv.index("-o") + 1]).write_text("binary")
+        return subprocess.CompletedProcess(argv, 0)
+
+    def boom(src, dst):
+        raise PermissionError("read-only cache")
+
+    monkeypatch.setattr(ct.os, "replace", boom)
+    with pytest.raises(ct.TabCheckError, match="read-only cache"):
+        ct._build_vision_helper(cache, run=swiftc)
+
+
+def test_n8_an_unwritable_cache_directory_is_a_clear_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def boom(*a, **k):
+        raise OSError("no space left")
+
+    monkeypatch.setattr(ct.tempfile, "mkdtemp", boom)
+    with pytest.raises(ct.TabCheckError, match="no space left"):
+        ct._build_vision_helper(tmp_path / "sib" / "vision_ocr", run=lambda *a, **k: None)
+
+
+@needs_ffmpeg
+@pytest.mark.real_process
+def test_n7_sample_times_stop_at_the_last_video_frame_when_the_audio_is_longer(tmp_path: Path) -> None:
+    # Why: the container reports 10 s because the audio runs on, but the video ends at 7.9 s; sampling there made
+    # ffmpeg return no frame and a clean clip could not be checked.
+    clip = tmp_path / "long_audio.mp4"
+    frames = io.BytesIO()
+    for i in range(80):
+        img = Image.new("RGB", (320, 240), (20, 20, 20))
+        img.paste(_tab(CHAD) if i / 10 < 4.25 else _tab(STEVE), (0, 0))
+        img.save(frames, "PNG")
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "image2pipe", "-framerate", "10", "-c:v", "png",
+                    "-i", "-", "-f", "lavfi", "-i", "sine=d=10", "-c:v", "libx264", "-crf", "10", "-pix_fmt",
+                    "yuv420p", "-c:a", "aac", str(clip)], input=frames.getvalue(), check=True)
+    assert 7.8 <= ct.last_video_frame_s(clip) <= 7.95
+    tl = [{"start": 0.0, "end": 4.0, "speaker": CHAD}, {"start": 4.0, "end": 10.0, "speaker": STEVE}]
+    assert ct.check_name_tab(clip, BOX, tl, duration_s=10.0, known_names=KNOWN, ocr=_template_ocr()) == []
+
+
+def test_n7_samples_are_clamped_to_the_given_last_frame_time() -> None:
+    seen: list[float] = []
+    ct.check_name_tab(Path("c.mp4"), BOX, TL, duration_s=8.0, known_names=KNOWN, last_frame_s=7.0,
+                      frame_at=lambda c, t, b: seen.append(t) or t, ocr=lambda t: [CHAD] if t < 4.3 else [STEVE])
+    assert max(seen) == 7.0
