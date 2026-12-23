@@ -557,13 +557,36 @@ def recheck_video(checked: CheckedVideo) -> None:
         raise StudioError("recheck-video", "the master video changed after it was checked; nothing was uploaded. "
                                            "Run the plan again")
     if checked.sha256 is not None:
+        _rehash(checked)
+
+
+def _rehash(checked: CheckedVideo) -> None:
+    """Hash the clip through ONE descriptor opened with O_NOFOLLOW, and compare that descriptor's identity (device,
+    inode, size, regular file) with the checked one before and after hashing. A swap of the path during the hash is
+    caught; the browser's own later read of the path cannot be closed from here (the owner-controlled clip root is what
+    limits that window)."""
+    def same(fd: int) -> bool:
+        st = os.fstat(fd)
+        return stat.S_ISREG(st.st_mode) and (st.st_dev, st.st_ino, st.st_size) == (checked.dev, checked.ino, checked.size)
+
+    try:
+        fd = os.open(checked.path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+    except OSError:
+        raise StudioError("recheck-video", "the clip file could not be opened without following a symlink; nothing "
+                                           "was uploaded") from None
+    try:
+        if not same(fd):
+            raise StudioError("recheck-video", "the clip file changed after it was checked; nothing was uploaded")
         digest = hashlib.sha256()
-        with open(checked.path, "rb") as fh:
+        with os.fdopen(os.dup(fd), "rb") as fh:
             for block in iter(lambda: fh.read(8 * 1024 * 1024), b""):
                 digest.update(block)
-        if digest.hexdigest() != checked.sha256:
-            raise StudioError("recheck-video", "the clip file's sha256 changed after it was checked; nothing was "
-                                               "uploaded")
+        if not same(fd):
+            raise StudioError("recheck-video", "the clip file changed while it was being hashed; nothing was uploaded")
+    finally:
+        os.close(fd)
+    if digest.hexdigest() != checked.sha256:
+        raise StudioError("recheck-video", "the clip file's sha256 changed after it was checked; nothing was uploaded")
 
 
 def _check_plan(title: str, description: str, thumbnail: Path, visibility: str,
@@ -1117,7 +1140,10 @@ class StudioPage:
                     if vid not in found:
                         found.append(vid)
                 nxt = _loc(p, "next_page").first
-                if nxt.count() == 0 or not nxt.is_enabled():
+                if nxt.count() == 0:  # no paginator at all is NOT the last page: the selector may be wrong
+                    raise self.fail(f"the {tab} tab shows no paginator (Next page button) with {rows.count()} rows; "
+                                    f"the title lookup cannot tell whether this is the last page")
+                if not nxt.is_enabled():  # present but disabled is the last page
                     break
                 before = self._row_signature(rows)
                 nxt.click()
