@@ -9,3 +9,19 @@ episode:
     - https://clickhouse.com/blog/my-journey-as-a-serial-startup-product-manager
     - https://clickhouse.com/blog/vector-search-clickhouse-p1
     - https://clickhouse.com/blog/vector-search-clickhouse-p2
+  guest:
+    slug: tanyabragin
+    full_name: Tanya Bragin
+    short_title: VP Product at ClickHouse
+    company: ClickHouse
+clips:
+- number: 1
+  overlay_text: We're more like MongoDB
+- number: 6
+  overlay_text: In the end, it's revenue
+- number: 7
+  overlay_text: Highly structured data, very fast queries
+- number: 8
+  overlay_text: We haven't seen so much move back on-prem
+- number: 9
+  overlay_text: Pricing was the hardest part
