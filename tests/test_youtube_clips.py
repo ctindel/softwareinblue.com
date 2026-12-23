@@ -872,3 +872,78 @@ def test_the_original_error_is_printed_before_the_ledger_is_touched(env, monkeyp
     assert run(env) == 1
     err = capsys.readouterr().err
     assert "original boom" in err and "disk full" in err and err.index("original boom") < err.index("disk full")
+
+
+# ---------------------------------------------------------------------------
+# --resume-video-id: finish an EXISTING private test video whose ledger entry is 'unknown' (no upload)
+# ---------------------------------------------------------------------------
+
+RESUME_ID = "UABMVybkfpo"
+
+
+def _unknown_test_entry(env, video_id=None):
+    """What a failed private test upload leaves: the entry E42/C14/V#test, 'unknown', with the planned title."""
+    def hook(spec):
+        if video_id:
+            spec.on_video_id(video_id)
+        raise ys.StudioError("read-video-id", "no link")
+    env.upload_hook = hook
+    assert run(env, "--visibility", "private", schedule=False) == 1
+    env.upload_hook = None
+    env.calls["upload"].clear()
+
+
+def _resume(env, *extra, vid=RESUME_ID):
+    return run(env, "--visibility", "private", "--resume-video-id", vid, *extra, schedule=False)
+
+
+@pytest.fixture
+def adopted(env, monkeypatch):
+    seen = []
+
+    def adopt_video(spec, video_id, *, launch=None, headed=False):
+        seen.append({"spec": spec, "id": video_id, "ledger": clips.Ledger().get("E42/C14/V#test")})
+        return ys.UploadResult(video_id=video_id)
+    monkeypatch.setattr(ys, "adopt_video", adopt_video)
+    return seen
+
+
+def test_resume_finishes_the_existing_private_video_without_uploading_and_fills_the_ledger(env, adopted):
+    _unknown_test_entry(env)
+    assert _resume(env) == 0
+    assert env.calls["upload"] == []  # nothing was uploaded
+    (a,) = adopted
+    assert a["id"] == RESUME_ID and a["spec"].visibility == "private"
+    assert a["ledger"]["video_id"] == RESUME_ID  # recorded before the thumbnail and read-back run
+    e = clips.Ledger().get("E42/C14/V#test")
+    assert e["status"] == "private" and e["video_id"] == RESUME_ID
+
+
+@pytest.mark.parametrize("why", ["no entry", "entry already private", "title differs", "other video id", "bad id",
+                                 "not private"])
+def test_resume_is_refused_unless_the_ledger_entry_is_unknown_and_matches_exactly(env, adopted, capsys, why):
+    if why != "no entry":
+        _unknown_test_entry(env, video_id="OTHEROTHER11" [:11] if why == "other video id" else None)
+    led = clips.Ledger()
+    if why == "entry already private":
+        led.update("E42/C14/V#test", status="private")
+    if why == "title differs":
+        led.update("E42/C14/V#test", title="[TEST] some other title")
+    vid = "short" if why == "bad id" else RESUME_ID
+    code = (run(env, "--resume-video-id", vid, schedule=True) if why == "not private" else _resume(env, vid=vid))
+    assert code == 2 and adopted == [] and env.calls["upload"] == []
+    if why != "no entry":
+        assert led.get("E42/C14/V#test")["status"] in ("unknown", "private")  # untouched
+
+
+def test_a_failed_resume_leaves_the_entry_unknown_with_the_id_and_is_not_retried(env, monkeypatch, capsys):
+    _unknown_test_entry(env)
+    calls = []
+
+    def adopt_video(spec, video_id, *, launch=None, headed=False):
+        calls.append(video_id)
+        raise ys.StudioError("thumbnail", "no Uploaded thumbnail")
+    monkeypatch.setattr(ys, "adopt_video", adopt_video)
+    assert _resume(env) == 1
+    e = clips.Ledger().get("E42/C14/V#test")
+    assert e["status"] == "unknown" and e["video_id"] == RESUME_ID and calls == [RESUME_ID]
