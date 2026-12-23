@@ -657,7 +657,7 @@ def test_replace_overrides_the_ledger_and_keeps_the_old_entry(env):
     led.update("E42/C14/V", status="scheduled")
     assert run(env, "--replace") == 0
     (spec,) = env.calls["upload"]
-    assert spec.refuse_if_title_exists is False  # replace means the channel may already hold the title
+    assert spec.refuse_if_title_exists is True  # replace is the ledger only
     assert led.get("E42/C14/V")["previous"][0]["video_id"] == "OLDOLDOLD11"
 
 

@@ -118,7 +118,10 @@ LOGIN_TIMEOUT_S = 15 * 60
 POLL_S = 15
 LIST_TIMEOUT_S = 60  # resume: the Content list must show its rows within this
 LIST_POLL_S = 2
-CONTENT_TABS = ("upload", "short")  # the Content list's Videos tab and Shorts tab (URL segments; UNVERIFIED)
+CONTENT_TABS = ("upload", "short")  # the Content list's Videos tab and Shorts tab (URL segments; live-verified 2026-12-22)
+NEXT_RETRY_S = 20  # a Next click that changed nothing for this long is repeated (while the footer range is unchanged)
+NEXT_RETRIES = 2
+PAGE_RANGE_RE = re.compile(r"(\d+)\s*[\u2013-]\s*(\d+)\s+of\s+(?:about\s+)?\d+")  # the footer: "31\u201360 of about 214"
 MAX_LIST_PAGES = 100  # the title lookup gives up (a failure) after this many Content-list pages
 PROGRESS_EVERY_S = 60
 FORM_SLICE_S = 5  # the details-form wait looks for announcement dialogs this often
@@ -181,7 +184,10 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "show_more": ("button", r"^show more$"),  # Details step: reveals the advanced fields (language, category, ...)
     "language_box": ("combobox", r"title and description language"),  # under Show more; options are by exact label
     "category_box": ("combobox", r"^category"),  # under Show more (clips only); UNVERIFIED, skipped loudly if absent
-    "next_page": ("button", r"^navigate next page$"),  # the Content list's paginator (title lookup); UNVERIFIED
+    # The Content list's paginator (title lookup). Live (2026-12-22): ytcp-icon-button named "Navigate to the next page",
+    # below the first screen (the list is ~2800 px tall), next to "...first page", "...previous page", "...last page".
+    # The alternatives also take "Go to next page" / "Next page"; "Next" alone (the wizard's button) is not matched.
+    "next_page": ("button", r"^(?:navigate to the|navigate to|go to the|go to)?\s*next page$"),
     "next_button": ("button", r"^next$"),
     "visibility_private": ("radio", r"^private$"),
     "visibility_unlisted": ("radio", r"^unlisted$"),
@@ -227,7 +233,12 @@ class TitleExists(Exception):
 
 
 class StudioError(Exception):
-    """A step on the page did not do what it should. `snapshot` is the folder with the evidence."""
+    """A step on the page did not do what it should. `snapshot` is the folder with the evidence.
+
+    `upload_started` is False only when it is known that no file was given to the browser, so nothing can exist in
+    Studio. Any error that does not say so counts as started: unknown is the safe state."""
+
+    upload_started = True
 
     def __init__(self, step: str, detail: str, snapshot: Optional[Path] = None) -> None:
         self.step = step
@@ -255,6 +266,7 @@ class UploadSpec:
     on_video_id: Optional[Callable[[str], None]] = None  # called with the id the moment it is read, before the read-back
     refuse_if_title_exists: bool = False  # list the channel's videos first; an exact title match raises TitleExists
     video_sha256: Optional[str] = None  # the expected content hash; checked again just before the file is chosen
+    title_tabs: tuple[str, ...] = CONTENT_TABS  # which Content tabs the title check reads; a clip reads its own only
 
 
 @dataclass(frozen=True)
@@ -494,7 +506,8 @@ def check_clip_file(video: Path, roots: Any) -> Path:
     """
     roots = [Path(r) for r in roots]
     if not roots:
-        raise SpecError("no approved clip root is available (set SIB_CLIP_ROOTS to the folder holding the Episode<N> clip folders)")
+        raise SpecError("no approved clip root is available (set SIB_CLIP_ROOTS to the folder holding the Episode<N> clip "
+                        "folders: a line in scripts/podcast_lib/.env, or export SIB_CLIP_ROOTS=/path/to/Software_in_Blue)")
     video = Path(video)
     if not video.is_absolute():
         raise SpecError(f"clip file must be an absolute path: {video}")
@@ -629,6 +642,8 @@ def validate(spec: UploadSpec) -> CheckedVideo:
         real = check_clip_file(spec.video, spec.clip_roots)
     else:
         real = _check_video_path(spec.video, root, base)
+    if not spec.title_tabs or any(t not in CONTENT_TABS for t in spec.title_tabs):
+        raise SpecError(f"title_tabs must be some of {CONTENT_TABS}, got {spec.title_tabs!r}: unknown Content tab")
     if spec.refuse_if_title_exists and spec.channel is None:
         raise SpecError("the title check needs the channel: set SIB_YOUTUBE_CHANNEL")
     _check_plan(spec.title, spec.description, spec.thumbnail, spec.visibility, spec.publish_at)
@@ -713,6 +728,19 @@ def classify(url: str, *, ready: bool, chooser: bool) -> str:
     if ready:
         return "ready"
     return "loading"
+
+
+def _row_title(cell_texts: list[str]) -> str:
+    """The title of a Content-list row. Live shape: cell 0 is the empty checkbox cell and cell 1 reads
+    '<duration>\n<title>\n<description>'. So: the first cell with text, minus a leading duration line, first line.
+    Only that line is ever compared; the description (which may repeat a title) is not."""
+    for text in cell_texts:
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        while lines and DURATION_CELL_RE.match(lines[0]):
+            lines.pop(0)
+        if lines:
+            return lines[0]
+    return ""
 
 
 def _squash(text: str) -> str:
@@ -978,7 +1006,11 @@ class StudioPage:
         _say(f"[youtube] {name}")
 
     def upload_warning(self) -> Optional[str]:
-        """The warning for an upload that may be running in Studio, or None. Names the video link if the page shows one."""
+        """The warning for an upload that may be running in Studio, or None. Names the video link if the page shows one.
+        None until a file has been given to the browser: before that nothing can have been created, and the Content
+        list's own text (descriptions with youtu.be links) must not be mistaken for an upload."""
+        if not self.file_chosen:
+            return None
         try:
             body = self.page.inner_text("body")
             wizard = self._wizard_present()
@@ -998,7 +1030,9 @@ class StudioPage:
             snap = save_artifacts(self.page, self.label, self.phase)
         except Exception as e:
             detail += f" (snapshot not saved: {type(e).__name__}: {e})"
-        return StudioError(self.phase, detail, snap)
+        err = StudioError(self.phase, detail, snap)
+        err.upload_started = self.file_chosen
+        return err
 
     def state(self) -> str:
         return classify(self.page.url, ready=_visible(self.page, "create_button"),
@@ -1087,36 +1121,68 @@ class StudioPage:
             raise RuntimeError(f"the category box does not read back {category!r}; it shows {shown[:80]!r}")
 
     def _row_signature(self, rows: Any) -> tuple:
-        """What the visible page of the list shows: each row's first cell text and its video links."""
+        """What the visible page of the list shows: each row's title and the ids of the videos it links with /edit.
+        Hover links (analytics, comments, share) appear on the row under the mouse and are not part of it."""
         out = []
         for i in range(rows.count()):
             row = rows.nth(i)
             cells = row.get_by_role("cell")
-            first = cells.nth(0).inner_text() if cells.count() else ""
+            title = _row_title([cells.nth(j).inner_text() for j in range(cells.count())])
             hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
-            out.append((_squash(first), tuple(hrefs)))
+            ids = sorted({m.group(1) for h in hrefs
+                          if (m := re.fullmatch(r"/video/([A-Za-z0-9_-]{11})/edit", _video_path(h)))})
+            out.append((_squash(title), tuple(ids)))
         return tuple(out)
 
-    def _await_page_change(self, before: tuple) -> Any:
-        """After Next page: wait until the list shows something other than `before`. Never read stale rows."""
-        deadline = _now() + LIST_TIMEOUT_S
+    def _page_range(self) -> Optional[tuple[int, int]]:
+        """The Content list footer's '31-60 of about 214' as (31, 60), or None if the page shows none. The range is
+        what says which page of the list is on screen."""
+        try:
+            m = PAGE_RANGE_RE.search(self.page.inner_text("body"))
+        except Exception:
+            return None
+        return (int(m.group(1)), int(m.group(2))) if m else None
+
+    def _await_page_change(self, before: tuple, before_range: Optional[tuple[int, int]] = None,
+                           again: Optional[Callable[[], None]] = None) -> Any:
+        """After Next page: wait until the list shows something other than `before`. Never read stale rows.
+
+        Live, Studio sometimes ignores a Next click (no change within 60 s; the next click works). If the footer
+        still shows the same range after NEXT_RETRY_S, `again` clicks once more (at most NEXT_RETRIES times). When the
+        range is readable, the new page must start right after the old one: a gap means a page was never read."""
+        started = _now()
+        deadline = started + LIST_TIMEOUT_S
+        retries = 0
         while True:
             rows = self.page.get_by_role("row")
-            if rows.count() > 0 and self._row_signature(rows) != before:
-                return self._await_list_rows()
+            now = self._page_range()
+            moved = before_range is None or now is None or now != before_range  # the footer says another page
+            if moved and rows.count() > 0 and self._row_signature(rows) != before:
+                rows = self._await_list_rows()
+                now = self._page_range() or now
+                if before_range and now and now[0] != before_range[1] + 1:
+                    raise self.fail(f"the Content list went from items {before_range[0]}-{before_range[1]} to "
+                                    f"{now[0]}-{now[1]}: skipped a page of the list; the title lookup was not "
+                                    f"completed")
+                return rows
             if _now() >= deadline:
                 raise self.fail(f"the Content list did not change within {LIST_TIMEOUT_S}s after Next page; the "
                                 f"title lookup was not completed")
+            if (again is not None and before_range is not None and retries < NEXT_RETRIES
+                    and _now() - started >= NEXT_RETRY_S * (retries + 1) and now == before_range):
+                retries += 1
+                _say(f"[youtube] Next page was ignored; clicking it again ({retries} of {NEXT_RETRIES})", err=True)
+                again()
             _sleep(LIST_POLL_S)
 
-    def title_video_ids(self, channel: str, title: str) -> list[str]:
-        """Ids of the channel's videos whose title is exactly `title`, from every page of the Content list's Videos
-        tab AND its Shorts tab (a vertical clip may be listed only in the latter). Read-only. A tab that cannot be read
+    def title_video_ids(self, channel: str, title: str, tabs: tuple[str, ...] = CONTENT_TABS) -> list[str]:
+        """Ids of the channel's videos whose title is exactly `title`, from every page of each tab in `tabs` (default:
+        the Videos tab AND the Shorts tab). A clip passes only its own orientation's tab. Read-only. A tab that cannot be read
         (wrong channel, no rows, a page that does not change) is a failure: the title is never assumed to be free.
         UNVERIFIED against a live page until the private test run."""
         p = self.page
         found: list[str] = []
-        for tab in CONTENT_TABS:
+        for tab in tabs:
             self.phase_to(f"title-lookup-{tab}")
             p.goto(f"{STUDIO_URL}/channel/{channel}/videos/{tab}", wait_until="domcontentloaded")
             problem = _list_problem(p.url, channel)
@@ -1130,8 +1196,7 @@ class StudioPage:
                     cells = row.get_by_role("cell")
                     if cells.count() == 0:
                         continue
-                    first = cells.nth(0).inner_text().strip().splitlines()
-                    if not first or _squash(first[0]) != _squash(title):
+                    if _squash(_row_title([cells.nth(j).inner_text() for j in range(cells.count())])) != _squash(title):
                         continue
                     hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
                     ids = [m.group(1) for h in hrefs
@@ -1145,9 +1210,9 @@ class StudioPage:
                                     f"the title lookup cannot tell whether this is the last page")
                 if not nxt.is_enabled():  # present but disabled is the last page
                     break
-                before = self._row_signature(rows)
+                before, before_range = self._row_signature(rows), self._page_range()
                 nxt.click()
-                rows = self._await_page_change(before)
+                rows = self._await_page_change(before, before_range, again=nxt.click)
             else:
                 raise self.fail(f"the {tab} tab has more than {MAX_LIST_PAGES} pages; the title lookup was not "
                                 f"completed")
@@ -1641,17 +1706,23 @@ def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = Non
         checked = replace(checked, sha256=spec.video_sha256)
     if headed:
         _say(HEADED_LOG, err=True)
-    ctx = _open_context(headless=not headed, launch=launch)
+    try:
+        ctx = _open_context(headless=not headed, launch=launch)
+    except StudioError as e:
+        e.upload_started = False  # no page was opened, so nothing was sent
+        raise
     studio: Optional[StudioPage] = None
     try:
         studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
         studio.open(spec.channel)
         if spec.refuse_if_title_exists:
-            ids = studio.title_video_ids(spec.channel, spec.title)
+            ids = studio.title_video_ids(spec.channel, spec.title, spec.title_tabs)
             if ids:
                 raise TitleExists(spec.title, ids)
         return studio.upload(spec, checked)
     except BaseException as e:  # Ctrl-C and the like close the browser, and a transfer may be running with it
+        # the caller (upload-clip's ledger) reads this: False only if no file was ever given to the browser
+        e.upload_started = studio.file_chosen if studio is not None else False  # type: ignore[attr-defined]
         if studio is not None and not isinstance(e, StudioError):
             warning = studio.upload_warning()
             if warning:
