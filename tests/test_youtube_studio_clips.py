@@ -1,6 +1,8 @@
 """The page-level parts of the clip upload: category, the id hook, the title lookup. Scripted page, no browser."""
 from __future__ import annotations
 
+import hashlib
+
 import pytest
 
 from scripts.podcast_lib import youtube_studio as ys
@@ -20,6 +22,25 @@ class CategoryOption(FakeOption):
 
 
 class ClipPage(FakePage):
+    _stale = 0
+    _old: list = []
+    _rows: list = []
+
+    @property
+    def rows(self):
+        if self._stale > 0:
+            self._stale -= 1
+            return self._old
+        return self._rows
+
+    @rows.setter
+    def rows(self, value):
+        self._rows = value
+
+    def swap(self, rows, stale: int) -> None:
+        """The next `stale` reads of the list still show the old rows, as a page that is still loading would."""
+        self._old, self._rows, self._stale = self._rows, rows, stale
+
     def __init__(self, *a, **kw) -> None:
         super().__init__(*a, **kw)
         self.open_box = "language_box"
@@ -36,7 +57,8 @@ class ClipPage(FakePage):
 def _studio(category_box: bool = True) -> ClipPage:
     base = _signed_in_studio()
     page = ClipPage(base.url)
-    page.__dict__.update({k: v for k, v in base.__dict__.items() if k not in ("language_options", "combobox_names")})
+    page.__dict__.update({k: v for k, v in base.__dict__.items()
+                          if k not in ("language_options", "combobox_names", "rows")})
     page.language_options = ["English (United States)", "English", CATEGORY]
     page.combobox_names = {"language_box": "Title and description language", "video_language_box": "Video language",
                            "schedule_time": "Time", "category_box": "Category"}
@@ -159,3 +181,88 @@ def test_without_the_check_the_list_is_never_opened(paths):
     _edit_page_shows(page, visibility="Public")
     ys.upload_video(_spec(paths, channel=CHANNEL), launch=_launch_with(page))
     assert not any("videos/upload" in g for g in page.gotos)
+
+
+# ---- review round 1 -------------------------------------------------------------------------
+
+SHORTS = f"https://studio.youtube.com/channel/{CHANNEL}/videos/short"
+VIDEOS = f"https://studio.youtube.com/channel/{CHANNEL}/videos/upload"
+
+
+def _tabs_page(videos, shorts, shorts_url=None):
+    page = _channel_page(videos)
+
+    def on_goto(url):
+        if url == SHORTS:
+            page.rows = shorts
+            if shorts_url:
+                page.url = shorts_url
+        elif url == VIDEOS:
+            page.rows = videos
+    page.on_goto = on_goto
+    return page
+
+
+def test_a_duplicate_title_in_the_shorts_tab_is_found(paths):
+    page = _tabs_page([_row("Other", "YYYYYYYYYYY")], [_row("Episode 46 | Jenny White", "SSSSSSSSSSS")])
+    with pytest.raises(ys.TitleExists) as e:
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+    assert e.value.video_ids == ["SSSSSSSSSSS"] and page.uploads == []
+    assert SHORTS in page.gotos and VIDEOS in page.gotos
+
+
+def test_the_same_video_listed_on_both_tabs_is_reported_once(paths):
+    row = _row("Episode 46 | Jenny White", "SSSSSSSSSSS")
+    page = _tabs_page([row], [row])
+    with pytest.raises(ys.TitleExists) as e:
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+    assert e.value.video_ids == ["SSSSSSSSSSS"]
+
+
+def test_a_tab_that_cannot_be_read_stops_the_upload_loudly(paths):
+    page = _tabs_page([_row("Other", "YYYYYYYYYYY")], [])  # the Shorts tab shows no rows
+    with pytest.raises(ys.StudioError, match="Content list"):
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+    assert page.uploads == []
+    page = _tabs_page([_row("Other", "YYYYYYYYYYY")], [_row("x", "XXXXXXXXXXX")],
+                      shorts_url="https://studio.youtube.com/channel/UCOTHEROTHEROTHEROTHER1/videos/short")
+    with pytest.raises(ys.StudioError, match="not on channel"):
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+    assert page.uploads == []
+
+
+def test_after_next_page_the_driver_waits_for_the_rows_to_change(paths):
+    first, second = [_row("Other", "YYYYYYYYYYY")], [_row("Episode 46 | Jenny White", "ZZZZZZZZZZZ")]
+    page = _channel_page(first)
+    page.enabled.add("next_page")
+
+    def on_click(key):
+        if key == "next_page":
+            page.swap(second, stale=6)  # still shows page one for a few reads
+            page.enabled.discard("next_page")
+    page.on_click = on_click
+    with pytest.raises(ys.TitleExists) as e:
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+    assert e.value.video_ids == ["ZZZZZZZZZZZ"]
+
+
+def test_a_next_page_that_never_changes_the_list_is_a_failure(paths):
+    page = _channel_page([_row("Other", "YYYYYYYYYYY")])
+    page.enabled.add("next_page")  # clicking does nothing: the same rows stay
+    with pytest.raises(ys.StudioError, match="did not change"):
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+    assert page.uploads == []
+
+
+def test_the_clip_file_is_hashed_again_just_before_it_is_given_to_the_browser(paths):
+    data = paths["video"].read_bytes()
+    sha = hashlib.sha256(data).hexdigest()
+    page = _studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, video_sha256=sha), launch=_launch_with(page))
+    assert page.uploads
+    page2 = _studio()
+    paths["video"].write_bytes(b"z" * len(data))  # same size, other bytes
+    with pytest.raises(ys.StudioError, match="sha256"):
+        ys.upload_video(_spec(paths, video_sha256=sha), launch=_launch_with(page2))
+    assert page2.uploads == []

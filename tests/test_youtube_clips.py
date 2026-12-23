@@ -61,6 +61,15 @@ def make_manifest(ep: int = 42, numbers=(14,), root: Path | None = None) -> dict
     return m
 
 
+def write_known(cfg: Path, data: dict, mode: int = 0o600) -> Path:
+    cfg.mkdir(parents=True, exist_ok=True)
+    os.chmod(cfg, 0o700)
+    path = cfg / "known-videos.json"
+    path.write_text(json.dumps(data))
+    os.chmod(path, mode)
+    return path
+
+
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     """A clip root with E42 clip 14 files, a thumbnail tree, a private config dir, and fakes for every outward call."""
@@ -80,6 +89,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("SIB_CLIP_ROOTS", str(root))
     monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", CHANNEL)
     monkeypatch.delenv("SIB_YOUTUBE_HEADED", raising=False)
+    write_known(cfg, {})
     monkeypatch.setattr(clips, "read_manifests", lambda repo=None: [manifest])
     monkeypatch.setattr(ys, "load_nonsecret_env", lambda path: None)
 
@@ -243,14 +253,11 @@ def test_a_configured_root_that_is_missing_a_symlink_or_too_shallow_is_refused(e
         ys.approved_clip_roots()
 
 
-def test_without_the_variable_the_default_roots_are_the_local_folder_and_the_nas(monkeypatch, tmp_path):
+def test_without_the_variable_there_is_no_root_and_the_repo_names_no_personal_path(monkeypatch):
     monkeypatch.delenv("SIB_CLIP_ROOTS", raising=False)
-    names = [str(p) for p in ys.DEFAULT_CLIP_ROOTS]
-    assert any(n.endswith("Documents/Business/Software_in_Blue") for n in names)
-    assert any(n.startswith("/Volumes/") for n in names)
-    # a default root that does not exist (the NAS is unmounted) is dropped; it is not an error
-    monkeypatch.setattr(ys, "DEFAULT_CLIP_ROOTS", (tmp_path / "gone" / "a" / "b",))
     assert ys.approved_clip_roots() == []
+    src = Path(ys.__file__).read_text() + Path(clips.__file__).read_text()
+    assert "/Volumes/" not in src and "Documents/Business" not in src
 
 
 def test_a_clip_outside_episodes_validates_only_with_clip_roots(env, tmp_path):
@@ -386,19 +393,36 @@ def test_a_ledger_that_is_a_symlink_or_not_0600_is_refused(env, tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_known_videos_map_a_key_to_an_id(env):
-    path = env.cfg / "known-videos.json"
-    env.cfg.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"E42/C1/V": "9YGClNigYE8"}))
+    path = write_known(env.cfg, {"E42/C1/V": "9YGClNigYE8"})
     assert clips.load_known(path) == {"E42/C1/V": "9YGClNigYE8"}
-    assert clips.load_known(env.cfg / "missing.json") == {}
+
+
+def test_a_missing_known_videos_file_is_loud_unless_explicitly_allowed(env):
+    missing = env.cfg / "nope.json"
+    with pytest.raises(clips.KnownError, match="--allow-no-known"):
+        clips.load_known(missing)
+    assert clips.load_known(missing, allow_missing=True) == {}
 
 
 @pytest.mark.parametrize("body", ['[1]', '{"E42/C1/V": "short"}', '{"nonsense": "9YGClNigYE8"}', 'nope'])
 def test_a_malformed_known_videos_file_is_refused(env, body):
-    env.cfg.mkdir(parents=True, exist_ok=True)
     path = env.cfg / "known-videos.json"
     path.write_text(body)
+    os.chmod(path, 0o600)
     with pytest.raises(clips.KnownError):
+        clips.load_known(path)
+
+
+def test_known_videos_is_read_with_the_private_file_checks(env, tmp_path):
+    path = write_known(env.cfg, {}, mode=0o644)
+    with pytest.raises(clips.KnownError, match="safely"):
+        clips.load_known(path)
+    path.unlink()
+    target = tmp_path / "t.json"
+    target.write_text("{}")
+    os.chmod(target, 0o600)
+    path.symlink_to(target)
+    with pytest.raises(clips.KnownError, match="safely"):
         clips.load_known(path)
 
 
@@ -408,7 +432,7 @@ def test_a_malformed_known_videos_file_is_refused(env, body):
 
 def _plan(manifests, **kw):
     base = dict(known={}, ledger={}, start=date(2026, 12, 28), first_time=time(9, 0), spacing_min=30,
-                episodes=None, today=date(2026, 12, 22))
+                episodes=None, today=date(2026, 12, 22), now=datetime(2026, 12, 22, 12, 0, tzinfo=ET))
     base.update(kw)
     return clips.plan_rows(manifests, **base)
 
@@ -494,8 +518,7 @@ def test_the_plan_command_never_opens_a_browser_or_writes_the_ledger(env, capsys
 
 
 def test_the_plan_command_reads_known_videos_and_the_ledger(env, capsys):
-    env.cfg.mkdir(parents=True)
-    (env.cfg / "known-videos.json").write_text(json.dumps({"E42/C14/V": "9YGClNigYE8"}))
+    write_known(env.cfg, {"E42/C14/V": "9YGClNigYE8"})
     rc = ys.main(["plan", "--start", (date.today() + timedelta(days=2)).isoformat()])
     out = capsys.readouterr().out
     assert rc == 0 and "known" in out and "E42/C14/H" in out
@@ -639,8 +662,7 @@ def test_replace_overrides_the_ledger_and_keeps_the_old_entry(env):
 
 
 def test_a_known_video_refuses_the_upload_even_with_replace(env, capsys):
-    env.cfg.mkdir(parents=True, exist_ok=True)
-    (env.cfg / "known-videos.json").write_text(json.dumps({"E42/C14/V": "9YGClNigYE8"}))
+    write_known(env.cfg, {"E42/C14/V": "9YGClNigYE8"})
     assert run(env) == 2 and run(env, "--replace") == 2
     assert "9YGClNigYE8" in capsys.readouterr().err and env.calls["upload"] == []
 
@@ -734,3 +756,103 @@ def test_a_replaced_clip_file_between_the_check_and_the_upload_is_the_drivers_re
 def test_no_clip_copy_or_code_uses_the_forbidden_word():
     for path in (Path(clips.__file__),):
         assert ("elas" + "tic") not in path.read_text().lower()
+
+
+# ---------------------------------------------------------------------------
+# Review round 1
+# ---------------------------------------------------------------------------
+
+EARLY = date(2026, 1, 1)
+
+
+def test_a_missing_known_videos_file_makes_plan_and_upload_refuse_unless_allowed(env, capsys):
+    (env.cfg / "known-videos.json").unlink()
+    start = (date.today() + timedelta(days=2)).isoformat()
+    assert ys.main(["plan", "--start", start]) == 2
+    assert "--allow-no-known" in capsys.readouterr().err
+    assert ys.main(["plan", "--start", start, "--allow-no-known"]) == 0
+    assert run(env) == 2 and env.calls["upload"] == []
+    assert run(env, "--allow-no-known") == 0
+
+
+@pytest.mark.parametrize("n", [0, -5])
+def test_spacing_must_be_positive(n, env, capsys):
+    with pytest.raises(clips.PlanError, match="spacing"):
+        _plan([make_manifest(42, (14,))], spacing_min=n)
+    assert ys.main(["plan", "--start", (date.today() + timedelta(days=2)).isoformat(),
+                    "--spacing-minutes", str(n)]) == 2
+
+
+def test_the_per_day_limit_is_what_fits_before_midnight():
+    # 09:00 start, 15 minutes apart: 09:00 .. 23:45 is 60 steps after the first, so 61 slots
+    fits = make_manifest(42, tuple(range(1, 31)))  # 30 clips x V,H = 60
+    too_many = make_manifest(42, tuple(range(1, 32)))  # 62 videos
+    assert len(_plan([fits], spacing_min=15)) == 60
+    with pytest.raises(clips.PlanError, match="at most 61"):
+        _plan([too_many], spacing_min=15)
+    assert clips.max_per_day(time(9, 0), 15) == 61
+    assert clips.max_per_day(time(0, 0), 1) == 1440
+
+
+def test_a_nonexistent_eastern_time_is_refused_by_the_parser_and_the_plan():
+    with pytest.raises(ys.SpecError, match="does not exist"):
+        ys.parse_publish_at("2027-03-14T02:30")
+    with pytest.raises(clips.PlanError, match="does not exist"):
+        _plan([make_manifest(42, (1, 2))], start=date(2027, 3, 14), first_time=time(1, 45), spacing_min=15,
+              today=EARLY, now=datetime(2026, 1, 1, tzinfo=ET))
+
+
+def test_an_ambiguous_eastern_time_is_refused_by_the_parser_and_the_plan():
+    with pytest.raises(ys.SpecError, match="ambiguous"):
+        ys.parse_publish_at("2026-11-01T01:30")
+    with pytest.raises(clips.PlanError, match="ambiguous"):
+        _plan([make_manifest(42, (1,))], start=date(2026, 11, 1), first_time=time(1, 0), spacing_min=30,
+              today=EARLY, now=datetime(2026, 1, 1, tzinfo=ET))
+
+
+def test_an_explicit_offset_is_never_ambiguous():
+    assert ys.parse_publish_at("2026-11-01T01:30-04:00").hour == 1
+    assert ys.parse_publish_at("2026-12-28T09:00").hour == 9
+
+
+def test_a_partly_scheduled_episode_keeps_its_day_and_never_reuses_a_time():
+    ledger = {"E42/C13/V": {"status": "scheduled", "video_id": "AAAAAAAAAAA",
+                            "scheduled_at": datetime(2026, 12, 30, 9, 0, tzinfo=ET).isoformat()},
+              "E42/C13/V#test": {"status": "private", "scheduled_at": None}}
+    rows = _plan([make_manifest(42, (13, 14)), make_manifest(43, (1,))], ledger=ledger)
+    todo = {(r.episode, r.clip, r.orientation): r.when for r in rows if r.action == "schedule"}
+    mine = [todo[(42, 13, "H")], todo[(42, 14, "V")], todo[(42, 14, "H")]]
+    assert {w.date() for w in mine} == {date(2026, 12, 30)}
+    assert "09:00" not in [w.strftime("%H:%M") for w in mine] and len(set(mine)) == 3
+    assert todo[(43, 1, "V")].date() == date(2026, 12, 28)  # the other episode's day is not consumed
+
+
+def test_a_new_episode_never_lands_on_a_day_another_episode_already_uses():
+    ledger = {"E42/C13/V": {"status": "scheduled",
+                            "scheduled_at": datetime(2026, 12, 28, 9, 0, tzinfo=ET).isoformat()}}
+    rows = _plan([make_manifest(42, (13,)), make_manifest(43, (1,))], ledger=ledger)
+    assert {r.when.date() for r in rows if r.episode == 43 and r.action == "schedule"} == {date(2026, 12, 29)}
+
+
+def test_slots_in_the_past_or_under_half_an_hour_away_are_flagged_not_scheduled():
+    now = datetime(2026, 12, 28, 9, 10, tzinfo=ET)
+    rows = _plan([make_manifest(42, (1, 2))], start=date(2026, 12, 28), now=now)
+    assert [r.action for r in rows] == ["past", "past", "schedule", "schedule"]  # 09:00 09:30 | 10:00 10:30
+    assert all("30 minutes" in r.reason for r in rows if r.action == "past")
+    assert "past: 2" in clips.format_table(rows)
+
+
+def test_the_original_error_is_printed_before_the_ledger_is_touched(env, monkeypatch, capsys):
+    def hook(spec):
+        raise RuntimeError("original boom")
+    env.upload_hook = hook
+    real = clips.Ledger.update
+
+    def failing(self, key, **fields):
+        if fields.get("status") == "unknown":
+            raise clips.LedgerError("disk full")
+        return real(self, key, **fields)
+    monkeypatch.setattr(clips.Ledger, "update", failing)
+    assert run(env) == 1
+    err = capsys.readouterr().err
+    assert "original boom" in err and "disk full" in err and err.index("original boom") < err.index("disk full")
