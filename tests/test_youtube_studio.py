@@ -1582,7 +1582,7 @@ def test_the_details_form_is_polled_in_five_second_slices_and_dialogs_are_checke
     sleeps = _record_sleeps(monkeypatch, ys._sleep,
                             on_sleep=lambda n: page.dialogs.append(_modal()) if n == 2 else None)
     assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
-    assert sleeps == [5, 5]
+    assert sleeps[:2] == [5, 5]  # the details-form slices; the rest are the autosave pauses
     assert page.dialog_clicks == [("You're all set", "Got it")]
 
 
@@ -1700,6 +1700,8 @@ def test_the_file_is_not_chosen_again_once_the_wizard_is_up(paths, monkeypatch):
         if n == 3:  # the progress text and the form arrive later
             page.body = LIVE_WIZARD_BODY
             page.visible.add("title_box")
+        if n == 4:  # the autosave of the typed text finishes
+            page.body = LIVE_WIZARD_BODY.replace("Saving...", "Saved as private")
     _record_sleeps(monkeypatch, ys._sleep, on_sleep=on_sleep)
     assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
     assert len(page.uploads) == 1

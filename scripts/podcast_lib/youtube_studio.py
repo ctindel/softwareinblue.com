@@ -102,6 +102,9 @@ DESCRIPTION_MAX = text_limits.YOUTUBE_DESCRIPTION_MAX
 THUMBNAIL_MAX_BYTES = 50 * 1024 * 1024
 THUMBNAIL_SUFFIXES = (".png", ".jpg")
 THUMBNAIL_V_MAX = (2160, 3840)  # width, height of a 9:16 thumbnail
+SAVE_DEBOUNCE_S = 3  # Studio autosaves typed text after a pause; 'Saving...' may not show for a moment after typing
+SAVE_GRACE_S = 30  # on a failure, how long the browser is kept open for a running save to finish
+SAVE_POLL_S = 2
 KEY_DELAY_MS = 40  # between key events when a token is typed (the mention check ran on typing at this speed)
 THUMBNAIL_V_MIN = (360, 640)  # width, height of the smallest 9:16 thumbnail (the 16:9 minimum, turned)
 THUMBNAIL_H_WIDTH = (640, 3840)  # smallest and largest width of a 16:9 thumbnail
@@ -193,7 +196,10 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "thumbnail_button": ("button", r"^upload file$"),  # opens a file chooser
     "thumbnail_uploaded": ("button", r"^uploaded thumbnail$"),  # the section after a custom thumbnail is set
     "not_made_for_kids": ("radio", r"no, it.?s not made for kids"),
-    "show_more": ("button", r"^show more$"),  # Details step: reveals the advanced fields (language, category, ...)
+    # Live (2026-12-23), read from the draft's edit page: the button's TEXT is "Show more" but its aria-label, which is
+    # its accessible name, is "Show advanced settings" (`<button aria-label="Show advanced settings">Show more`).
+    # Playwright matches the accessible name, so "^show more$" found 0 elements while the button was on screen.
+    "show_more": ("button", r"^show advanced settings$"),  # Details step: reveals the advanced fields (language, ...)
     "language_box": ("combobox", r"title and description language"),  # under Show more; options are by exact label
     "category_box": ("combobox", r"^category"),  # under Show more (clips only); UNVERIFIED, skipped loudly if absent
     # The Content list's paginator (title lookup). Live (2026-12-22): ytcp-icon-button named "Navigate to the next page",
@@ -839,6 +845,12 @@ def _first_difference(typed: str, read: str, width: int = 40) -> str:
     return f"at character {i}: expected {a[start:start + width]!r}, read {b[start:start + width]!r}"
 
 
+def _not_persisted(field: str, typed: str, stored: str) -> str:
+    """The problem text for a field whose stored value is not the typed one: both values, then the first difference."""
+    return (f"{field} differs, it did not persist: Studio stored {field} {_squash(stored)[:100]!r} but "
+            f"{_squash(typed)[:100]!r} was typed ({_first_difference(typed, stored)})")
+
+
 def _saved_mismatch(video_id: str, results: list[tuple[str, Optional[str]]], saved: str) -> str:
     """The failure text for a video that exists but reads back wrong. A wrong description is named as such: the video
     is already saved, so the owner must fix it by hand in Studio before its publish time."""
@@ -1197,10 +1209,33 @@ class StudioPage:
         for i, part in enumerate(parts[1:], start=1):
             if not part:
                 continue
+            self._require_focus(loc)  # the keyboard writes wherever focus is
             if i % 2:
                 self.page.keyboard.type(part, delay=KEY_DELAY_MS)
             else:
                 self.page.keyboard.insert_text(part)
+
+    def _require_focus(self, loc: Any) -> None:
+        if not loc.evaluate("el => el === document.activeElement || el.contains(document.activeElement)"):
+            raise RuntimeError("the description box does not have focus; no key was sent")
+
+    def _settle_saved(self) -> None:
+        """Let the dialog's autosave run and finish. Typed text is stored by a debounced save, so the wait starts with
+        a pause (the 'Saving...' mark may not be up yet) and ends when 'Saving...' is gone. The fresh read-back of the
+        edit page stays the authority on what was stored; this only stops the driver from moving on or closing mid-save."""
+        _sleep(SAVE_DEBOUNCE_S)
+        self._wait_saved(UI_TIMEOUT_S)
+
+    def settle_quietly(self) -> None:
+        """After a failure: give a running save up to SAVE_GRACE_S to finish before the browser is closed. Never raises."""
+        if not self.file_chosen:
+            return
+        try:
+            deadline = _now() + SAVE_GRACE_S
+            while re.search(r"\bSaving\.\.\.", self.page.inner_text("body")) and _now() < deadline:
+                _sleep(SAVE_POLL_S)
+        except Exception:
+            pass
 
     def _click_checked(self, key: str, what: str) -> None:
         loc = _loc(self.page, key).first
@@ -1220,7 +1255,7 @@ class StudioPage:
         p = self.page
         label = studio_language_label(language)
         if not _visible(p, "language_box"):
-            self._unique("show_more", "Show more").click()
+            self._unique("show_more", "the 'Show advanced settings' button").click()
         box = self._unique("language_box", "the language box")
         if _squash(box.inner_text()) != label:
             box.click()
@@ -1241,7 +1276,7 @@ class StudioPage:
             return
         p = self.page
         if not _visible(p, "category_box") and _visible(p, "show_more"):
-            self._unique("show_more", "Show more").click()
+            self._unique("show_more", "the 'Show advanced settings' button").click()
         if not _visible(p, "category_box"):
             _say(f"[youtube] category NOT set: Studio shows no Category box; set it to {category!r} by hand", err=True)
             self.skipped.append("category")
@@ -1455,6 +1490,7 @@ class StudioPage:
 
         self.phase_to("description")
         self._fill_checked("description_box", spec.description, "description", typed_at_urls=True)
+        self._settle_saved()
 
         self.phase_to("audience")
         self._click_checked("not_made_for_kids", "'not made for kids'")
@@ -1466,6 +1502,7 @@ class StudioPage:
         self._set_category(spec.category)
 
         self.phase_to("details-next")
+        self._settle_saved()  # never leave the Details step while the dialog is still saving what was typed
         for _ in range(3):  # details -> video elements -> checks -> visibility
             _loc(p, "next_button").first.click()
 
@@ -1516,10 +1553,10 @@ class StudioPage:
         results: list[tuple[str, Optional[str]]] = []
         title = _read(_loc(p, "title_box").first)
         results.append(("title", None if _squash(title) == _squash(spec.title)
-                        else f"title differs: {_first_difference(spec.title, title)}"))
+                        else _not_persisted("title", spec.title, title)))
         description = _read(_loc(p, "description_box").first)
         results.append(("description", None if _same_text(description, spec.description)
-                        else f"description differs: {_first_difference(spec.description, description)}"))
+                        else _not_persisted("description", spec.description, description)))
         body = p.inner_text("body")
         if spec.publish_at is not None:
             m = SCHEDULE_RE.search(body)
@@ -1904,6 +1941,8 @@ def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = Non
             warning = studio.upload_warning()
             if warning:
                 _say(f"[youtube] {warning}.", err=True)
+        if studio is not None:
+            studio.settle_quietly()  # closing the browser mid-save loses the typed title and description
         raise
     finally:
         ctx.close()
