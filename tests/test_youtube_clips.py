@@ -577,6 +577,21 @@ def test_a_scheduled_upload_passes_the_exact_plan_to_the_driver(env):
     assert spec.clip_roots == tuple(ys.approved_clip_roots())
 
 
+def test_a_clip_carries_no_language_and_says_so_loudly(env, capsys):
+    """Why: the live 2026-12-23 runs died at the language step; existing SIB clips have no language set in Studio and
+    the owner never asked for one, so a clip must not force one (and must not hide that it did not)."""
+    assert run(env) == 0
+    (spec,) = env.calls["upload"]
+    assert spec.language is None
+    assert "language not set for clips: left as Studio's default" in capsys.readouterr().err
+
+
+def test_the_episode_upload_still_defaults_to_setting_its_language():
+    """Why: only clips opt out; the full-episode upload keeps setting and verifying en-US."""
+    assert ys.UploadSpec.__dataclass_fields__["language"].default == "en-US"
+    assert ys.ResumeSpec.__dataclass_fields__["language"].default == "en-US"
+
+
 def test_a_horizontal_clip_uses_the_h_file_and_the_horizontal_card(env):
     assert run(env, orientation="H") == 0
     (spec,) = env.calls["upload"]
