@@ -32,10 +32,26 @@ def card_dir(repo: Path, episode: int, clip: int) -> Path:
     return repo / "hugosite/static/img/episode" / f"Episode{episode:02d}" / f"Clip{clip}" / "d2"
 
 
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+def _is_png(path: Path) -> bool:
+    """A card counts only as a regular file (not a symlink), not empty, that starts with the PNG signature."""
+    try:
+        if path.is_symlink() or not path.is_file():
+            return False
+        with path.open("rb") as f:
+            return f.read(len(PNG_MAGIC)) == PNG_MAGIC
+    except OSError:
+        return False
+
+
 def clip_problems(meta: Optional[dict[str, Any]], episode: int, clip: int, repo: Path) -> list[str]:
-    entry = next((c for c in (meta or {}).get("clips") or [] if c.get("number") == clip), None)
+    clips = meta.get("clips") if isinstance(meta, dict) else None
+    entry = next((c for c in clips if isinstance(c, dict) and c.get("number") == clip), None) \
+        if isinstance(clips, list) else None
     if entry is None:
-        return [f"the episode metadata has no clip {clip}"]
+        return [f"the episode metadata has no clip {clip} (or its clips list is malformed)"]
     problems: list[str] = []
     quote, highlight = entry.get("overlay_text"), entry.get("overlay_highlight")
     if not isinstance(quote, str) or not quote.strip():
@@ -54,14 +70,15 @@ def clip_problems(meta: Optional[dict[str, Any]], episode: int, clip: int, repo:
     elif len(highlight.split()) > clip_llm.HIGHLIGHT_MAX_WORDS:
         problems.append(f"highlight has more than {clip_llm.HIGHLIGHT_MAX_WORDS} words")
     for name in CARD_FILES:
-        if not (card_dir(repo, episode, clip) / name).is_file():
+        if not _is_png(card_dir(repo, episode, clip) / name):
             problems.append(f"quote card missing: {name}")
     return problems
 
 
 def _load(repo: Path, episode: int) -> Optional[dict[str, Any]]:
     path = repo / "episodes" / f"Episode{episode:02d}" / f"SIB_E{episode:02d}_metadata.yaml"
-    return yaml.safe_load(path.read_text()) if path.is_file() else None
+    data = yaml.safe_load(path.read_text()) if path.is_file() else None
+    return data if isinstance(data, dict) else None
 
 
 def require(clips: Iterable[tuple[int, int]], repo: Path, *, allow: bool = False,
