@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 
 from scripts.podcast_lib import human_gate, outbound
 from scripts.podcast_lib import youtube_studio as ys
+from tests.thumbs import png_bytes
 from scripts.podcast_lib.commands import publish_episode_youtube as pub
 from scripts.podcast_lib.release.grants import GrantStore
 
@@ -49,7 +50,7 @@ def repo(tmp_path, monkeypatch):
     page = root / "hugosite" / "content" / "episode" / "episode46.md"
     page.parent.mkdir(parents=True)
     page.write_text(PAGE)
-    (root / "thumb.png").write_bytes(b"t" * 100)
+    (root / "thumb.png").write_bytes(png_bytes(1280, 720, total=100))
 
     monkeypatch.setattr(pub, "REPO_ROOT", root)
     monkeypatch.setattr(ys, "REPO_ROOT", root)
@@ -886,7 +887,7 @@ def test_a_scheduled_public_upload_is_not_described_as_live(repo, monkeypatch):
 def test_the_block_shows_the_thumbnail_the_run_used(repo, monkeypatch):
     """Why (F-3): a --thumbnail override is what the owner must upload in Studio; the metadata's path is wrong then."""
     other = repo / "other.png"
-    other.write_bytes(b"o" * 100)
+    other.write_bytes(png_bytes(1280, 720, total=100))
     _stub_upload(monkeypatch, Upload())
     r = runner.invoke(app, ["46", "--video", str(repo / "episodes/Episode46/Episode46_Final.mp4"),
                             "--thumbnail", str(other), "--upload"])

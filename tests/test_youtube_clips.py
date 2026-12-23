@@ -18,6 +18,7 @@ import pytest
 from scripts.podcast_lib import clip_manifest, human_gate, outbound
 from scripts.podcast_lib import youtube_clips as clips
 from scripts.podcast_lib import youtube_studio as ys
+from tests.thumbs import png_bytes
 
 ET = ZoneInfo("America/New_York")
 CHANNEL = "UC8qfPUKO_rPmtvuB4nV87rg"
@@ -79,8 +80,8 @@ def env(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     card = repo / "hugosite/static/img/episode/Episode42/Clip14/d2"
     card.mkdir(parents=True)
-    (card / "short-tiktok-1080x1920-blue.png").write_bytes(b"v" * 500)
-    (card / "thumbnail-youtube-1920x1080-blue.png").write_bytes(b"h" * 600)
+    (card / "short-tiktok-1080x1920-blue.png").write_bytes(png_bytes(1080, 1920, 500))
+    (card / "thumbnail-youtube-1920x1080-blue.png").write_bytes(png_bytes(1920, 1080, 600))
     cfg = tmp_path / "cfg" / "sib-youtube"
     monkeypatch.setattr(ys, "CONFIG_ROOT", cfg)
     monkeypatch.setattr(clips, "CONFIG_ROOT", cfg)
