@@ -28,3 +28,81 @@ episode:
   - heading: DSPY self-improving pipelines
     urls:
     - https://arxiv.org/pdf/2310.03714
+  guest:
+    slug: bobvanluijt
+    full_name: Bob van Luijt
+    short_title: CEO at Weaviate
+    company: Weaviate
+clips:
+- number: 1
+  description: "the time his bass guitar teacher had him listen to Fat Time with Miles Davis, and how it changed his perspective on music, or the time he got introduced to reading Kafka and how it blew his mind and led him to the realization that there are places where you go in the world if you want to be around the best at particular endeavors. In the end he decided this was the time to go into software and so that's the path he ultimately chose."
+  overlay_text: "We all end up with Bach"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 2
+  description: "the possible reasons why there is a lot of overlap between people who play music and people who excel in technical roles like engineering and software. Chad's contention is that music and programming are both languages so they both train your brain in similar ways, whereas Bob thinks its more about the fact that being good at both requires a lot of pattern recognition."
+  overlay_text: "I like the boundaries"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 3
+  description: "the fact that he doesn't concern himself with whether or not an idea is possible or not possible, he likes to just conceptualize things and write them down as future possibilities to offload them from his brain, and perhaps revisit them later if they become possible."
+  overlay_text: "It's a hyper creative medium"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 4
+  description: "the genesis story of Weaviate and why word embeddings struck him as magic"
+  overlay_text: "I was just a one-man band"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 5
+  description: "his vision is about making the developer experience simple by easily weaving together the data in the database with different AI embedding and generative models, and why he considers Weaviate as being an AI native database and not just another search engine technology."
+  overlay_text: "Weaving the model and the database together"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 6
+  description: "the transition from his first Weaviate meetup where nobody showed up to now where Vector databases are super hot and being used by most major players. But the developer experience and how stacks and frameworks are going to decide who the winners will be in the vector database market. AI has different language (python instead of nodejs), different frameworks (langchain, llama index), different databases (weaviate), and hybrid search makes things so easy for the AI native developer."
+  overlay_text: "Exactly zero people showed up"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 7
+  description: "what makes something actually AI native using example with Weaviate use cases like filling gaps in product catalog data using generative models to write missing product descriptions, automatically generating product images that are targeted based on a user's interests, or auto-labeling banking transactions using classification patterns of previous transactions."
+  overlay_text: "It's not SQL, it's not NoSQL, it's AI native"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 8
+  description: "the nature of LLM hallucinations and whether the inability to completely solve the problem of hallucinations will mean that people will give up on LLMs as a generative technology in the end."
+  overlay_text: "It's a data management problem"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 9
+  description: "the problem of LLM rot where future LLMs will be trained on the massive amounts of misinformation that are being generated on the internet using current LLMs and if this will make the technology less useful over time, or if people will move to smaller models that are not trained on external data but are given the entire context for generating the response to avoid being corrupted by bad training data."
+  overlay_text: "We're not gonna have bigger models"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
