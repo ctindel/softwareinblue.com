@@ -386,3 +386,16 @@ def test_forgetting_an_unknown_entry_prints_no_running_upload_warning(env, capsy
     led.update("E42/C14/V#test", status="unknown")
     assert _forget("--key", "E42/C14/V#test") == 0
     assert "may be running" not in capsys.readouterr().err
+
+
+# Why: live 2026-12-23 the language step failed with "Show more matches 0 elements" although the page showed a
+# "Show more" button. Read from the real edit page: the button's TEXT is "Show more" but its accessible name (aria-label)
+# is "Show advanced settings", and Playwright matches the accessible name.
+def test_the_show_more_selector_matches_the_accessible_name_studio_gives_the_button():
+    assert _name_matches("show_more", "Show advanced settings")
+
+
+@pytest.mark.parametrize("name", ["Show more", "Show less", "Hide advanced settings", "Show advanced settings now",
+                                  "Learn more about thumbnails"])
+def test_the_show_more_selector_matches_no_other_control(name):
+    assert not _name_matches("show_more", name)

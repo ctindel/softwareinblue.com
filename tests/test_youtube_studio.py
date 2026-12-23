@@ -84,7 +84,10 @@ class FakeLocator:
         self.page.values[self.key] = value
         self.page.focus = self.key
 
-    def evaluate(self, _js: str) -> str:
+    def evaluate(self, _js: str):
+        if "activeElement" in _js:  # is this the element the keyboard would type into?
+            lost = self.page.focus_lost_after_keys is not None and len(self.page.keys) >= self.page.focus_lost_after_keys
+            return self.page.focus == self.key and not lost
         return self.page.readback.get(self.key, self.page.values.get(self.key, ""))
 
     def get_attribute(self, name: str):
@@ -197,6 +200,7 @@ class FakePage:
         self.focus: str | None = None  # the key of the field last filled
         self.keys: list[tuple[str, str]] = []  # (type | insert_text, text) sent to the keyboard
         self.keyboard = FakeKeyboard(self)
+        self.focus_lost_after_keys: int | None = None  # after this many key calls the field no longer has focus
         self.uploads: list[tuple[str, str]] = []
         self.thumb_uploads: list[str] = []
         self.body = "YouTube Studio"
@@ -3146,3 +3150,105 @@ def test_a_channel_mention_in_place_of_the_handle_fails_loud_and_names_the_hand_
     assert "AAAAAAAAAAA" in d
     assert "saved with a wrong description; fix by hand in Studio before its publish time" in d
     assert "description differs" in d
+
+
+# ---------------------------------------------------------------------------
+# Saved state: the dialog autosaves with a debounce, so typed text is only stored once 'Saving...' has finished
+# (live 2026-12-23: draft i209R8XDBbA kept the file name as title and an empty description although the in-dialog
+# read-back had passed; the browser was closed while the dialog still said 'Saving...').
+# ---------------------------------------------------------------------------
+
+def _saving_until(page: FakePage, monkeypatch, paths_sleep, *, start_key: str, slices: int) -> list[float]:
+    """The dialog says 'Saving...' from the click on `start_key` until `slices` sleeps later."""
+    state = {"from": None}
+    sleeps = _record_sleeps(monkeypatch, paths_sleep,
+                            on_sleep=lambda n: setattr(page, "body", "Saved as private")
+                            if state["from"] is not None and n - state["from"] >= slices else None)
+
+    def on_click(key: str) -> None:
+        if key == start_key:
+            page.body = "Saving..."
+            state["from"] = len(sleeps)
+    page.on_click = on_click
+    return sleeps
+
+
+def test_the_driver_waits_for_saving_to_finish_before_it_leaves_the_details_step(paths, monkeypatch):
+    """Why: Next while the dialog still says 'Saving...' can drop the title and description typed a moment before."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    seen: list[str] = []
+    orig = page.on_click
+
+    def watch(key: str) -> None:
+        if key == "next_button":
+            seen.append(page.body)
+    sleeps = _saving_until(page, monkeypatch, ys._sleep, start_key="not_made_for_kids", slices=3)
+    inner = page.on_click
+    page.on_click = lambda key: (inner(key), watch(key))
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert seen and all("Saving..." not in b for b in seen), seen
+    assert len(sleeps) >= 3
+
+
+def test_typed_text_gets_the_autosave_debounce_before_the_saving_check(paths, monkeypatch):
+    """Why: right after typing the dialog does not say 'Saving...' yet; checking at once would pass too early."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    sleeps = _record_sleeps(monkeypatch, ys._sleep)
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert ys.SAVE_DEBOUNCE_S >= 2 and ys.SAVE_DEBOUNCE_S in sleeps
+
+
+def test_a_dialog_that_never_finishes_saving_is_a_failure_that_names_saving(paths):
+    page = _signed_in_studio()
+    page.body = "Saving..."
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert "Saving..." in exc.value.detail and exc.value.step in ("title", "description", "audience", "details-next")
+
+
+def test_a_failure_waits_for_saving_to_finish_before_the_browser_is_closed(paths, monkeypatch):
+    """Why: the live failure closed the browser mid-save, so the typed title and description never reached Studio."""
+    page = _signed_in_studio()
+    page.counts["show_more"] = 0  # the language step fails: no Show more control
+    page.visible.discard("show_more")
+    sleeps = _saving_until(page, monkeypatch, ys._sleep, start_key="not_made_for_kids", slices=2)
+    closed_with: list[str] = []
+    ctx = FakeContext(page)
+    ctx.close = lambda: closed_with.append(page.body)  # type: ignore[method-assign]
+    with pytest.raises(StudioError, match="Show advanced settings"):
+        ys.upload_video(_spec(paths), launch=lambda profile, *, headless: ctx)
+    assert closed_with == ["Saved as private"]
+
+
+def test_a_title_that_did_not_persist_is_reported_as_typed_versus_stored(paths):
+    """Why: the owner must see at once that Studio stored a different title than the driver typed."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public", title="SIB E42 clip14V", description="")
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    d = exc.value.detail
+    assert "did not persist" in d and "Studio stored title" in d and "SIB E42 clip14V" in d
+    assert "Episode 46 | Jenny White" in d and "Studio stored description" in d
+
+
+# ---------------------------------------------------------------------------
+# Focus guard (deferred low of PR #60): the keyboard writes wherever focus is, so before each keyboard call the
+# description box must be document.activeElement.
+# ---------------------------------------------------------------------------
+
+def test_no_key_is_sent_when_the_description_box_does_not_have_focus(paths):
+    page = _signed_in_studio()
+    page.focus_lost_after_keys = 0
+    with pytest.raises(StudioError, match="description box does not have focus"):
+        ys.upload_video(_spec(paths, description=TIKTOK_DESC), launch=_launch_with(page))
+    assert page.keys == []
+
+
+def test_focus_is_checked_before_every_keyboard_call_not_just_the_first(paths):
+    page = _signed_in_studio()
+    page.focus_lost_after_keys = 1  # the first token is typed; the focus is gone before the next call
+    with pytest.raises(StudioError, match="description box does not have focus"):
+        ys.upload_video(_spec(paths, description="a @x b https://t.example/@y c"), launch=_launch_with(page))
+    assert len(page.keys) == 1
