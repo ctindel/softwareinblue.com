@@ -266,3 +266,79 @@ def test_the_clip_file_is_hashed_again_just_before_it_is_given_to_the_browser(pa
     with pytest.raises(ys.StudioError, match="sha256"):
         ys.upload_video(_spec(paths, video_sha256=sha), launch=_launch_with(page2))
     assert page2.uploads == []
+
+
+# ---- review round 2 -------------------------------------------------------------------------
+
+def _many_rows(n):
+    return [_row(f"Other {i}", f"{i:011d}") for i in range(n)]
+
+
+def test_a_full_page_with_no_next_button_fails_instead_of_reading_one_page(paths):
+    page = _channel_page(_many_rows(30))
+    page.present.discard("next_page")  # the selector found nothing at all
+    with pytest.raises(ys.StudioError, match="paginator"):
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+    assert page.uploads == []
+
+
+def test_a_short_page_with_no_paginator_at_all_also_fails(paths):
+    page = _channel_page([_row("Other", "YYYYYYYYYYY")])
+    page.present.discard("next_page")
+    with pytest.raises(ys.StudioError, match="paginator"):
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+
+
+def test_a_disabled_next_button_is_the_last_page_and_the_lookup_completes(paths):
+    page = _channel_page(_many_rows(30))  # next_page is present but not enabled
+    _edit_page_shows(page, visibility="Public")
+    assert ys.upload_video(_spec_checked(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+def _checked_for(path, sha):
+    st = os.lstat(path)
+    return ys.CheckedVideo(path, st.st_dev, st.st_ino, st.st_size, sha)
+
+
+def test_the_rehash_reads_through_one_descriptor_opened_without_following_symlinks(paths, monkeypatch):
+    data = paths["video"].read_bytes()
+    checked = _checked_for(paths["video"], hashlib.sha256(data).hexdigest())
+    flags = []
+    real_open = os.open
+
+    def spy(path, f, *a, **kw):
+        flags.append(f)
+        return real_open(path, f, *a, **kw)
+    monkeypatch.setattr(ys.os, "open", spy)
+    ys.recheck_video(checked)
+    assert flags and all(f & os.O_NOFOLLOW for f in flags)
+
+
+def test_the_rehash_refuses_a_file_swapped_for_a_symlink(paths):
+    data = paths["video"].read_bytes()
+    checked = _checked_for(paths["video"], hashlib.sha256(data).hexdigest())
+    other = paths["tmp"] / "other.mp4"
+    other.write_bytes(data)
+    paths["video"].unlink()
+    paths["video"].symlink_to(other)
+    with pytest.raises(ys.StudioError):
+        ys.recheck_video(checked)
+
+
+def test_the_rehash_refuses_when_the_descriptors_identity_changes_while_hashing(paths, monkeypatch):
+    data = paths["video"].read_bytes()
+    checked = _checked_for(paths["video"], hashlib.sha256(data).hexdigest())
+    real = os.fstat
+    calls = {"n": 0}
+
+    def fake(fd):
+        st = real(fd)
+        calls["n"] += 1
+        if calls["n"] >= 2:  # the after-hash look: the file grew
+            return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, st.st_uid, st.st_gid,
+                                   st.st_size + 1, 0, 0, 0))
+        return st
+    monkeypatch.setattr(ys.os, "fstat", fake)
+    with pytest.raises(ys.StudioError, match="changed"):
+        ys.recheck_video(checked)
+    assert calls["n"] >= 2  # looked before and after
