@@ -1162,9 +1162,10 @@ def test_quote_prompt_carries_the_viral_quote_rubric() -> None:
     # payoff delivered), not merely quotes that are valid. If the rubric stops reaching the model,
     # quote picking silently reverts to "any provocative sentence".
     prompt = build_quote_prompt(_RUBRIC_CTX)
-    for needle in ("Viral-quote rubric", "20-35 characters", "45 characters", "one claim",
-                   "Self-contained test", "Payoff test", "guest's own words", "elastic",
-                   "never a mid-thought fragment"):
+    for needle in ("Viral-quote rubric", "about 6 words (20-35 characters)", "never over 45 characters",
+                   "Keep one claim per quote", "Self-contained test", "Payoff test", "guest's own words",
+                   'never use the word "elastic"', "never a mid-thought fragment",
+                   "pick a different excerpt; never edit or paraphrase one"):
         assert needle in prompt, needle
 
 

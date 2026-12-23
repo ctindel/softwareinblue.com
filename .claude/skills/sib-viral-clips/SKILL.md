@@ -84,22 +84,22 @@ Rank by the selection rules: V-01 (one claim, number, opinion or story turn), V-
 
 ## b2. What makes a quote viral
 
-Use this to pick the quote on a clip thumbnail card (and the on-screen hook line) and to rank candidate moments. Evidence behind it is mostly vendor analyses and practitioner experience, a little platform data; treat it as odds, not guarantees. Details and sources: `docs/viral-quote-research.md`.
+Use this to pick the quote on a clip thumbnail card (and the on-screen hook line) and to rank candidate moments. The numeric thresholds below (20-35 and 45 characters, 5 of 8, the 5-10 second payoff window) are SIB synthesis, unvalidated: no source measured them for quote cards. Evidence behind the rest is mostly vendor analyses and practitioner experience, a little platform data; treat it as odds, not guarantees. Details and sources: `docs/viral-quote-research.md`.
 
-### Scoring checklist (1 point each; pick the highest, never ship below 5 of 8)
+### Scoring checklist (1 point each; pick the highest, never ship below 5 of 8; the 5 of 8 threshold is SIB synthesis, unvalidated)
 
 1. **Hook type.** The quote is one of: contrarian or counterintuitive claim ("Nobody really wants to hear buzzwords"); specific number, name or concrete story detail ("$2.5M and six people is enough"); confession or vulnerable admission ("I had zero respect for sales"); blunt verdict or emotion ("AI prospecting emails are just gross"); a warning or identity call aimed at "you" (the viewer's role, the viewer's risk). Open-loop teasers ("here is what changed") only if the clip pays off. Flat explanation ("Training is a very strategic company function") and setup score 0.
-2. **Length.** Target 20-35 characters and at most 6 words. Hard maximum for the card: 45 characters. (The validator's 90 characters is an outer limit for the model, not a target; a 46-90 character quote may pass validation but should not be picked for the card unless nothing shorter works.)
+2. **Length.** Target about 6 words, 20-35 characters (SIB synthesis, unvalidated). Hard maximum for the card: 45 characters (SIB synthesis, unvalidated; the 6-word hard cap applies to the highlight only). (The validator's 90 characters is an outer limit for the model, not a target; a 46-90 character quote may pass validation but should not be picked for the card unless nothing shorter works.)
 3. **One claim.** One idea, one verb. No "and ... but ..." chains.
 4. **Self-contained test.** Read it alone, as a stranger on a feed. No dangling "it / they / he / that" pointing at an earlier sentence, no unexplained acronym or product name, no "as I said". If the first sentence needs the previous one, drop it.
-5. **Payoff test.** The clip must deliver what the quote promises within its first 5-10 seconds of speech, and the claim must be true to what the guest argues. Bait that the clip does not pay off costs the swipe-away rate and trust.
+5. **Payoff test.** The clip must deliver what the quote promises within its first 5-10 seconds of speech (SIB synthesis, unvalidated), and the claim must be true to what the guest argues. Bait that the clip does not pay off costs the swipe-away rate and trust.
 6. **Complete thought.** Starts at a natural beginning and ends on the payoff word. Never a mid-thought fragment ("The amount of time it takes to organize an event").
 7. **Plain words.** A buyer or engineer outside the guest's niche understands every word. Jargon only if it is the surprise itself.
 8. **Highlight words.** See below.
 
 ### Highlight rules (the `highlight` field, verbatim, at most 6 words)
 
-- Highlight the 1-3 words that carry the surprise, verdict, number or emotion: "buzzwords", "big and brittle", "no deal", "$2.5M".
+- Highlight the 1-3 words that carry the surprise, verdict, number or emotion: "buzzwords", "big and brittle", "no deal", "$2.5M". When the quote is a verdict on a named thing, the 3-word phrase naming it may be highlighted instead ("AI prospecting emails"); the verdict word alone ("gross") would be sharper.
 - Never highlight the subject pronoun, a function word, or a bland category word alone ("Training", "Pricing", "signals").
 - One highlighted run per card. More than one run dilutes the emphasis.
 - The highlight must appear in the quote exactly (same case and punctuation); the validator enforces this.
@@ -111,7 +111,7 @@ Use this to pick the quote on a clip thumbnail card (and the on-screen hook line
 - Never the word "elastic" on a card.
 - No profanity, no raw URLs or handles.
 
-### Do and don't, from SIB's own owner-approved quotes
+### Do and don't, from SIB's own clip quotes (plan.csv; Ep41 and Ep42 rows were owner-approved, Ep37-40 came from upload titles, sheet highlights or metadata overlay text)
 
 Do (score high):
 
@@ -119,12 +119,12 @@ Do (score high):
 |---|---|---|
 | Nobody really wants to hear buzzwords | buzzwords | Contrarian, one claim, 37 chars, highlight is the payload word |
 | Salesforce is big and brittle | big and brittle | Blunt verdict about a named thing, 29 chars |
-| AI prospecting emails are just gross | AI prospecting emails | Emotion, relevant to the B2B audience |
+| AI prospecting emails are just gross | AI prospecting emails | Emotion, relevant to the B2B audience; highlight names the target (see highlight rules) |
 | No next steps means no deal | no deal | Rule of thumb a "you" can use, 27 chars, payoff is the highlight |
 | $2.5M and six people is enough | $2.5M | Specific numbers, surprising scale |
 | I had zero respect for sales | zero respect | Confession, personal stakes |
 
-Weaker under this rubric (they were approved before the rubric existed; keep as warnings):
+Weaker under this rubric (these Ep41/Ep42 quotes were owner-approved before the rubric existed; keep as warnings):
 
 | Quote | Problem |
 |---|---|
@@ -142,7 +142,7 @@ Card and first 3 seconds are shared across platforms; adapt the rest. YouTube Sh
 
 ### Sources
 
-See the list in `docs/viral-quote-research.md` (OpusClip, QuickReel, Komet Media, Content Allies, Conbersa, Emplifi, Wistia, Hootsuite, Vidyard, Resonate, ThumbnailCreator/Ampifire, Instagram/Mosseri summaries, YouTube swipe-away summaries).
+See the 19 sources in `docs/viral-quote-research.md` (QuickReel, OpusClip, Komet Media, Content Allies, Conbersa, Emplifi, Wistia, Hootsuite, Vidyard, Resonate, Parsayla, Shootsta, Wavevision, Dataslayer, Ampifire, Acquisition.com).
 
 ## c. Shot plan
 

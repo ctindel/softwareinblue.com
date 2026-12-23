@@ -788,11 +788,12 @@ Clip transcript (speaker-labelled):
 _QUOTE_RUBRIC = """Viral-quote rubric (prefer quotes that score well on it):
 - Hook type: a contrarian claim, a specific number, name or story detail, a confession, a blunt
   verdict, or a warning aimed at "you". Not an explainer, a greeting or setup.
-- Length: aim for 20-35 characters and at most 6 words; never over 45 characters for the card.
-  90 is only the outer validator limit, not a target.
+- Length: aim for about 6 words (20-35 characters); never over 45 characters for the card.
+  90 is only the outer validator limit, not a target. The 6-word hard cap is on the highlight only.
 - Keep one claim per quote: a complete thought that ends on the payoff, never a mid-thought fragment.
 - Self-contained test: it makes sense with no earlier sentence (no "it", "they", "he" that
-  points outside the quote) and uses plain words, not unexplained jargon.
+  points outside the quote) and uses plain words, not unexplained jargon. If a line needs
+  editing to be self-contained, pick a different excerpt; never edit or paraphrase one.
 - Payoff test: the clip delivers what the quote promises; no bait.
 - Highlight: the 1-3 words that carry the surprise, verdict, number or emotion, never filler
   or a pronoun.
