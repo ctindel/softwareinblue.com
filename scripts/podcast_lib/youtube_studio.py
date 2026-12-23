@@ -977,7 +977,7 @@ def save_artifacts(page: Any, label: str, step: str) -> Path:
         f.write(redact(head + "\n" + body[:20000]))
     fd = open_private(base.with_suffix(".aria.txt"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(redact(f"step: {step}\nurl: {page.url}\n\n" + _dialog_outline(page)))
+        f.write(redact(f"step: {step}\nurl: {page.url}\n") + "\n" + _dialog_outline(page))
     return folder
 
 
@@ -1005,6 +1005,17 @@ LANGUAGE_DOM_JS = """() => {
 }"""
 
 
+MAX_TREE_CHARS = 30000
+
+
+def _redacted_part(text: str) -> str:
+    """One part of the aria file, cut to MAX_TREE_CHARS (marked) and then redacted line by line: redact() itself
+    cuts at 4096 characters, which would drop whatever follows a large tree."""
+    if len(text) > MAX_TREE_CHARS:
+        text = text[:MAX_TREE_CHARS] + "\n...[tree truncated]"
+    return "\n".join(redact(line) for line in text.splitlines())
+
+
 def _dialog_outline(page: Any) -> str:
     """The failure snapshot's second file: the accessibility tree of each open dialog (the page's body text may not
     include the dialog and is cut at 20000 characters), then the language-related DOM elements. Every part is
@@ -1021,12 +1032,12 @@ def _dialog_outline(page: Any) -> str:
                 tree = node.aria_snapshot() if visible else "(not visible)"
             except Exception as e:
                 tree = f"(no accessibility tree: {type(e).__name__}: {e})"
-            parts.append(f"--- dialog {i + 1} ---\n{tree}")
+            parts.append(f"--- dialog {i + 1} ---\n" + _redacted_part(tree))
     except Exception as e:
         parts.append(f"(dialogs not read: {type(e).__name__}: {e})")
     try:
         hits = page.evaluate(LANGUAGE_DOM_JS)
-        parts.append("--- elements mentioning language ---\n" + ("\n".join(hits) if hits else "(none)"))
+        parts.append("--- elements mentioning language ---\n" + _redacted_part("\n".join(hits) if hits else "(none)"))
     except Exception as e:
         parts.append(f"(language elements not read: {type(e).__name__}: {e})")
     return "\n".join(parts) + "\n"
@@ -1056,25 +1067,6 @@ def _visible(page: Any, key: str) -> bool:
 def _read(loc: Any) -> str:
     """What the element shows: the text of a contenteditable, the value of an input."""
     return loc.evaluate("el => el.isContentEditable ? el.innerText : el.value")
-
-
-CLICK_FALLBACK_RE = re.compile(r"scrolling into view", re.IGNORECASE)
-
-
-def _click(loc: Any) -> None:
-    """Click one element. The humanized click of the stealth browser fails on some Studio controls (live 2026-12-23:
-    `ytcp-icon-button` and menu items, "Element not found while scrolling into view"). Only that failure, on this one
-    already-unique element, is retried: scroll it into view and dispatch a click event to it. Anything else, and a
-    failing retry, propagates. The retry is said aloud."""
-    try:
-        loc.click()
-    except Exception as e:
-        if not CLICK_FALLBACK_RE.search(str(e)):
-            raise
-        _say(f"[youtube] humanized click failed ({str(e)[:100]!r}); scrolling the element into view and dispatching "
-             f"a click to it", err=True)
-        loc.scroll_into_view_if_needed()
-        loc.dispatch_event("click")
 
 
 def _wait_visible(page: Any, key: str, timeout_s: int) -> None:
@@ -1181,7 +1173,7 @@ def dismiss_interstitials(page: Any, log: Callable[[str], None]) -> int:
             log(f"[youtube] {MAX_DISMISSALS_PER_CHECK} dialogs closed in this check; not closing {heading!r}")
             return closed
         log(f"[youtube] dismissed-interstitial: {heading}")
-        _click(button)
+        button.click()
         closed += 1
 
 
@@ -1328,15 +1320,18 @@ class StudioPage:
 
     def _click_checked(self, key: str, what: str) -> None:
         loc = _loc(self.page, key).first
-        _click(loc)
+        loc.click()
         if not loc.is_checked():
             raise RuntimeError(f"{what} did not become selected")
 
-    def _set_language(self, language: Optional[str]) -> None:
+    def _set_language(self, language: Optional[str], *, intentional: bool = False) -> None:
         """Title and description language: open Show more if the box is hidden, then (unless the box already shows
         the label) choose the option whose label is exactly the map's, then read the box back: its whole displayed
         text, whitespace collapsed, must EQUAL the label. Each lookup must match exactly one element; nothing is
         guessed. No visibility, publish or Save control is touched here. No language (None) skips the step, loudly."""
+        if language is None and intentional:
+            _say("[youtube] language not set for clips: left as Studio's default (unset is intentional)", err=True)
+            return
         if language is None:
             _say("[youtube] language NOT set: no language was resolved for this run; set Title and description "
                  "language by hand", err=True)
@@ -1344,16 +1339,16 @@ class StudioPage:
         p = self.page
         label = studio_language_label(language)
         if not _visible(p, "language_box"):
-            _click(self._unique("show_more", "the 'Show advanced settings' button"))
+            self._unique("show_more", "the 'Show advanced settings' button").click()
         box = self._unique("language_box", "the language box")
         if _language_shown(box) != label:
-            _click(box)
+            box.click()
             options = p.get_by_role("option", name=re.compile(rf"^{re.escape(label)}$", re.IGNORECASE))
             n = options.count()
             if n != 1:
                 raise RuntimeError(f"the language option {label!r} matches {n} elements, not exactly one; "
                                    f"nothing was chosen")
-            _click(options.first)
+            options.first.click()
         shown = _language_shown(box)
         if shown != label:
             raise RuntimeError(f"the language box does not read back {label!r}; it shows {shown[:80]!r}")
@@ -1365,20 +1360,20 @@ class StudioPage:
             return
         p = self.page
         if not _visible(p, "category_box") and _visible(p, "show_more"):
-            _click(self._unique("show_more", "the 'Show advanced settings' button"))
+            self._unique("show_more", "the 'Show advanced settings' button").click()
         if not _visible(p, "category_box"):
             _say(f"[youtube] category NOT set: Studio shows no Category box; set it to {category!r} by hand", err=True)
             self.skipped.append("category")
             return
         box = self._unique("category_box", "the category box")
         if _squash(box.inner_text()) != category:
-            _click(box)
+            box.click()
             options = p.get_by_role("option", name=re.compile(rf"^{re.escape(category)}$", re.IGNORECASE))
             n = options.count()
             if n != 1:
                 raise RuntimeError(f"the category option {category!r} matches {n} elements, not exactly one; "
                                    f"nothing was chosen")
-            _click(options.first)
+            options.first.click()
         shown = _squash(box.inner_text())
         if shown != category:
             raise RuntimeError(f"the category box does not read back {category!r}; it shows {shown[:80]!r}")
@@ -1473,8 +1468,8 @@ class StudioPage:
                 if not nxt.is_enabled():  # present but disabled is the last page
                     break
                 before, before_range = self._row_signature(rows), self._page_range()
-                _click(nxt)
-                rows = self._await_page_change(before, before_range, again=lambda: _click(nxt))
+                nxt.click()
+                rows = self._await_page_change(before, before_range, again=nxt.click)
             else:
                 raise self.fail(f"the {tab} tab has more than {MAX_LIST_PAGES} pages; the title lookup was not "
                                 f"completed")
@@ -1562,8 +1557,8 @@ class StudioPage:
         self.on_video_id = spec.on_video_id
         self._dismiss()  # the open-studio step may have left an announcement over the page
         self.phase_to("create-menu")
-        _click(_loc(p, "create_button").first)
-        _click(_loc(p, "upload_menu_item").first)
+        _loc(p, "create_button").first.click()
+        _loc(p, "upload_menu_item").first.click()
         self._dismiss()  # the Create menu and upload dialog may have brought one up
 
         self.phase_to("select-file")
@@ -1584,7 +1579,7 @@ class StudioPage:
         self._click_checked("not_made_for_kids", "'not made for kids'")
 
         self.phase_to("language")
-        self._set_language(spec.language)
+        self._set_language(spec.language, intentional=bool(spec.clip_roots))
 
         self.phase_to("category")
         self._set_category(spec.category)
@@ -1592,7 +1587,7 @@ class StudioPage:
         self.phase_to("details-next")
         self._settle_saved()  # never leave the Details step while the dialog is still saving what was typed
         for _ in range(3):  # details -> video elements -> checks -> visibility
-            _click(_loc(p, "next_button").first)
+            _loc(p, "next_button").first.click()
 
         self.phase_to("processing")
         self._wait_enabled("final_button", UPLOAD_TIMEOUT_S)
@@ -1607,7 +1602,7 @@ class StudioPage:
             self._click_checked(f"visibility_{spec.visibility}", f"visibility {spec.visibility}")
 
         self.phase_to("finish")
-        _click(_loc(p, "final_button").first)
+        _loc(p, "final_button").first.click()
 
         self.phase_to("read-video-id")
         link = _share_link(p)
@@ -1673,7 +1668,7 @@ class StudioPage:
         if not _visible(p, "language_box"):
             if not _visible(p, "show_more"):
                 return "the language box and the 'Show advanced settings' button are both missing on the edit page"
-            _click(self._unique("show_more", "the 'Show advanced settings' button"))
+            self._unique("show_more", "the 'Show advanced settings' button").click()
         loc = _loc(p, "language_box")
         if loc.count() != 1:
             return f"the language box matches {loc.count()} elements on the edit page, not exactly one"
@@ -1686,7 +1681,7 @@ class StudioPage:
         p = self.page
         control = self._unique("thumbnail_button", "the thumbnail 'Upload file' control")
         with p.expect_file_chooser() as chooser:
-            _click(control)
+            control.click()
         chooser.value.set_files(str(thumbnail))
         deadline = _now() + UI_TIMEOUT_S
         while True:
@@ -1713,7 +1708,7 @@ class StudioPage:
                             f"({type(e).__name__}: {e})") from e
         self._choose_thumbnail(thumbnail)
         self._wait_enabled("edit_save", UI_TIMEOUT_S)
-        _click(self._unique("edit_save", "the edit page's Save"))
+        self._unique("edit_save", "the edit page's Save").click()
         self._wait_saved(UI_TIMEOUT_S)
 
     def verify_saved(self, video_id: str, spec: UploadSpec) -> None:
@@ -1745,7 +1740,7 @@ class StudioPage:
 
     def _unique_checked(self, key: str, what: str) -> None:
         loc = self._unique(key, what)
-        _click(loc)
+        loc.click()
         if not loc.is_checked():
             raise RuntimeError(f"{what} did not become selected")
 
@@ -1758,7 +1753,7 @@ class StudioPage:
         if len(editors) != 1 or done_count != 1:
             raise self.fail(f"the visibility editor shows {done_count} Done buttons; refusing to choose one")
         d = editors[0]
-        _click(d.shown[d.keys.index("done")])
+        d.shown[d.keys.index("done")].click()
 
     def _await_list_rows(self) -> Any:
         """The Content list's rows, once its DATA rows are all there. The table's header row (columnheader elements,
@@ -1853,7 +1848,7 @@ class StudioPage:
 
         self.phase_to("resume-save")
         self._wait_enabled("edit_save", UI_TIMEOUT_S)
-        _click(self._unique("edit_save", "the edit page's Save"))
+        self._unique("edit_save", "the edit page's Save").click()
         self._wait_saved(UI_TIMEOUT_S)
 
         self.phase_to("resume-readback")

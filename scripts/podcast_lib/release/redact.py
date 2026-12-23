@@ -55,6 +55,8 @@ _RULES = (
     (re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,255}|github_pat_[A-Za-z0-9_]{20,255}|sk-[A-Za-z0-9_-]{20,255}"
                 r"|xox[abprs]-[A-Za-z0-9-]{10,255}|(?:AKIA|ASIA)[0-9A-Z]{16}"
                 r"|eyJ[A-Za-z0-9_-]{10,512}\.[A-Za-z0-9_-]{10,512}\.[A-Za-z0-9_-]{5,512})"), "<redacted>"),
+    # an email address (an account name must not be stored or printed in clear)
+    (re.compile(r"(?<!//)\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}\b"), "<redacted>"),
 )
 _SECRET_KEY = re.compile(r"(?i)2fa|secret|token|password|api[_-]?key|cookie|session|signature")
 

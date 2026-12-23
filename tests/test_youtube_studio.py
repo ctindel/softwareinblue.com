@@ -719,36 +719,6 @@ def test_a_snapshot_without_aria_support_still_saves_and_names_what_it_could_not
     assert next(exc.value.snapshot.glob("*.png")).exists()
 
 
-class _FailingClick:
-    """A locator whose click fails; any other call is a fallback the driver must not make."""
-
-    def __init__(self, message: str) -> None:
-        self.message = message
-        self.calls: list[str] = []
-
-    def click(self) -> None:
-        self.calls.append("click")
-        raise RuntimeError(self.message)
-
-    def __getattr__(self, name: str):
-        self.calls.append(name)
-        raise AssertionError(f"the driver called {name} after a failed click")
-
-
-OBSCURED = ("Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator(\"button\")\n  - scrolling into view if "
-            "needed\n  - <div class=\"scrim\"> intercepts pointer events\n  - retrying click action")
-
-
-@pytest.mark.parametrize("message", ["Element not found while scrolling into view", OBSCURED])
-def test_a_failed_click_fails_loud_and_is_never_replaced_by_a_dispatched_event(message):
-    """Why: a dispatched event skips the visibility, enabled and hit-target checks the real click refused; on Next,
-    Publish or Save that could act on a control a person could not click. A click that fails stops the run."""
-    loc = _FailingClick(message)
-    with pytest.raises(RuntimeError):
-        ys._click(loc)
-    assert loc.calls == ["click"]
-
-
 def test_a_failing_create_menu_click_stops_the_upload(paths):
     page = _signed_in_studio()
     real_click = FakeLocator.click
@@ -775,7 +745,7 @@ def test_a_large_dialog_tree_keeps_the_language_elements_and_an_email_is_redacte
     page.visible.discard("title_box")
     page.dialogs = [FakeDialog("Upload")]
     big = "- dialog:\n" + "".join(f"  - button \"item {i}\"\n" for i in range(600)) + "  - text: chad@example.com\n"
-    assert len(big) > 8000
+    assert 8000 < len(big) < ys.MAX_TREE_CHARS
     real = FakePage.get_by_role
 
     def with_trees(role, name=None):
@@ -788,7 +758,11 @@ def test_a_large_dialog_tree_keeps_the_language_elements_and_an_email_is_redacte
         ys.upload_video(_spec(paths), launch=_launch_with(page))
     text = next(exc.value.snapshot.glob("*.aria.txt")).read_text()
     assert "ytcp-form-language-input" in text and "chad@example.com" not in text and "<redacted>" in text
-    assert "[tree truncated" in text
+    assert "[tree truncated" not in text  # under the cap: nothing is cut
+
+
+def test_a_tree_over_the_cap_is_cut_and_marked(paths):
+    assert "...[tree truncated]" in ys._redacted_part("x\n" * ys.MAX_TREE_CHARS)
 
 
 def test_a_clip_upload_without_a_language_says_unset_is_intentional(paths, capsys):
