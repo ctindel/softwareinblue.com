@@ -1000,7 +1000,8 @@ def test_a_channel_that_is_not_an_id_is_refused_when_read(monkeypatch, value):
 
 
 def test_the_selectors_are_one_lookup_each_by_role_or_a_single_file_input():
-    roles = {"button", "menuitem", "textbox", "radio", "combobox", "link", "heading", "img", "dialog", "css"}
+    roles = {"button", "menuitem", "textbox", "radio", "combobox", "link", "heading", "img", "dialog", "css",
+             "dropdown_trigger"}  # the language fields: role lookups find two elements each (live 2026-12-23)
     for key, (kind, pattern) in SELECTORS.items():
         assert kind in roles, key
         if kind != "css":
