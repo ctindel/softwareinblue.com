@@ -266,6 +266,7 @@ class UploadSpec:
     on_video_id: Optional[Callable[[str], None]] = None  # called with the id the moment it is read, before the read-back
     refuse_if_title_exists: bool = False  # list the channel's videos first; an exact title match raises TitleExists
     video_sha256: Optional[str] = None  # the expected content hash; checked again just before the file is chosen
+    title_tabs: tuple[str, ...] = CONTENT_TABS  # which Content tabs the title check reads; a clip reads its own only
 
 
 @dataclass(frozen=True)
@@ -641,6 +642,8 @@ def validate(spec: UploadSpec) -> CheckedVideo:
         real = check_clip_file(spec.video, spec.clip_roots)
     else:
         real = _check_video_path(spec.video, root, base)
+    if not spec.title_tabs or any(t not in CONTENT_TABS for t in spec.title_tabs):
+        raise SpecError(f"title_tabs must be some of {CONTENT_TABS}, got {spec.title_tabs!r}: unknown Content tab")
     if spec.refuse_if_title_exists and spec.channel is None:
         raise SpecError("the title check needs the channel: set SIB_YOUTUBE_CHANNEL")
     _check_plan(spec.title, spec.description, spec.thumbnail, spec.visibility, spec.publish_at)
@@ -1172,14 +1175,14 @@ class StudioPage:
                 again()
             _sleep(LIST_POLL_S)
 
-    def title_video_ids(self, channel: str, title: str) -> list[str]:
-        """Ids of the channel's videos whose title is exactly `title`, from every page of the Content list's Videos
-        tab AND its Shorts tab (a vertical clip may be listed only in the latter). Read-only. A tab that cannot be read
+    def title_video_ids(self, channel: str, title: str, tabs: tuple[str, ...] = CONTENT_TABS) -> list[str]:
+        """Ids of the channel's videos whose title is exactly `title`, from every page of each tab in `tabs` (default:
+        the Videos tab AND the Shorts tab). A clip passes only its own orientation's tab. Read-only. A tab that cannot be read
         (wrong channel, no rows, a page that does not change) is a failure: the title is never assumed to be free.
         UNVERIFIED against a live page until the private test run."""
         p = self.page
         found: list[str] = []
-        for tab in CONTENT_TABS:
+        for tab in tabs:
             self.phase_to(f"title-lookup-{tab}")
             p.goto(f"{STUDIO_URL}/channel/{channel}/videos/{tab}", wait_until="domcontentloaded")
             problem = _list_problem(p.url, channel)
@@ -1713,7 +1716,7 @@ def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = Non
         studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
         studio.open(spec.channel)
         if spec.refuse_if_title_exists:
-            ids = studio.title_video_ids(spec.channel, spec.title)
+            ids = studio.title_video_ids(spec.channel, spec.title, spec.title_tabs)
             if ids:
                 raise TitleExists(spec.title, ids)
         return studio.upload(spec, checked)

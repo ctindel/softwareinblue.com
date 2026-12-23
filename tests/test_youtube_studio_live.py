@@ -298,6 +298,7 @@ def test_hover_links_alone_do_not_count_as_a_changed_list_when_the_footer_cannot
     def on_click(key):
         if key == "next_page":
             page.rows = [hovered]  # the click was ignored; only the hover links appeared
+            page.enabled.discard("next_page")  # so a reading of this as a new page would end the lookup and upload
     page.on_click = on_click
     with pytest.raises(ys.StudioError, match="did not change"):
         ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
@@ -307,27 +308,30 @@ SHORTS_URL = f"https://studio.youtube.com/channel/{CHANNEL}/videos/short"
 VIDEOS_URL = f"https://studio.youtube.com/channel/{CHANNEL}/videos/upload"
 
 
-def _two_tabs(videos, shorts):
+def _two_tabs(videos, shorts, edit_page=False):
     page = _channel_page(videos)
+    if edit_page:
+        _edit_page_shows(page, visibility="Public")  # installs its own on_goto; ours wraps it
+    inner = page.on_goto
 
     def on_goto(url):
-        page.rows = shorts if url == SHORTS_URL else videos
+        inner(url)
+        if url in (SHORTS_URL, VIDEOS_URL):
+            page.rows = shorts if url == SHORTS_URL else videos
     page.on_goto = on_goto
     return page
 
 
 def test_a_vertical_clip_is_checked_against_the_shorts_tab_only(paths):
     """Why: a clip's V Short and H video share a title; each must not block the other."""
-    page = _two_tabs([_live_row(TITLE, "6cW_rZWX1xM")], [_live_row("Other", "YYYYYYYYYYY")])
-    _edit_page_shows(page, visibility="Public")
+    page = _two_tabs([_live_row(TITLE, "6cW_rZWX1xM")], [_live_row("Other", "YYYYYYYYYYY")], edit_page=True)
     res = ys.upload_video(_spec_checked(paths, title=TITLE, title_tabs=("short",)), launch=_launch_with(page))
     assert res.video_id == "AAAAAAAAAAA"
     assert VIDEOS_URL not in page.gotos and SHORTS_URL in page.gotos
 
 
 def test_a_horizontal_clip_is_checked_against_the_videos_tab_only(paths):
-    page = _two_tabs([_live_row("Other", "YYYYYYYYYYY")], [_live_row(TITLE, "wF10RDKVTRw")])
-    _edit_page_shows(page, visibility="Public")
+    page = _two_tabs([_live_row("Other", "YYYYYYYYYYY")], [_live_row(TITLE, "wF10RDKVTRw")], edit_page=True)
     ys.upload_video(_spec_checked(paths, title=TITLE, title_tabs=("upload",)), launch=_launch_with(page))
     assert SHORTS_URL not in page.gotos and VIDEOS_URL in page.gotos
 

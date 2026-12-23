@@ -490,8 +490,16 @@ def _run_forget(args: Namespace) -> int:
     try:
         if not LEDGER_KEY_RE.fullmatch(args.key):
             raise LedgerError(f"{args.key!r} is not a ledger key like E42/C14/V or E42/C14/V#test")
-        entry = Ledger().forget(args.key)
-    except LedgerError as e:
+        ledger = Ledger()
+        entry = ledger.get(args.key)
+        if entry is None:
+            raise LedgerError(f"{args.key} has no ledger entry")
+        outbound.require_approval(f"forgetting ledger entry {args.key} (status {entry.get('status')})")
+        if entry.get("status") == "pending":
+            print(f"WARNING: {args.key} is pending: an upload may be running right now. Forgetting it lets a second "
+                  f"upload start. Only go on if no upload-clip process is running.", file=sys.stderr)
+        entry = ledger.forget(args.key)
+    except (LedgerError, human_gate.HumanGateError) as e:
         return _refuse(str(e))
     print(f"forgot {args.key}; it was: {json.dumps(entry, sort_keys=True)}")
     return 0
@@ -539,7 +547,8 @@ def _run_upload(args: Namespace) -> int:
         spec = ys.UploadSpec(
             episode=args.episode, video=video, thumbnail=thumb, title=title, description=plan.description,
             visibility="private" if private else "public", publish_at=when, channel=channel,
-            clip_roots=tuple(roots), category=CATEGORY, on_video_id=on_id, refuse_if_title_exists=not args.replace,
+            clip_roots=tuple(roots), category=CATEGORY, on_video_id=on_id, refuse_if_title_exists=True,
+            title_tabs=("short",) if args.orientation == "V" else ("upload",),
             video_sha256=plan.video_sha256)
         ys.validate(spec)
     except (ys.SpecError, ClipError, KnownError, LedgerError, ManifestError, ValueError) as e:
@@ -577,7 +586,7 @@ def _run_upload(args: Namespace) -> int:
             result = ys.upload_video(spec, headed=headed)
         except ys.TitleExists as e:
             ledger.release(key)
-            return _refuse(f"{e}; check Studio, or pass --replace")
+            return _refuse(f"{e}; check Studio (--replace does not override the title check)")
         except ys.NotSignedIn as e:
             ledger.release(key)
             print(redact(f"not signed in: {e}. Run: {ys.LOGIN_COMMAND}"), file=sys.stderr)
@@ -637,8 +646,8 @@ def register(sub: Any) -> None:
     up.add_argument("--visibility", choices=("scheduled", "private"), default="scheduled")
     up.add_argument("--dry-run", action="store_true", help="check everything and print the plan; open nothing")
     up.add_argument("--replace", action="store_true",
-                    help="upload although the ledger has an entry or the channel has this title (never overrides "
-                         "known-videos.json)")
+                    help="upload although the ledger has an entry (never overrides known-videos.json or the title "
+                         "check)")
     up.add_argument("--allow-no-known", action="store_true",
                     help="proceed although known-videos.json does not exist (no clip is on the channel yet)")
     up.add_argument("--headed", action="store_true", help="show the browser window (do not click in it)")
