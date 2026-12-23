@@ -63,7 +63,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 from scripts.podcast_lib import text_limits
@@ -998,6 +998,15 @@ THUMBNAIL_IDENTITY_JS = """() => {
   return i ? i.src : null;
 }"""
 
+def _thumbnail_version(src: str) -> tuple[Optional[str], Optional[str]]:
+    """(video id, v= value) of a header image src like .../vi/<id>/mqdefault.jpg?v=<hash>&sqp=...; the signed sqp= and
+    rs= parameters and the host change between loads and are not part of the identity."""
+    parts = urlsplit(src)
+    m = re.search(r"/vi(?:_webp)?/([^/]+)/", parts.path)
+    v = parse_qs(parts.query).get("v")
+    return (m.group(1) if m else None), (v[0] if v else None)
+
+
 LANGUAGE_DOM_JS = """() => {
   const out = [], seen = new Set();
   const walk = (root) => {
@@ -1749,11 +1758,16 @@ class StudioPage:
         if _loc(self.page, "thumbnail_uploaded").count() != 1:
             return "the thumbnail section does not show 'Uploaded thumbnail'"
         if self.thumb_chosen:
-            now = self._thumbnail_identity()
+            now = self._wait_thumbnail_identity()
             if now is None:
                 return "the video's header image could not be read to see that the thumbnail changed"
-            if now == self.thumb_before:
-                return "the thumbnail image did not change (the header image is the same as before the upload)"
+            before_id, before_v = _thumbnail_version(self.thumb_before or "")
+            now_id, now_v = _thumbnail_version(now)
+            if now_id != before_id:
+                return f"the header image is for video id {now_id!r}, not {before_id!r}"
+            if now_v is None or now_v == before_v:
+                return (f"the thumbnail image did not change (header image v= is {now_v!r}, was {before_v!r}; "
+                        f"only a new v= counts)")
         return None
 
     def _stored_language_problem(self, label: str) -> Optional[str]:
@@ -1777,6 +1791,15 @@ class StudioPage:
             return None
         return src if isinstance(src, str) and src else None
 
+    def _wait_thumbnail_identity(self) -> Optional[str]:
+        """The header image's src, waiting up to UI_TIMEOUT_S for it to render; None if it never does."""
+        deadline = _now() + UI_TIMEOUT_S
+        while True:
+            src = self._thumbnail_identity()
+            if src is not None or _now() >= deadline:
+                return src
+            _sleep(POLL_S)
+
     def _choose_thumbnail(self, thumbnail: Path) -> None:
         """On a video's edit page: click the one `Upload file` control of the thumbnail section, give the chooser the
         file, then wait for the PREVIEW: the `Upload file` control is gone (the new image takes its place) and Save is
@@ -1784,7 +1807,10 @@ class StudioPage:
         saves, then _readback checks it on a fresh load). Studio's daily limit is a named failure."""
         p = self.page
         control = self._unique("thumbnail_button", "the thumbnail 'Upload file' control")
-        self.thumb_before = self._thumbnail_identity()
+        self.thumb_before = self._wait_thumbnail_identity()
+        if self.thumb_before is None:  # without it the read-back could not tell a new image from the old one
+            raise self.fail(f"the video's header image could not be read within {UI_TIMEOUT_S}s, so a changed "
+                            f"thumbnail could not be told from the old one; nothing was chosen")
         self.thumb_chosen = True
         with p.expect_file_chooser() as chooser:
             control.click()
