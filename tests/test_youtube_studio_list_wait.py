@@ -35,6 +35,18 @@ class TimedPage(FakePage):
     """`script`: what the list shows in each successive poll interval (one step per sleep); the last one stays."""
     frame = 0
     script: list | None = None
+    footers: list | None = None  # the footer line shown in each poll interval, like `script`
+
+    @property
+    def body(self):
+        base = self.__dict__.get("_body", "YouTube Studio")
+        if self.footers is None:
+            return base
+        return base + "\nRows per page: 30 " + self.footers[min(self.frame, len(self.footers) - 1)]
+
+    @body.setter
+    def body(self, value):
+        self.__dict__["_body"] = value
 
     @property
     def rows(self):
@@ -132,3 +144,74 @@ def test_resume_with_a_header_only_list_fails_as_not_loaded(paths, monkeypatch):
     with pytest.raises(StudioError) as exc:
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
     assert exc.value.step == "prove-draft" and "did not load" in exc.value.detail and page.fills == []
+
+
+# ---- review round 1 (M1): the footer range says how many data rows the page must show ---------------------------
+
+def _n_rows(n, first=0, target_at=None):
+    out = []
+    for i in range(n):
+        out.append(_row("Episode 46 | Jenny White", "ZZZZZZZZZZZ") if i == target_at
+                   else _row(f"Other {first + i}", f"{first + i:011d}"))
+    return out
+
+
+def _footered(page, script, footers, monkeypatch):
+    _timed(page, script, monkeypatch)
+    page.footers = footers
+    return page
+
+
+def test_a_half_rendered_page_is_not_loaded_when_the_footer_says_thirty_rows(paths, monkeypatch):
+    """Why: 5 of 30 rows that stay put for two polls passed the stability rule, and the title in row 30 was missed:
+    the duplicate guard failed open."""
+    full = [HEADER] + _n_rows(30, target_at=29)
+    page = _footered(_channel_page([]), [[HEADER] + _n_rows(5)] * 4 + [full], ["1–30 of 214"], monkeypatch)
+    with pytest.raises(ys.TitleExists) as e:
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+    assert e.value.video_ids == ["ZZZZZZZZZZZ"] and page.uploads == []
+
+
+def test_a_page_that_stays_half_rendered_fails_loudly_at_the_deadline(paths, monkeypatch):
+    page = _footered(_channel_page([]), [[HEADER] + _n_rows(5)], ["1–30 of 214"], monkeypatch)
+    with pytest.raises(StudioError, match="footer") as e:
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+    assert "5 data rows" in e.value.detail and "30" in e.value.detail and page.uploads == []
+
+
+def test_a_page_whose_rows_match_the_footer_range_is_loaded(paths, monkeypatch):
+    page = _footered(_channel_page([]), [[HEADER] + _n_rows(30)], ["1–30 of 214"], monkeypatch)
+    _edit_page_shows(page, visibility="Public")
+    assert ys.upload_video(_spec_checked(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+def test_a_short_last_page_that_matches_its_footer_is_loaded(paths, monkeypatch):
+    page = _footered(_channel_page([]), [[HEADER] + _n_rows(4)], ["211–214 of 214"], monkeypatch)
+    _edit_page_shows(page, visibility="Public")
+    assert ys.upload_video(_spec_checked(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+def test_with_no_readable_footer_a_stable_count_is_still_accepted(paths, monkeypatch):
+    page = _timed(_channel_page([]), [[HEADER] + _n_rows(3)], monkeypatch)
+    _edit_page_shows(page, visibility="Public")
+    assert ys.upload_video(_spec_checked(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+def test_with_no_readable_footer_a_count_that_never_settles_fails_at_the_deadline(paths, monkeypatch):
+    """Why: unstable rows are never returned at the deadline; a list still growing is not a list that was read."""
+    script = [[HEADER] + _n_rows(i + 1) for i in range(60)]  # one more row every poll
+    page = _timed(_channel_page([]), script, monkeypatch)
+    with pytest.raises(StudioError, match="did not settle") as e:
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+    assert page.uploads == []
+
+
+def test_skeleton_rows_with_no_text_are_not_data_rows_even_when_their_number_matches_the_footer(paths, monkeypatch):
+    """Why: placeholder rows have cells but no title and no video link; thirty of them match '1-30' and must not
+    pass for the page."""
+    skeleton = [FakeRow(hrefs=[], cells=["", "", "", ""]) for _ in range(30)]
+    real = _n_rows(30, target_at=7)
+    page = _footered(_channel_page([]), [[HEADER] + skeleton] * 4 + [[HEADER] + real], ["1–30 of 214"], monkeypatch)
+    with pytest.raises(ys.TitleExists) as e:
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+    assert e.value.video_ids == ["ZZZZZZZZZZZ"]
