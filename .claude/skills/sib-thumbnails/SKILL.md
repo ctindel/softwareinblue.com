@@ -30,6 +30,10 @@ python3 podcast.py publish-site-assets <EPISODE> [--dry-run]
 It is also the `publish_site_assets` release step, which runs after thumbnails and before the deploy. The `sync_assets` release step (the archive and Drive copy, see `podcast-postprocessing`) runs after both and nothing waits for it. Exit 0 when each file is `copied` or `unchanged`; `--dry-run` reports `would copy` and writes nothing. Exit 2 when a render is missing (the message names its path, for example the Episode46 profile picture until it is rendered) or a path is a link. A refusal writes nothing, so re-run after rendering.
 
 
+## Picking clip card quotes
+
+Quote cards are only as good as the quote. Choose and review the quote and its highlight with the rubric in section b2 "What makes a quote viral" of `.claude/skills/sib-viral-clips/SKILL.md`. `podcast quotes` already carries a condensed copy of it in the model prompt (`build_quote_prompt`); the validator limits (90 characters, 6-word highlight) are unchanged.
+
 ## Exit codes
 
 | Exit | Meaning | What to do |

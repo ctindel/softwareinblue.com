@@ -18,6 +18,10 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --only clips --json
 Done when the metadata YAML has clips with timestamps. The command that reads the sheet belongs to the `podcast-postprocessing` skill and is not wired into the engine yet, so this step reports exit 4 until the YAML has clips; run that command, then run this again.
 
 
+## Picking quotes
+
+When a clip's text overlay or quote is chosen or reviewed, apply the rubric in section b2 "What makes a quote viral" of `.claude/skills/sib-viral-clips/SKILL.md` (about 20-35 characters, 45 at most on the card, self-contained, one claim, guest's own words).
+
 ## Exit codes
 
 | Exit | Meaning | What to do |

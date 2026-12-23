@@ -1150,3 +1150,45 @@ def test_the_handle_allowlist_takes_names_up_to_fifty_characters_from_the_yaml()
 def test_a_dotted_quad_with_an_octet_over_255_is_not_an_ip_address(not_an_address: str) -> None:
     _, errors = validate_clip_drafts(_clip_draft(x=not_an_address), LINKS)
     assert not any(e.startswith("x:") and "raw URL" in e for e in errors), errors
+
+
+# ---- viral quote rubric reaches the quote prompt; validator rules stay as they were ----
+
+_RUBRIC_CTX = {"episode_number": 46, "guest_name": "G", "overlay": "", "transcript": "x"}
+
+
+def test_quote_prompt_carries_the_viral_quote_rubric() -> None:
+    # Why: the owner wants the model to pick quotes that travel (one claim, short, self-contained,
+    # payoff delivered), not merely quotes that are valid. If the rubric stops reaching the model,
+    # quote picking silently reverts to "any provocative sentence".
+    prompt = build_quote_prompt(_RUBRIC_CTX)
+    for needle in ("Viral-quote rubric", "about 6 words (20-35 characters)", "never over 45 characters",
+                   "Keep one claim per quote", "Self-contained test", "Payoff test", "guest's own words",
+                   'never use the word "elastic"', "never a mid-thought fragment",
+                   "pick a different excerpt; never edit or paraphrase one"):
+        assert needle in prompt, needle
+
+
+def test_quote_validator_rules_are_unchanged_by_the_rubric() -> None:
+    # Why: the rubric is advice to the model; the 90-char and 6-word limits stay the hard gate,
+    # so approved quotes between 46 and 90 characters keep validating.
+    assert clip_llm.QUOTE_MAX_CHARS == 90 and clip_llm.HIGHLIGHT_MAX_WORDS == 6
+    prompt = build_quote_prompt(_RUBRIC_CTX)
+    assert "at most 90 characters" in prompt and "at most 6 words" in prompt
+    assert "contiguous excerpts" in prompt
+    transcript = "Jenny White: we ship on Fridays and that is the rule and we do not break it for anyone ever, not even for the biggest customer"
+    mid = "we ship on Fridays and that is the rule and we do not break it"  # 62 chars: over 45, under 90
+    assert 45 < len(mid) <= 90
+    ok, errors = validate_quotes({"quotes": [
+        {"quote": mid, "highlight": "the rule"},
+        {"quote": "we ship on Fridays", "highlight": "ship on Fridays"},
+        {"quote": "that is the rule", "highlight": "the rule"}]}, transcript)
+    assert errors == [], errors
+    too_long = transcript.replace("Jenny White: ", "")
+    assert len(too_long) > 90
+    _, errors = validate_quotes({"quotes": [
+        {"quote": too_long, "highlight": "the rule"},
+        {"quote": "we ship on Fridays and that is the rule", "highlight": "we ship on Fridays and that is"},
+        {"quote": "that is the rule", "highlight": "the rule"}]}, transcript)
+    assert any("exceeds 90" in e for e in errors), errors
+    assert any("more than 6 words" in e for e in errors), errors
