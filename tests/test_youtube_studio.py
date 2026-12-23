@@ -94,6 +94,8 @@ class FakeLocator:
         return self.page.attrs.get((self.key, name))
 
     def inner_text(self) -> str:
+        if self.key == "language_box":  # the real trigger's text: its heading, then the shown value ("Select" if unset)
+            return f"Title and description language\n{self.page.values.get(self.key) or 'Select'}"
         return self.page.values.get(self.key, "")
 
     def set_input_files(self, path: str) -> None:
@@ -122,6 +124,16 @@ class FakeComboLocator(FakeLocator):
             return 0
         return sum(1 for k, n in self.page.combobox_names.items()
                    if self.name.search(n) and (k in self.page.present or k not in SELECTORS and k.endswith("_box")))
+
+
+class FakeTriggers:
+    """page.locator('ytcp-dropdown-trigger'): Studio's dropdown triggers; .filter(has_text=...) narrows by their text."""
+
+    def __init__(self, page: "FakePage") -> None:
+        self.page = page
+
+    def filter(self, has_text) -> "FakeComboLocator":
+        return FakeComboLocator(self.page, _key_for("dropdown_trigger", has_text.pattern), has_text)
 
 
 class FakeOption:
@@ -243,6 +255,8 @@ class FakePage:
     def locator(self, css: str):
         if css == "a[href]":
             return FakeHrefs(self)
+        if css == "ytcp-dropdown-trigger":
+            return FakeTriggers(self)
         assert css == SELECTORS["file_input"][1], f"unexpected CSS selector {css!r}"
         return FakeLocator(self, "file_input")
 
@@ -476,7 +490,8 @@ def _signed_out_page() -> FakePage:
 
 
 def _edit_page_shows(page: FakePage, *, visibility: str = "Public", schedule: str | None = None,
-                     thumbnail: bool = True, title: str | None = None, description: str | None = None) -> None:
+                     thumbnail: bool = True, title: str | None = None, description: str | None = None,
+                     language: str | None = None) -> None:
     """What the saved video's edit page shows, once the driver navigates to it."""
     def on_goto(url: str) -> None:
         if "/edit" not in url:
@@ -488,6 +503,9 @@ def _edit_page_shows(page: FakePage, *, visibility: str = "Public", schedule: st
             page.readback["description_box"] = description
         if not thumbnail:
             page.present.discard("thumbnail_uploaded")
+        if language is not None:  # what the language box stores on a fresh load ("Select" when unset)
+            page.values["language_box"] = language
+            page.visible.discard("language_box")  # the advanced section is collapsed on a fresh load
     page.on_goto = on_goto
 
 
@@ -982,7 +1000,8 @@ def test_a_channel_that_is_not_an_id_is_refused_when_read(monkeypatch, value):
 
 
 def test_the_selectors_are_one_lookup_each_by_role_or_a_single_file_input():
-    roles = {"button", "menuitem", "textbox", "radio", "combobox", "link", "heading", "img", "dialog", "css"}
+    roles = {"button", "menuitem", "textbox", "radio", "combobox", "link", "heading", "img", "dialog", "css",
+             "dropdown_trigger"}  # the language fields: role lookups find two elements each (live 2026-12-23)
     for key, (kind, pattern) in SELECTORS.items():
         assert kind in roles, key
         if kind != "css":
@@ -2719,7 +2738,7 @@ def test_the_driver_never_clicks_or_changes_the_video_language_box(paths):
 
 def test_a_language_box_selector_that_also_matches_video_language_is_refused(paths, monkeypatch):
     """Why (F-2): selector drift to r'language' would match both boxes; the driver must stop, not take the first."""
-    monkeypatch.setitem(SELECTORS, "language_box", ("combobox", r"language"))
+    monkeypatch.setitem(SELECTORS, "language_box", ("dropdown_trigger", r"language"))
     page = _signed_in_studio()
     with pytest.raises(StudioError) as exc:
         ys.upload_video(_spec(paths), launch=_launch_with(page))
@@ -3254,3 +3273,45 @@ def test_focus_is_checked_before_every_keyboard_call_not_just_the_first(paths):
     with pytest.raises(StudioError, match="description box does not have focus"):
         ys.upload_video(_spec(paths, description="a @x b https://t.example/@y c"), launch=_launch_with(page))
     assert len(page.keys) == 1
+
+
+# ---- the edit page's stored-value check for the language ---------------------------------------------------------
+
+def test_the_final_read_back_checks_the_stored_language_and_expands_the_advanced_section_for_it(paths):
+    """Why: the language box has to be read on a fresh load of the edit page; a box that still says Select would
+    publish a clip with no language and nobody would see it."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public", language="English (United States)")
+    ys.upload_video(_spec(paths, language="en-US"), launch=_launch_with(page))
+    assert page.clicks.count("show_more") == 2  # once in the dialog, once on the fresh edit page
+
+
+def test_a_language_that_did_not_persist_is_a_failure_naming_both_values(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public", language="Select")
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths, language="en-US"), launch=_launch_with(page))
+    d = exc.value.detail
+    assert "language differs" in d and "English (United States)" in d and "Select" in d
+
+
+def test_the_stored_language_is_checked_on_resume_too(paths):
+    page = _draft_page()
+    draft_goto = page.on_goto
+
+    def on_goto(url: str) -> None:
+        draft_goto(url)
+        if url.endswith("/edit"):
+            page.values["language_box"] = "English"  # Studio stored another label than the one chosen
+            page.visible.discard("language_box")
+    page.on_goto = on_goto
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths, language="en-US"), launch=_launch_with(page))
+    assert exc.value.step == "resume-readback" and "language differs" in exc.value.detail
+
+
+def test_no_language_means_no_stored_language_check(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public", language="Select")
+    ys.upload_video(_spec(paths, language=None), launch=_launch_with(page))
+    assert page.clicks.count("show_more") == 0

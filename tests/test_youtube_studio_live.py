@@ -212,7 +212,7 @@ def _footer(a: int, b: int) -> str:
 def _paged(first, second):
     page = _channel_page(first)
     page.enabled.add("next_page")
-    page.body = _footer(1, 30)
+    page.body = _footer(1, 1)
     return page
 
 
@@ -225,7 +225,7 @@ def test_a_next_click_that_studio_ignores_is_repeated_while_the_footer_still_sho
     def on_click(key):
         if key == "next_page" and page.clicks.count("next_page") == 2:  # the first click is ignored
             page.rows = second
-            page.body = _footer(31, 60)
+            page.body = _footer(2, 2)
             page.enabled.discard("next_page")
     page.on_click = on_click
     with pytest.raises(ys.TitleExists) as e:
@@ -240,7 +240,7 @@ def test_a_page_that_was_skipped_by_a_repeated_click_is_a_failure_not_a_silent_g
     def on_click(key):
         if key == "next_page" and page.clicks.count("next_page") == 2:
             page.rows = [_live_row("Third", "XXXXXXXXXXX")]
-            page.body = _footer(61, 90)  # skipped 31-60
+            page.body = _footer(3, 3)  # skipped item 2
             page.enabled.discard("next_page")
     page.on_click = on_click
     with pytest.raises(ys.StudioError, match="skipped a page of"):
@@ -255,7 +255,7 @@ def test_a_next_click_is_never_repeated_when_the_list_has_changed(paths):
     def on_click(key):
         if key == "next_page":
             page.swap(second, stale=3)  # slow but it does change
-            page.body = _footer(31, 60)
+            page.body = _footer(2, 2)
             page.enabled.discard("next_page")
     page.on_click = on_click
     _edit_page_shows(page, visibility="Public")
@@ -276,7 +276,7 @@ def test_hover_links_on_a_row_are_not_a_page_change(paths):
         if key == "next_page" and n == 1:
             page.rows = [hovered]  # the mouse is over the row; the click itself was ignored
         if key == "next_page" and n == 2:
-            page.rows, page.body = second, _footer(31, 60)
+            page.rows, page.body = second, _footer(2, 2)
             page.enabled.discard("next_page")
     page.on_click = on_click
     with pytest.raises(ys.TitleExists) as e:
@@ -399,3 +399,50 @@ def test_the_show_more_selector_matches_the_accessible_name_studio_gives_the_but
                                   "Learn more about thumbnails"])
 def test_the_show_more_selector_matches_no_other_control(name):
     assert not _name_matches("show_more", name)
+
+
+# Why: live 2026-12-23 the language step failed with "the language box matches 0 elements". Read from the real edit
+# page with the advanced section open: the language fields are NOT comboboxes. Each is a <ytcp-dropdown-trigger
+# role="button"> holding <div role="button"> (so a role lookup finds TWO elements per field), whose text is the heading
+# "Title and description language" and then the shown value ("Select" while unset). A second field, "Video language",
+# sits next to it and must never be matched. (Observed on the edit page; the upload dialog uses the same component,
+# which is inferred.)
+@pytest.mark.parametrize("text", ["Title and description language\nSelect",
+                                  "Title and description language\nEnglish (United States)",
+                                  "  Title and description language  Select", "Title & description language\nSelect"])
+def test_the_language_box_selector_matches_the_text_of_studios_title_and_description_language_trigger(text):
+    assert _name_matches("language_box", text)
+
+
+@pytest.mark.parametrize("text", ["Video language\nSelect", "Caption certification\nSelect", "Recording date",
+                                  "Languages", "Language and captions certification",
+                                  "Select the video language before adding subtitles"])
+def test_the_language_box_selector_matches_no_other_field(text):
+    assert not _name_matches("language_box", text)
+
+
+class _Counted:
+    def __init__(self, n):
+        self.n = n
+
+    def count(self):
+        return self.n
+
+    def filter(self, has_text):
+        return self
+
+
+class _StudioLikePage:
+    """The page as read live: a role lookup for the language field finds the trigger AND its inner div (2), no
+    combobox exists (0); only the ytcp-dropdown-trigger element itself is one."""
+
+    def get_by_role(self, role, name=None):
+        return _Counted(2 if role == "button" else 0)
+
+    def locator(self, css):
+        assert css == "ytcp-dropdown-trigger"
+        return _Counted(1)
+
+
+def test_the_language_box_lookup_finds_exactly_one_element_on_the_real_markup():
+    assert ys._loc(_StudioLikePage(), "language_box").count() == 1

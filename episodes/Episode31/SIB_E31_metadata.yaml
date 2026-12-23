@@ -13,3 +13,17 @@ episode:
   - heading: Burning Presales Podcast
     urls:
     - https://podcasters.spotify.com/pod/show/burning-presales
+  guest:
+    slug: markgreen
+    full_name: Mark Green
+    short_title: Director of Presales at Consensus
+    company: Consensus
+clips:
+- number: 1
+  overlay_text: I didn't have any software to show
+- number: 2
+  overlay_text: There's no way of knowing who watched what
+- number: 3
+  overlay_text: There were six demo types
+- number: 5
+  overlay_text: It's a pain to do in Excel

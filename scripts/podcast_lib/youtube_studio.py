@@ -183,6 +183,8 @@ _now: Callable[[], float] = time.monotonic
 # noted `Live` were read from a real page, the others are still unchecked.
 # ---------------------------------------------------------------------------
 
+LANGUAGE_BOX_HEADING = r"^\s*title (?:and|&) description language"
+
 SELECTORS: dict[str, tuple[str, str]] = {
     "create_button": ("button", r"^create$"),  # top bar; also the signed-in marker
     "upload_menu_item": ("menuitem", r"^upload videos$"),  # Create menu
@@ -200,7 +202,13 @@ SELECTORS: dict[str, tuple[str, str]] = {
     # its accessible name, is "Show advanced settings" (`<button aria-label="Show advanced settings">Show more`).
     # Playwright matches the accessible name, so "^show more$" found 0 elements while the button was on screen.
     "show_more": ("button", r"^show advanced settings$"),  # Details step: reveals the advanced fields (language, ...)
-    "language_box": ("combobox", r"title and description language"),  # under Show more; options are by exact label
+    # Live (2026-12-23, the edit page with the advanced section open): the language fields are NOT comboboxes. Each is
+    # <ytcp-dropdown-trigger role="button"> wrapping <div role="button">, so a role lookup finds TWO elements per field
+    # (and a combobox lookup none). Its text is the heading, then the shown value ("Select" while unset):
+    # "Title and description language\nSelect". "Video language" is the field next to it and must not match. The
+    # upload dialog uses the same component (inferred, not observed). Kind "dropdown_trigger": the trigger element
+    # itself, found by its heading text. Options are by exact label.
+    "language_box": ("dropdown_trigger", LANGUAGE_BOX_HEADING),
     "category_box": ("combobox", r"^category"),  # under Show more (clips only); UNVERIFIED, skipped loudly if absent
     # The Content list's paginator (title lookup). Live (2026-12-22): ytcp-icon-button named "Navigate to the next page",
     # below the first screen (the list is ~2800 px tall), next to "...first page", "...previous page", "...last page".
@@ -809,6 +817,12 @@ def _row_title(cell_texts: list[str]) -> str:
     return ""
 
 
+def _language_shown(box: Any) -> str:
+    """The value the language trigger shows: its text with the heading ("Title and description language") removed
+    and whitespace collapsed. "Select" while unset."""
+    return re.sub(LANGUAGE_BOX_HEADING + r"\s*", "", _squash(box.inner_text()), count=1, flags=re.IGNORECASE)
+
+
 def _squash(text: str) -> str:
     """The text as the driver compares it: NFKC, zero-width and bidi characters removed, every whitespace run one space."""
     t = unicodedata.normalize("NFKC", text or "")
@@ -968,6 +982,8 @@ def _loc(page: Any, key: str) -> Any:
     kind, pattern = SELECTORS[key]
     if kind == "css":
         return page.locator(pattern)
+    if kind == "dropdown_trigger":  # Studio's dropdown element itself, by its text (the role lookup also finds its inner div)
+        return page.locator("ytcp-dropdown-trigger").filter(has_text=re.compile(pattern, re.IGNORECASE))
     return page.get_by_role(kind, name=re.compile(pattern, re.IGNORECASE))
 
 
@@ -1257,7 +1273,7 @@ class StudioPage:
         if not _visible(p, "language_box"):
             self._unique("show_more", "the 'Show advanced settings' button").click()
         box = self._unique("language_box", "the language box")
-        if _squash(box.inner_text()) != label:
+        if _language_shown(box) != label:
             box.click()
             options = p.get_by_role("option", name=re.compile(rf"^{re.escape(label)}$", re.IGNORECASE))
             n = options.count()
@@ -1265,7 +1281,7 @@ class StudioPage:
                 raise RuntimeError(f"the language option {label!r} matches {n} elements, not exactly one; "
                                    f"nothing was chosen")
             options.first.click()
-        shown = _squash(box.inner_text())
+        shown = _language_shown(box)
         if shown != label:
             raise RuntimeError(f"the language box does not read back {label!r}; it shows {shown[:80]!r}")
 
@@ -1331,7 +1347,7 @@ class StudioPage:
             rows = self.page.get_by_role("row")
             now = self._page_range()
             moved = before_range is None or now is None or now != before_range  # the footer says another page
-            if moved and rows.count() > 0 and self._row_signature(rows) != before:
+            if moved and _list_state(rows)[1] > 0 and self._row_signature(rows) != before:
                 rows = self._await_list_rows()
                 now = self._page_range() or now
                 if before_range and now and now[0] != before_range[1] + 1:
@@ -1380,8 +1396,7 @@ class StudioPage:
                         found.append(vid)
                 nxt = _loc(p, "next_page").first
                 if nxt.count() == 0:  # no paginator at all is NOT the last page: the selector may be wrong
-                    raise self.fail(f"the {tab} tab shows no paginator (Next page button) with {rows.count()} rows; "
-                                    f"the title lookup cannot tell whether this is the last page")
+                    raise self.fail(_paginator_problem(tab, rows))
                 if not nxt.is_enabled():  # present but disabled is the last page
                     break
                 before, before_range = self._row_signature(rows), self._page_range()
@@ -1574,7 +1589,23 @@ class StudioPage:
                             else f"visibility text is missing or is not {spec.visibility}"))
         results.append(("thumbnail", None if _loc(p, "thumbnail_uploaded").count() == 1
                         else "the thumbnail section does not show 'Uploaded thumbnail'"))
+        if spec.language is not None:  # no language: _set_language already said so; nothing is stored to check
+            results.append(("language", self._stored_language_problem(studio_language_label(spec.language))))
         return results
+
+    def _stored_language_problem(self, label: str) -> Optional[str]:
+        """On the freshly loaded edit page the advanced section is collapsed: open it (a toggle, not a save), read the
+        language trigger and compare its value with the label. None when equal, else the message."""
+        p = self.page
+        if not _visible(p, "language_box"):
+            if not _visible(p, "show_more"):
+                return "the language box and the 'Show advanced settings' button are both missing on the edit page"
+            self._unique("show_more", "the 'Show advanced settings' button").click()
+        loc = _loc(p, "language_box")
+        if loc.count() != 1:
+            return f"the language box matches {loc.count()} elements on the edit page, not exactly one"
+        stored = _language_shown(loc.first)
+        return None if stored == label else _not_persisted("language", label, stored)
 
     def _choose_thumbnail(self, thumbnail: Path) -> None:
         """On a video's edit page: click the one `Upload file` control of the thumbnail section, give the chooser the
@@ -1657,20 +1688,33 @@ class StudioPage:
         d.shown[d.keys.index("done")].click()
 
     def _await_list_rows(self) -> Any:
-        """The Content list's rows, once they stop changing. Zero rows after LIST_TIMEOUT_S is a refusal by name."""
+        """The Content list's rows, once its DATA rows are all there. The table's header row (columnheader elements,
+        no cells) and placeholder rows with no title are never counted. Loaded means data rows > 0, unchanged
+        between two polls, and, when the footer range ('1-30 of 214') is readable, exactly as many as that range
+        (a short last page passes). At LIST_TIMEOUT_S anything else is a refusal by name: unsettled or mismatched
+        rows are never returned, and no rows is never 'the title is free'. No empty-state text of Studio has been
+        observed, so an empty list is not recognised as such."""
         rows = self.page.get_by_role("row")
         deadline = _now() + LIST_TIMEOUT_S
         last = -1
         while True:
-            n = rows.count()
-            if n > 0 and n == last:
+            n, data = _list_state(rows)
+            footer = self._page_range()
+            want = footer[1] - footer[0] + 1 if footer else None
+            if data > 0 and data == last and (want is None or data == want):
                 return rows
             if _now() >= deadline:
-                if n == 0:
-                    raise self.fail(f"the Content list did not load: no rows after {LIST_TIMEOUT_S}s; "
+                if data == 0:
+                    seen = "only the table header" if n else "no rows"
+                    raise self.fail(f"the Content list did not load: {seen} and no video rows after "
+                                    f"{LIST_TIMEOUT_S}s (still loading, or empty); nothing was changed")
+                if want is not None and data != want:
+                    raise self.fail(f"the Content list did not load: {data} data rows but the footer says items "
+                                    f"{footer[0]}-{footer[1]} ({want} rows) after {LIST_TIMEOUT_S}s; "
                                     f"nothing was changed")
-                return rows
-            last = n
+                raise self.fail(f"the Content list did not settle: its row count was still changing after "
+                                f"{LIST_TIMEOUT_S}s; nothing was changed")
+            last = data
             _sleep(LIST_POLL_S)
 
     def resume(self, spec: ResumeSpec) -> None:
@@ -1795,6 +1839,25 @@ def _host_ok(href: str) -> bool:
     """A relative link or studio.youtube.com over https. Anything else (another host, http, user info) is not ours."""
     parts = urlsplit(href)
     return parts.scheme in ("", "https") and parts.netloc.lower() in ("", "studio.youtube.com")
+
+
+def _list_state(rows: Any) -> tuple[int, int]:
+    """(all rows, data rows) of the Content list. A data row has cells and a title; the header row has only
+    columnheaders and a placeholder (skeleton) row has no text."""
+    n = rows.count()
+    data = 0
+    for i in range(n):
+        cells = rows.nth(i).get_by_role("cell")
+        if _row_title([cells.nth(j).inner_text() for j in range(cells.count())]):
+            data += 1
+    return n, data
+
+
+def _paginator_problem(tab: str, rows: Any) -> str:
+    n, data = _list_state(rows)
+    note = (" (the list shows only its table header: it looked still loading)" if n and data == 0 else "")
+    return (f"the {tab} tab shows no paginator (Next page button) with {data} data rows{note}; "
+            f"the title lookup cannot tell whether this is the last page")
 
 
 def _draft_row_problem(rows: Any, video_id: str) -> Optional[str]:
