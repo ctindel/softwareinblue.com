@@ -958,3 +958,15 @@ def test_a_failed_resume_leaves_the_entry_unknown_with_the_id_and_is_not_retried
     assert _resume(env) == 1
     e = clips.Ledger().get("E42/C14/V#test")
     assert e["status"] == "unknown" and e["video_id"] == RESUME_ID and calls == [RESUME_ID]
+
+
+@pytest.mark.quote_gate
+def test_upload_clip_refuses_a_clip_with_no_recorded_quote_and_uploads_nothing(env, capsys):
+    """Why: the quote card is the clip's thumbnail; a clip with no approved quote must not reach YouTube."""
+    assert run(env) == 2 and env.calls["upload"] == []
+    assert "E42 clip 14" in capsys.readouterr().err
+
+
+@pytest.mark.quote_gate
+def test_upload_clip_override_is_explicit(env):
+    assert run(env, "--allow-missing-quote") == 0 and len(env.calls["upload"]) == 1

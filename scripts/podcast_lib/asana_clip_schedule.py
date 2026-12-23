@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional, Sequence, TextIO
 
 from scripts.podcast_lib import asana_tracking as at
+from scripts.podcast_lib import clip_quote_gate
 from scripts.podcast_lib.asana_client import ENV_PATH, AsanaClient
 from scripts.podcast_lib.release.timeutil import SHOW_ZONE
 
@@ -917,6 +918,11 @@ def run(args: Any, client: AsanaClient, out: TextIO, *, sources: Optional[Source
     unknown = sorted(({e for e, _ in keep} | last) - have)
     if unknown:
         raise ScheduleError("--keep-dates/--last-episodes name episodes with no clips: " + ", ".join(map(str, unknown)))
+    try:
+        clip_quote_gate.require([(c.ep, c.n) for c in sources.clips], at.REPO_ROOT,
+                                allow=getattr(args, "allow_missing_quote", False))
+    except clip_quote_gate.QuoteGateError as e:
+        raise ScheduleError(str(e)) from None
     clips_in_order = sorted(sources.clips, key=lambda c: (c.ep in last, c.ep, c.n))   # sorted() is stable
     plans = build_plans(clips_in_order, sources.copies, remote, sources.posts_a, sources.posts_b, keep,
                         sources.episode_facts, gid_to_section)

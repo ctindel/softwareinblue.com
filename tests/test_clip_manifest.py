@@ -769,3 +769,11 @@ def test_a_public_show_id_cannot_hide_an_email_or_a_hosting_link(media: Path, te
     spec["clips"][0]["copy"]["x"]["text"] = text
     with pytest.raises(cm.ManifestError):
         cm.build_manifest(46, spec, media, probe=probe)
+
+
+@pytest.mark.quote_gate
+def test_build_refuses_a_clip_with_no_recorded_quote(tmp_path: Path, folder: Path):
+    """Why: the quote is chosen before the clip is built, so a manifest for a clip without one is refused."""
+    code, out_dir, err = run_build(tmp_path, folder, spec_for(1))
+    assert code == 1 and "E46 clip 1" in err and not out_dir.exists()
+    assert run_build(tmp_path, folder, spec_for(1), "--allow-missing-quote")[0] == 0

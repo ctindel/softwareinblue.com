@@ -53,7 +53,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import yaml
 
 from scripts.podcast_lib import asana_tracking as at
-from scripts.podcast_lib import clip_files, drive_share, platform_limits
+from scripts.podcast_lib import clip_files, clip_quote_gate, drive_share, platform_limits
 from scripts.podcast_lib.asana_client import AsanaClient, AsanaError, load_token
 from scripts.podcast_lib.clip_files import VideoInfo, probe_video
 from scripts.podcast_lib.release.timeutil import SHOW_ZONE
@@ -617,10 +617,23 @@ def build_parser() -> argparse.ArgumentParser:
     rec = sub.add_parser("reconcile", help="create the Asana clip tasks the manifests call for and Asana lacks")
     rec.add_argument("--episode", type=int, default=None)
     rec.add_argument("--apply", action="store_true")
+    for p in (bld, pub):
+        p.add_argument("--allow-missing-quote", action="store_true",
+                       help="build although a clip has no approved quote and cards (legacy bypass; lists them)")
     for p in (pub, rec):
         p.add_argument("--skip-from", type=date.fromisoformat, default=None, help="no posts from this day")
         p.add_argument("--skip-to", type=date.fromisoformat, default=None, help="to this day, inclusive")
     return parser
+
+
+def _gated_spec(args: argparse.Namespace, repo: Path) -> Any:
+    """The spec, after every clip in it passed the quote gate (a malformed spec is left for build_manifest to refuse)."""
+    spec = json.loads(args.spec.read_text())
+    clips = spec.get("clips") if isinstance(spec, dict) else None
+    if isinstance(clips, list):
+        numbers = [c["clip"] for c in clips if isinstance(c, dict) and isinstance(c.get("clip"), int)]
+        clip_quote_gate.require([(args.episode, n) for n in numbers], repo, allow=args.allow_missing_quote)
+    return spec
 
 
 def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] = None, repo: Path = REPO_ROOT,
@@ -636,7 +649,7 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
     try:
         if args.command == "build":
             media = args.media_dir or Path.home() / "Documents/Business/Software_in_Blue" / f"Episode{args.episode}"
-            manifest = build_manifest(args.episode, json.loads(args.spec.read_text()), media, probe=probe,
+            manifest = build_manifest(args.episode, _gated_spec(args, repo), media, probe=probe,
                                       facts=episode_facts(repo, args.episode), start=args.start, skip=skip)
             target = args.out / manifest_path(args.episode)
             if target.is_file():
@@ -652,7 +665,7 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
             return 0
         if args.command == "publish":
             media = args.media_dir or Path.home() / "Documents/Business/Software_in_Blue" / f"Episode{args.episode}"
-            manifest = build_manifest(args.episode, json.loads(args.spec.read_text()), media, probe=probe,
+            manifest = build_manifest(args.episode, _gated_spec(args, repo), media, probe=probe,
                                       facts=episode_facts(repo, args.episode), start=args.start, skip=skip)
             if not args.go:
                 print(json.dumps(manifest, indent=2, ensure_ascii=False), file=out)

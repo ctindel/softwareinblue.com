@@ -24,7 +24,7 @@ import typer
 
 from scripts.podcast_lib import buffer_client as bc
 from scripts.podcast_lib import buffer_publish as bp
-from scripts.podcast_lib import clip_files, drive_share, outbound
+from scripts.podcast_lib import clip_files, clip_quote_gate, drive_share, outbound, posting
 from scripts.podcast_lib.clip_artifacts import handles_from_meta
 from scripts.podcast_lib.posting import clip_youtube_title, load_metadata, metadata_path, render_clip_post
 
@@ -46,6 +46,7 @@ def run(
     try:
         meta = load_metadata(episode)
         bp.clip_of(meta, clip)
+        clip_quote_gate.require([(episode, clip)], posting.REPO_ROOT, meta=meta, overridable=False)
         due = bc.eastern_due_at(publish_at)
         (v,) = bp.parse_variants(variant)
         ref = drive_share.clip_ref(episode, clip, v)

@@ -330,3 +330,11 @@ def test_the_top_up_dry_run_refuses_a_draft_that_the_live_post_would_refuse(thre
     r = run(*TOPUP)
     assert r.exit_code == 2, r.output
     assert "refused: " in r.output and "raw URL not allowed" in r.output
+
+
+@pytest.mark.quote_gate
+def test_the_top_up_refuses_an_episode_whose_clip_has_no_cards(world):
+    """Why: the top-up posts every clip of the episode; one clip with no quote card must stop the whole run."""
+    r = run(*TOPUP, "--post")
+    assert r.exit_code == 2 and "E46 clip 1" in r.output and "no override" in r.output
+    assert world.fake.tool_calls("create_post") == [] and world.gws.calls == []
