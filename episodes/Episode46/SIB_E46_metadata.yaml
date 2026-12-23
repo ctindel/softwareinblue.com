@@ -66,7 +66,111 @@ youtube:
   altered_content: false
   paid_promotion: false
   notify_subscribers: true
-clips: []  # not yet populated; clip timestamps come from the clips pipeline, not invented here
+clips:
+- number: 1
+  description: "how Televerde got started thirty years ago and grew into a global organization of about 700 employees"
+  overlay_text: "A trailer that was a call center"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 2
+  description: "why a big tech company would work with Televerde, where she says SDRs stay about four and a half years and unplanned attrition runs around 11 percent"
+  overlay_text: "We know everybody's release date"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 3
+  description: "how she came across Televerde while serving a twelve and a half year prison sentence at Perryville Correctional Facility in Arizona, and why she went for the money at first"
+  overlay_text: "I went for the money"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 4
+  description: "how Televerde alumni come back to share their career stories with the women still inside, from a new hire class to the executive leadership team"
+  overlay_text: "You were wearing orange"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 5
+  description: "how listening to Televerde's top seller, now the head of its global sales org, shaped the kind of salesperson she wanted to be"
+  overlay_text: "She's there to solve problems"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 6
+  description: "what happens when a client learns that the program manager running a critical function of their business is incarcerated"
+  overlay_text: "A cool mic drop moment"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 7
+  description: "how she kept learning about sales and technology while incarcerated, with the internet blacklisted except for whitelisted client sites and donated books"
+  overlay_text: "The entire internet is blacklisted"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 8
+  description: "why she calls the prison system in the United States a for-profit business, and the data she cites on Televerde graduates returning to prison"
+  overlay_text: "A less than 6% chance of returning to prison"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 9
+  description: "why Televerde has stuck with women's facilities rather than men's prisons, and the question Jim Hooker asked about what the women had"
+  overlay_text: "Men's prisons are much more political"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 10
+  description: "whether AI SDRs are real today, why she calls the SDR job the hardest in a sales organization, and what companies keep asking her for"
+  overlay_text: "Human SDR quality leads at AI prices"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 11
+  description: "a story Steve tells about a salesperson who pitched him an AI SDR service and had no answer when asked why the pitch call was not with an AI SDR"
+  overlay_text: "At least he got a call out of it"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 12
+  description: "how a friend of hers earned a plaque and an award from a client's CRO at their President's Club meeting, and why she says Televerde has something to prove"
+  overlay_text: "We have so much to prove"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
+- number: 13
+  description: "how she daydreamed in very vivid detail about what she wanted and how badly she wanted it"
+  overlay_text: "I daydream very vividly"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
 templates:
   footer: 'Subscribe to us on your favorite social media platforms to get notified about new episodes!
 
