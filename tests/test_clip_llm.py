@@ -1175,7 +1175,7 @@ def test_quote_validator_rules_are_unchanged_by_the_rubric() -> None:
     prompt = build_quote_prompt(_RUBRIC_CTX)
     assert "at most 90 characters" in prompt and "at most 6 words" in prompt
     assert "contiguous excerpts" in prompt
-    transcript = "Jenny White: we ship on Fridays and that is the rule and we do not break it for anyone ever"
+    transcript = "Jenny White: we ship on Fridays and that is the rule and we do not break it for anyone ever, not even for the biggest customer"
     mid = "we ship on Fridays and that is the rule and we do not break it"  # 62 chars: over 45, under 90
     assert 45 < len(mid) <= 90
     ok, errors = validate_quotes({"quotes": [
@@ -1183,7 +1183,8 @@ def test_quote_validator_rules_are_unchanged_by_the_rubric() -> None:
         {"quote": "we ship on Fridays", "highlight": "ship on Fridays"},
         {"quote": "that is the rule", "highlight": "the rule"}]}, transcript)
     assert errors == [], errors
-    too_long = transcript.replace("Jenny White: ", "") + " " + "x" * 5
+    too_long = transcript.replace("Jenny White: ", "")
+    assert len(too_long) > 90
     _, errors = validate_quotes({"quotes": [
         {"quote": too_long, "highlight": "the rule"},
         {"quote": "we ship on Fridays and that is the rule", "highlight": "we ship on Fridays and that is"},
