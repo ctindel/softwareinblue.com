@@ -40,14 +40,22 @@ def test_a_clip_with_an_approved_quote_and_both_cards_passes(tmp_path):
 
 def test_a_missing_quote_is_named(tmp_path):
     add_cards(tmp_path, 43, 1)
-    (p,) = gate.clip_problems({"clips": [{"number": 1, "overlay_highlight": "x"}]}, 43, 1, tmp_path)
+    (p,) = gate.clip_problems({"clips": [{"number": 1}]}, 43, 1, tmp_path)
     assert "overlay_text" in p
 
 
-def test_a_missing_highlight_is_named(tmp_path):
+def test_a_clip_with_quote_and_cards_but_no_highlight_passes(tmp_path):
+    """Why: no YAML stores the highlight today, so requiring it would block correctly carded clips (E42 clip 14)."""
     add_cards(tmp_path, 43, 1)
-    (p,) = gate.clip_problems({"clips": [good(overlay_highlight="")]}, 43, 1, tmp_path)
-    assert "overlay_highlight" in p
+    assert gate.clip_problems({"clips": [good(overlay_highlight="")]}, 43, 1, tmp_path) == []
+    assert gate.clip_problems({"clips": [{"number": 1, "overlay_text": "Short quote"}]}, 43, 1, tmp_path) == []
+
+
+def test_a_highlight_over_six_words_is_refused_when_present(tmp_path):
+    add_cards(tmp_path, 43, 1)
+    (p,) = gate.clip_problems({"clips": [good(overlay_text="a b c d e f g h", overlay_highlight="a b c d e f g")]},
+                              43, 1, tmp_path)
+    assert "6 words" in p
 
 
 def test_a_highlight_that_is_not_in_the_quote_is_refused(tmp_path):

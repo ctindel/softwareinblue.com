@@ -730,8 +730,8 @@ def test_the_personal_profile_cannot_be_asked_for_by_name_on_a_clip(world):
 
 @pytest.mark.quote_gate
 @pytest.mark.parametrize("argv", [CLIP_SOCIAL, CLIP_YT])
-def test_a_clip_without_a_highlight_or_cards_is_refused_before_anything_is_planned(world, argv):
+def test_a_clip_without_cards_is_refused_before_anything_is_planned(world, argv):
     """Why: the owner wants a quote picked out before a clip is published; nothing may be shared on Drive first."""
     r = run(*argv, "--post")
-    assert r.exit_code == 2 and "overlay_highlight" in r.output and "thumbnail-youtube-1920x1080-blue.png" in r.output
+    assert r.exit_code == 2 and "quote card missing" in r.output and "thumbnail-youtube-1920x1080-blue.png" in r.output
     assert world.gws.calls == [] and world.fake.tool_calls("create_post") == []
