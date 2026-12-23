@@ -26,6 +26,6 @@ clips:
 - number: 3
   overlay_text: There were six demo types
 - number: 4
-  overlay_text: Your champion is … holding all the cards
+  overlay_text: Who's not clicked on it
 - number: 5
   overlay_text: It's a pain to do in Excel
