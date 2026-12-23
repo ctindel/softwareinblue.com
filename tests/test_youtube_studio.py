@@ -82,6 +82,7 @@ class FakeLocator:
     def fill(self, value: str) -> None:
         self.page.fills.append((self.key, value))
         self.page.values[self.key] = value
+        self.page.focus = self.key
 
     def evaluate(self, _js: str) -> str:
         return self.page.readback.get(self.key, self.page.values.get(self.key, ""))
@@ -161,6 +162,24 @@ class _FileChooser:
         return False
 
 
+class FakeKeyboard:
+    """Only what the description entry may use: type and insert_text, at the end of the field that was last filled."""
+
+    def __init__(self, page: "FakePage") -> None:
+        self.page = page
+
+    def _append(self, kind: str, text: str) -> None:
+        assert self.page.focus == "description_box", f"keyboard used outside the description (focus {self.page.focus})"
+        self.page.keys.append((kind, text))
+        self.page.values["description_box"] += text
+
+    def type(self, text: str, delay: float = 0) -> None:
+        self._append("type", text)
+
+    def insert_text(self, text: str) -> None:
+        self._append("insert_text", text)
+
+
 class FakePage:
     """Only the methods the driver may call. Sets say which elements exist, show, are enabled or are selected."""
 
@@ -175,6 +194,9 @@ class FakePage:
         self.attrs: dict[tuple[str, str], str] = {}
         self.clicks: list[str] = []
         self.fills: list[tuple[str, str]] = []
+        self.focus: str | None = None  # the key of the field last filled
+        self.keys: list[tuple[str, str]] = []  # (type | insert_text, text) sent to the keyboard
+        self.keyboard = FakeKeyboard(self)
         self.uploads: list[tuple[str, str]] = []
         self.thumb_uploads: list[str] = []
         self.body = "YouTube Studio"
@@ -2992,6 +3014,30 @@ def test_an_image_whose_size_cannot_be_read_is_refused(paths):
         ys.validate(_spec(paths, thumbnail=f))
 
 
+@pytest.mark.parametrize("n", [16, 20, 23])
+def test_a_png_header_cut_off_inside_its_size_field_is_refused_as_unreadable_not_a_struct_error(paths, n):
+    """Why: a truncated download must give the plain 'pixel size' refusal, not a raw struct.error traceback."""
+    f = paths["tmp"] / "cut.png"
+    f.write_bytes(png_bytes(1080, 1920)[:n])
+    with pytest.raises(ys.SpecError, match="pixel size"):
+        ys.validate(_spec(paths, thumbnail=f))
+
+
+@pytest.mark.parametrize("w, h", [(1, 1), (9, 16), (18, 32), (180, 320)], ids=["1x1", "9x16", "18x32", "180x320"])
+def test_a_tiny_9x16_thumbnail_is_refused(paths, w, h):
+    """Why: the 9:16 tolerance is 16 units, so a 1x1 image passed as 9:16; Studio takes no such thumbnail."""
+    f = paths["tmp"] / "tiny.png"
+    f.write_bytes(png_bytes(w, h))
+    with pytest.raises(ys.SpecError, match="at least 360x640"):
+        ys.validate(_spec(paths, thumbnail=f))
+
+
+def test_the_smallest_9x16_thumbnail_is_accepted(paths):
+    f = paths["tmp"] / "min.png"
+    f.write_bytes(png_bytes(360, 640))
+    ys.validate(_spec(paths, thumbnail=f))
+
+
 def test_a_jpg_thumbnail_size_is_read_too(paths):
     f = paths["tmp"] / "t.jpg"
     f.write_bytes(jpg_bytes(3000, 3000))
@@ -3043,3 +3089,60 @@ def test_two_lines_merged_into_one_are_not_the_same_text():
 
 def test_a_changed_word_is_still_a_difference():
     assert not ys._same_text(TYPED, TYPED.replace("Apple", "Orange"))
+
+
+# ---- live private test 3 (2026-12-23): fill() turns `@softwareinblue` into a mention chip that Studio saves as
+# `@UC8qfPUKO_rPmtvuB4nV87rg` (a broken TikTok link). Typing the URL with key events keeps it plain (measured on the
+# private draft SJYIe_C-H-E: fill -> chip -> UC8q; key typing -> `https://www.tiktok.com/@softwareinblue` saved). ----
+
+TIKTOK_DESC = ("Line one.\n\nTikTok: https://www.tiktok.com/@softwareinblue\n"
+               "Apple Podcasts: https://podcasts.apple.com/us/podcast/x/id1561899125\n\nSpotify: https://open.spotify.com/show/x")
+TIKTOK_URL = "https://www.tiktok.com/@softwareinblue"
+
+
+def test_the_description_is_typed_with_key_events_around_an_at_url_never_filled_with_it(paths):
+    """Why: a fill() containing `@softwareinblue` makes Studio store a channel mention (@UC8q...), a broken link."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, description=TIKTOK_DESC), launch=_launch_with(page))
+    filled = [v for k, v in page.fills if k == "description_box"]
+    assert filled and not any("@" in v for v in filled)
+    assert page.keys[0] == ("type", TIKTOK_URL)
+    assert page.keys[1][0] == "insert_text" and page.keys[1][1].startswith("\nApple Podcasts")
+    assert page.values["description_box"] == TIKTOK_DESC
+
+
+def test_two_at_tokens_are_both_typed_and_the_text_around_them_is_inserted(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    desc = "a @x b https://t.example/@y c"
+    ys.upload_video(_spec(paths, description=desc), launch=_launch_with(page))
+    assert [t for k, t in page.keys if k == "type"] == ["@x", "https://t.example/@y"]
+    assert page.values["description_box"] == desc
+
+
+def test_a_description_without_an_at_sign_is_still_one_fill_and_no_key_events(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert page.keys == []
+
+
+def test_the_resume_path_types_the_at_url_too(paths):
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths, description=TIKTOK_DESC), launch=_launch_with(page))
+    assert page.keys[0] == ("type", TIKTOK_URL)
+    assert not any("@" in v for k, v in page.fills if k == "description_box")
+
+
+def test_a_channel_mention_in_place_of_the_handle_fails_loud_and_names_the_hand_fix(paths):
+    """Why: Studio saved @UC8q... for the handle; the video exists, so the owner must fix it before its publish time."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public",
+                     description=TIKTOK_DESC.replace("@softwareinblue", "@UC8qfPUKO_rPmtvuB4nV87rg"))
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths, description=TIKTOK_DESC), launch=_launch_with(page))
+    d = exc.value.detail
+    assert "AAAAAAAAAAA" in d
+    assert "saved with a wrong description; fix by hand in Studio before its publish time" in d
+    assert "description differs" in d

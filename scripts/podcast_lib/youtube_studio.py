@@ -102,6 +102,8 @@ DESCRIPTION_MAX = text_limits.YOUTUBE_DESCRIPTION_MAX
 THUMBNAIL_MAX_BYTES = 50 * 1024 * 1024
 THUMBNAIL_SUFFIXES = (".png", ".jpg")
 THUMBNAIL_V_MAX = (2160, 3840)  # width, height of a 9:16 thumbnail
+KEY_DELAY_MS = 40  # between key events when a token is typed (the mention check ran on typing at this speed)
+THUMBNAIL_V_MIN = (360, 640)  # width, height of the smallest 9:16 thumbnail (the 16:9 minimum, turned)
 THUMBNAIL_H_WIDTH = (640, 3840)  # smallest and largest width of a 16:9 thumbnail
 THUMBNAIL_LIMIT_RE = re.compile(r"daily custom thumbnail limit reached", re.IGNORECASE)
 # --video-root (or SIB_VIDEO_ROOT): one extra folder the master video may come from, outside the repo.
@@ -617,6 +619,8 @@ def image_size(path: Path) -> Optional[tuple[int, int]]:
     with open(path, "rb") as fh:
         head = fh.read(1 << 20)
     if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+        if len(head) < 24:  # cut off inside the width/height fields
+            return None
         w, h = struct.unpack(">II", head[16:24])
         return w, h
     if head[:2] == b"\xff\xd8":
@@ -645,6 +649,8 @@ def thumbnail_shape_problem(size: Optional[tuple[int, int]]) -> Optional[str]:
     if abs(w * 16 - h * 9) <= 16:  # 9:16, to the pixel
         if w > THUMBNAIL_V_MAX[0] or h > THUMBNAIL_V_MAX[1]:
             return f"thumbnail is {w}x{h}; the largest 9:16 thumbnail is {THUMBNAIL_V_MAX[0]}x{THUMBNAIL_V_MAX[1]}"
+        if w < THUMBNAIL_V_MIN[0] or h < THUMBNAIL_V_MIN[1]:  # the 16-unit tolerance alone lets 1x1 through
+            return f"thumbnail is {w}x{h}; a 9:16 thumbnail must be at least {THUMBNAIL_V_MIN[0]}x{THUMBNAIL_V_MIN[1]}"
         return None
     if abs(w * 9 - h * 16) <= 16:  # 16:9
         lo, hi = THUMBNAIL_H_WIDTH
@@ -831,6 +837,17 @@ def _first_difference(typed: str, read: str, width: int = 40) -> str:
     i = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
     start = max(0, i - 10)
     return f"at character {i}: expected {a[start:start + width]!r}, read {b[start:start + width]!r}"
+
+
+def _saved_mismatch(video_id: str, results: list[tuple[str, Optional[str]]], saved: str) -> str:
+    """The failure text for a video that exists but reads back wrong. A wrong description is named as such: the video
+    is already saved, so the owner must fix it by hand in Studio before its publish time."""
+    problems = [prob for _, prob in results if prob]
+    if any(field == "description" and prob for field, prob in results):
+        head = f"video {video_id} saved with a wrong description; fix by hand in Studio before its publish time: "
+    else:
+        head = f"video {video_id} {saved} but does not match the plan: "
+    return head + "; ".join(problems)
 
 
 def _say(msg: str, *, err: bool = False) -> None:
@@ -1159,12 +1176,31 @@ class StudioPage:
         if channel and channel not in self.page.url:
             raise ChannelChoice(f"Studio opened {self.page.url}, not channel {channel}; check SIB_YOUTUBE_CHANNEL")
 
-    def _fill_checked(self, key: str, value: str, what: str, *, unique: bool = False) -> None:
+    def _fill_checked(self, key: str, value: str, what: str, *, unique: bool = False,
+                      typed_at_urls: bool = False) -> None:
         loc = self._unique(key, f"the {what} field") if unique else _loc(self.page, key).first
-        loc.fill(value)
+        if typed_at_urls and "@" in value:
+            self._enter_with_typed_at_tokens(loc, value)
+        else:
+            loc.fill(value)
         got = _read(loc)
         if not _same_text(got, value):
             raise RuntimeError(f"{what} does not read back as typed; {_first_difference(value, got)}")
+
+    def _enter_with_typed_at_tokens(self, loc: Any, value: str) -> None:
+        """Enter a description that holds `@` tokens (a TikTok URL). fill() puts text in with one insertion, and Studio
+        turns `@softwareinblue` in it into a channel mention that it saves as `@UC8qfPUKO_...`, a broken link (live
+        2026-12-23). Typing the token with key events keeps it plain text, so only the tokens are typed; the rest is
+        filled and inserted, which is fast. The read-back that follows still has to match the text, @ tokens included."""
+        parts = re.split(r"(\S*@\S*)", value)
+        loc.fill(parts[0])  # the caret is then at the end of the text
+        for i, part in enumerate(parts[1:], start=1):
+            if not part:
+                continue
+            if i % 2:
+                self.page.keyboard.type(part, delay=KEY_DELAY_MS)
+            else:
+                self.page.keyboard.insert_text(part)
 
     def _click_checked(self, key: str, what: str) -> None:
         loc = _loc(self.page, key).first
@@ -1418,7 +1454,7 @@ class StudioPage:
         self._fill_checked("title_box", spec.title, "title")
 
         self.phase_to("description")
-        self._fill_checked("description_box", spec.description, "description")
+        self._fill_checked("description_box", spec.description, "description", typed_at_urls=True)
 
         self.phase_to("audience")
         self._click_checked("not_made_for_kids", "'not made for kids'")
@@ -1546,9 +1582,10 @@ class StudioPage:
         The visibility and schedule wording and the thumbnail element are unverified selectors (see SELECTORS).
         """
         self.phase_to("verify-in-studio")
-        problems = [prob for _, prob in self._readback(video_id, spec) if prob]
+        results = self._readback(video_id, spec)
+        problems = [prob for _, prob in results if prob]
         if problems:
-            raise self.fail(f"video {video_id} is saved but does not match the plan: " + "; ".join(problems))
+            raise self.fail(_saved_mismatch(video_id, results, "is saved"))
 
     def _wait_saved(self, timeout_s: int) -> None:
         deadline = _now() + timeout_s
@@ -1642,7 +1679,8 @@ class StudioPage:
         self.phase_to("resume-title")
         self._fill_checked("title_box", spec.title, "title", unique=True)
         self.phase_to("resume-description")
-        self._fill_checked("description_box", spec.description, "description", unique=True)
+        self._fill_checked("description_box", spec.description, "description", unique=True,
+                           typed_at_urls=True)
         self.phase_to("resume-thumbnail")
         self._choose_thumbnail(spec.thumbnail)
         self.phase_to("resume-audience")
@@ -1670,7 +1708,7 @@ class StudioPage:
             _say(f"[youtube] OK {field}" if problem is None else f"[youtube] FAIL {field} ({problem})")
         problems = [prob for _, prob in results if prob]
         if problems:
-            raise self.fail(f"video {spec.video_id} was saved but does not match the plan: " + "; ".join(problems))
+            raise self.fail(_saved_mismatch(spec.video_id, results, "was saved"))
 
     def resume_checked(self, spec: ResumeSpec) -> None:
         try:
