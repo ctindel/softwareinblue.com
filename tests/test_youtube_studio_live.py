@@ -282,3 +282,103 @@ def test_hover_links_on_a_row_are_not_a_page_change(paths):
     with pytest.raises(ys.TitleExists) as e:
         ys.upload_video(_spec_checked(paths, title=TITLE), launch=_launch_with(page))
     assert e.value.video_ids == ["6cW_rZWX1xM"] and page.clicks.count("next_page") == 2
+
+
+# ---- review round 1 ---------------------------------------------------------------------------------------
+
+def test_hover_links_alone_do_not_count_as_a_changed_list_when_the_footer_cannot_be_read(paths):
+    """Why: with no readable footer range the row signature is the only change test. A hovered row gains links;
+    that must not look like a new page (this fails when _row_signature goes back to raw hrefs)."""
+    first = [_live_row("Other", "YYYYYYYYYYY")]
+    hovered = FakeRow(hrefs=first[0].hrefs + ["/video/YYYYYYYYYYY/analytics/tab-overview/period-default"],
+                      cells=first[0].cells)
+    page = _channel_page(first)
+    page.enabled.add("next_page")  # body has no footer range
+
+    def on_click(key):
+        if key == "next_page":
+            page.rows = [hovered]  # the click was ignored; only the hover links appeared
+    page.on_click = on_click
+    with pytest.raises(ys.StudioError, match="did not change"):
+        ys.upload_video(_spec_checked(paths), launch=_launch_with(page))
+
+
+SHORTS_URL = f"https://studio.youtube.com/channel/{CHANNEL}/videos/short"
+VIDEOS_URL = f"https://studio.youtube.com/channel/{CHANNEL}/videos/upload"
+
+
+def _two_tabs(videos, shorts):
+    page = _channel_page(videos)
+
+    def on_goto(url):
+        page.rows = shorts if url == SHORTS_URL else videos
+    page.on_goto = on_goto
+    return page
+
+
+def test_a_vertical_clip_is_checked_against_the_shorts_tab_only(paths):
+    """Why: a clip's V Short and H video share a title; each must not block the other."""
+    page = _two_tabs([_live_row(TITLE, "6cW_rZWX1xM")], [_live_row("Other", "YYYYYYYYYYY")])
+    _edit_page_shows(page, visibility="Public")
+    res = ys.upload_video(_spec_checked(paths, title=TITLE, title_tabs=("short",)), launch=_launch_with(page))
+    assert res.video_id == "AAAAAAAAAAA"
+    assert VIDEOS_URL not in page.gotos and SHORTS_URL in page.gotos
+
+
+def test_a_horizontal_clip_is_checked_against_the_videos_tab_only(paths):
+    page = _two_tabs([_live_row("Other", "YYYYYYYYYYY")], [_live_row(TITLE, "wF10RDKVTRw")])
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec_checked(paths, title=TITLE, title_tabs=("upload",)), launch=_launch_with(page))
+    assert SHORTS_URL not in page.gotos and VIDEOS_URL in page.gotos
+
+
+@pytest.mark.parametrize("tab, url", [("short", SHORTS_URL), ("upload", VIDEOS_URL)])
+def test_a_same_orientation_duplicate_is_still_refused(paths, tab, url):
+    page = _two_tabs([_live_row(TITLE, "6cW_rZWX1xM")] if tab == "upload" else [_live_row("O", "YYYYYYYYYYY")],
+                     [_live_row(TITLE, "wF10RDKVTRw")] if tab == "short" else [_live_row("O", "YYYYYYYYYYY")])
+    with pytest.raises(ys.TitleExists):
+        ys.upload_video(_spec_checked(paths, title=TITLE, title_tabs=(tab,)), launch=_launch_with(page))
+    assert page.uploads == []
+
+
+def test_an_unknown_tab_name_is_a_spec_error(paths):
+    with pytest.raises(ys.SpecError, match="tab"):
+        ys.validate(_spec_checked(paths, title_tabs=("live",)))
+
+
+def test_clip_upload_scopes_the_title_check_to_the_orientation_and_replace_keeps_it(env):
+    assert run(env) == 0
+    assert env.calls["upload"][-1].title_tabs == ("short",) and env.calls["upload"][-1].refuse_if_title_exists
+    assert run(env, "--replace") == 0
+    spec = env.calls["upload"][-1]
+    assert spec.refuse_if_title_exists is True and spec.title_tabs == ("short",)  # --replace is the ledger only
+
+
+def test_a_horizontal_clip_checks_the_videos_tab(env):
+    assert run(env, orientation="H") == 0
+    assert env.calls["upload"][-1].title_tabs == ("upload",)
+
+
+def test_forget_needs_a_person_at_the_terminal(env, capsys):
+    led = clips.Ledger()
+    led.reserve("E42/C14/V#test", {})
+    led.update("E42/C14/V#test", status="unknown")
+    env.gate_refuses = True
+    assert _forget("--key", "E42/C14/V#test") == 2
+    assert clips.Ledger().get("E42/C14/V#test") is not None
+    assert env.calls["gate"] and "E42/C14/V#test" in env.calls["gate"][-1]
+
+
+def test_forgetting_a_pending_entry_warns_that_an_upload_may_be_running(env, capsys):
+    clips.Ledger().reserve("E42/C14/V", {})
+    assert _forget("--key", "E42/C14/V") == 0
+    err = capsys.readouterr().err
+    assert "pending" in err and "upload may be running" in err.lower()
+
+
+def test_forgetting_an_unknown_entry_prints_no_running_upload_warning(env, capsys):
+    led = clips.Ledger()
+    led.reserve("E42/C14/V#test", {})
+    led.update("E42/C14/V#test", status="unknown")
+    assert _forget("--key", "E42/C14/V#test") == 0
+    assert "may be running" not in capsys.readouterr().err
