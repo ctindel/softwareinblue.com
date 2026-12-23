@@ -1331,7 +1331,7 @@ class StudioPage:
             rows = self.page.get_by_role("row")
             now = self._page_range()
             moved = before_range is None or now is None or now != before_range  # the footer says another page
-            if moved and rows.count() > 0 and self._row_signature(rows) != before:
+            if moved and _list_state(rows)[1] > 0 and self._row_signature(rows) != before:
                 rows = self._await_list_rows()
                 now = self._page_range() or now
                 if before_range and now and now[0] != before_range[1] + 1:
@@ -1380,8 +1380,7 @@ class StudioPage:
                         found.append(vid)
                 nxt = _loc(p, "next_page").first
                 if nxt.count() == 0:  # no paginator at all is NOT the last page: the selector may be wrong
-                    raise self.fail(f"the {tab} tab shows no paginator (Next page button) with {rows.count()} rows; "
-                                    f"the title lookup cannot tell whether this is the last page")
+                    raise self.fail(_paginator_problem(tab, rows))
                 if not nxt.is_enabled():  # present but disabled is the last page
                     break
                 before, before_range = self._row_signature(rows), self._page_range()
@@ -1657,20 +1656,24 @@ class StudioPage:
         d.shown[d.keys.index("done")].click()
 
     def _await_list_rows(self) -> Any:
-        """The Content list's rows, once they stop changing. Zero rows after LIST_TIMEOUT_S is a refusal by name."""
+        """The Content list's rows, once its DATA rows stop changing. The table's header row (columnheader elements,
+        no cells) is on screen before any video row and is never counted: a list with only its header is still
+        loading, or empty, and after LIST_TIMEOUT_S that is a refusal by name, never 'loaded with no videos'.
+        No empty-state text of Studio has been observed, so an empty list is not recognised as such."""
         rows = self.page.get_by_role("row")
         deadline = _now() + LIST_TIMEOUT_S
         last = -1
         while True:
-            n = rows.count()
-            if n > 0 and n == last:
+            n, data = _list_state(rows)
+            if data > 0 and data == last:
                 return rows
             if _now() >= deadline:
-                if n == 0:
-                    raise self.fail(f"the Content list did not load: no rows after {LIST_TIMEOUT_S}s; "
-                                    f"nothing was changed")
+                if data == 0:
+                    seen = "only the table header" if n else "no rows"
+                    raise self.fail(f"the Content list did not load: {seen} and no video rows after "
+                                    f"{LIST_TIMEOUT_S}s (still loading, or empty); nothing was changed")
                 return rows
-            last = n
+            last = data
             _sleep(LIST_POLL_S)
 
     def resume(self, spec: ResumeSpec) -> None:
@@ -1795,6 +1798,19 @@ def _host_ok(href: str) -> bool:
     """A relative link or studio.youtube.com over https. Anything else (another host, http, user info) is not ours."""
     parts = urlsplit(href)
     return parts.scheme in ("", "https") and parts.netloc.lower() in ("", "studio.youtube.com")
+
+
+def _list_state(rows: Any) -> tuple[int, int]:
+    """(all rows, data rows) of the Content list. A data row has cells; the header row has only columnheaders."""
+    n = rows.count()
+    return n, sum(1 for i in range(n) if rows.nth(i).get_by_role("cell").count() > 0)
+
+
+def _paginator_problem(tab: str, rows: Any) -> str:
+    n, data = _list_state(rows)
+    note = (" (the list shows only its table header: it looked still loading)" if n and data == 0 else "")
+    return (f"the {tab} tab shows no paginator (Next page button) with {data} data rows{note}; "
+            f"the title lookup cannot tell whether this is the last page")
 
 
 def _draft_row_problem(rows: Any, video_id: str) -> Optional[str]:
