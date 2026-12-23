@@ -102,6 +102,7 @@ DESCRIPTION_MAX = text_limits.YOUTUBE_DESCRIPTION_MAX
 THUMBNAIL_MAX_BYTES = 50 * 1024 * 1024
 THUMBNAIL_SUFFIXES = (".png", ".jpg")
 THUMBNAIL_V_MAX = (2160, 3840)  # width, height of a 9:16 thumbnail
+THUMBNAIL_V_MIN = (360, 640)  # width, height of the smallest 9:16 thumbnail (the 16:9 minimum, turned)
 THUMBNAIL_H_WIDTH = (640, 3840)  # smallest and largest width of a 16:9 thumbnail
 THUMBNAIL_LIMIT_RE = re.compile(r"daily custom thumbnail limit reached", re.IGNORECASE)
 # --video-root (or SIB_VIDEO_ROOT): one extra folder the master video may come from, outside the repo.
@@ -617,6 +618,8 @@ def image_size(path: Path) -> Optional[tuple[int, int]]:
     with open(path, "rb") as fh:
         head = fh.read(1 << 20)
     if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+        if len(head) < 24:  # cut off inside the width/height fields
+            return None
         w, h = struct.unpack(">II", head[16:24])
         return w, h
     if head[:2] == b"\xff\xd8":
@@ -645,6 +648,8 @@ def thumbnail_shape_problem(size: Optional[tuple[int, int]]) -> Optional[str]:
     if abs(w * 16 - h * 9) <= 16:  # 9:16, to the pixel
         if w > THUMBNAIL_V_MAX[0] or h > THUMBNAIL_V_MAX[1]:
             return f"thumbnail is {w}x{h}; the largest 9:16 thumbnail is {THUMBNAIL_V_MAX[0]}x{THUMBNAIL_V_MAX[1]}"
+        if w < THUMBNAIL_V_MIN[0] or h < THUMBNAIL_V_MIN[1]:  # the 16-unit tolerance alone lets 1x1 through
+            return f"thumbnail is {w}x{h}; a 9:16 thumbnail must be at least {THUMBNAIL_V_MIN[0]}x{THUMBNAIL_V_MIN[1]}"
         return None
     if abs(w * 9 - h * 16) <= 16:  # 16:9
         lo, hi = THUMBNAIL_H_WIDTH
