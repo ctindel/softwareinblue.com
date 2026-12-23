@@ -148,7 +148,7 @@ clips:
   quote_starts_with: How do you democratize these ideas
   quote_ends_with: it kind of turned around on its own
   description: Tanya discusses how she encourages the bottoms-up ideas by creating a welcoming culture for anybody to contribute without an automatic No
-  overlay_text: Let's not immediately say no
+  overlay_text: It's okay to even be wrong
   links:
     youtube: ''
     posted_tiktok: ''
@@ -160,7 +160,7 @@ clips:
   quote_starts_with: There's vector search which of course is a capability
   quote_ends_with: its been such a liberating experience for the whole company
   description: Tanya discusses how they're preparing Clickhouse for usage with agentic workloads and how their own CEO Aaron Katz is using the agent to make dashboards from natural language queries
-  overlay_text: That was just a game changer
+  overlay_text: Are you ready for agentic workloads?
   links:
     youtube: ''
     posted_tiktok: ''
@@ -172,7 +172,7 @@ clips:
   quote_starts_with: The metadata enrichment that you had to do
   quote_ends_with: you might need a specialized data catalog accessible in the process
   description: Tanya talks about the fact that Clickhouse already supports an internal data catalog about every table and attribute and how important having accurate metadata is essential for agentic accuracy
-  overlay_text: We already had a centralized data warehouse
+  overlay_text: They had to add more context
   links:
     youtube: ''
     posted_tiktok: ''
@@ -196,7 +196,7 @@ clips:
   quote_starts_with: One of the things I've been thinking about with MCP
   quote_ends_with: We still want that information to come through
   description: Tanya discusses whether MCP means people stop caring about where data lives or if people will still need to move their operational data to analytical data warehouses still.
-  overlay_text: It depends on the kinds of questions you're asking
+  overlay_text: It's a row-oriented database
   links:
     youtube: ''
     posted_tiktok: ''
@@ -220,7 +220,7 @@ clips:
   quote_starts_with: Can we talk about acquisitions Clickhouse has made?
   quote_ends_with: we're just so happy that it came together
   description: Tanya discusses the analysis of "Customer Toil" and how it led to the acquisiton of PeerDB, a Change Data Capture system for getting data from Postgres into Clickhouse
-  overlay_text: That's the biggest source of toil
+  overlay_text: Six, seven people, no more
   links:
     youtube: ''
     posted_tiktok: ''
@@ -232,7 +232,7 @@ clips:
   quote_starts_with: The second acquisition that we announced was HyperDX
   quote_ends_with: and then the HyperDX UI
   description: Tanya discusses the acquisition of HyperDX and why Clickhouse felt the need to offer a native Observability solution
-  overlay_text: I preferred an acquisition
+  overlay_text: There were all these heart emojis
   links:
     youtube: ''
     posted_tiktok: ''
@@ -256,7 +256,7 @@ clips:
   quote_starts_with: Do you think what you're doing is this a model other people should follow
   quote_ends_with: that's what I think true leadership means
   description: Tanya discusses why she thinks Marketing should be an function of Product and Engineering, and not a separate function
-  overlay_text: True leadership spans reporting lines
+  overlay_text: Technically, I own engineering too
   links:
     youtube: ''
     posted_tiktok: ''
