@@ -5,11 +5,12 @@ import struct
 import zlib
 
 
-def png_bytes(width: int, height: int, pad: int = 0) -> bytes:
-    """A PNG signature and IHDR (the only part the driver reads), then `pad` filler bytes."""
+def png_bytes(width: int, height: int, pad: int = 0, total: int | None = None) -> bytes:
+    """A PNG signature and IHDR (the only part the driver reads), then `pad` filler bytes (or up to `total` bytes)."""
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     chunk = struct.pack(">I", len(ihdr)) + b"IHDR" + ihdr + struct.pack(">I", zlib.crc32(b"IHDR" + ihdr))
-    return b"\x89PNG\r\n\x1a\n" + chunk + b"\0" * pad
+    head = b"\x89PNG\r\n\x1a\n" + chunk
+    return head + b"\0" * (total - len(head) if total is not None else pad)
 
 
 def jpg_bytes(width: int, height: int) -> bytes:

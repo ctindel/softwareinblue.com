@@ -17,6 +17,7 @@ import yaml
 
 from scripts.podcast_lib import episode_schema, youtube_description
 from scripts.podcast_lib.youtube_description import DescriptionError, render
+from tests.thumbs import png_bytes
 
 REPO = Path(__file__).resolve().parent.parent
 DATA = REPO / "tests" / "data" / "youtube_description"
@@ -583,7 +584,7 @@ def test_the_studio_upload_check_counts_utf16_units_and_bytes_like_the_renderer(
     """F-14/F-23: the plan check is where an upload is refused; it must use the same rule as render."""
     from scripts.podcast_lib import youtube_studio as ys
     thumb = tmp_path / "t.png"
-    thumb.write_bytes(b"x" * 10)
+    thumb.write_bytes(png_bytes(1280, 720))
     for text, word in (("\U0001F600" * 2501, "UTF-16 units"), ("\u6f22" * 1700, "UTF-8 bytes")):
         with pytest.raises(ys.SpecError, match=word):
             ys._check_plan("T", text, thumb, "private", None)

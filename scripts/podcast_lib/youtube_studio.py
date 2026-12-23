@@ -56,6 +56,7 @@ import os
 import unicodedata
 import re
 import stat
+import struct
 import sys
 import time
 from dataclasses import dataclass, replace
@@ -94,8 +95,15 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 
 TITLE_MAX = 100
 DESCRIPTION_MAX = text_limits.YOUTUBE_DESCRIPTION_MAX
-THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024
+# Thumbnail rules, from Studio's own hover text on the edit page of a Short (live 2026-12-23): "Make your thumbnail up
+# to 2160 by 3840 pixels (9:16 ratio). Ensure that your thumbnail is less than 50MB. Use a JPG or PNG file format."
+# Studio's 1280x720 (16:9) size for a horizontal video was not re-read live: a 16:9 image from 640 to 3840 pixels wide
+# is accepted (the repo's own horizontal card is 1920x1080), anything else is refused by name.
+THUMBNAIL_MAX_BYTES = 50 * 1024 * 1024
 THUMBNAIL_SUFFIXES = (".png", ".jpg")
+THUMBNAIL_V_MAX = (2160, 3840)  # width, height of a 9:16 thumbnail
+THUMBNAIL_H_WIDTH = (640, 3840)  # smallest and largest width of a 16:9 thumbnail
+THUMBNAIL_LIMIT_RE = re.compile(r"daily custom thumbnail limit reached", re.IGNORECASE)
 # --video-root (or SIB_VIDEO_ROOT): one extra folder the master video may come from, outside the repo.
 VIDEO_ROOT_ENV = "SIB_VIDEO_ROOT"
 VIDEO_ROOT_SUFFIXES = (".mp4", ".mov")
@@ -166,8 +174,8 @@ _now: Callable[[], float] = time.monotonic
 # CSS: a file input has no role. A missing element is a failure with a
 # screenshot, never a cue to try a different selector.
 #
-# These labels were written from memory of Studio's English UI in 2026-12 and
-# have NOT been checked against a live page. The first real run confirms them.
+# These labels were written from memory of Studio's English UI in 2026-12; the ones
+# noted `Live` were read from a real page, the others are still unchecked.
 # ---------------------------------------------------------------------------
 
 SELECTORS: dict[str, tuple[str, str]] = {
@@ -177,8 +185,11 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "file_input": ("css", "input[type=file]"),  # the upload dialog's file input (no ARIA role)
     "title_box": ("textbox", r"title"),  # "Add a title that describes your video"
     "description_box": ("textbox", r"description|tell viewers"),
-    "thumbnail_button": ("button", r"upload thumbnail"),  # opens a file chooser
-    "thumbnail_image": ("img", r"thumbnail"),  # the saved video's thumbnail on its edit page
+    # Live (2026-12-23), the edit page's thumbnail section: `Upload file`, `Auto-generated thumbnail N Select from
+    # video`, `Get suggestions`; after a custom thumbnail is set: `Uploaded thumbnail` and `Options`. The anchored name
+    # cannot match another upload control; the driver also requires exactly one match (_unique).
+    "thumbnail_button": ("button", r"^upload file$"),  # opens a file chooser
+    "thumbnail_uploaded": ("button", r"^uploaded thumbnail$"),  # the section after a custom thumbnail is set
     "not_made_for_kids": ("radio", r"no, it.?s not made for kids"),
     "show_more": ("button", r"^show more$"),  # Details step: reveals the advanced fields (language, category, ...)
     "language_box": ("combobox", r"title and description language"),  # under Show more; options are by exact label
@@ -601,6 +612,48 @@ def _rehash(checked: CheckedVideo) -> None:
         raise StudioError("recheck-video", "the clip file's sha256 changed after it was checked; nothing was uploaded")
 
 
+def image_size(path: Path) -> Optional[tuple[int, int]]:
+    """(width, height) of a PNG or JPEG from its header, or None if the header cannot be read. No image library."""
+    with open(path, "rb") as fh:
+        head = fh.read(1 << 20)
+    if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", head[16:24])
+        return w, h
+    if head[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(head):
+            if head[i] != 0xFF:
+                return None
+            marker = head[i + 1]
+            if marker == 0xFF:
+                i += 1
+            elif marker in (0x01, *range(0xD0, 0xD9)):  # standalone markers
+                i += 2
+            elif 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):  # a start-of-frame header
+                h, w = struct.unpack(">HH", head[i + 5:i + 9])
+                return w, h
+            else:
+                i += 2 + struct.unpack(">H", head[i + 2:i + 4])[0]
+    return None
+
+
+def thumbnail_shape_problem(size: Optional[tuple[int, int]]) -> Optional[str]:
+    """None if the pixel size fits Studio's rules (see THUMBNAIL_*), else what is wrong."""
+    if size is None or min(size) <= 0:
+        return "could not read the thumbnail's pixel size from its header"
+    w, h = size
+    if abs(w * 16 - h * 9) <= 16:  # 9:16, to the pixel
+        if w > THUMBNAIL_V_MAX[0] or h > THUMBNAIL_V_MAX[1]:
+            return f"thumbnail is {w}x{h}; the largest 9:16 thumbnail is {THUMBNAIL_V_MAX[0]}x{THUMBNAIL_V_MAX[1]}"
+        return None
+    if abs(w * 9 - h * 16) <= 16:  # 16:9
+        lo, hi = THUMBNAIL_H_WIDTH
+        if not lo <= w <= hi:
+            return f"thumbnail is {w}x{h}; a 16:9 thumbnail must be {lo} to {hi} pixels wide"
+        return None
+    return f"thumbnail is {w}x{h}; Studio wants 9:16 or 16:9"
+
+
 def _check_plan(title: str, description: str, thumbnail: Path, visibility: str,
                 publish_at: Optional[datetime]) -> None:
     """The checks an upload and a resume share, on the plan itself (no browser, no file)."""
@@ -610,7 +663,9 @@ def _check_plan(title: str, description: str, thumbnail: Path, visibility: str,
         raise SpecError(f"thumbnail must be a .png or .jpg file: {thumbnail.name}")
     size = thumbnail.stat().st_size
     if size > THUMBNAIL_MAX_BYTES:
-        raise SpecError(f"thumbnail is {size:,} bytes; YouTube allows 2 MB at most")
+        raise SpecError(f"thumbnail is {size:,} bytes; Studio allows under 50 MB")
+    if (shape := thumbnail_shape_problem(image_size(thumbnail))):
+        raise SpecError(shape)
     if not title.strip() or len(title) > TITLE_MAX:
         raise SpecError(f"title must be 1 to {TITLE_MAX} characters (got {len(title)})")
     if (problem := text_limits.description_problem(description)):  # UTF-16 units and UTF-8 bytes, as the renderer
@@ -758,13 +813,21 @@ def _comparable(text: str) -> str:
     return MENTION_SPACE_RE.sub("@", _squash(text))
 
 
+def _comparable_lines(text: str) -> str:
+    """The text as its non-blank lines, each as _comparable. Studio may drop a blank line (live 2026-12-23: the line
+    after an @ mention was saved directly under it), but the words and the line each word is on must be the same."""
+    t = unicodedata.normalize("NFKC", text or "")
+    t = "".join(ch for ch in t if unicodedata.category(ch) != "Cf")
+    return "\n".join(c for c in (_comparable(ln) for ln in t.splitlines()) if c)
+
+
 def _same_text(typed: str, read: str) -> bool:
-    return _comparable(typed) == _comparable(read)
+    return _comparable_lines(typed) == _comparable_lines(read)
 
 
 def _first_difference(typed: str, read: str, width: int = 40) -> str:
     """Where two texts first part (as _same_text compares them), with context from each side, not the whole texts."""
-    a, b = _comparable(typed), _comparable(read)
+    a, b = _comparable_lines(typed), _comparable_lines(read)
     i = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
     start = max(0, i - 10)
     return f"at character {i}: expected {a[start:start + width]!r}, read {b[start:start + width]!r}"
@@ -1013,10 +1076,25 @@ class StudioPage:
         self.phase = "start"
         self.file_chosen = False  # set once a file has been given to the browser
         self.skipped: list[str] = []  # optional steps this page did not offer; reported with the result
+        self.on_video_id: Optional[Callable[[str], None]] = None  # the upload's id hook (set by _upload)
+        self.recorded_id: Optional[str] = None  # the id the hook has been given from the dialog's Video link
 
     def phase_to(self, name: str) -> None:
         self.phase = name
         _say(f"[youtube] {name}")
+        self._note_video_id()  # the dialog's Video link may appear at any step after the file was given
+
+    def _note_video_id(self) -> None:
+        """Give the id hook the dialog's Video link as soon as it is readable (once). The link is not always on the page
+        at the first look (live 2026-12-23: the ledger said 'video id not read' for a draft that existed), and the dialog
+        may be gone when a later step fails, so every step and every failure looks again. Never an error here."""
+        if not self.file_chosen or self.recorded_id:
+            return
+        vid = video_id_from_link(self._dialog_link() or "")
+        if vid:
+            self.recorded_id = vid
+            if self.on_video_id is not None:
+                self.on_video_id(vid)
 
     def upload_warning(self) -> Optional[str]:
         """The warning for an upload that may be running in Studio, or None. Names the video link if the page shows one.
@@ -1046,6 +1124,7 @@ class StudioPage:
             return None
 
     def fail(self, detail: str) -> StudioError:
+        self._note_video_id()
         warning = self.upload_warning()
         if warning:
             detail = f"{detail}; {warning}"
@@ -1319,17 +1398,9 @@ class StudioPage:
                                 + ("; a dialog was closed and the file was chosen again once" if chosen_again else ""))
             _sleep(FORM_SLICE_S)
 
-    def _record_early_id(self, spec: UploadSpec) -> Optional[str]:
-        """The details page already shows the dialog's Video link: record that id now, so a failure at any later step
-        (title, description, ...) leaves it in the ledger instead of only in an error message. Never an error here."""
-        link = self._dialog_link()
-        vid = video_id_from_link(link or "")
-        if vid and spec.on_video_id is not None:
-            spec.on_video_id(vid)
-        return vid
-
     def _upload(self, spec: UploadSpec, checked: CheckedVideo) -> UploadResult:
         p = self.page
+        self.on_video_id = spec.on_video_id
         self._dismiss()  # the open-studio step may have left an announcement over the page
         self.phase_to("create-menu")
         _loc(p, "create_button").first.click()
@@ -1341,18 +1412,13 @@ class StudioPage:
 
         self.phase_to("details-form")
         self._await_details_form(checked)
-        early_id = self._record_early_id(spec)
+        self._note_video_id()
 
         self.phase_to("title")
         self._fill_checked("title_box", spec.title, "title")
 
         self.phase_to("description")
         self._fill_checked("description_box", spec.description, "description")
-
-        self.phase_to("thumbnail")
-        with p.expect_file_chooser() as chooser:
-            _loc(p, "thumbnail_button").first.click()
-        chooser.value.set_files(str(spec.thumbnail))
 
         self.phase_to("audience")
         self._click_checked("not_made_for_kids", "'not made for kids'")
@@ -1389,12 +1455,15 @@ class StudioPage:
         video_id = video_id_from_link(href)
         if not video_id:
             raise self.fail(f"no YouTube video id in the share link {redact(href)[:80]!r}")
-        if early_id and early_id != video_id:
-            raise self.fail(f"the dialog's video link changed from {early_id} to {video_id} during the upload; "
+        if self.recorded_id and self.recorded_id != video_id:
+            raise self.fail(f"the dialog's video link changed from {self.recorded_id} to {video_id} during the upload; "
                             f"neither was verified")
-        if spec.on_video_id is not None:
-            spec.on_video_id(video_id)  # recorded before the read-back, so a failed read-back still knows the id
+        if self.recorded_id != video_id:
+            self.recorded_id = video_id
+            if spec.on_video_id is not None:
+                spec.on_video_id(video_id)  # recorded before the read-back, so a failed read-back still knows the id
 
+        self._set_thumbnail_on_edit_page(video_id, spec.thumbnail)
         self.verify_saved(video_id, spec)
         return UploadResult(video_id=video_id, skipped=tuple(self.skipped))
 
@@ -1430,9 +1499,45 @@ class StudioPage:
             m = VISIBILITY_RE.search(body)
             results.append(("visibility", None if m and m.group(1).lower() == spec.visibility
                             else f"visibility text is missing or is not {spec.visibility}"))
-        results.append(("thumbnail", None if _loc(p, "thumbnail_image").first.count() > 0
-                        else "no thumbnail on the video page"))
+        results.append(("thumbnail", None if _loc(p, "thumbnail_uploaded").count() == 1
+                        else "the thumbnail section does not show 'Uploaded thumbnail'"))
         return results
+
+    def _choose_thumbnail(self, thumbnail: Path) -> None:
+        """On a video's edit page: click the one `Upload file` control of the thumbnail section, give the chooser the
+        file, then wait until the section shows `Uploaded thumbnail`. Studio's daily limit is a named failure."""
+        p = self.page
+        control = self._unique("thumbnail_button", "the thumbnail 'Upload file' control")
+        with p.expect_file_chooser() as chooser:
+            control.click()
+        chooser.value.set_files(str(thumbnail))
+        deadline = _now() + UI_TIMEOUT_S
+        while True:
+            if THUMBNAIL_LIMIT_RE.search(p.inner_text("body")):
+                raise self.fail("Studio refused the thumbnail: Daily custom thumbnail limit reached; the video exists "
+                                "without it. Set the thumbnail by hand, or retry after the limit resets")
+            if _loc(p, "thumbnail_uploaded").count() == 1:
+                return
+            if _now() >= deadline:
+                raise self.fail(f"the thumbnail section does not show 'Uploaded thumbnail' {UI_TIMEOUT_S}s after the "
+                                f"file was chosen")
+            _sleep(POLL_S)
+
+    def _set_thumbnail_on_edit_page(self, video_id: str, thumbnail: Path) -> None:
+        """Open the saved video's edit page, set the thumbnail there and Save. (The upload dialog's Details step for a
+        Short has no thumbnail control that was verified live; the edit page has one.)"""
+        p = self.page
+        self.phase_to("thumbnail")
+        try:
+            p.goto(f"{STUDIO_URL}/video/{video_id}/edit", wait_until="domcontentloaded")
+            _wait_visible(p, "title_box", UI_TIMEOUT_S)
+        except Exception as e:
+            raise self.fail(f"video {video_id} could not be opened on its Studio page to set the thumbnail "
+                            f"({type(e).__name__}: {e})") from e
+        self._choose_thumbnail(thumbnail)
+        self._wait_enabled("edit_save", UI_TIMEOUT_S)
+        self._unique("edit_save", "the edit page's Save").click()
+        self._wait_saved(UI_TIMEOUT_S)
 
     def verify_saved(self, video_id: str, spec: UploadSpec) -> None:
         """Read the saved video back on its Studio page: title, description, visibility or schedule, thumbnail.
@@ -1539,10 +1644,7 @@ class StudioPage:
         self.phase_to("resume-description")
         self._fill_checked("description_box", spec.description, "description", unique=True)
         self.phase_to("resume-thumbnail")
-        thumbnail = self._unique("thumbnail_button", "the thumbnail control")
-        with p.expect_file_chooser() as chooser:
-            thumbnail.click()
-        chooser.value.set_files(str(spec.thumbnail))
+        self._choose_thumbnail(spec.thumbnail)
         self.phase_to("resume-audience")
         self._unique_checked("not_made_for_kids", "'not made for kids'")
         self.phase_to("resume-language")

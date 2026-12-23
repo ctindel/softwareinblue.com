@@ -2778,9 +2778,9 @@ def test_the_observed_mention_mismatch_is_accepted_in_the_description(paths):
 
 
 def test_the_exact_log_strings_compare_equal_once_the_window_is_not_the_issue():
-    typed = "x https://www.tiktok.com/@softwareinblue Apple Podcasts"
+    typed = "x https://www.tiktok.com/@softwareinblue\nApple Podcasts"  # the log squashed the line break to a space
     assert ys._same_text(typed, "x https://www.tiktok.com/ @softwareinblue\nApple Podcasts")
-    assert ys._same_text(typed, "x https://www.tiktok.com/@softwareinblue Apple Podcasts \n")
+    assert ys._same_text(typed, "x https://www.tiktok.com/@softwareinblue \nApple Podcasts \n")
 
 
 @pytest.mark.parametrize("read", [
