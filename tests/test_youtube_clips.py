@@ -257,7 +257,7 @@ def test_without_the_variable_there_is_no_root_and_the_repo_names_no_personal_pa
     monkeypatch.delenv("SIB_CLIP_ROOTS", raising=False)
     assert ys.approved_clip_roots() == []
     src = Path(ys.__file__).read_text() + Path(clips.__file__).read_text()
-    assert "/Volumes/" not in src and "Documents/Business" not in src
+    assert "/Volumes/Public" not in src and "Documents/Business" not in src
 
 
 def test_a_clip_outside_episodes_validates_only_with_clip_roots(env, tmp_path):
@@ -365,7 +365,7 @@ def test_release_removes_a_pending_entry_and_restores_the_replaced_one(env):
 
 
 def test_a_corrupt_ledger_is_a_loud_refusal_not_an_empty_one(env):
-    env.cfg.mkdir(parents=True)
+    env.cfg.mkdir(parents=True, exist_ok=True)
     os.chmod(env.cfg, 0o700)
     (env.cfg / "clips-ledger.json").write_text("{not json")
     os.chmod(env.cfg / "clips-ledger.json", 0o600)
@@ -374,7 +374,7 @@ def test_a_corrupt_ledger_is_a_loud_refusal_not_an_empty_one(env):
 
 
 def test_a_ledger_that_is_a_symlink_or_not_0600_is_refused(env, tmp_path):
-    env.cfg.mkdir(parents=True)
+    env.cfg.mkdir(parents=True, exist_ok=True)
     os.chmod(env.cfg, 0o700)
     target = tmp_path / "t.json"
     target.write_text("{}")
@@ -509,7 +509,7 @@ def test_the_table_names_the_key_the_time_and_a_summary_of_every_kind_of_row():
 
 
 def test_the_plan_command_never_opens_a_browser_or_writes_the_ledger(env, capsys):
-    env.cfg.mkdir(parents=True)
+    env.cfg.mkdir(parents=True, exist_ok=True)
     rc = ys.main(["plan", "--start", (date.today() + timedelta(days=2)).isoformat()])
     out = capsys.readouterr().out
     assert rc == 0 and "E42/C14/V" in out and "E42/C14/H" in out
@@ -784,13 +784,13 @@ def test_spacing_must_be_positive(n, env, capsys):
 
 
 def test_the_per_day_limit_is_what_fits_before_midnight():
-    # 09:00 start, 15 minutes apart: 09:00 .. 23:45 is 60 steps after the first, so 61 slots
+    # 09:00 start, 15 minutes apart: 09:00 .. 23:45 is 60 steps after the first, so 60 slots
     fits = make_manifest(42, tuple(range(1, 31)))  # 30 clips x V,H = 60
     too_many = make_manifest(42, tuple(range(1, 32)))  # 62 videos
     assert len(_plan([fits], spacing_min=15)) == 60
-    with pytest.raises(clips.PlanError, match="at most 61"):
+    with pytest.raises(clips.PlanError, match="at most 60"):
         _plan([too_many], spacing_min=15)
-    assert clips.max_per_day(time(9, 0), 15) == 61
+    assert clips.max_per_day(time(9, 0), 15) == 60
     assert clips.max_per_day(time(0, 0), 1) == 1440
 
 

@@ -19,7 +19,7 @@ Thin wrapper over the clip commands of `podcast.py` (see the `podcast-postproces
 python3 -m scripts.podcast_lib.youtube_studio plan --start YYYY-MM-DD [--first-time 09:00] [--spacing-minutes 15] [--episodes 42,43]
 ```
 
-   It reads the `clip-manifests` branch, `~/.config/sib-youtube/clips-ledger.json` and `~/.config/sib-youtube/known-videos.json` (`{"E42/C14/V": "<video id>"}`, the videos that already exist). Every (episode, clip, V|H) is listed as `schedule`, `skip` (known or already in the ledger) or `blocked` (ledger `pending` or `unknown`: a human reconciles in Studio first). One day per episode, all its clips on that day from 09:00 Eastern, 15 minutes apart; an episode that does not fit in a day is refused, not wrapped.
+   It reads the `clip-manifests` branch, `~/.config/sib-youtube/clips-ledger.json` and `~/.config/sib-youtube/known-videos.json` (`{"E42/C14/V": "<video id>"}`, the videos that already exist; required, 0600 in a 0700 folder; `--allow-no-known` only if no clip is on the channel yet). Every (episode, clip, V|H) is listed as `schedule`, `skip` (known or already in the ledger) or `blocked` (ledger `pending` or `unknown`: a human reconciles in Studio first). One day per episode, all its clips on that day from 09:00 Eastern, 15 minutes apart; an episode that does not fit in a day (at most 60 slots at 09:00 and 15 minutes) is refused, not wrapped. An episode that is partly scheduled keeps its day and times; slots in the past or under 30 minutes away are flagged `past`; non-existent or ambiguous Eastern times (DST) are refused.
 2. Dry-run one video first and read it (title, description, file, thumbnail, schedule in Eastern and UTC; opens nothing):
 
 ```bash
@@ -28,11 +28,11 @@ python3 -m scripts.podcast_lib.youtube_studio upload-clip --episode 42 --clip 14
   --schedule 2026-12-28T09:00 --dry-run
 ```
 
-   The thumbnail is the clip's d2 card: `short-tiktok-1080x1920-blue.png` for V, `thumbnail-youtube-1920x1080-blue.png` for H (2 MB at most). The clip file is found by the manifest's file name under an approved clip root (`SIB_CLIP_ROOTS`, default `~/Documents/Business/Software_in_Blue` and the NAS) and must match the manifest's size and sha256.
+   The thumbnail is the clip's d2 card: `short-tiktok-1080x1920-blue.png` for V, `thumbnail-youtube-1920x1080-blue.png` for H (2 MB at most). The clip file is found by the manifest's file name under an approved clip root (`SIB_CLIP_ROOTS`, a colon-separated list set in your environment; there is no default, so unset means every clip file is refused) and must match the manifest's size and sha256.
 3. Only after the user's yes, run it without `--dry-run`. A person at a terminal must approve a scheduled upload. Run long uploads under `caffeinate -i` (the command also starts one for itself). Add `--visibility private` (no `--schedule`) for a private test upload; it is titled `[TEST] ...` and never blocks the real clip. Add `--headed` for a watched run (do not click in the window).
 4. `check-login` runs first: exit 75 means signed out, nothing is uploaded; tell the user to run `python3 -m scripts.podcast_lib.youtube_studio login`. The ledger entry is written `pending` before anything is clicked, the video id is recorded the moment it is read, and the saved video is read back (title, description, schedule or visibility, thumbnail) before the entry becomes `scheduled`.
 5. Failure handling: nothing is retried. A failure after the ledger entry was written leaves it `unknown` and the next run is refused. Tell the user to look in YouTube Studio Content for the video or draft, then fix or delete the entry by hand. A video with the same exact title already on the channel, or a known video id, is refused (`--replace` overrides the ledger and the title check, never `known-videos.json`).
-6. Unverified Studio labels (category box, paginator) are marked as such in `SELECTORS`; if the category box is not offered the run says so and the category is set by hand.
+6. **The duplicate-title guard is unverified live.** It reads the Content list's Videos tab and Shorts tab (every page) and fails loud if a tab cannot be read, but its URLs and selectors have never run against a real Studio page. Treat the first private test run as the check; until then do not rely on it alone, and keep `known-videos.json` current. Also unverified: the category box and the paginator. Unverified Studio labels are marked as such in `SELECTORS`; if the category box is not offered the run says so and the category is set by hand.
 
 ## Steps
 

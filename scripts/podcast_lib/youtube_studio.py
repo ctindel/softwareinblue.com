@@ -51,14 +51,15 @@ can be restricted. Read the sib-youtube-publish skill before relying on it.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import unicodedata
 import re
 import stat
 import sys
 import time
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 from urllib.parse import urlsplit
@@ -117,6 +118,7 @@ LOGIN_TIMEOUT_S = 15 * 60
 POLL_S = 15
 LIST_TIMEOUT_S = 60  # resume: the Content list must show its rows within this
 LIST_POLL_S = 2
+CONTENT_TABS = ("upload", "short")  # the Content list's Videos tab and Shorts tab (URL segments; UNVERIFIED)
 MAX_LIST_PAGES = 100  # the title lookup gives up (a failure) after this many Content-list pages
 PROGRESS_EVERY_S = 60
 FORM_SLICE_S = 5  # the details-form wait looks for announcement dialogs this often
@@ -252,6 +254,7 @@ class UploadSpec:
     category: Optional[str] = None  # Studio's category label (under Show more); None leaves it alone
     on_video_id: Optional[Callable[[str], None]] = None  # called with the id the moment it is read, before the read-back
     refuse_if_title_exists: bool = False  # list the channel's videos first; an exact title match raises TitleExists
+    video_sha256: Optional[str] = None  # the expected content hash; checked again just before the file is chosen
 
 
 @dataclass(frozen=True)
@@ -277,8 +280,22 @@ def parse_publish_at(value: str) -> datetime:
     """An ISO time as an aware datetime in SHOW_ZONE. Naive means SHOW_ZONE; an offset is converted to it."""
     when = datetime.fromisoformat(value.strip())
     if when.tzinfo is None:
-        return when.replace(tzinfo=SHOW_ZONE)
+        return eastern_wall(when)
     return when.astimezone(SHOW_ZONE)
+
+
+def eastern_wall(naive: datetime) -> datetime:
+    """A wall-clock time in SHOW_ZONE as an aware datetime. A time that does not exist (the spring DST gap) or happens
+    twice (the fall fold) is a SpecError: pass an explicit offset to mean one of them."""
+    first = naive.replace(tzinfo=SHOW_ZONE, fold=0)
+    second = naive.replace(tzinfo=SHOW_ZONE, fold=1)
+    if first.utcoffset() != second.utcoffset():
+        # both folds differ: in a gap fold=0 and fold=1 round-trip to different wall times; in a fold they do not
+        if first.astimezone(timezone.utc).astimezone(SHOW_ZONE).replace(tzinfo=None) != naive:
+            raise SpecError(f"{naive:%Y-%m-%d %H:%M} does not exist in {SHOW_ZONE_NAME} (the clocks skip it)")
+        raise SpecError(f"{naive:%Y-%m-%d %H:%M} is ambiguous in {SHOW_ZONE_NAME} (the clocks repeat it); "
+                        f"give an explicit UTC offset")
+    return first
 
 
 def _current_uid() -> int:
@@ -432,9 +449,7 @@ def _check_video_path(video: Path, video_root: Optional[Path] = None, base: Opti
 # Clip files: an explicit allowlist of roots, no symlink at any component, a regular video file of sane size.
 # ---------------------------------------------------------------------------
 
-CLIP_ROOTS_ENV = "SIB_CLIP_ROOTS"  # colon-separated absolute folders; replaces the defaults when set
-DEFAULT_CLIP_ROOTS = (Path.home() / "Documents" / "Business" / "Software_in_Blue",
-                      Path("/Volumes/Public/Backup/Chad/Business/Software_in_Blue"))  # the Mac's folder, the NAS
+CLIP_ROOTS_ENV = "SIB_CLIP_ROOTS"  # colon-separated absolute folders: the only source of approved clip roots
 CLIP_SUFFIXES = (".mp4", ".m4v", ".mov")
 CLIP_MIN_BYTES = 1024 * 1024
 CLIP_MAX_BYTES = 2 * 1024 ** 3
@@ -463,13 +478,11 @@ def check_clip_root(raw: str) -> Path:
 
 
 def approved_clip_roots(environ: Optional[Mapping[str, str]] = None) -> list[Path]:
-    """The allowlist. SIB_CLIP_ROOTS names the roots (each must be valid, else SpecError); without it the defaults
-    apply and a default that does not exist (the NAS is not mounted) is dropped."""
+    """The allowlist: SIB_CLIP_ROOTS only (each folder must be valid, else SpecError). Unset means no root, so every
+    clip file is refused; no folder is built into the repo."""
     env = os.environ if environ is None else environ
     configured = env.get(CLIP_ROOTS_ENV, "").strip()
-    if configured:
-        return [check_clip_root(part) for part in configured.split(":") if part.strip()]
-    return [check_clip_root(str(p)) for p in DEFAULT_CLIP_ROOTS if p.is_dir() and not p.is_symlink()]
+    return [check_clip_root(part) for part in configured.split(":") if part.strip()]
 
 
 def check_clip_file(video: Path, roots: Any) -> Path:
@@ -481,7 +494,7 @@ def check_clip_file(video: Path, roots: Any) -> Path:
     """
     roots = [Path(r) for r in roots]
     if not roots:
-        raise SpecError("no approved clip root is available (set SIB_CLIP_ROOTS, or mount the NAS)")
+        raise SpecError("no approved clip root is available (set SIB_CLIP_ROOTS to the folder holding the Episode<N> clip folders)")
     video = Path(video)
     if not video.is_absolute():
         raise SpecError(f"clip file must be an absolute path: {video}")
@@ -521,6 +534,7 @@ class CheckedVideo:
     dev: int
     ino: int
     size: int
+    sha256: Optional[str] = None  # when set, the content is hashed again just before the browser gets the path
 
 
 def _checked(path: Path) -> CheckedVideo:
@@ -542,6 +556,14 @@ def recheck_video(checked: CheckedVideo) -> None:
     if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino, st.st_size) != (checked.dev, checked.ino, checked.size):
         raise StudioError("recheck-video", "the master video changed after it was checked; nothing was uploaded. "
                                            "Run the plan again")
+    if checked.sha256 is not None:
+        digest = hashlib.sha256()
+        with open(checked.path, "rb") as fh:
+            for block in iter(lambda: fh.read(8 * 1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest() != checked.sha256:
+            raise StudioError("recheck-video", "the clip file's sha256 changed after it was checked; nothing was "
+                                               "uploaded")
 
 
 def _check_plan(title: str, description: str, thumbnail: Path, visibility: str,
@@ -1041,35 +1063,69 @@ class StudioPage:
         if shown != category:
             raise RuntimeError(f"the category box does not read back {category!r}; it shows {shown[:80]!r}")
 
+    def _row_signature(self, rows: Any) -> tuple:
+        """What the visible page of the list shows: each row's first cell text and its video links."""
+        out = []
+        for i in range(rows.count()):
+            row = rows.nth(i)
+            cells = row.get_by_role("cell")
+            first = cells.nth(0).inner_text() if cells.count() else ""
+            hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
+            out.append((_squash(first), tuple(hrefs)))
+        return tuple(out)
+
+    def _await_page_change(self, before: tuple) -> Any:
+        """After Next page: wait until the list shows something other than `before`. Never read stale rows."""
+        deadline = _now() + LIST_TIMEOUT_S
+        while True:
+            rows = self.page.get_by_role("row")
+            if rows.count() > 0 and self._row_signature(rows) != before:
+                return self._await_list_rows()
+            if _now() >= deadline:
+                raise self.fail(f"the Content list did not change within {LIST_TIMEOUT_S}s after Next page; the "
+                                f"title lookup was not completed")
+            _sleep(LIST_POLL_S)
+
     def title_video_ids(self, channel: str, title: str) -> list[str]:
-        """Ids of the channel's videos whose title is exactly `title`, read from every page of the Content list.
-        Read-only. An unreadable list is a failure: the title is never assumed to be free."""
+        """Ids of the channel's videos whose title is exactly `title`, from every page of the Content list's Videos
+        tab AND its Shorts tab (a vertical clip may be listed only in the latter). Read-only. A tab that cannot be read
+        (wrong channel, no rows, a page that does not change) is a failure: the title is never assumed to be free.
+        UNVERIFIED against a live page until the private test run."""
         p = self.page
-        self.phase_to("title-lookup")
-        p.goto(f"{STUDIO_URL}/channel/{channel}/videos/upload", wait_until="domcontentloaded")
-        problem = _list_problem(p.url, channel)
-        if problem:
-            raise self.fail(f"{problem}; nothing was changed")
-        self._dismiss()
         found: list[str] = []
-        for _page in range(MAX_LIST_PAGES):
+        for tab in CONTENT_TABS:
+            self.phase_to(f"title-lookup-{tab}")
+            p.goto(f"{STUDIO_URL}/channel/{channel}/videos/{tab}", wait_until="domcontentloaded")
+            problem = _list_problem(p.url, channel)
+            if problem:
+                raise self.fail(f"{problem}; nothing was changed")
+            self._dismiss()
             rows = self._await_list_rows()
-            for i in range(rows.count()):
-                row = rows.nth(i)
-                cells = row.get_by_role("cell")
-                if cells.count() == 0:
-                    continue
-                first = cells.nth(0).inner_text().strip().splitlines()
-                if not first or _squash(first[0]) != _squash(title):
-                    continue
-                hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
-                ids = [m.group(1) for h in hrefs if (m := re.fullmatch(r"/video/([A-Za-z0-9_-]{11})(?:/edit)?", _video_path(h)))]
-                found.append(ids[0] if ids else "unknown-id")
-            nxt = _loc(p, "next_page").first
-            if nxt.count() == 0 or not nxt.is_enabled():
-                return found
-            nxt.click()
-        raise self.fail(f"the Content list has more than {MAX_LIST_PAGES} pages; the title lookup was not completed")
+            for _page in range(MAX_LIST_PAGES):
+                for i in range(rows.count()):
+                    row = rows.nth(i)
+                    cells = row.get_by_role("cell")
+                    if cells.count() == 0:
+                        continue
+                    first = cells.nth(0).inner_text().strip().splitlines()
+                    if not first or _squash(first[0]) != _squash(title):
+                        continue
+                    hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
+                    ids = [m.group(1) for h in hrefs
+                           if (m := re.fullmatch(r"/video/([A-Za-z0-9_-]{11})(?:/edit)?", _video_path(h)))]
+                    vid = ids[0] if ids else "unknown-id"
+                    if vid not in found:
+                        found.append(vid)
+                nxt = _loc(p, "next_page").first
+                if nxt.count() == 0 or not nxt.is_enabled():
+                    break
+                before = self._row_signature(rows)
+                nxt.click()
+                rows = self._await_page_change(before)
+            else:
+                raise self.fail(f"the {tab} tab has more than {MAX_LIST_PAGES} pages; the title lookup was not "
+                                f"completed")
+        return found
 
     def _wait_enabled(self, key: str, timeout_s: int) -> None:
         deadline = _now() + timeout_s
@@ -1555,6 +1611,8 @@ def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = Non
     `headed` changes only the launch mode: the same steps, clicks and checks run in a visible window.
     """
     checked = validate(spec)
+    if spec.video_sha256:
+        checked = replace(checked, sha256=spec.video_sha256)
     if headed:
         _say(HEADED_LOG, err=True)
     ctx = _open_context(headless=not headed, launch=launch)

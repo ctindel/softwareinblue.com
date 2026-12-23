@@ -6,7 +6,7 @@
         --schedule 2026-12-28T09:00 [--visibility private] [--dry-run] [--replace] [--headed]
 
 `plan` opens no browser and writes nothing. It reads the clip manifests (the `clip-manifests` branch), the ledger and
-the known-videos file, lists every (episode, clip, orientation) that is not on YouTube, and gives each episode ONE day
+the known-videos file (required; --allow-no-known if no clip is on the channel yet), lists every (episode, clip, orientation) that is not on YouTube, and gives each episode ONE day
 with distinct times (all clips of one episode on that day; the next episode the next day).
 
 `upload-clip` uploads one video: title and description from the manifest's YouTube copy, the clip file from an approved
@@ -266,12 +266,24 @@ class Ledger:
                 entries[key] = restored
 
 
-def load_known(path: Optional[Path] = None) -> dict[str, str]:
+def load_known(path: Optional[Path] = None, *, allow_missing: bool = False) -> dict[str, str]:
+    """known-videos.json through the same private-file checks as the ledger (0600 file, 0700 folder, no symlink).
+    A missing file is an error (a missing list would make every clip look new) unless allow_missing."""
     path = path or (CONFIG_ROOT / KNOWN_NAME)
-    if not path.is_file():
-        return {}
+    if not os.path.lexists(path):
+        if allow_missing:
+            return {}
+        raise KnownError(f"{path} does not exist. Create it ({{\"E42/C14/V\": \"<video id>\"}}), or pass "
+                         f"--allow-no-known to say that no clip is on the channel yet")
     try:
-        data = json.loads(path.read_text())
+        private_dir(path.parent, create=False)
+        fd = open_private(path, os.O_RDONLY)
+    except (PrivateFileError, OSError) as e:
+        raise KnownError(f"{path} cannot be read safely: {e}") from None
+    with os.fdopen(fd, "r") as fh:
+        text = fh.read()
+    try:
+        data = json.loads(text)
     except ValueError:
         raise KnownError(f"{path} is not valid JSON") from None
     if not isinstance(data, dict):
@@ -316,12 +328,41 @@ class PlanRow:
         return clip_key(self.episode, self.clip, self.orientation)
 
 
+def max_per_day(first_time: time, spacing_min: int) -> int:
+    """How many slots fit on one day: first_time, then every spacing_min minutes, all before midnight."""
+    return (24 * 60 - 1 - (first_time.hour * 60 + first_time.minute)) // spacing_min + 1
+
+
+def _scheduled_at(entry: dict) -> Optional[datetime]:
+    raw = entry.get("scheduled_at")
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw).astimezone(ys.SHOW_ZONE)
+    except ValueError:
+        return None
+
+
 def plan_rows(manifests: Sequence[dict], *, known: dict[str, str], ledger: dict[str, dict], start: date,
-              first_time: time, spacing_min: int, episodes: Optional[set[int]], today: date) -> list[PlanRow]:
-    """Every (clip, orientation) of the chosen episodes with what happens to it. Missing ones get a day per episode (all
-    the episode's clips on that day, `spacing_min` apart from `first_time`, Eastern); the rest are listed with why."""
+              first_time: time, spacing_min: int, episodes: Optional[set[int]], today: date,
+              now: Optional[datetime] = None) -> list[PlanRow]:
+    """Every (clip, orientation) of the chosen episodes with what happens to it.
+
+    Missing ones get a day per episode: all of the episode's clips on that day, `spacing_min` apart from `first_time`
+    (Eastern). An episode that already has a scheduled video keeps ITS day and never takes a time already used; a new
+    episode never takes a day another episode uses. A slot that is past or under 30 minutes away is flagged `past` and
+    not scheduled. The rest are listed with why they are skipped or blocked."""
+    if spacing_min <= 0:
+        raise PlanError(f"spacing must be a positive number of minutes (got {spacing_min})")
     if start < today:
         raise PlanError(f"start date {start} is before today {today}")
+    now = now or datetime.now(ys.SHOW_ZONE)
+    limit = max_per_day(first_time, spacing_min)
+    booked: dict[int, list[datetime]] = {}  # episode -> times already scheduled (ledger entries with a real key)
+    for key, entry in ledger.items():
+        when = _scheduled_at(entry) if KEY_RE.fullmatch(key) else None
+        if when is not None:
+            booked.setdefault(int(key[1:].split("/")[0]), []).append(when)
     rows: list[PlanRow] = []
     day = start
     for m in sorted(manifests, key=lambda m: m["episode"]):
@@ -346,15 +387,46 @@ def plan_rows(manifests: Sequence[dict], *, known: dict[str, str], ledger: dict[
                     pending.append((c["clip"], o))
                     out.append(PlanRow(ep, c["clip"], o, "schedule", "", None))
         if pending:
-            base = datetime.combine(day, first_time, tzinfo=ys.SHOW_ZONE)
-            last = base + timedelta(minutes=spacing_min * (len(pending) - 1))
-            if last.date() != day:
-                raise PlanError(f"Episode {ep} does not fit in one day: {len(pending)} videos, {spacing_min} minutes "
-                                f"apart from {first_time:%H:%M} end on {last:%Y-%m-%d %H:%M}; lower --spacing-minutes")
-            slot = {p: base + timedelta(minutes=spacing_min * i) for i, p in enumerate(pending)}
-            out = [PlanRow(r.episode, r.clip, r.orientation, r.action, r.reason, slot[(r.clip, r.orientation)])
-                   if r.action == "schedule" else r for r in out]
-            day += timedelta(days=1)
+            mine = booked.get(ep, [])
+            if mine:
+                ep_day = min(mine).date()
+            else:
+                other_days = {w.date() for e, ws in booked.items() if e != ep for w in ws}
+                while day in other_days:
+                    day += timedelta(days=1)
+                ep_day = day
+                day += timedelta(days=1)
+            used = {w.replace(tzinfo=None) for w in mine if w.date() == ep_day}
+            booked_here = len(used)
+            naive = datetime.combine(ep_day, first_time)
+            slots: list[datetime] = []
+            for _ in pending:
+                while naive in used:
+                    naive += timedelta(minutes=spacing_min)
+                if naive.date() != ep_day:
+                    raise PlanError(f"Episode {ep} does not fit in one day: {len(pending)} videos to place"
+                                    f"{f' besides {booked_here} already scheduled' if booked_here else ''}, at most {limit} "
+                                    f"fit from {first_time:%H:%M} every {spacing_min} minutes; raise --first-time "
+                                    f"earlier or lower --spacing-minutes")
+                try:
+                    slots.append(ys.eastern_wall(naive))
+                except ys.SpecError as e:
+                    raise PlanError(f"Episode {ep}: {e}") from None
+                used.add(naive)
+                naive += timedelta(minutes=spacing_min)
+            slot = dict(zip(pending, slots))
+            fixed: list[PlanRow] = []
+            for r in out:
+                if r.action != "schedule":
+                    fixed.append(r)
+                    continue
+                when = slot[(r.clip, r.orientation)]
+                if when - now < MIN_LEAD:
+                    fixed.append(PlanRow(r.episode, r.clip, r.orientation, "past",
+                                         "slot is in the past or less than 30 minutes away", when))
+                else:
+                    fixed.append(PlanRow(r.episode, r.clip, r.orientation, "schedule", "", when))
+            out = fixed
         rows.extend(out)
     return rows
 
@@ -364,7 +436,7 @@ def format_table(rows: Sequence[PlanRow]) -> str:
     for r in rows:
         when = r.when.strftime("%Y-%m-%d %H:%M") if r.when else "-"
         lines.append(f"{r.key:<10} {when:<24} {r.action:<9} {r.reason}")
-    counts = {a: sum(1 for r in rows if r.action == a) for a in ("schedule", "skip", "blocked")}
+    counts = {a: sum(1 for r in rows if r.action == a) for a in ("schedule", "past", "skip", "blocked")}
     lines.append("")
     lines.append(", ".join(f"{a}: {n}" for a, n in counts.items()) + f" of {len(rows)} videos")
     return "\n".join(lines)
@@ -375,7 +447,8 @@ def _run_plan(args: Namespace) -> int:
         start = date.fromisoformat(args.start)
         first = time.fromisoformat(args.first_time)
         eps = {int(x) for x in args.episodes.split(",")} if args.episodes else None
-        rows = plan_rows(read_manifests(REPO_ROOT), known=load_known(), ledger=Ledger().entries(), start=start,
+        rows = plan_rows(read_manifests(REPO_ROOT), known=load_known(allow_missing=args.allow_no_known),
+                         ledger=Ledger().entries(), start=start,
                          first_time=first, spacing_min=args.spacing_minutes, episodes=eps,
                          today=datetime.now(ys.SHOW_ZONE).date())
     except (PlanError, KnownError, LedgerError, ManifestError, ValueError) as e:  # nothing was written; say why
@@ -414,7 +487,7 @@ def _run_upload(args: Namespace) -> int:
         thumb = check_thumbnail(Path(args.thumbnail), REPO_ROOT, args.episode, args.clip, args.orientation)
         title = (TEST_PREFIX if private else "") + plan.title
         key = plan.key + ("#test" if private else "")
-        known = load_known()
+        known = load_known(allow_missing=args.allow_no_known)
         if plan.key in known:
             raise ys.SpecError(f"{plan.key} is already on the channel as video {known[plan.key]} "
                                f"(known-videos.json); --replace does not override this")
@@ -431,7 +504,8 @@ def _run_upload(args: Namespace) -> int:
         spec = ys.UploadSpec(
             episode=args.episode, video=video, thumbnail=thumb, title=title, description=plan.description,
             visibility="private" if private else "public", publish_at=when, channel=channel,
-            clip_roots=tuple(roots), category=CATEGORY, on_video_id=on_id, refuse_if_title_exists=not args.replace)
+            clip_roots=tuple(roots), category=CATEGORY, on_video_id=on_id, refuse_if_title_exists=not args.replace,
+            video_sha256=plan.video_sha256)
         ys.validate(spec)
     except (ys.SpecError, ClipError, KnownError, LedgerError, ManifestError, ValueError) as e:
         return _refuse(str(e))
@@ -481,11 +555,16 @@ def _run_upload(args: Namespace) -> int:
             ledger.release(key)
             return _refuse(str(e))
         except BaseException as e:  # Ctrl-C too: the transfer may be running, so the state is unknown
-            ledger.update(key, status="unknown", detail=redact(f"{type(e).__name__}: {e}")[:500])
-            print(redact(f"FAILED: {type(e).__name__}: {e}\nthe ledger entry {key} is now 'unknown' (video id "
-                         f"{ids['video'] or 'not read'}). Nothing was retried. A human must reconcile it: look for the "
-                         f"video or draft in YouTube Studio Content, then fix the entry in {ledger.path}"),
-                  file=sys.stderr)
+            detail = redact(f"{type(e).__name__}: {e}")
+            print(f"FAILED: {detail}", file=sys.stderr)  # the original error first, whatever the ledger does next
+            try:
+                ledger.update(key, status="unknown", detail=detail[:500])
+                print(f"the ledger entry {key} is now 'unknown' (video id {ids['video'] or 'not read'}). Nothing was "
+                      f"retried. A human must reconcile it: look for the video or draft in YouTube Studio Content, "
+                      f"then fix the entry in {ledger.path}", file=sys.stderr)
+            except Exception as le:  # the entry stays 'pending', which blocks the next run just the same
+                print(redact(f"the ledger could not be updated ({le}); {key} stays 'pending' in {ledger.path}: "
+                             f"reconcile it by hand in YouTube Studio Content"), file=sys.stderr)
             if not isinstance(e, Exception):
                 raise
             return 1
@@ -513,11 +592,15 @@ def register(sub: Any) -> None:
     up.add_argument("--replace", action="store_true",
                     help="upload although the ledger has an entry or the channel has this title (never overrides "
                          "known-videos.json)")
+    up.add_argument("--allow-no-known", action="store_true",
+                    help="proceed although known-videos.json does not exist (no clip is on the channel yet)")
     up.add_argument("--headed", action="store_true", help="show the browser window (do not click in it)")
     pl = sub.add_parser("plan", help="list the clips missing from YouTube and their days and times; opens no browser")
     pl.add_argument("--start", required=True, help="first day, YYYY-MM-DD (today or later)")
     pl.add_argument("--first-time", default=DEFAULT_FIRST_TIME, help="first slot of each day, HH:MM Eastern")
     pl.add_argument("--spacing-minutes", type=int, default=DEFAULT_SPACING_MIN)
+    pl.add_argument("--allow-no-known", action="store_true",
+                    help="proceed although known-videos.json does not exist (no clip is on the channel yet)")
     pl.add_argument("--episodes", help="comma-separated episode numbers (default: all)")
 
 
