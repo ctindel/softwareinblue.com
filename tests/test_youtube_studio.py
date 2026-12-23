@@ -291,7 +291,7 @@ class FakePage:
     def evaluate(self, js: str):
         if "Video thumbnail" in js:  # the src of the header image `Video thumbnail: <title>`
             return self.thumb_src
-        return []
+        raise AttributeError("'FakePage' object has no evaluate for this script")  # the language-DOM dump says so
 
     def screenshot(self, path: str, full_page: bool = False) -> None:
         Path(path).write_bytes(b"\x89PNG fake")

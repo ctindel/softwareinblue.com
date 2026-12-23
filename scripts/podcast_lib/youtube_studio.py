@@ -196,8 +196,10 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "title_box": ("textbox", r"title"),  # "Add a title that describes your video"
     "description_box": ("textbox", r"description|tell viewers"),
     # Live (2026-12-23), the edit page's thumbnail section: `Upload file`, `Auto-generated thumbnail N Select from
-    # video`, `Get suggestions`; after a custom thumbnail is set: `Uploaded thumbnail` and `Options`. The anchored name
-    # cannot match another upload control; the driver also requires exactly one match (_unique).
+    # video`, `Get suggestions`; once a custom thumbnail is SAVED: `Uploaded thumbnail` and `Options` (no `Upload file`).
+    # Between the chosen file and Save the section shows the new image, `Undo changes` and `Save` are enabled and the
+    # label `Uploaded thumbnail` is NOT there (9th test): the label is the proof after Save, never before. The
+    # anchored name cannot match another upload control; the driver also requires exactly one match (_unique).
     "thumbnail_button": ("button", r"^upload file$"),  # opens a file chooser
     "thumbnail_uploaded": ("button", r"^uploaded thumbnail$"),  # the section after a custom thumbnail is set
     "not_made_for_kids": ("radio", r"no, it.?s not made for kids"),
@@ -988,6 +990,14 @@ def save_artifacts(page: Any, label: str, step: str) -> Path:
 
 # Every element (shadow roots included) whose own text, aria-label or title mentions language: its tag, role, label,
 # the text it shows and its ancestors' tags. This is what a role/name selector for the field has to be written from.
+# The header image of the edit page: alt `Video thumbnail: <title>`, src `.../vi/<id>/mq2.jpg?...` while the thumbnail is
+# automatic and `.../vi/<id>/mqdefault.jpg?v=<hash>&...` once a custom one is saved (live 2026-12-23, UABMVybkfpo vs
+# wF10RDKVTRw). Used only to see that the image CHANGED, never as the proof by itself.
+THUMBNAIL_IDENTITY_JS = """() => {
+  const i = document.querySelector('img[alt^="Video thumbnail"]');
+  return i ? i.src : null;
+}"""
+
 LANGUAGE_DOM_JS = """() => {
   const out = [], seen = new Set();
   const walk = (root) => {
@@ -1197,6 +1207,8 @@ class StudioPage:
         self.skipped: list[str] = []  # optional steps this page did not offer; reported with the result
         self.on_video_id: Optional[Callable[[str], None]] = None  # the upload's id hook (set by _upload)
         self.recorded_id: Optional[str] = None  # the id the hook has been given from the dialog's Video link
+        self.thumb_chosen = False  # a thumbnail file was chosen on this page: the read-back must see a changed image
+        self.thumb_before: Optional[str] = None  # the header image's src just before the file was chosen
 
     def phase_to(self, name: str) -> None:
         self.phase = name
@@ -1726,11 +1738,23 @@ class StudioPage:
             m = VISIBILITY_RE.search(body)
             results.append(("visibility", None if m and m.group(1).lower() == spec.visibility
                             else f"visibility text is missing or is not {spec.visibility}"))
-        results.append(("thumbnail", None if _loc(p, "thumbnail_uploaded").count() == 1
-                        else "the thumbnail section does not show 'Uploaded thumbnail'"))
+        results.append(("thumbnail", self._thumbnail_problem()))
         if spec.language is not None:  # no language: _set_language already said so; nothing is stored to check
             results.append(("language", self._stored_language_problem(studio_language_label(spec.language))))
         return results
+
+    def _thumbnail_problem(self) -> Optional[str]:
+        """On the freshly loaded edit page: the section shows `Uploaded thumbnail` and, if a file was chosen in this run,
+        the header image is not the one from before (so an older custom thumbnail's label cannot pass)."""
+        if _loc(self.page, "thumbnail_uploaded").count() != 1:
+            return "the thumbnail section does not show 'Uploaded thumbnail'"
+        if self.thumb_chosen:
+            now = self._thumbnail_identity()
+            if now is None:
+                return "the video's header image could not be read to see that the thumbnail changed"
+            if now == self.thumb_before:
+                return "the thumbnail image did not change (the header image is the same as before the upload)"
+        return None
 
     def _stored_language_problem(self, label: str) -> Optional[str]:
         """On the freshly loaded edit page the advanced section is collapsed: open it (a toggle, not a save), read the
@@ -1746,11 +1770,22 @@ class StudioPage:
         stored = _language_shown(loc.first)
         return None if stored == label else _not_persisted("language", label, stored)
 
+    def _thumbnail_identity(self) -> Optional[str]:
+        try:
+            src = self.page.evaluate(THUMBNAIL_IDENTITY_JS)
+        except Exception:
+            return None
+        return src if isinstance(src, str) and src else None
+
     def _choose_thumbnail(self, thumbnail: Path) -> None:
         """On a video's edit page: click the one `Upload file` control of the thumbnail section, give the chooser the
-        file, then wait until the section shows `Uploaded thumbnail`. Studio's daily limit is a named failure."""
+        file, then wait for the PREVIEW: the `Upload file` control is gone (the new image takes its place) and Save is
+        enabled. The label `Uploaded thumbnail` is NOT waited for here: Studio shows it only after Save (the caller
+        saves, then _readback checks it on a fresh load). Studio's daily limit is a named failure."""
         p = self.page
         control = self._unique("thumbnail_button", "the thumbnail 'Upload file' control")
+        self.thumb_before = self._thumbnail_identity()
+        self.thumb_chosen = True
         with p.expect_file_chooser() as chooser:
             control.click()
         chooser.value.set_files(str(thumbnail))
@@ -1759,11 +1794,29 @@ class StudioPage:
             if THUMBNAIL_LIMIT_RE.search(p.inner_text("body")):
                 raise self.fail("Studio refused the thumbnail: Daily custom thumbnail limit reached; the video exists "
                                 "without it. Set the thumbnail by hand, or retry after the limit resets")
-            if _loc(p, "thumbnail_uploaded").count() == 1:
-                return
+            if _loc(p, "thumbnail_button").count() == 0:
+                if _loc(p, "edit_save").first.is_enabled():
+                    return
+                what = "Save is still disabled"
+            else:
+                what = "the section still shows 'Upload file'"
             if _now() >= deadline:
-                raise self.fail(f"the thumbnail section does not show 'Uploaded thumbnail' {UI_TIMEOUT_S}s after the "
-                                f"file was chosen")
+                raise self.fail(f"Studio did not accept the thumbnail: {what} {UI_TIMEOUT_S}s after the file was "
+                                f"chosen (nothing was saved)")
+            _sleep(POLL_S)
+
+    def _save_edit_page(self) -> None:
+        """Click the edit page's one Save and wait until it is done: 'Saving...' gone and Save disabled again (a page
+        with no unsaved change has Save disabled, live 2026-12-23). The caller then loads the page afresh; leaving
+        while Save is pending could drop the change."""
+        self._wait_enabled("edit_save", UI_TIMEOUT_S)
+        self._unique("edit_save", "the edit page's Save").click()
+        self._wait_saved(UI_TIMEOUT_S)
+        deadline = _now() + UI_TIMEOUT_S
+        while _loc(self.page, "edit_save").first.is_enabled():
+            if _now() >= deadline:
+                raise self.fail(f"Save is still enabled {UI_TIMEOUT_S}s after it was clicked: the change was not "
+                                f"saved")
             _sleep(POLL_S)
 
     def _set_thumbnail_on_edit_page(self, video_id: str, thumbnail: Path) -> None:
@@ -1778,9 +1831,7 @@ class StudioPage:
             raise self.fail(f"video {video_id} could not be opened on its Studio page to set the thumbnail "
                             f"({type(e).__name__}: {e})") from e
         self._choose_thumbnail(thumbnail)
-        self._wait_enabled("edit_save", UI_TIMEOUT_S)
-        self._unique("edit_save", "the edit page's Save").click()
-        self._wait_saved(UI_TIMEOUT_S)
+        self._save_edit_page()
 
     def adopt_private(self, video_id: str, spec: UploadSpec) -> None:
         """Finish an existing PRIVATE video whose id is known (a test upload that stopped before its thumbnail): open
@@ -1940,9 +1991,7 @@ class StudioPage:
         self._dismiss()
 
         self.phase_to("resume-save")
-        self._wait_enabled("edit_save", UI_TIMEOUT_S)
-        self._unique("edit_save", "the edit page's Save").click()
-        self._wait_saved(UI_TIMEOUT_S)
+        self._save_edit_page()
 
         self.phase_to("resume-readback")
         results = self._readback(spec.video_id, spec)
