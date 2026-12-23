@@ -2992,6 +2992,30 @@ def test_an_image_whose_size_cannot_be_read_is_refused(paths):
         ys.validate(_spec(paths, thumbnail=f))
 
 
+@pytest.mark.parametrize("n", [16, 20, 23])
+def test_a_png_header_cut_off_inside_its_size_field_is_refused_as_unreadable_not_a_struct_error(paths, n):
+    """Why: a truncated download must give the plain 'pixel size' refusal, not a raw struct.error traceback."""
+    f = paths["tmp"] / "cut.png"
+    f.write_bytes(png_bytes(1080, 1920)[:n])
+    with pytest.raises(ys.SpecError, match="pixel size"):
+        ys.validate(_spec(paths, thumbnail=f))
+
+
+@pytest.mark.parametrize("w, h", [(1, 1), (9, 16), (18, 32), (180, 320)], ids=["1x1", "9x16", "18x32", "180x320"])
+def test_a_tiny_9x16_thumbnail_is_refused(paths, w, h):
+    """Why: the 9:16 tolerance is 16 units, so a 1x1 image passed as 9:16; Studio takes no such thumbnail."""
+    f = paths["tmp"] / "tiny.png"
+    f.write_bytes(png_bytes(w, h))
+    with pytest.raises(ys.SpecError, match="at least 360x640"):
+        ys.validate(_spec(paths, thumbnail=f))
+
+
+def test_the_smallest_9x16_thumbnail_is_accepted(paths):
+    f = paths["tmp"] / "min.png"
+    f.write_bytes(png_bytes(360, 640))
+    ys.validate(_spec(paths, thumbnail=f))
+
+
 def test_a_jpg_thumbnail_size_is_read_too(paths):
     f = paths["tmp"] / "t.jpg"
     f.write_bytes(jpg_bytes(3000, 3000))
