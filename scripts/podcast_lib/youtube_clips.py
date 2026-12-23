@@ -60,7 +60,7 @@ CONFIG_ROOT = ys.CONFIG_ROOT
 REPO_ROOT = ys.REPO_ROOT
 LEDGER_NAME = "clips-ledger.json"
 KNOWN_NAME = "known-videos.json"
-COMMANDS = ("upload-clip", "plan")
+COMMANDS = ("upload-clip", "plan", "ledger-forget")
 ORIENTATIONS = ("V", "H")
 CATEGORY = "Science & Technology"
 TEST_PREFIX = "[TEST] "
@@ -68,6 +68,8 @@ MIN_LEAD = timedelta(minutes=30)  # Studio refuses a schedule too close to now
 DEFAULT_FIRST_TIME = "09:00"
 DEFAULT_SPACING_MIN = 15
 KEY_RE = re.compile(r"E\d+/C\d+/[VH]")
+LEDGER_KEY_RE = re.compile(r"E\d+/C\d+/[VH](?:#test)?")  # a ledger key; a private test run adds #test
+FORGETTABLE = ("unknown", "pending")
 EXIT_REFUSED = 2
 
 
@@ -170,8 +172,12 @@ def clip_video_path(plan: ClipPlan, roots: Sequence[Path]) -> Path:
             if digest.hexdigest() != plan.video_sha256:
                 raise ys.SpecError(f"{plan.video_name} does not match the manifest's sha256")
             return real
+    if not roots:
+        raise ys.SpecError(f"no approved clip root is set: put the folder that holds the Episode<N> clip folders in "
+                           f"SIB_CLIP_ROOTS (colon-separated, absolute), either as a line in "
+                           f"scripts/podcast_lib/.env or with: export SIB_CLIP_ROOTS=/path/to/Software_in_Blue")
     raise ys.SpecError(f"{plan.video_name} (Episode{plan.episode}) was not found under the approved clip roots "
-                       f"({', '.join(map(str, roots)) or 'none'})")
+                       f"({', '.join(map(str, roots))}); check SIB_CLIP_ROOTS")
 
 
 # ---------------------------------------------------------------------------
@@ -264,6 +270,19 @@ class Ledger:
                 if entry["previous"][:-1]:
                     restored["previous"] = entry["previous"][:-1]
                 entries[key] = restored
+
+
+    def forget(self, key: str) -> dict:
+        """Remove an entry a human has reconciled and return it. Only `unknown` and `pending` entries can go: an
+        entry that records a scheduled or private video is the evidence that the video exists."""
+        with self._locked() as entries:
+            entry = entries.get(key)
+            if entry is None:
+                raise LedgerError(f"{key} has no ledger entry")
+            if entry.get("status") not in FORGETTABLE:
+                raise LedgerError(f"{key} is {entry.get('status')} (video id {entry.get('video_id') or 'none'}): it "
+                                  f"records a video that exists, so it is not forgotten here")
+            return entries.pop(key)
 
 
 def load_known(path: Optional[Path] = None, *, allow_missing: bool = False) -> dict[str, str]:
@@ -462,6 +481,22 @@ def _run_plan(args: Namespace) -> int:
 # upload-clip
 # ---------------------------------------------------------------------------
 
+CHANNEL_HELP = ("SIB_YOUTUBE_CHANNEL is not set: the title lookup and the upload need the channel id (UC + 22 "
+                "characters; it is the id in every clip description's Youtube link, not a secret). Add the line "
+                "SIB_YOUTUBE_CHANNEL=UC... to scripts/podcast_lib/.env, or run: export SIB_YOUTUBE_CHANNEL=UC...")
+
+
+def _run_forget(args: Namespace) -> int:
+    try:
+        if not LEDGER_KEY_RE.fullmatch(args.key):
+            raise LedgerError(f"{args.key!r} is not a ledger key like E42/C14/V or E42/C14/V#test")
+        entry = Ledger().forget(args.key)
+    except LedgerError as e:
+        return _refuse(str(e))
+    print(f"forgot {args.key}; it was: {json.dumps(entry, sort_keys=True)}")
+    return 0
+
+
 def _refuse(msg: str) -> int:
     print(redact(f"refused: {msg}"), file=sys.stderr)
     return EXIT_REFUSED
@@ -476,7 +511,7 @@ def _run_upload(args: Namespace) -> int:
             raise ys.SpecError("--schedule YYYY-MM-DDTHH:MM (Eastern) is required unless --visibility private")
         channel = ys.channel_from_env()
         if channel is None:
-            raise ys.SpecError("SIB_YOUTUBE_CHANNEL is not set: the title lookup and the upload need the channel id")
+            raise ys.SpecError(CHANNEL_HELP)
         when = ys.parse_publish_at(args.schedule) if args.schedule else None
         if when is not None and when - datetime.now(ys.SHOW_ZONE) < MIN_LEAD:
             raise ys.SpecError(f"the schedule {when:%Y-%m-%d %H:%M} must be at least 30 minutes from now")
@@ -557,6 +592,18 @@ def _run_upload(args: Namespace) -> int:
         except BaseException as e:  # Ctrl-C too: the transfer may be running, so the state is unknown
             detail = redact(f"{type(e).__name__}: {e}")
             print(f"FAILED: {detail}", file=sys.stderr)  # the original error first, whatever the ledger does next
+            if getattr(e, "upload_started", True) is False:  # no file was given to the browser: nothing exists
+                try:
+                    ledger.release(key)
+                    print(f"nothing was uploaded: the failure came before any file was chosen, so the ledger entry "
+                          f"{key} was released. Nothing was retried.", file=sys.stderr)
+                except Exception as le:  # the entry stays 'pending', which blocks the next run just the same
+                    print(redact(f"the ledger could not be updated ({le}); {key} stays 'pending' in {ledger.path}: "
+                                 f"nothing was uploaded, so remove it with: python3 -m scripts.podcast_lib."
+                                 f"youtube_studio ledger-forget --key {key}"), file=sys.stderr)
+                if not isinstance(e, Exception):
+                    raise
+                return 1
             try:
                 ledger.update(key, status="unknown", detail=detail[:500])
                 print(f"the ledger entry {key} is now 'unknown' (video id {ids['video'] or 'not read'}). Nothing was "
@@ -595,6 +642,9 @@ def register(sub: Any) -> None:
     up.add_argument("--allow-no-known", action="store_true",
                     help="proceed although known-videos.json does not exist (no clip is on the channel yet)")
     up.add_argument("--headed", action="store_true", help="show the browser window (do not click in it)")
+    fg = sub.add_parser("ledger-forget", help="remove one ledger entry a human has reconciled (status unknown or pending)")
+    fg.add_argument("--key", required=True, help="e.g. E42/C14/V#test; entries that record a scheduled or private "
+                                                 "video are refused")
     pl = sub.add_parser("plan", help="list the clips missing from YouTube and their days and times; opens no browser")
     pl.add_argument("--start", required=True, help="first day, YYYY-MM-DD (today or later)")
     pl.add_argument("--first-time", default=DEFAULT_FIRST_TIME, help="first slot of each day, HH:MM Eastern")
@@ -605,4 +655,6 @@ def register(sub: Any) -> None:
 
 
 def run(args: Namespace) -> int:
+    if args.command == "ledger-forget":
+        return _run_forget(args)
     return _run_upload(args) if args.command == "upload-clip" else _run_plan(args)
