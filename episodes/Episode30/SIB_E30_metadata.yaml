@@ -13,3 +13,19 @@ episode:
   - heading: Lex Fridman Interview with Stephen Wolfram
     urls:
     - https://www.youtube.com/watch?v=PdE-waSx-d8
+  guest:
+    slug: earlmitchell
+    full_name: Earl Mitchell
+    short_title: SVP Predictive Analytics at Hard Rock Digital
+    company: Hard Rock Digital
+clips:
+- number: 1
+  overlay_text: It's all hallucinated effectively
+- number: 2
+  overlay_text: They're basically large Excel spreadsheets
+- number: 3
+  overlay_text: Esports is just a video game
+- number: 4
+  overlay_text: My trading team's gonna kill me
+- number: 5
+  overlay_text: A pattern in physics just playing out

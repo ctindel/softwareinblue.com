@@ -10,3 +10,24 @@ episode:
   - heading: Demo of ESRE
     urls:
     - https://www.youtube.com/watch?v=qJmJTz0Luj0
+  guest:
+    slug: mattriley
+    full_name: Matt Riley
+    short_title: VP/GM of Search
+    full_title: VP/GM of Search
+    company: Elastic
+clips:
+- number: 1
+  overlay_text: Probably slower than I would have liked
+- number: 2
+  overlay_text: There must be a better abstraction here
+- number: 3
+  overlay_text: There was a lot of confusion
+- number: 4
+  overlay_text: They're just the storage engine
+- number: 5
+  overlay_text: No one wants to look at a vector
+- number: 6
+  overlay_text: Our users use us for all the retrieval
+- number: 7
+  overlay_text: Information that I shouldn't be able to see
