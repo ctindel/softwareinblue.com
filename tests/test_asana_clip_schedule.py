@@ -551,3 +551,18 @@ def test_manifest_url_and_evidence_lines_in_existing_notes_are_kept_once_across_
     assert notes.count("<sib-manifest v1>") == 1
     assert notes.count("URL: https://youtu.be/y35") == 1 and notes.count("Evidence: checked in Studio") == 1
     assert notes.count("=== POSTING INFO") == 1
+
+
+@pytest.mark.quote_gate
+def test_schedule_clips_refuses_every_clip_without_a_quote_and_lists_them(world, tmp_path, monkeypatch):
+    """Why: scheduling is the last point before a post; the legacy clips with no quote must be listed, not skipped."""
+    monkeypatch.setattr(at, "REPO_ROOT", tmp_path / "empty-repo")
+    fake, sources = world
+    client = AsanaClient(TOKEN, writes_enabled=True, transport=fake.transport(), log_path=tmp_path / "w.jsonl",
+                         sleep=lambda s: None)
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        code = at.main(["schedule-clips", "--start", "2026-12-18", "--apply"], client=client, sources=sources,
+                       today=TODAY, out=io.StringIO())
+    assert code == 1 and "E29 clip 1" in err.getvalue() and "E42 clip 14" in err.getvalue()
+    assert not fake.writes()

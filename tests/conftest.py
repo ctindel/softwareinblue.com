@@ -130,6 +130,18 @@ class GuardTripped(BaseException):
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "real_process: this test runs a real git, xsltproc or spawn on purpose")
+    config.addinivalue_line("markers", "quote_gate: this test runs the real clip quote gate (every other test skips it)")
+
+
+@pytest.fixture(autouse=True)
+def clip_quote_gate_off_unless_tested(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The publish and build tests are about other rules and use fixture clips with no quote cards. Only a test marked
+    quote_gate sees the real gate."""
+    if request.node.get_closest_marker("quote_gate"):
+        return
+    from scripts.podcast_lib import clip_quote_gate
+
+    monkeypatch.setattr(clip_quote_gate, "require", lambda *a, **k: None)
 
 
 @pytest.fixture(autouse=True)
