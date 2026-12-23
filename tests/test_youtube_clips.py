@@ -1,0 +1,858 @@
+"""Clip uploads to YouTube Studio: path guard, ledger, plan and the upload-clip flow.
+
+No browser, no network, no git remote: the Studio engine, the login check and the manifest reader are replaced
+by fakes. A test that reaches a real browser fails because _open_context is made to raise in the fixture.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import stat
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from scripts.podcast_lib import clip_manifest, human_gate, outbound
+from scripts.podcast_lib import youtube_clips as clips
+from scripts.podcast_lib import youtube_studio as ys
+
+ET = ZoneInfo("America/New_York")
+CHANNEL = "UC8qfPUKO_rPmtvuB4nV87rg"
+MIB = 1024 * 1024
+TEXT = ("In this short clip, Tanya Bragin, VP of Product and Marketing at ClickHouse, joins Chad Tindel and "
+        "Steve Mayzak to discuss the ClickHouse MCP server.\n\nView the full episode here:\n\n"
+        "https://youtu.be/OTHbF9IeQnw\n\nSubscribe to us on your favorite social media platforms to get notified "
+        "about new episodes!\n\nOur website: https://softwareinblue.com")
+
+
+# ---------------------------------------------------------------------------
+# Fixtures
+# ---------------------------------------------------------------------------
+
+def _file_entry(ep: int, n: int, key: str, root: Path | None, ext: str = "mp4") -> dict:
+    name = f"SIB_E{ep}_clip{n}{key}.{ext}"
+    data = (f"{ep}-{n}-{key}-".encode() * 200_000)[:MIB + 16]
+    if root is not None:
+        d = root / f"Episode{ep}"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_bytes(data)
+    w, h = (1080, 1920) if key == "V" else (1920, 1080)
+    return {"name": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "duration_s": 141.9,
+            "width": w, "height": h}
+
+
+def make_manifest(ep: int = 42, numbers=(14,), root: Path | None = None) -> dict:
+    out = []
+    for n in numbers:
+        out.append({"clip": n, "title": f"Clip {n} title", "description": f"clip {n} description",
+                    "post_date": None, "thumbnail": None,
+                    "copy": {"youtube": {"title": f"Episode {ep} | Clip {n} | Tanya Bragin | VP of Product and "
+                                                  f"Marketing at ClickHouse", "text": TEXT},
+                             "linkedin_page": {"text": TEXT}, "x": {"text": "A short clip."},
+                             "instagram": {"text": TEXT}, "facebook": {"text": TEXT}},
+                    "files": {"V": _file_entry(ep, n, "V", root), "H": _file_entry(ep, n, "H", root)}})
+    m = {"schema": "sib-clips-manifest", "version": 1, "episode": ep, "guest": "Tanya Bragin",
+         "guest_title": "VP of Product and Marketing at ClickHouse", "youtube_full": "https://youtu.be/OTHbF9IeQnw",
+         "clips": out}
+    clip_manifest.validate(m)  # the fixture is a real manifest, not a lookalike
+    return m
+
+
+def write_known(cfg: Path, data: dict, mode: int = 0o600) -> Path:
+    cfg.mkdir(parents=True, exist_ok=True)
+    os.chmod(cfg, 0o700)
+    path = cfg / "known-videos.json"
+    path.write_text(json.dumps(data))
+    os.chmod(path, mode)
+    return path
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    """A clip root with E42 clip 14 files, a thumbnail tree, a private config dir, and fakes for every outward call."""
+    root = tmp_path / "media" / "Software_in_Blue"
+    root.mkdir(parents=True)
+    manifest = make_manifest(42, (14,), root)
+    repo = tmp_path / "repo"
+    card = repo / "hugosite/static/img/episode/Episode42/Clip14/d2"
+    card.mkdir(parents=True)
+    (card / "short-tiktok-1080x1920-blue.png").write_bytes(b"v" * 500)
+    (card / "thumbnail-youtube-1920x1080-blue.png").write_bytes(b"h" * 600)
+    cfg = tmp_path / "cfg" / "sib-youtube"
+    monkeypatch.setattr(ys, "CONFIG_ROOT", cfg)
+    monkeypatch.setattr(clips, "CONFIG_ROOT", cfg)
+    monkeypatch.setattr(ys, "REPO_ROOT", repo)
+    monkeypatch.setattr(clips, "REPO_ROOT", repo)
+    monkeypatch.setenv("SIB_CLIP_ROOTS", str(root))
+    monkeypatch.setenv("SIB_YOUTUBE_CHANNEL", CHANNEL)
+    monkeypatch.delenv("SIB_YOUTUBE_HEADED", raising=False)
+    write_known(cfg, {})
+    monkeypatch.setattr(clips, "read_manifests", lambda repo=None: [manifest])
+    monkeypatch.setattr(ys, "load_nonsecret_env", lambda path: None)
+
+    def no_browser(**kw):
+        raise AssertionError("a browser was opened")
+    monkeypatch.setattr(ys, "_open_context", no_browser)
+
+    calls = {"login": 0, "upload": [], "awake": [], "gate": []}
+
+    def check_login(channel=None, *, launch=None):
+        calls["login"] += 1
+        return env.login_code
+
+    def upload_video(spec, *, launch=None, headed=False):
+        calls["upload"].append(spec)
+        calls["ledger_at_upload"] = clips.Ledger().entries()
+        if env.upload_hook:
+            return env.upload_hook(spec)
+        if spec.on_video_id:
+            spec.on_video_id("AAAAAAAAAAA")
+        return ys.UploadResult(video_id="AAAAAAAAAAA")
+    monkeypatch.setattr(ys, "check_login", check_login)
+    monkeypatch.setattr(ys, "upload_video", upload_video)
+
+    class Awake:
+        def __enter__(self):
+            calls["awake"].append("enter")
+
+        def __exit__(self, *exc):
+            calls["awake"].append("exit")
+            return False
+    monkeypatch.setattr(clips, "keep_awake", lambda: Awake())
+
+    def gate(action):
+        calls["gate"].append(action)
+        if env.gate_refuses:
+            raise human_gate.HumanGateError("no person at the terminal")
+    monkeypatch.setattr(outbound, "require_approval", gate)
+
+    class Env:
+        pass
+    env = Env()
+    env.root, env.repo, env.cfg, env.manifest, env.calls = root, repo, cfg, manifest, calls
+    env.login_code, env.upload_hook, env.gate_refuses = 0, None, False
+    env.card_v = card / "short-tiktok-1080x1920-blue.png"
+    env.card_h = card / "thumbnail-youtube-1920x1080-blue.png"
+    env.future = (datetime.now(ET) + timedelta(days=3)).replace(hour=9, minute=0, second=0, microsecond=0)
+    return env
+
+
+def run(env, *extra, orientation="V", schedule=True, thumb=None, clip=14):
+    argv = ["upload-clip", "--episode", "42", "--clip", str(clip), "--orientation", orientation,
+            "--thumbnail", str(thumb or (env.card_v if orientation == "V" else env.card_h))]
+    if schedule:
+        argv += ["--schedule", env.future.strftime("%Y-%m-%dT%H:%M")]
+    return ys.main(argv + list(extra))
+
+
+# ---------------------------------------------------------------------------
+# Path guard: only manifest clip files from an approved root
+# ---------------------------------------------------------------------------
+
+def test_a_clip_file_in_an_approved_root_is_accepted(env):
+    roots = ys.approved_clip_roots()
+    f = env.root / "Episode42" / "SIB_E42_clip14V.mp4"
+    assert ys.check_clip_file(f, roots) == f.resolve()
+
+
+@pytest.mark.parametrize("ext", ["mp4", "m4v", "mov", "MP4"])
+def test_the_three_video_extensions_are_accepted(env, ext):
+    f = env.root / "Episode42" / f"clip.{ext}"
+    f.write_bytes(b"x" * (MIB + 1))
+    assert ys.check_clip_file(f, ys.approved_clip_roots()) == f.resolve()
+
+
+@pytest.mark.parametrize("ext", ["avi", "webm", "txt", "png"])
+def test_other_extensions_are_refused(env, ext):
+    f = env.root / "Episode42" / f"clip.{ext}"
+    f.write_bytes(b"x" * (MIB + 1))
+    with pytest.raises(ys.SpecError, match="must be an .mp4, .m4v or .mov"):
+        ys.check_clip_file(f, ys.approved_clip_roots())
+
+
+def test_a_file_outside_every_approved_root_is_refused(env, tmp_path):
+    other = tmp_path / "elsewhere" / "deep" / "dir"
+    other.mkdir(parents=True)
+    f = other / "SIB_E42_clip14V.mp4"
+    f.write_bytes(b"x" * (MIB + 1))
+    with pytest.raises(ys.SpecError, match="not under an approved clip root"):
+        ys.check_clip_file(f, ys.approved_clip_roots())
+
+
+def test_a_symlinked_file_is_refused_even_when_its_target_is_inside_the_root(env):
+    real = env.root / "Episode42" / "SIB_E42_clip14V.mp4"
+    link = env.root / "Episode42" / "link.mp4"
+    link.symlink_to(real)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.check_clip_file(link, ys.approved_clip_roots())
+
+
+def test_a_symlinked_folder_on_the_way_is_refused_so_the_root_cannot_be_escaped(env, tmp_path):
+    outside = tmp_path / "outside" / "deep" / "dir"
+    outside.mkdir(parents=True)
+    (outside / "SIB_E42_clip14V.mp4").write_bytes(b"x" * (MIB + 1))
+    (env.root / "Episode43").symlink_to(outside)
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.check_clip_file(env.root / "Episode43" / "SIB_E42_clip14V.mp4", ys.approved_clip_roots())
+
+
+def test_a_dotdot_path_is_refused(env):
+    sneaky = env.root / "Episode42" / ".." / "Episode42" / "SIB_E42_clip14V.mp4"
+    with pytest.raises(ys.SpecError, match=r"'\.\.'"):
+        ys.check_clip_file(sneaky, ys.approved_clip_roots())
+
+
+def test_a_relative_path_is_refused(env):
+    with pytest.raises(ys.SpecError, match="absolute"):
+        ys.check_clip_file(Path("SIB_E42_clip14V.mp4"), ys.approved_clip_roots())
+
+
+def test_a_directory_is_not_a_clip(env):
+    folder = env.root / "Episode42" / "folder.mp4"
+    folder.mkdir()
+    with pytest.raises(ys.SpecError, match="not a regular file"):
+        ys.check_clip_file(folder, ys.approved_clip_roots())
+
+
+def test_a_file_too_small_or_too_large_is_refused(env, monkeypatch):
+    f = env.root / "Episode42" / "SIB_E42_clip14V.mp4"
+    monkeypatch.setattr(ys, "CLIP_MIN_BYTES", f.stat().st_size + 1)
+    with pytest.raises(ys.SpecError, match="smaller than"):
+        ys.check_clip_file(f, ys.approved_clip_roots())
+    monkeypatch.setattr(ys, "CLIP_MIN_BYTES", 1)
+    monkeypatch.setattr(ys, "CLIP_MAX_BYTES", f.stat().st_size - 1)
+    with pytest.raises(ys.SpecError, match="larger than"):
+        ys.check_clip_file(f, ys.approved_clip_roots())
+
+
+def test_no_approved_root_means_every_clip_file_is_refused(env):
+    with pytest.raises(ys.SpecError, match="no approved clip root"):
+        ys.check_clip_file(env.root / "Episode42" / "SIB_E42_clip14V.mp4", [])
+
+
+def test_a_configured_root_that_is_missing_a_symlink_or_too_shallow_is_refused(env, monkeypatch, tmp_path):
+    monkeypatch.setenv("SIB_CLIP_ROOTS", str(tmp_path / "nope" / "a" / "b"))
+    with pytest.raises(ys.SpecError, match="not an existing directory"):
+        ys.approved_clip_roots()
+    link = tmp_path / "linked"
+    link.symlink_to(env.root)
+    monkeypatch.setenv("SIB_CLIP_ROOTS", str(link))
+    with pytest.raises(ys.SpecError, match="symlink"):
+        ys.approved_clip_roots()
+    monkeypatch.setenv("SIB_CLIP_ROOTS", "/Users")
+    with pytest.raises(ys.SpecError, match="not allowed|too shallow"):
+        ys.approved_clip_roots()
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("SIB_CLIP_ROOTS", str(home))
+    with pytest.raises(ys.SpecError, match="home directory"):
+        ys.approved_clip_roots()
+
+
+def test_without_the_variable_there_is_no_root_and_the_repo_names_no_personal_path(monkeypatch):
+    monkeypatch.delenv("SIB_CLIP_ROOTS", raising=False)
+    assert ys.approved_clip_roots() == []
+    src = Path(ys.__file__).read_text() + Path(clips.__file__).read_text()
+    assert "/Volumes/Public" not in src and "Documents/Business" not in src
+
+
+def test_a_clip_outside_episodes_validates_only_with_clip_roots(env, tmp_path):
+    f = env.root / "Episode42" / "SIB_E42_clip14V.mp4"
+    thumb = env.card_v
+    spec = dict(episode=42, video=f, thumbnail=thumb, title="t", description="d", visibility="private",
+                publish_at=None, channel=CHANNEL)
+    with pytest.raises(ys.SpecError, match="episodes/"):
+        ys.validate(ys.UploadSpec(**spec))
+    checked = ys.validate(ys.UploadSpec(**spec, clip_roots=tuple(ys.approved_clip_roots())))
+    assert checked.path == f.resolve()
+
+
+# ---------------------------------------------------------------------------
+# Plan for one clip: title, description, file and card come from the manifest and the repo
+# ---------------------------------------------------------------------------
+
+def test_the_title_and_description_are_the_manifests_youtube_copy(env):
+    p = clips.build_plan(env.manifest, 14, "V")
+    assert p.title == "Episode 42 | Clip 14 | Tanya Bragin | VP of Product and Marketing at ClickHouse"
+    assert p.description == env.manifest["clips"][0]["copy"]["youtube"]["text"]
+    assert "View the full episode here:" in p.description and "https://youtu.be/OTHbF9IeQnw" in p.description
+
+
+@pytest.mark.parametrize("orientation,name", [("V", "short-tiktok-1080x1920-blue.png"),
+                                              ("H", "thumbnail-youtube-1920x1080-blue.png")])
+def test_the_card_is_vertical_for_v_and_horizontal_for_h(orientation, name):
+    rel = clips.thumbnail_relpath(42, 14, orientation)
+    assert rel == f"hugosite/static/img/episode/Episode42/Clip14/d2/{name}"
+
+
+def test_a_thumbnail_that_is_not_this_clips_card_for_this_orientation_is_refused(env):
+    with pytest.raises(ys.SpecError, match="vertical card"):
+        clips.check_thumbnail(env.card_h, env.repo, 42, 14, "V")  # the horizontal card for a Short
+    other = env.card_v.parent.parent.parent / "Clip15" / "d2"
+    other.mkdir(parents=True)
+    (other / env.card_v.name).write_bytes(b"v")
+    with pytest.raises(ys.SpecError, match="Clip14"):
+        clips.check_thumbnail(other / env.card_v.name, env.repo, 42, 14, "V")
+    assert clips.check_thumbnail(env.card_v, env.repo, 42, 14, "V") == env.card_v.resolve()
+
+
+def test_the_video_is_found_by_the_manifests_file_name_and_verified_against_its_hash(env):
+    plan = clips.build_plan(env.manifest, 14, "H")
+    path = clips.clip_video_path(plan, ys.approved_clip_roots())
+    assert path == (env.root / "Episode42" / "SIB_E42_clip14H.mp4").resolve()
+    path.write_bytes(path.read_bytes()[:-1] + b"!")  # same size, other bytes
+    with pytest.raises(ys.SpecError, match="sha256"):
+        clips.clip_video_path(plan, ys.approved_clip_roots())
+    path.write_bytes(b"x" * (MIB + 1))
+    with pytest.raises(ys.SpecError, match="bytes"):
+        clips.clip_video_path(plan, ys.approved_clip_roots())
+
+
+def test_a_missing_clip_or_episode_is_named():
+    with pytest.raises(clips.ClipError, match="clip 99"):
+        clips.build_plan(make_manifest(42, (14,)), 99, "V")
+    with pytest.raises(clips.ClipError, match="orientation"):
+        clips.build_plan(make_manifest(42, (14,)), 14, "X")
+    with pytest.raises(clips.ClipError, match="Episode 7"):
+        clips.find_manifest([make_manifest(42, (14,))], 7)
+
+
+# ---------------------------------------------------------------------------
+# Ledger: 0600, atomic, one entry per (episode, clip, orientation)
+# ---------------------------------------------------------------------------
+
+def test_the_ledger_is_a_0600_file_in_a_0700_folder(env):
+    led = clips.Ledger()
+    led.reserve("E42/C14/V", {"title": "t"})
+    path = env.cfg / "clips-ledger.json"
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert stat.S_IMODE(os.stat(env.cfg).st_mode) == 0o700
+    assert json.loads(path.read_text())["entries"]["E42/C14/V"]["status"] == "pending"
+
+
+def test_a_second_reserve_of_the_same_key_is_refused_whatever_its_status(env):
+    led = clips.Ledger()
+    led.reserve("E42/C14/V", {})
+    for status in ("pending", "unknown", "scheduled"):
+        led.update("E42/C14/V", status=status)
+        with pytest.raises(clips.LedgerConflict, match=status):
+            led.reserve("E42/C14/V", {})
+
+
+def test_replace_keeps_the_old_entry_as_history(env):
+    led = clips.Ledger()
+    led.reserve("E42/C14/V", {"video_id": "OLDOLDOLD11"})
+    led.update("E42/C14/V", status="scheduled")
+    led.reserve("E42/C14/V", {}, replace=True)
+    e = led.get("E42/C14/V")
+    assert e["status"] == "pending" and e["previous"][0]["video_id"] == "OLDOLDOLD11"
+
+
+def test_release_removes_a_pending_entry_and_restores_the_replaced_one(env):
+    led = clips.Ledger()
+    led.reserve("a", {})
+    led.release("a")
+    assert led.get("a") is None
+    led.reserve("b", {"video_id": "OLDOLDOLD11"})
+    led.update("b", status="scheduled")
+    led.reserve("b", {}, replace=True)
+    led.release("b")
+    assert led.get("b")["video_id"] == "OLDOLDOLD11" and led.get("b")["status"] == "scheduled"
+
+
+def test_a_corrupt_ledger_is_a_loud_refusal_not_an_empty_one(env):
+    env.cfg.mkdir(parents=True, exist_ok=True)
+    os.chmod(env.cfg, 0o700)
+    (env.cfg / "clips-ledger.json").write_text("{not json")
+    os.chmod(env.cfg / "clips-ledger.json", 0o600)
+    with pytest.raises(clips.LedgerError, match="not valid JSON"):
+        clips.Ledger().entries()
+
+
+def test_a_ledger_that_is_a_symlink_or_not_0600_is_refused(env, tmp_path):
+    env.cfg.mkdir(parents=True, exist_ok=True)
+    os.chmod(env.cfg, 0o700)
+    target = tmp_path / "t.json"
+    target.write_text("{}")
+    (env.cfg / "clips-ledger.json").symlink_to(target)
+    with pytest.raises(clips.LedgerError):
+        clips.Ledger().entries()
+    (env.cfg / "clips-ledger.json").unlink()
+    (env.cfg / "clips-ledger.json").write_text('{"version": 1, "entries": {}}')
+    os.chmod(env.cfg / "clips-ledger.json", 0o644)
+    with pytest.raises(clips.LedgerError):
+        clips.Ledger().entries()
+
+
+# ---------------------------------------------------------------------------
+# Known videos: ids that already exist on the channel
+# ---------------------------------------------------------------------------
+
+def test_known_videos_map_a_key_to_an_id(env):
+    path = write_known(env.cfg, {"E42/C1/V": "9YGClNigYE8"})
+    assert clips.load_known(path) == {"E42/C1/V": "9YGClNigYE8"}
+
+
+def test_a_missing_known_videos_file_is_loud_unless_explicitly_allowed(env):
+    missing = env.cfg / "nope.json"
+    with pytest.raises(clips.KnownError, match="--allow-no-known"):
+        clips.load_known(missing)
+    assert clips.load_known(missing, allow_missing=True) == {}
+
+
+@pytest.mark.parametrize("body", ['[1]', '{"E42/C1/V": "short"}', '{"nonsense": "9YGClNigYE8"}', 'nope'])
+def test_a_malformed_known_videos_file_is_refused(env, body):
+    path = env.cfg / "known-videos.json"
+    path.write_text(body)
+    os.chmod(path, 0o600)
+    with pytest.raises(clips.KnownError):
+        clips.load_known(path)
+
+
+def test_known_videos_is_read_with_the_private_file_checks(env, tmp_path):
+    path = write_known(env.cfg, {}, mode=0o644)
+    with pytest.raises(clips.KnownError, match="safely"):
+        clips.load_known(path)
+    path.unlink()
+    target = tmp_path / "t.json"
+    target.write_text("{}")
+    os.chmod(target, 0o600)
+    path.symlink_to(target)
+    with pytest.raises(clips.KnownError, match="safely"):
+        clips.load_known(path)
+
+
+# ---------------------------------------------------------------------------
+# plan: no browser, one episode per day, distinct times, nothing skipped silently
+# ---------------------------------------------------------------------------
+
+def _plan(manifests, **kw):
+    base = dict(known={}, ledger={}, start=date(2026, 12, 28), first_time=time(9, 0), spacing_min=30,
+                episodes=None, today=date(2026, 12, 22), now=datetime(2026, 12, 22, 12, 0, tzinfo=ET))
+    base.update(kw)
+    return clips.plan_rows(manifests, **base)
+
+
+def test_all_clips_of_one_episode_share_a_day_and_the_next_episode_gets_the_next_day():
+    rows = _plan([make_manifest(42, (13, 14)), make_manifest(43, (1,))])
+    by_ep = {}
+    for r in rows:
+        assert r.action == "schedule"
+        by_ep.setdefault(r.episode, set()).add(r.when.date())
+    assert by_ep == {42: {date(2026, 12, 28)}, 43: {date(2026, 12, 29)}}
+
+
+def test_times_within_an_episode_are_distinct_start_at_nine_eastern_and_follow_clip_then_v_before_h():
+    rows = _plan([make_manifest(42, (13, 14))])
+    assert [(r.clip, r.orientation) for r in rows] == [(13, "V"), (13, "H"), (14, "V"), (14, "H")]
+    assert [r.when.strftime("%H:%M") for r in rows] == ["09:00", "09:30", "10:00", "10:30"]
+    assert len({r.when for r in rows}) == 4
+    assert all(r.when.tzinfo is not None and r.when.utcoffset() == timedelta(hours=-5) for r in rows)
+
+
+def test_spacing_and_first_time_are_configurable():
+    rows = _plan([make_manifest(42, (1, 2))], first_time=time(7, 15), spacing_min=10)
+    assert [r.when.strftime("%H:%M") for r in rows] == ["07:15", "07:25", "07:35", "07:45"]
+
+
+def test_an_episode_that_does_not_fit_in_one_day_is_refused_not_wrapped_to_the_next():
+    with pytest.raises(clips.PlanError, match="does not fit"):
+        _plan([make_manifest(42, tuple(range(1, 30)))], spacing_min=30)
+
+
+def test_clips_already_on_youtube_are_listed_with_their_reason_and_get_no_date():
+    rows = _plan([make_manifest(42, (13, 14))],
+                 known={"E42/C13/V": "9YGClNigYE8"},
+                 ledger={"E42/C13/H": {"status": "scheduled", "video_id": "BBBBBBBBBBB"}})
+    got = {(r.clip, r.orientation): r for r in rows}
+    assert got[(13, "V")].action == "skip" and "known" in got[(13, "V")].reason
+    assert got[(13, "H")].action == "skip" and "ledger" in got[(13, "H")].reason
+    assert got[(14, "V")].action == got[(14, "H")].action == "schedule"
+    assert got[(14, "V")].when.strftime("%H:%M") == "09:00"  # the skipped ones leave no gap in the day
+    assert len(rows) == 4  # every (clip, orientation) is accounted for
+
+
+def test_pending_and_unknown_ledger_entries_block_for_a_human_and_are_not_planned():
+    rows = _plan([make_manifest(42, (14,))],
+                 ledger={"E42/C14/V": {"status": "unknown"}, "E42/C14/H": {"status": "pending"}})
+    assert {r.action for r in rows} == {"blocked"}
+    assert all("reconcile" in r.reason for r in rows)
+
+
+def test_an_episode_with_nothing_missing_takes_no_day():
+    rows = _plan([make_manifest(42, (14,)), make_manifest(43, (1,))],
+                 known={"E42/C14/V": "AAAAAAAAAAA", "E42/C14/H": "BBBBBBBBBBB"})
+    assert {r.when.date() for r in rows if r.action == "schedule"} == {date(2026, 12, 28)}
+    assert {r.episode for r in rows if r.action == "schedule"} == {43}
+
+
+def test_the_episode_filter_lists_only_those_episodes():
+    rows = _plan([make_manifest(42, (14,)), make_manifest(43, (1,))], episodes={43})
+    assert {r.episode for r in rows} == {43}
+
+
+def test_a_start_date_before_today_is_refused():
+    with pytest.raises(clips.PlanError, match="before today"):
+        _plan([make_manifest(42, (14,))], start=date(2026, 12, 21))
+
+
+def test_the_table_names_the_key_the_time_and_a_summary_of_every_kind_of_row():
+    rows = _plan([make_manifest(42, (13, 14))], known={"E42/C13/V": "9YGClNigYE8"},
+                 ledger={"E42/C14/H": {"status": "unknown"}})
+    text = clips.format_table(rows)
+    assert "E42/C14/V" in text and "2026-12-28 09:00" in text
+    assert "schedule: 2" in text and "skip: 1" in text and "blocked: 1" in text
+
+
+def test_the_plan_command_never_opens_a_browser_or_writes_the_ledger(env, capsys):
+    env.cfg.mkdir(parents=True, exist_ok=True)
+    rc = ys.main(["plan", "--start", (date.today() + timedelta(days=2)).isoformat()])
+    out = capsys.readouterr().out
+    assert rc == 0 and "E42/C14/V" in out and "E42/C14/H" in out
+    assert env.calls["login"] == 0 and env.calls["upload"] == []
+    assert not (env.cfg / "clips-ledger.json").exists()
+
+
+def test_the_plan_command_reads_known_videos_and_the_ledger(env, capsys):
+    write_known(env.cfg, {"E42/C14/V": "9YGClNigYE8"})
+    rc = ys.main(["plan", "--start", (date.today() + timedelta(days=2)).isoformat()])
+    out = capsys.readouterr().out
+    assert rc == 0 and "known" in out and "E42/C14/H" in out
+
+
+def test_the_plan_command_refuses_a_bad_start_with_exit_2(env, capsys):
+    assert ys.main(["plan", "--start", "2020-01-01"]) == 2
+    assert "before today" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# upload-clip
+# ---------------------------------------------------------------------------
+
+def test_a_dry_run_prints_the_plan_and_touches_nothing(env, capsys):
+    assert run(env, "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "E42/C14/V" in out and "Episode 42 | Clip 14 | Tanya Bragin" in out
+    assert "SIB_E42_clip14V.mp4" in out and "short-tiktok-1080x1920-blue.png" in out
+    assert env.future.strftime("%Y-%m-%d %H:%M") in out and "America/New_York" in out
+    assert env.calls["login"] == 0 and env.calls["upload"] == [] and env.calls["gate"] == []
+    assert not (env.cfg / "clips-ledger.json").exists()
+
+
+def test_the_login_is_checked_first_and_signed_out_uploads_nothing(env, capsys):
+    env.login_code = ys.EXIT_NOT_SIGNED_IN
+    assert run(env) == 75
+    err = capsys.readouterr().err
+    assert "login" in err and ys.LOGIN_COMMAND in err
+    assert env.calls["upload"] == [] and not (env.cfg / "clips-ledger.json").exists()
+
+
+def test_a_channel_choice_exit_is_passed_through(env):
+    env.login_code = ys.EXIT_CHANNEL_CHOICE
+    assert run(env) == 76 and env.calls["upload"] == []
+
+
+def test_any_other_login_failure_uploads_nothing(env):
+    env.login_code = 1
+    assert run(env) == 1 and env.calls["upload"] == []
+
+
+def test_a_scheduled_upload_passes_the_exact_plan_to_the_driver(env):
+    assert run(env) == 0
+    (spec,) = env.calls["upload"]
+    assert spec.title == "Episode 42 | Clip 14 | Tanya Bragin | VP of Product and Marketing at ClickHouse"
+    assert spec.description == env.manifest["clips"][0]["copy"]["youtube"]["text"]
+    assert spec.visibility == "public" and spec.publish_at == env.future.replace(tzinfo=ET)
+    assert spec.publish_at.utcoffset() == timedelta(hours=-5)
+    assert spec.video == (env.root / "Episode42" / "SIB_E42_clip14V.mp4").resolve()
+    assert spec.thumbnail == env.card_v.resolve()
+    assert spec.channel == CHANNEL and spec.episode == 42
+    assert spec.category == "Science & Technology"
+    assert spec.refuse_if_title_exists is True
+    assert spec.clip_roots == tuple(ys.approved_clip_roots())
+
+
+def test_a_horizontal_clip_uses_the_h_file_and_the_horizontal_card(env):
+    assert run(env, orientation="H") == 0
+    (spec,) = env.calls["upload"]
+    assert spec.video.name == "SIB_E42_clip14H.mp4" and spec.thumbnail == env.card_h.resolve()
+
+
+def test_the_ledger_says_pending_before_the_upload_starts_and_scheduled_after(env):
+    assert run(env) == 0
+    assert env.calls["ledger_at_upload"]["E42/C14/V"]["status"] == "pending"
+    e = clips.Ledger().get("E42/C14/V")
+    assert e["status"] == "scheduled" and e["video_id"] == "AAAAAAAAAAA"
+    assert e["scheduled_at"] == env.future.replace(tzinfo=ET).isoformat()
+    assert e["title"].startswith("Episode 42 | Clip 14")
+
+
+def test_the_mac_is_kept_awake_around_the_upload_only(env):
+    run(env)
+    assert env.calls["awake"] == ["enter", "exit"]
+    run(env, "--dry-run")
+    assert env.calls["awake"] == ["enter", "exit"]
+
+
+def test_a_person_must_approve_a_scheduled_upload_and_a_refusal_changes_nothing(env, capsys):
+    env.gate_refuses = True
+    assert run(env) == 2
+    assert "person" in capsys.readouterr().err
+    assert env.calls["login"] == 0  # the person is asked before any browser is opened
+    assert env.calls["upload"] == [] and not (env.cfg / "clips-ledger.json").exists()
+
+
+def test_a_private_test_upload_needs_no_person_and_is_marked_as_a_test(env):
+    assert run(env, "--visibility", "private", schedule=False) == 0
+    assert env.calls["gate"] == []
+    (spec,) = env.calls["upload"]
+    assert spec.visibility == "private" and spec.publish_at is None
+    assert spec.title.startswith("[TEST] Episode 42 | Clip 14")
+    led = clips.Ledger()
+    assert led.get("E42/C14/V#test")["status"] == "private" and led.get("E42/C14/V") is None
+
+
+def test_a_private_test_does_not_block_the_real_upload_of_the_same_clip(env):
+    assert run(env, "--visibility", "private", schedule=False) == 0
+    assert run(env) == 0
+    assert len(env.calls["upload"]) == 2
+
+
+def test_private_with_a_schedule_and_scheduled_without_one_are_refused(env, capsys):
+    assert run(env, "--visibility", "private") == 2
+    assert run(env, schedule=False) == 2
+    assert env.calls["upload"] == []
+
+
+def test_a_schedule_in_the_past_or_less_than_half_an_hour_ahead_is_refused(env, capsys):
+    soon = (datetime.now(ET) + timedelta(minutes=10)).replace(second=0, microsecond=0)
+    argv = ["upload-clip", "--episode", "42", "--clip", "14", "--orientation", "V", "--thumbnail", str(env.card_v),
+            "--schedule", soon.strftime("%Y-%m-%dT%H:%M")]
+    assert ys.main(argv) == 2
+    assert "30 minutes" in capsys.readouterr().err
+    argv[-1] = "2020-01-01T09:00"
+    assert ys.main(argv) == 2 and env.calls["upload"] == []
+
+
+def test_the_schedule_is_read_as_eastern_whatever_the_machines_zone(env, monkeypatch):
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    assert run(env) == 0
+    (spec,) = env.calls["upload"]
+    assert spec.publish_at.tzinfo == ET and spec.publish_at.hour == 9
+
+
+def test_an_existing_ledger_entry_refuses_the_upload_and_the_message_names_replace(env, capsys):
+    clips.Ledger().reserve("E42/C14/V", {"video_id": "OLDOLDOLD11"})
+    assert run(env) == 2
+    assert "--replace" in capsys.readouterr().err and env.calls["upload"] == []
+
+
+def test_replace_overrides_the_ledger_and_keeps_the_old_entry(env):
+    led = clips.Ledger()
+    led.reserve("E42/C14/V", {"video_id": "OLDOLDOLD11"})
+    led.update("E42/C14/V", status="scheduled")
+    assert run(env, "--replace") == 0
+    (spec,) = env.calls["upload"]
+    assert spec.refuse_if_title_exists is False  # replace means the channel may already hold the title
+    assert led.get("E42/C14/V")["previous"][0]["video_id"] == "OLDOLDOLD11"
+
+
+def test_a_known_video_refuses_the_upload_even_with_replace(env, capsys):
+    write_known(env.cfg, {"E42/C14/V": "9YGClNigYE8"})
+    assert run(env) == 2 and run(env, "--replace") == 2
+    assert "9YGClNigYE8" in capsys.readouterr().err and env.calls["upload"] == []
+
+
+def test_a_title_already_on_the_channel_refuses_and_releases_the_reservation(env, capsys):
+    def hook(spec):
+        raise ys.TitleExists(spec.title, ["ZZZZZZZZZZZ"])
+    env.upload_hook = hook
+    assert run(env) == 2
+    assert "ZZZZZZZZZZZ" in capsys.readouterr().err
+    assert clips.Ledger().get("E42/C14/V") is None
+    assert len(env.calls["upload"]) == 1
+
+
+def test_signed_out_inside_the_upload_releases_the_reservation_and_exits_75(env):
+    def hook(spec):
+        raise ys.NotSignedIn("redirected to sign-in")
+    env.upload_hook = hook
+    assert run(env) == 75
+    assert clips.Ledger().get("E42/C14/V") is None
+
+
+def test_the_id_is_recorded_as_soon_as_it_is_read_and_a_failed_read_back_leaves_unknown(env, capsys):
+    def hook(spec):
+        spec.on_video_id("AAAAAAAAAAA")
+        raise ys.StudioError("verify-in-studio", "video AAAAAAAAAAA is saved but does not match the plan")
+    env.upload_hook = hook
+    assert run(env) == 1
+    e = clips.Ledger().get("E42/C14/V")
+    assert e["status"] == "unknown" and e["video_id"] == "AAAAAAAAAAA"
+    assert "does not match" in e["detail"]
+    assert "reconcile" in capsys.readouterr().err.lower()
+    assert len(env.calls["upload"]) == 1  # never retried
+
+
+def test_an_unexpected_failure_leaves_unknown_for_a_human_and_is_not_retried(env):
+    def hook(spec):
+        raise RuntimeError("boom")
+    env.upload_hook = hook
+    assert run(env) == 1
+    assert clips.Ledger().get("E42/C14/V")["status"] == "unknown"
+    assert len(env.calls["upload"]) == 1
+
+
+def test_ctrl_c_during_the_upload_leaves_unknown_because_the_transfer_may_be_running(env):
+    def hook(spec):
+        raise KeyboardInterrupt()
+    env.upload_hook = hook
+    with pytest.raises(KeyboardInterrupt):
+        run(env)
+    assert clips.Ledger().get("E42/C14/V")["status"] == "unknown"
+    assert env.calls["awake"] == ["enter", "exit"]
+
+
+def test_a_second_run_after_a_failure_is_refused_until_a_human_reconciles(env):
+    def hook(spec):
+        raise ys.StudioError("details-form", "the form did not appear")
+    env.upload_hook = hook
+    assert run(env) == 1
+    env.upload_hook = None
+    assert run(env) == 2
+    assert len(env.calls["upload"]) == 1
+
+
+def test_a_missing_channel_setting_is_refused_before_anything_else(env, monkeypatch, capsys):
+    monkeypatch.delenv("SIB_YOUTUBE_CHANNEL")
+    assert run(env) == 2
+    assert "SIB_YOUTUBE_CHANNEL" in capsys.readouterr().err
+    assert env.calls["login"] == 0
+
+
+def test_a_bad_clip_orientation_or_thumbnail_is_refused_before_login(env, capsys):
+    assert run(env, clip=99) == 2
+    assert run(env, thumb=env.card_h) == 2  # the horizontal card for a Short
+    assert env.calls["login"] == 0 and env.calls["upload"] == []
+
+
+def test_a_clip_file_that_does_not_match_the_manifest_hash_is_refused_before_login(env):
+    f = env.root / "Episode42" / "SIB_E42_clip14V.mp4"
+    f.write_bytes(f.read_bytes()[:-1] + b"!")
+    assert run(env) == 2 and env.calls["login"] == 0
+
+
+def test_a_replaced_clip_file_between_the_check_and_the_upload_is_the_drivers_recheck_to_catch(env):
+    # the spec carries the resolved path; ys.validate/recheck_video compare device, inode and size at upload time
+    assert run(env) == 0
+    (spec,) = env.calls["upload"]
+    assert spec.video.is_absolute() and not spec.video.is_symlink()
+
+
+def test_no_clip_copy_or_code_uses_the_forbidden_word():
+    for path in (Path(clips.__file__),):
+        assert ("elas" + "tic") not in path.read_text().lower()
+
+
+# ---------------------------------------------------------------------------
+# Review round 1
+# ---------------------------------------------------------------------------
+
+EARLY = date(2026, 1, 1)
+
+
+def test_a_missing_known_videos_file_makes_plan_and_upload_refuse_unless_allowed(env, capsys):
+    (env.cfg / "known-videos.json").unlink()
+    start = (date.today() + timedelta(days=2)).isoformat()
+    assert ys.main(["plan", "--start", start]) == 2
+    assert "--allow-no-known" in capsys.readouterr().err
+    assert ys.main(["plan", "--start", start, "--allow-no-known"]) == 0
+    assert run(env) == 2 and env.calls["upload"] == []
+    assert run(env, "--allow-no-known") == 0
+
+
+@pytest.mark.parametrize("n", [0, -5])
+def test_spacing_must_be_positive(n, env, capsys):
+    with pytest.raises(clips.PlanError, match="spacing"):
+        _plan([make_manifest(42, (14,))], spacing_min=n)
+    assert ys.main(["plan", "--start", (date.today() + timedelta(days=2)).isoformat(),
+                    "--spacing-minutes", str(n)]) == 2
+
+
+def test_the_per_day_limit_is_what_fits_before_midnight():
+    # 09:00 start, 15 minutes apart: 09:00 .. 23:45 is 60 steps after the first, so 60 slots
+    fits = make_manifest(42, tuple(range(1, 31)))  # 30 clips x V,H = 60
+    too_many = make_manifest(42, tuple(range(1, 32)))  # 62 videos
+    assert len(_plan([fits], spacing_min=15)) == 60
+    with pytest.raises(clips.PlanError, match="at most 60"):
+        _plan([too_many], spacing_min=15)
+    assert clips.max_per_day(time(9, 0), 15) == 60
+    assert clips.max_per_day(time(0, 0), 1) == 1440
+
+
+def test_a_nonexistent_eastern_time_is_refused_by_the_parser_and_the_plan():
+    with pytest.raises(ys.SpecError, match="does not exist"):
+        ys.parse_publish_at("2027-03-14T02:30")
+    with pytest.raises(clips.PlanError, match="does not exist"):
+        _plan([make_manifest(42, (1, 2))], start=date(2027, 3, 14), first_time=time(1, 45), spacing_min=15,
+              today=EARLY, now=datetime(2026, 1, 1, tzinfo=ET))
+
+
+def test_an_ambiguous_eastern_time_is_refused_by_the_parser_and_the_plan():
+    with pytest.raises(ys.SpecError, match="ambiguous"):
+        ys.parse_publish_at("2026-11-01T01:30")
+    with pytest.raises(clips.PlanError, match="ambiguous"):
+        _plan([make_manifest(42, (1,))], start=date(2026, 11, 1), first_time=time(1, 0), spacing_min=30,
+              today=EARLY, now=datetime(2026, 1, 1, tzinfo=ET))
+
+
+def test_an_explicit_offset_is_never_ambiguous():
+    assert ys.parse_publish_at("2026-11-01T01:30-04:00").hour == 1
+    assert ys.parse_publish_at("2026-12-28T09:00").hour == 9
+
+
+def test_a_partly_scheduled_episode_keeps_its_day_and_never_reuses_a_time():
+    ledger = {"E42/C13/V": {"status": "scheduled", "video_id": "AAAAAAAAAAA",
+                            "scheduled_at": datetime(2026, 12, 30, 9, 0, tzinfo=ET).isoformat()},
+              "E42/C13/V#test": {"status": "private", "scheduled_at": None}}
+    rows = _plan([make_manifest(42, (13, 14)), make_manifest(43, (1,))], ledger=ledger)
+    todo = {(r.episode, r.clip, r.orientation): r.when for r in rows if r.action == "schedule"}
+    mine = [todo[(42, 13, "H")], todo[(42, 14, "V")], todo[(42, 14, "H")]]
+    assert {w.date() for w in mine} == {date(2026, 12, 30)}
+    assert "09:00" not in [w.strftime("%H:%M") for w in mine] and len(set(mine)) == 3
+    assert todo[(43, 1, "V")].date() == date(2026, 12, 28)  # the other episode's day is not consumed
+
+
+def test_a_new_episode_never_lands_on_a_day_another_episode_already_uses():
+    ledger = {"E42/C13/V": {"status": "scheduled",
+                            "scheduled_at": datetime(2026, 12, 28, 9, 0, tzinfo=ET).isoformat()}}
+    rows = _plan([make_manifest(42, (13,)), make_manifest(43, (1,))], ledger=ledger)
+    assert {r.when.date() for r in rows if r.episode == 43 and r.action == "schedule"} == {date(2026, 12, 29)}
+
+
+def test_slots_in_the_past_or_under_half_an_hour_away_are_flagged_not_scheduled():
+    now = datetime(2026, 12, 28, 9, 10, tzinfo=ET)
+    rows = _plan([make_manifest(42, (1, 2))], start=date(2026, 12, 28), now=now)
+    assert [r.action for r in rows] == ["past", "past", "schedule", "schedule"]  # 09:00 09:30 | 10:00 10:30
+    assert all("30 minutes" in r.reason for r in rows if r.action == "past")
+    assert "past: 2" in clips.format_table(rows)
+
+
+def test_the_original_error_is_printed_before_the_ledger_is_touched(env, monkeypatch, capsys):
+    def hook(spec):
+        raise RuntimeError("original boom")
+    env.upload_hook = hook
+    real = clips.Ledger.update
+
+    def failing(self, key, **fields):
+        if fields.get("status") == "unknown":
+            raise clips.LedgerError("disk full")
+        return real(self, key, **fields)
+    monkeypatch.setattr(clips.Ledger, "update", failing)
+    assert run(env) == 1
+    err = capsys.readouterr().err
+    assert "original boom" in err and "disk full" in err and err.index("original boom") < err.index("disk full")

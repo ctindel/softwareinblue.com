@@ -51,14 +51,15 @@ can be restricted. Read the sib-youtube-publish skill before relying on it.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import unicodedata
 import re
 import stat
 import sys
 import time
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 from urllib.parse import urlsplit
@@ -117,6 +118,8 @@ LOGIN_TIMEOUT_S = 15 * 60
 POLL_S = 15
 LIST_TIMEOUT_S = 60  # resume: the Content list must show its rows within this
 LIST_POLL_S = 2
+CONTENT_TABS = ("upload", "short")  # the Content list's Videos tab and Shorts tab (URL segments; UNVERIFIED)
+MAX_LIST_PAGES = 100  # the title lookup gives up (a failure) after this many Content-list pages
 PROGRESS_EVERY_S = 60
 FORM_SLICE_S = 5  # the details-form wait looks for announcement dialogs this often
 FILE_RECHECK_S = 10  # a dialog was closed and the form is still missing this long after the file: choose it once more
@@ -177,6 +180,8 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "not_made_for_kids": ("radio", r"no, it.?s not made for kids"),
     "show_more": ("button", r"^show more$"),  # Details step: reveals the advanced fields (language, category, ...)
     "language_box": ("combobox", r"title and description language"),  # under Show more; options are by exact label
+    "category_box": ("combobox", r"^category"),  # under Show more (clips only); UNVERIFIED, skipped loudly if absent
+    "next_page": ("button", r"^navigate next page$"),  # the Content list's paginator (title lookup); UNVERIFIED
     "next_button": ("button", r"^next$"),
     "visibility_private": ("radio", r"^private$"),
     "visibility_unlisted": ("radio", r"^unlisted$"),
@@ -212,6 +217,15 @@ class ChannelChoice(Exception):
     """Studio needs a channel chosen (several channels, or the wrong one). Nothing was uploaded."""
 
 
+class TitleExists(Exception):
+    """A video with exactly this title is already on the channel. Nothing was uploaded."""
+
+    def __init__(self, title: str, video_ids: list[str]) -> None:
+        self.title = title
+        self.video_ids = video_ids
+        super().__init__(f"the channel already has a video titled {title!r} (video id {', '.join(video_ids)})")
+
+
 class StudioError(Exception):
     """A step on the page did not do what it should. `snapshot` is the folder with the evidence."""
 
@@ -235,11 +249,18 @@ class UploadSpec:
     channel: Optional[str]  # channel id (UC...), or None for the account's default channel
     video_root: Optional[Path] = None  # --video-root: the one extra folder the video may come from
     language: Optional[str] = "en-US"  # the metadata's youtube language tag; None: none resolved, the step is skipped
+    # Clip uploads (upload-clip). All default to the episode behaviour.
+    clip_roots: tuple[Path, ...] = ()  # approved clip roots (approved_clip_roots): a clip file may come from one
+    category: Optional[str] = None  # Studio's category label (under Show more); None leaves it alone
+    on_video_id: Optional[Callable[[str], None]] = None  # called with the id the moment it is read, before the read-back
+    refuse_if_title_exists: bool = False  # list the channel's videos first; an exact title match raises TitleExists
+    video_sha256: Optional[str] = None  # the expected content hash; checked again just before the file is chosen
 
 
 @dataclass(frozen=True)
 class UploadResult:
     video_id: str  # returned only after the saved video was read back on its Studio page
+    skipped: tuple[str, ...] = ()  # optional steps the page did not offer (reported, never guessed), e.g. "category"
 
 
 # ---------------------------------------------------------------------------
@@ -259,8 +280,22 @@ def parse_publish_at(value: str) -> datetime:
     """An ISO time as an aware datetime in SHOW_ZONE. Naive means SHOW_ZONE; an offset is converted to it."""
     when = datetime.fromisoformat(value.strip())
     if when.tzinfo is None:
-        return when.replace(tzinfo=SHOW_ZONE)
+        return eastern_wall(when)
     return when.astimezone(SHOW_ZONE)
+
+
+def eastern_wall(naive: datetime) -> datetime:
+    """A wall-clock time in SHOW_ZONE as an aware datetime. A time that does not exist (the spring DST gap) or happens
+    twice (the fall fold) is a SpecError: pass an explicit offset to mean one of them."""
+    first = naive.replace(tzinfo=SHOW_ZONE, fold=0)
+    second = naive.replace(tzinfo=SHOW_ZONE, fold=1)
+    if first.utcoffset() != second.utcoffset():
+        # both folds differ: in a gap fold=0 and fold=1 round-trip to different wall times; in a fold they do not
+        if first.astimezone(timezone.utc).astimezone(SHOW_ZONE).replace(tzinfo=None) != naive:
+            raise SpecError(f"{naive:%Y-%m-%d %H:%M} does not exist in {SHOW_ZONE_NAME} (the clocks skip it)")
+        raise SpecError(f"{naive:%Y-%m-%d %H:%M} is ambiguous in {SHOW_ZONE_NAME} (the clocks repeat it); "
+                        f"give an explicit UTC offset")
+    return first
 
 
 def _current_uid() -> int:
@@ -381,6 +416,11 @@ def _check_video_in_root(video: Path, root: Path, base: Path) -> Path:
     return real
 
 
+def _in_episodes(video: Path) -> bool:
+    episodes = (REPO_ROOT / "episodes").resolve()
+    return _within_by_identity(video.resolve(), episodes) or _within_by_string(video.resolve(), episodes)
+
+
 def _check_video_path(video: Path, video_root: Optional[Path] = None, base: Optional[Path] = None) -> Path:
     """An .mp4 that is a regular file under episodes/, reached with no symlink in any component. Returns the resolved
     path.
@@ -405,6 +445,88 @@ def _check_video_path(video: Path, video_root: Optional[Path] = None, base: Opti
     return real
 
 
+# ---------------------------------------------------------------------------
+# Clip files: an explicit allowlist of roots, no symlink at any component, a regular video file of sane size.
+# ---------------------------------------------------------------------------
+
+CLIP_ROOTS_ENV = "SIB_CLIP_ROOTS"  # colon-separated absolute folders: the only source of approved clip roots
+CLIP_SUFFIXES = (".mp4", ".m4v", ".mov")
+CLIP_MIN_BYTES = 1024 * 1024
+CLIP_MAX_BYTES = 2 * 1024 ** 3
+
+
+def check_clip_root(raw: str) -> Path:
+    """One approved clip root: absolute, no '..', not a symlink, an existing directory, deep enough, not the home
+    directory. Ownership and mode are not required (a NAS mount has its own). Returns the real path."""
+    p = Path(raw)
+    if not p.is_absolute():
+        raise SpecError(f"clip root must be an absolute path: {raw!r}")
+    if ".." in p.parts:
+        raise SpecError(f"clip root must not contain '..': {raw!r}")
+    if p.is_symlink():
+        raise SpecError(f"clip root must not be a symlink: {p}")
+    if not p.is_dir():
+        raise SpecError(f"clip root is not an existing directory: {p}")
+    real = p.resolve()
+    if str(real) in VIDEO_ROOT_DENIED or any(_same_file(real, Path(d)) for d in VIDEO_ROOT_DENIED):
+        raise SpecError(f"clip root {real} is not allowed")
+    if _same_file(real, Path.home()):
+        raise SpecError(f"clip root is the home directory, which is not allowed: {real}")
+    if _depth(real) < VIDEO_ROOT_MIN_PARTS:
+        raise SpecError(f"clip root {real} is too shallow: it needs at least {VIDEO_ROOT_MIN_PARTS} path components")
+    return real
+
+
+def approved_clip_roots(environ: Optional[Mapping[str, str]] = None) -> list[Path]:
+    """The allowlist: SIB_CLIP_ROOTS only (each folder must be valid, else SpecError). Unset means no root, so every
+    clip file is refused; no folder is built into the repo."""
+    env = os.environ if environ is None else environ
+    configured = env.get(CLIP_ROOTS_ENV, "").strip()
+    return [check_clip_root(part) for part in configured.split(":") if part.strip()]
+
+
+def check_clip_file(video: Path, roots: Any) -> Path:
+    """A clip file under one of the approved roots. Returns the resolved path.
+
+    Refused: a relative path or '..', an extension other than .mp4, .m4v or .mov, a symlink at any component below the
+    root (nothing is followed), anything that is not a regular file, a size outside CLIP_MIN_BYTES..CLIP_MAX_BYTES,
+    and a path that does not lie under a root by identity and by resolved string.
+    """
+    roots = [Path(r) for r in roots]
+    if not roots:
+        raise SpecError("no approved clip root is available (set SIB_CLIP_ROOTS to the folder holding the Episode<N> clip folders)")
+    video = Path(video)
+    if not video.is_absolute():
+        raise SpecError(f"clip file must be an absolute path: {video}")
+    if ".." in video.parts:
+        raise SpecError(f"clip file must not contain '..': {video}")
+    if video.suffix.lower() not in CLIP_SUFFIXES:
+        raise SpecError(f"clip file must be an .mp4, .m4v or .mov file: {video.name}")
+    base = next((r for r in roots if str(video).startswith(str(r) + os.sep)), None)
+    if base is None:  # spelled under a root, as the plan builds it (root/Episode<N>/<name>); aliases are not guessed
+        raise SpecError(f"clip file is not under an approved clip root ({', '.join(map(str, roots))}): {video}")
+    cur = base
+    for part in video.relative_to(base).parts:
+        cur = cur / part
+        try:
+            mode = os.lstat(cur).st_mode
+        except FileNotFoundError:
+            raise SpecError(f"clip file is not a regular file (missing): {video}") from None
+        if stat.S_ISLNK(mode):
+            raise SpecError(f"clip file path goes through a symlink: {cur}")
+    st = os.lstat(video)
+    if not stat.S_ISREG(st.st_mode):
+        raise SpecError(f"clip file is not a regular file: {video}")
+    real = video.resolve()
+    if not _within_by_identity(real, base.resolve()) or not _within_by_string(real, base.resolve()):
+        raise SpecError(f"clip file is not under an approved clip root: {video}")
+    if st.st_size < CLIP_MIN_BYTES:
+        raise SpecError(f"clip file is {st.st_size:,} bytes, smaller than {CLIP_MIN_BYTES:,}: {video.name}")
+    if st.st_size > CLIP_MAX_BYTES:
+        raise SpecError(f"clip file is {st.st_size:,} bytes, larger than {CLIP_MAX_BYTES:,}: {video.name}")
+    return real
+
+
 @dataclass(frozen=True)
 class CheckedVideo:
     """The master video as validate() checked it: the resolved path the upload is given, and the file identity then."""
@@ -412,6 +534,7 @@ class CheckedVideo:
     dev: int
     ino: int
     size: int
+    sha256: Optional[str] = None  # when set, the content is hashed again just before the browser gets the path
 
 
 def _checked(path: Path) -> CheckedVideo:
@@ -433,6 +556,37 @@ def recheck_video(checked: CheckedVideo) -> None:
     if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino, st.st_size) != (checked.dev, checked.ino, checked.size):
         raise StudioError("recheck-video", "the master video changed after it was checked; nothing was uploaded. "
                                            "Run the plan again")
+    if checked.sha256 is not None:
+        _rehash(checked)
+
+
+def _rehash(checked: CheckedVideo) -> None:
+    """Hash the clip through ONE descriptor opened with O_NOFOLLOW, and compare that descriptor's identity (device,
+    inode, size, regular file) with the checked one before and after hashing. A swap of the path during the hash is
+    caught; the browser's own later read of the path cannot be closed from here (the owner-controlled clip root is what
+    limits that window)."""
+    def same(fd: int) -> bool:
+        st = os.fstat(fd)
+        return stat.S_ISREG(st.st_mode) and (st.st_dev, st.st_ino, st.st_size) == (checked.dev, checked.ino, checked.size)
+
+    try:
+        fd = os.open(checked.path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+    except OSError:
+        raise StudioError("recheck-video", "the clip file could not be opened without following a symlink; nothing "
+                                           "was uploaded") from None
+    try:
+        if not same(fd):
+            raise StudioError("recheck-video", "the clip file changed after it was checked; nothing was uploaded")
+        digest = hashlib.sha256()
+        with os.fdopen(os.dup(fd), "rb") as fh:
+            for block in iter(lambda: fh.read(8 * 1024 * 1024), b""):
+                digest.update(block)
+        if not same(fd):
+            raise StudioError("recheck-video", "the clip file changed while it was being hashed; nothing was uploaded")
+    finally:
+        os.close(fd)
+    if digest.hexdigest() != checked.sha256:
+        raise StudioError("recheck-video", "the clip file's sha256 changed after it was checked; nothing was uploaded")
 
 
 def _check_plan(title: str, description: str, thumbnail: Path, visibility: str,
@@ -471,7 +625,12 @@ def validate(spec: UploadSpec) -> CheckedVideo:
     if spec.video_root is not None:
         root = check_video_root(str(spec.video_root))
         base = Path(spec.video_root)
-    real = _check_video_path(spec.video, root, base)
+    if spec.clip_roots and not _in_episodes(spec.video):
+        real = check_clip_file(spec.video, spec.clip_roots)
+    else:
+        real = _check_video_path(spec.video, root, base)
+    if spec.refuse_if_title_exists and spec.channel is None:
+        raise SpecError("the title check needs the channel: set SIB_YOUTUBE_CHANNEL")
     _check_plan(spec.title, spec.description, spec.thumbnail, spec.visibility, spec.publish_at)
     if spec.channel is not None and not CHANNEL_ID_RE.fullmatch(spec.channel):
         raise SpecError("SIB_YOUTUBE_CHANNEL must be a channel id: UC followed by 22 characters")
@@ -812,6 +971,7 @@ class StudioPage:
         self.label = label
         self.phase = "start"
         self.file_chosen = False  # set once a file has been given to the browser
+        self.skipped: list[str] = []  # optional steps this page did not offer; reported with the result
 
     def phase_to(self, name: str) -> None:
         self.phase = name
@@ -900,6 +1060,98 @@ class StudioPage:
         shown = _squash(box.inner_text())
         if shown != label:
             raise RuntimeError(f"the language box does not read back {label!r}; it shows {shown[:80]!r}")
+
+    def _set_category(self, category: Optional[str]) -> None:
+        """Category (clips): under Show more. No Category box on the page means the step is skipped LOUDLY (and listed in
+        the result); a box that is there must offer exactly one option with this label and read it back."""
+        if category is None:
+            return
+        p = self.page
+        if not _visible(p, "category_box") and _visible(p, "show_more"):
+            self._unique("show_more", "Show more").click()
+        if not _visible(p, "category_box"):
+            _say(f"[youtube] category NOT set: Studio shows no Category box; set it to {category!r} by hand", err=True)
+            self.skipped.append("category")
+            return
+        box = self._unique("category_box", "the category box")
+        if _squash(box.inner_text()) != category:
+            box.click()
+            options = p.get_by_role("option", name=re.compile(rf"^{re.escape(category)}$", re.IGNORECASE))
+            n = options.count()
+            if n != 1:
+                raise RuntimeError(f"the category option {category!r} matches {n} elements, not exactly one; "
+                                   f"nothing was chosen")
+            options.first.click()
+        shown = _squash(box.inner_text())
+        if shown != category:
+            raise RuntimeError(f"the category box does not read back {category!r}; it shows {shown[:80]!r}")
+
+    def _row_signature(self, rows: Any) -> tuple:
+        """What the visible page of the list shows: each row's first cell text and its video links."""
+        out = []
+        for i in range(rows.count()):
+            row = rows.nth(i)
+            cells = row.get_by_role("cell")
+            first = cells.nth(0).inner_text() if cells.count() else ""
+            hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
+            out.append((_squash(first), tuple(hrefs)))
+        return tuple(out)
+
+    def _await_page_change(self, before: tuple) -> Any:
+        """After Next page: wait until the list shows something other than `before`. Never read stale rows."""
+        deadline = _now() + LIST_TIMEOUT_S
+        while True:
+            rows = self.page.get_by_role("row")
+            if rows.count() > 0 and self._row_signature(rows) != before:
+                return self._await_list_rows()
+            if _now() >= deadline:
+                raise self.fail(f"the Content list did not change within {LIST_TIMEOUT_S}s after Next page; the "
+                                f"title lookup was not completed")
+            _sleep(LIST_POLL_S)
+
+    def title_video_ids(self, channel: str, title: str) -> list[str]:
+        """Ids of the channel's videos whose title is exactly `title`, from every page of the Content list's Videos
+        tab AND its Shorts tab (a vertical clip may be listed only in the latter). Read-only. A tab that cannot be read
+        (wrong channel, no rows, a page that does not change) is a failure: the title is never assumed to be free.
+        UNVERIFIED against a live page until the private test run."""
+        p = self.page
+        found: list[str] = []
+        for tab in CONTENT_TABS:
+            self.phase_to(f"title-lookup-{tab}")
+            p.goto(f"{STUDIO_URL}/channel/{channel}/videos/{tab}", wait_until="domcontentloaded")
+            problem = _list_problem(p.url, channel)
+            if problem:
+                raise self.fail(f"{problem}; nothing was changed")
+            self._dismiss()
+            rows = self._await_list_rows()
+            for _page in range(MAX_LIST_PAGES):
+                for i in range(rows.count()):
+                    row = rows.nth(i)
+                    cells = row.get_by_role("cell")
+                    if cells.count() == 0:
+                        continue
+                    first = cells.nth(0).inner_text().strip().splitlines()
+                    if not first or _squash(first[0]) != _squash(title):
+                        continue
+                    hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
+                    ids = [m.group(1) for h in hrefs
+                           if (m := re.fullmatch(r"/video/([A-Za-z0-9_-]{11})(?:/edit)?", _video_path(h)))]
+                    vid = ids[0] if ids else "unknown-id"
+                    if vid not in found:
+                        found.append(vid)
+                nxt = _loc(p, "next_page").first
+                if nxt.count() == 0:  # no paginator at all is NOT the last page: the selector may be wrong
+                    raise self.fail(f"the {tab} tab shows no paginator (Next page button) with {rows.count()} rows; "
+                                    f"the title lookup cannot tell whether this is the last page")
+                if not nxt.is_enabled():  # present but disabled is the last page
+                    break
+                before = self._row_signature(rows)
+                nxt.click()
+                rows = self._await_page_change(before)
+            else:
+                raise self.fail(f"the {tab} tab has more than {MAX_LIST_PAGES} pages; the title lookup was not "
+                                f"completed")
+        return found
 
     def _wait_enabled(self, key: str, timeout_s: int) -> None:
         deadline = _now() + timeout_s
@@ -1009,6 +1261,9 @@ class StudioPage:
         self.phase_to("language")
         self._set_language(spec.language)
 
+        self.phase_to("category")
+        self._set_category(spec.category)
+
         self.phase_to("details-next")
         for _ in range(3):  # details -> video elements -> checks -> visibility
             _loc(p, "next_button").first.click()
@@ -1035,9 +1290,11 @@ class StudioPage:
         video_id = video_id_from_link(href)
         if not video_id:
             raise self.fail(f"no YouTube video id in the share link {redact(href)[:80]!r}")
+        if spec.on_video_id is not None:
+            spec.on_video_id(video_id)  # recorded before the read-back, so a failed read-back still knows the id
 
         self.verify_saved(video_id, spec)
-        return UploadResult(video_id=video_id)
+        return UploadResult(video_id=video_id, skipped=tuple(self.skipped))
 
     def _readback(self, video_id: str, spec: Any) -> list[tuple[str, Optional[str]]]:
         """A fresh load of the video's Studio edit page: (field, problem or None) for the title, the description,
@@ -1380,6 +1637,8 @@ def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = Non
     `headed` changes only the launch mode: the same steps, clicks and checks run in a visible window.
     """
     checked = validate(spec)
+    if spec.video_sha256:
+        checked = replace(checked, sha256=spec.video_sha256)
     if headed:
         _say(HEADED_LOG, err=True)
     ctx = _open_context(headless=not headed, launch=launch)
@@ -1387,6 +1646,10 @@ def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = Non
     try:
         studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
         studio.open(spec.channel)
+        if spec.refuse_if_title_exists:
+            ids = studio.title_video_ids(spec.channel, spec.title)
+            if ids:
+                raise TitleExists(spec.title, ids)
         return studio.upload(spec, checked)
     except BaseException as e:  # Ctrl-C and the like close the browser, and a transfer may be running with it
         if studio is not None and not isinstance(e, StudioError):
@@ -1429,8 +1692,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("login", help="open a headed browser; sign in to YouTube Studio by hand")
     sub.add_parser("check-login", help="headless check: exit 0 signed in, 75 not signed in, 76 channel choice")
+    from scripts.podcast_lib import youtube_clips  # imports this module, so it is loaded here, not at the top
+    youtube_clips.register(sub)
     args = parser.parse_args(argv)
     try:
+        if args.command in youtube_clips.COMMANDS:
+            return youtube_clips.run(args)
         if args.command == "login":
             return login()
         return check_login(channel_from_env())
@@ -1443,4 +1710,6 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # run the importable module, so youtube_clips (which imports it by name) shares this module's classes and state
+    from scripts.podcast_lib.youtube_studio import main as _main
+    sys.exit(_main())
