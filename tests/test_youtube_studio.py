@@ -1675,11 +1675,15 @@ def test_the_file_is_not_chosen_again_once_the_wizard_is_up(paths, monkeypatch):
 
 @pytest.mark.parametrize("body, link_text", [(EARLY_WIZARD_BODY, "not visible"),
                                              (LIVE_WIZARD_BODY, LIVE_WIZARD_LINK)],
-                         ids=["early-badge-and-stepper", "live-text"])
+                         ids=["early-badge-and-stepper", "live-link"])
 def test_a_wizard_that_never_shows_its_form_fails_loud_with_the_video_link_and_no_second_selection(paths, body, link_text):
     """Why: an upload may already be running. The failure must say so and name the link, so no one retries blind."""
     page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: (p.dialogs.append(_live_wizard()),
                                                                     setattr(p, "body", body)) if n == 1 else None)
+    if link_text == "not visible":  # the dialog's Video link control is not on the page yet
+        page.visible.discard("video_link")
+    else:  # it is: the warning names the id in that control (not text found elsewhere on the page)
+        page.attrs[("video_link", "href")] = link_text
     with pytest.raises(StudioError) as exc:
         ys.upload_video(_spec(paths), launch=_launch_with(page))
     assert exc.value.step == "details-form"
@@ -1698,6 +1702,7 @@ def test_an_interrupt_during_the_upload_prints_the_warning_before_the_browser_cl
     """Why: Ctrl-C closes the browser and cuts the transfer. The operator must be told before that happens."""
     page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: (p.dialogs.append(_live_wizard()),
                                                                     setattr(p, "body", LIVE_WIZARD_BODY)) if n == 1 else None)
+    page.attrs[("video_link", "href")] = LIVE_WIZARD_LINK
 
     def on_sleep(n: int) -> None:
         if n == 3:
@@ -1978,7 +1983,7 @@ def test_a_genuinely_different_description_still_fails_and_names_the_first_diffe
         ys.upload_video(_spec(paths, description=MULTI), launch=_launch_with(page))
     assert exc.value.step == "description"
     assert "at character" in exc.value.detail and "expected" in exc.value.detail and "read" in exc.value.detail
-    assert len(exc.value.detail) < 300  # context from each side, not the whole text twice
+    assert len(exc.value.detail.split("; an upload may")[0]) < 300  # context from each side, not the whole text twice
 
 
 def test_a_title_that_differs_only_by_whitespace_is_accepted(paths):
