@@ -16,7 +16,7 @@ episode:
     company: ClickHouse
 clips:
 - number: 1
-  overlay_text: We're more like MongoDB
+  overlay_text: There are multiple stacks
 - number: 6
   overlay_text: In the end, it's revenue
 - number: 7
