@@ -8,3 +8,23 @@ episode:
     urls:
     - https://devfirst.substack.com/p/kpis-for-developer-relations-teams
     - https://www.amazon.com/Humor-Seriously-Secret-Business-harness/dp/0593135288
+  guest:
+    slug: francescaprice
+    full_name: Francesca Krihely-Price
+    short_title: Head of Marketing at Oso
+    company: Oso
+clips:
+- number: 1
+  overlay_text: Oso is Spanish for bear
+- number: 2
+  overlay_text: Authorization is a $25 billion market
+- number: 3
+  overlay_text: You're not going to see results immediately
+- number: 4
+  overlay_text: Somber environment now is actually better
+- number: 5
+  overlay_text: I don't expect to get any of the money back
+- number: 6
+  overlay_text: I never tell any of my companies to do anything
+- number: 7
+  overlay_text: I want to be told that things are not right

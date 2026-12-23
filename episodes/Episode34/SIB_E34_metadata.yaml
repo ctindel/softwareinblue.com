@@ -10,3 +10,25 @@ episode:
   - heading: Attention is all you need
     urls:
     - https://arxiv.org/abs/1706.03762
+  guest:
+    slug: shaneconnelly
+    full_name: Shane Connelly
+    short_title: Head of Product at Vectara
+    company: Vectara
+clips:
+- number: 1
+  overlay_text: The CEO noticed a bad result
+- number: 2
+  overlay_text: Something that is truly universal truth
+- number: 3
+  overlay_text: Chinese, there's no spaces between words
+- number: 4
+  overlay_text: Transformers for sure, 2018 became very obvious
+- number: 5
+  overlay_text: Vectara is not a vector database
+- number: 6
+  overlay_text: A result that was written in Japanese
+- number: 7
+  overlay_text: What tends to remain is hyper-specific terminology
+- number: 8
+  overlay_text: Produce software 60 to 90% slower
