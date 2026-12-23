@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 
 from scripts.podcast_lib import human_gate, outbound
 from scripts.podcast_lib import youtube_studio as ys
+from tests.thumbs import png_bytes
 from scripts.podcast_lib.commands import publish_episode_youtube as pub
 from scripts.podcast_lib.release.grants import GrantStore
 
@@ -49,7 +50,7 @@ def repo(tmp_path, monkeypatch):
     page = root / "hugosite" / "content" / "episode" / "episode46.md"
     page.parent.mkdir(parents=True)
     page.write_text(PAGE)
-    (root / "thumb.png").write_bytes(b"t" * 100)
+    (root / "thumb.png").write_bytes(png_bytes(1280, 720, 100))
 
     monkeypatch.setattr(pub, "REPO_ROOT", root)
     monkeypatch.setattr(ys, "REPO_ROOT", root)

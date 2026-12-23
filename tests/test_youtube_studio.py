@@ -21,6 +21,7 @@ from scripts.podcast_lib import youtube_studio as ys
 from urllib.parse import urlsplit
 
 from scripts.podcast_lib.youtube_studio import SELECTORS, StudioError, UploadSpec
+from tests.thumbs import jpg_bytes, png_bytes
 
 # Captured at import, before any fixture patches the module: the real launcher, so its kwargs can be checked.
 REAL_CLOAK_LAUNCH = ys._cloak_launch
@@ -151,6 +152,7 @@ class _FileChooser:
 
     def set_files(self, path: str) -> None:
         self.page.thumb_uploads.append(path)
+        self.page.on_thumbnail_set(self.page)
 
     def __enter__(self):
         return self
@@ -184,6 +186,9 @@ class FakePage:
         self.form_on_dismiss = False  # closing any dialog makes the details form appear
         self.on_file_set = lambda page, n: None  # hook: runs after each file selection
         self.on_click = lambda key: None  # hook: runs after each click on a SELECTORS element
+        # hook: runs after a thumbnail file is given to the chooser; by default the section then shows
+        # 'Uploaded thumbnail' (the label Studio shows for a custom thumbnail)
+        self.on_thumbnail_set = lambda page: page.present.add("thumbnail_uploaded")
         self.on_dialog_click = lambda dialog, name: None  # hook: runs after a click on a dialog's button
         self.counts: dict[str, int] = {}  # how many elements a SELECTORS key matches (default: 1 if present)
         self.hrefs: list[str] = []  # the page's links (a[href]), for the channel check
@@ -429,10 +434,10 @@ def _signed_in_studio(url: str = "https://studio.youtube.com/") -> FakePage:
     p.present |= {"create_button", "file_input", "title_box", "description_box", "thumbnail_button",
                   "not_made_for_kids", "next_button", "visibility_private", "visibility_unlisted",
                   "visibility_public", "visibility_schedule", "schedule_date", "schedule_time",
-                  "final_button", "upload_menu_item", "upload_dialog", "video_link", "thumbnail_image",
+                  "final_button", "upload_menu_item", "upload_dialog", "video_link", "edit_save",
                   "show_more", "language_box"}
     p.visible |= {"create_button", "upload_menu_item", "title_box", "upload_dialog", "video_link", "show_more"}
-    p.enabled |= {"next_button", "final_button", "create_button"}
+    p.enabled |= {"next_button", "final_button", "create_button", "edit_save"}
     p.attrs[("video_link", "href")] = "https://youtu.be/AAAAAAAAAAA"
     return p
 
@@ -456,7 +461,7 @@ def _edit_page_shows(page: FakePage, *, visibility: str = "Public", schedule: st
         if description is not None:
             page.readback["description_box"] = description
         if not thumbnail:
-            page.present.discard("thumbnail_image")
+            page.present.discard("thumbnail_uploaded")
     page.on_goto = on_goto
 
 
@@ -477,7 +482,7 @@ def paths(tmp_path, monkeypatch):
     video = ep / "Episode46_Final.mp4"
     video.write_bytes(b"x" * 10)
     thumb = tmp_path / "thumb.png"
-    thumb.write_bytes(b"y" * 100)
+    thumb.write_bytes(png_bytes(1080, 1920, 100))
     return {"video": video, "thumb": thumb, "tmp": tmp_path, "repo": repo}
 
 
@@ -543,7 +548,7 @@ def test_a_visibility_that_does_not_match_the_plan_is_a_failure(paths):
 def test_a_saved_video_without_a_thumbnail_fails_loud(paths):
     page = _signed_in_studio()
     _edit_page_shows(page, visibility="Public", thumbnail=False)
-    with pytest.raises(StudioError, match="no thumbnail on the video page"):
+    with pytest.raises(StudioError, match="does not show 'Uploaded thumbnail'"):
         ys.upload_video(_spec(paths), launch=_launch_with(page))
 
 
@@ -868,8 +873,10 @@ def test_validate_refuses_what_would_fail_later(paths):
         with pytest.raises(ys.SpecError):
             ys.validate(_spec(paths, **kw))
     big = paths["tmp"] / "big.png"
-    big.write_bytes(b"0" * (2 * 1024 * 1024 + 1))
-    with pytest.raises(ys.SpecError, match="2 MB"):
+    with open(big, "wb") as fh:
+        fh.write(png_bytes(1080, 1920))
+        fh.truncate(50 * 1024 * 1024 + 1)
+    with pytest.raises(ys.SpecError, match="50 MB"):
         ys.validate(_spec(paths, thumbnail=big))
     with pytest.raises(ys.SpecError, match="not a file"):
         ys.validate(_spec(paths, video=paths["repo"] / "episodes" / "missing.mp4"))
@@ -881,7 +888,7 @@ def test_the_thumbnail_must_be_png_or_jpg(paths):
     with pytest.raises(ys.SpecError, match=r"\.png or \.jpg"):
         ys.validate(_spec(paths, thumbnail=gif))
     jpg = paths["tmp"] / "thumb.jpg"
-    jpg.write_bytes(b"j")
+    jpg.write_bytes(jpg_bytes(1080, 1920))
     ys.validate(_spec(paths, thumbnail=jpg))
 
 
@@ -2013,7 +2020,7 @@ RESUME_CHANNEL = "UC" + "d" * 22
 RESUME_CLICKS = {"edit_save", "thumbnail_button", "not_made_for_kids", "visibility_private", "visibility_unlisted",
                  "visibility_public", "visibility_schedule", "visibility_done", "show_more", "language_box",
                  "language_option"}
-RESUME_PRESENT = {"title_box", "description_box", "thumbnail_button", "thumbnail_image", "not_made_for_kids",
+RESUME_PRESENT = {"title_box", "description_box", "thumbnail_button", "not_made_for_kids",
                   "visibility_private", "visibility_unlisted", "visibility_public", "visibility_schedule",
                   "schedule_date", "schedule_time", "edit_save", "show_more", "language_box"}
 
@@ -2850,3 +2857,189 @@ def test_the_failure_warning_never_names_a_link_from_the_page_behind_the_dialog(
         ys.upload_video(_spec(paths), launch=_launch_with(page))
     assert "V6l2cxZu6eQ" not in str(exc.value)
     assert WARNING.format(link="not visible") in str(exc.value)
+
+
+# ---------------------------------------------------------------------------
+# Thumbnail: live labels (2026-12-23). The edit page's thumbnail section offers `Upload file`, `Auto-generated
+# thumbnail N Select from video` and `Get suggestions`; once a custom thumbnail is set it shows `Uploaded thumbnail`
+# and `Options`. The upload dialog's Details step for a Short could not be read without choosing a file, so the
+# thumbnail is set on the saved video's edit page.
+# ---------------------------------------------------------------------------
+
+def _names_matching(key: str, labels: list[str]) -> list[str]:
+    kind, pattern = SELECTORS[key]
+    return [x for x in labels if re.search(pattern, x, re.IGNORECASE)]
+
+
+def test_the_thumbnail_control_is_exactly_upload_file_and_not_another_upload_control():
+    """Why: the old `upload thumbnail` never matched a real page. `Upload file` is a common label, so the match is
+    anchored: a longer name, or another control that merely contains the words, must not be clicked."""
+    others = ["Upload thumbnail", "Upload files", "Upload file for subtitles", "Re-upload file", "Select files",
+              "Auto-generated thumbnail 2 Select from video", "Get suggestions", "Uploaded thumbnail", "Options"]
+    assert _names_matching("thumbnail_button", ["Upload file", *others]) == ["Upload file"]
+    assert SELECTORS["thumbnail_button"][0] == "button"
+
+
+def test_the_uploaded_marker_is_exactly_uploaded_thumbnail():
+    """Why: the proof that a custom thumbnail was set is Studio's own label, not the always-present video image."""
+    labels = ["Upload file", "Uploaded thumbnail", "Video thumbnail: Episode 1", "Uploaded thumbnails", "Options"]
+    assert _names_matching("thumbnail_uploaded", labels) == ["Uploaded thumbnail"]
+    assert SELECTORS["thumbnail_uploaded"][0] == "button"
+    assert "thumbnail_image" not in SELECTORS  # the `img thumbnail` lookup matched the video's own frame
+
+
+def test_the_thumbnail_is_set_on_the_saved_videos_edit_page_after_the_dialog_is_finished(paths):
+    """Why: the dialog's Details step has no verified thumbnail control for a Short; the edit page has."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert page.thumb_uploads == [str(paths["thumb"])]
+    assert page.clicks.count("thumbnail_button") == 1
+    assert page.clicks.index("final_button") < page.clicks.index("thumbnail_button") < page.clicks.index("edit_save")
+    assert page.gotos.index("https://studio.youtube.com/video/AAAAAAAAAAA/edit") >= 0
+
+
+@pytest.mark.parametrize("n", [0, 2], ids=["no-match", "two-matches"])
+def test_a_thumbnail_control_that_does_not_match_exactly_once_fails_loud_with_the_ledger_id(paths, n):
+    """Why: a second `Upload file` could be another control; none means Studio changed. Either way the run stops, and
+    the video that already exists keeps its id (it was recorded before this step)."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.counts["thumbnail_button"] = n
+    ids: list[str] = []
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths, on_video_id=ids.append), launch=_launch_with(page))
+    assert exc.value.step == "thumbnail" and f"matches {n} elements" in exc.value.detail
+    assert page.thumb_uploads == [] and "thumbnail_button" not in page.clicks
+    assert ids == ["AAAAAAAAAAA"]
+
+
+def test_the_daily_custom_thumbnail_limit_is_a_loud_named_error(paths):
+    """Why: Studio refuses more custom thumbnails per day; the owner must hear that, not 'no Uploaded thumbnail'."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+
+    def on_set(pg):
+        pg.body += "\nDaily custom thumbnail limit reached. Try again tomorrow."
+    page.on_thumbnail_set = on_set
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "thumbnail" and "Daily custom thumbnail limit reached" in exc.value.detail
+    assert "edit_save" not in page.clicks
+
+
+def test_a_thumbnail_section_that_never_shows_uploaded_thumbnail_fails_loud_and_nothing_is_saved(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.on_thumbnail_set = lambda pg: None  # Studio took the file and showed nothing
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "thumbnail" and "Uploaded thumbnail" in exc.value.detail
+    assert "edit_save" not in page.clicks
+
+
+def test_resume_proves_the_uploaded_thumbnail_before_it_saves(paths):
+    page = _draft_page()
+    page.on_thumbnail_set = lambda pg: None
+    with pytest.raises(StudioError) as exc:
+        ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "resume-thumbnail" and "Uploaded thumbnail" in exc.value.detail
+    assert "edit_save" not in page.clicks
+
+
+# ---- thumbnail size and shape (Studio's own hover text for a Short: up to 2160x3840, 9:16, under 50 MB, JPG/PNG) ----
+
+@pytest.mark.parametrize("w, h", [(1080, 1920), (2160, 3840), (720, 1280)], ids=["1080x1920", "max", "720x1280"])
+def test_a_vertical_thumbnail_up_to_2160x3840_is_accepted(paths, w, h):
+    f = paths["tmp"] / "v.png"
+    f.write_bytes(png_bytes(w, h))
+    ys.validate(_spec(paths, thumbnail=f))
+
+
+@pytest.mark.parametrize("w, h, why", [(2161, 3841, "2160x3840"), (1080, 1900, "9:16"), (1080, 1080, "9:16 or 16:9"),
+                                       (1200, 1600, "9:16")],
+                         ids=["too-big", "not-9x16", "square", "3x4"])
+def test_a_thumbnail_outside_studios_shape_is_refused_by_name(paths, w, h, why):
+    f = paths["tmp"] / "bad.png"
+    f.write_bytes(png_bytes(w, h))
+    with pytest.raises(ys.SpecError, match=why):
+        ys.validate(_spec(paths, thumbnail=f))
+
+
+@pytest.mark.parametrize("w, h", [(1280, 720), (1920, 1080)], ids=["1280x720", "1920x1080"])
+def test_a_16x9_thumbnail_is_accepted(paths, w, h):
+    """Why: the repo's horizontal card is 1920x1080; Studio takes 16:9 and shows 1280x720 as the size to make."""
+    f = paths["tmp"] / "h.png"
+    f.write_bytes(png_bytes(w, h))
+    ys.validate(_spec(paths, thumbnail=f))
+
+
+def test_a_thumbnail_just_under_50_mb_is_accepted_and_one_over_is_not(paths):
+    ok, bad = paths["tmp"] / "ok.png", paths["tmp"] / "bad.png"
+    for f, size in ((ok, 50 * 1024 * 1024), (bad, 50 * 1024 * 1024 + 1)):
+        with open(f, "wb") as fh:
+            fh.write(png_bytes(1080, 1920))
+            fh.truncate(size)
+    ys.validate(_spec(paths, thumbnail=ok))
+    with pytest.raises(ys.SpecError, match="50 MB"):
+        ys.validate(_spec(paths, thumbnail=bad))
+
+
+def test_an_image_whose_size_cannot_be_read_is_refused(paths):
+    f = paths["tmp"] / "junk.png"
+    f.write_bytes(b"not an image" * 10)
+    with pytest.raises(ys.SpecError, match="pixel size"):
+        ys.validate(_spec(paths, thumbnail=f))
+
+
+def test_a_jpg_thumbnail_size_is_read_too(paths):
+    f = paths["tmp"] / "t.jpg"
+    f.write_bytes(jpg_bytes(3000, 3000))
+    with pytest.raises(ys.SpecError, match="9:16 or 16:9"):
+        ys.validate(_spec(paths, thumbnail=f))
+
+
+# ---- the ledger keeps the video id from the dialog's Video link, whenever the link appears -------------------------
+
+def test_a_video_link_that_appears_after_the_details_form_is_still_recorded_before_a_later_failure(paths):
+    """Why (live 2026-12-23): the Video link was not on the page at the one early check, the dialog was gone when the
+    run failed, and the ledger said 'video id not read' for a draft that existed. The id is looked for at every step."""
+    page = _signed_in_studio()
+    page.visible.discard("video_link")  # not rendered yet at the details form
+    page.on_click = lambda key: page.visible.add("video_link") if key == "not_made_for_kids" else None
+    page.enabled.discard("final_button")  # the run then stops waiting for the final button
+    ids: list[str] = []
+    with pytest.raises(StudioError):
+        ys.upload_video(_spec(paths, on_video_id=ids.append), launch=_launch_with(page))
+    assert ids == ["AAAAAAAAAAA"]
+
+
+def test_a_link_that_is_never_readable_records_nothing_and_says_so(paths):
+    page = _signed_in_studio()
+    page.visible.discard("video_link")
+    page.enabled.discard("final_button")
+    ids: list[str] = []
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths, on_video_id=ids.append), launch=_launch_with(page))
+    assert ids == [] and "video link not visible" in str(exc.value)
+
+
+# ---- description layout: Studio may drop a blank line; it must not merge lines or change words -------------------
+
+TYPED = "TikTok: https://www.tiktok.com/@softwareinblue\n\nApple Podcasts: https://podcasts.apple.com/x\n\nSpotify: s"
+
+
+def test_a_dropped_blank_line_is_accepted_because_every_line_and_word_is_still_there():
+    """Why (live 2026-12-23): Studio saved the line after an @ mention directly under it. Same words, same lines."""
+    read = "TikTok: https://www.tiktok.com/@softwareinblue \nApple Podcasts: https://podcasts.apple.com/x\n\nSpotify: s"
+    assert ys._same_text(TYPED, read)
+
+
+def test_two_lines_merged_into_one_are_not_the_same_text():
+    """Why: the squashed whole-text compare used to accept this; the line structure is part of the description."""
+    read = "TikTok: https://www.tiktok.com/@softwareinblue Apple Podcasts: https://podcasts.apple.com/x\n\nSpotify: s"
+    assert not ys._same_text(TYPED, read)
+
+
+def test_a_changed_word_is_still_a_difference():
+    assert not ys._same_text(TYPED, TYPED.replace("Apple", "Orange"))
