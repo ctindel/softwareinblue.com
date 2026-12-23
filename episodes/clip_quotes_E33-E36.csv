@@ -19,8 +19,10 @@ episode,clip,guest,quote,highlight,rubric_score,hook_type,runner_up,third_candid
 35,3,Santona Tuli,Generally don't write the best code,write the best code,7,confession,it's very efficient for how deeply nested the data is,It's such a weird dichotomy
 35,4,Santona Tuli,I hate all BI tools,hate all BI tools,7,blunt verdict,it's a frustration index for me,I have sympathy for getting the right level of abstraction
 35,5,Santona Tuli,It's more efficient and cheaper than Spark,cheaper than Spark,6,claim,Spark has its issues,I really like to think about workflow orchestration
+35,6,Santona Tuli,You can treat batch data as a stream,batch data,6,contrarian,It doesn't have to be hard,One works and the other doesn't
 35,7,Santona Tuli,Let's just approach it as a stream,as a stream,6,claim,that's like the cheat code,They're just writing straight SQL
 35,8,Santona Tuli,I got to tell my story,tell my story,7,emotion,It's fake and not fake at the same time,that is just so awesome to overhear
+36,1,Jeff Yoshimura,I wish I had a camera,camera,7,emotion,Grabbing servers and chairs and printers,Whatever they could carry and sell on eBay
 36,2,Jeff Yoshimura,Millions of people that bet their careers on Salesforce,bet their careers,6,specific,billions of dollars of just ecosystem,it started with just vision
 36,3,Jeff Yoshimura,I didn't wear a marketing hat,marketing hat,7,confession,my job was to go sell the cloud,build a fantastic product and word of mouth selling
 36,4,Jeff Yoshimura,A fantastic time to be a founder,fantastic time,7,contrarian,you can get a massive valuation on zero revenue,things have come back to earth

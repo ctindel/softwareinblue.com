@@ -24,7 +24,7 @@ clips:
 - number: 5
   overlay_text: It's more efficient and cheaper than Spark
 - number: 6
-  overlay_text: One Toolset for Batch and Streaming
+  overlay_text: You can treat batch data as a stream
 - number: 7
   overlay_text: Let's just approach it as a stream
 - number: 8
