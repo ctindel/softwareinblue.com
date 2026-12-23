@@ -515,6 +515,32 @@ def _refuse(msg: str) -> int:
     return EXIT_REFUSED
 
 
+def _run_resume(ledger: Ledger, key: str, spec: Any, video_id: str, headed: bool) -> int:
+    """--resume-video-id: the video exists; nothing is uploaded. The id goes into the ledger first, then the thumbnail
+    and the read-back run. A failure leaves the entry 'unknown' (now with the id); success makes it 'private'."""
+    ledger.update(key, video_id=video_id)
+    try:
+        result = ys.adopt_video(spec, video_id, headed=headed)
+    except ys.NotSignedIn as e:
+        print(redact(f"not signed in: {e}. Run: {ys.LOGIN_COMMAND}"), file=sys.stderr)
+        return ys.EXIT_NOT_SIGNED_IN
+    except BaseException as e:
+        detail = redact(f"{type(e).__name__}: {e}")
+        print(f"FAILED: {detail}", file=sys.stderr)
+        try:
+            ledger.update(key, detail=detail[:500])
+        except Exception as le:
+            print(redact(f"the ledger could not be updated ({le})"), file=sys.stderr)
+        print(f"the ledger entry {key} stays 'unknown' (video id {video_id}). Nothing was retried.", file=sys.stderr)
+        if not isinstance(e, Exception):
+            raise
+        return 1
+    ledger.update(key, status="private", video_id=result.video_id, skipped=list(result.skipped))
+    print(f"done: {key} is video {result.video_id}"
+          + (f" (not set by the page: {', '.join(result.skipped)})" if result.skipped else ""))
+    return 0
+
+
 def _run_upload(args: Namespace) -> int:
     private = args.visibility == "private"
     try:
@@ -541,7 +567,19 @@ def _run_upload(args: Namespace) -> int:
                                f"(known-videos.json); --replace does not override this")
         ledger = Ledger()
         entry = ledger.get(key)
-        if entry is not None and not args.replace:
+        resume = args.resume_video_id
+        if resume:
+            ys.check_resume_id(resume)
+            if not private:
+                raise ys.SpecError("--resume-video-id finishes a private test video: use --visibility private")
+            if entry is None or entry.get("status") != "unknown":
+                raise ys.SpecError(f"{key} must have a ledger entry with status 'unknown' to be resumed (it has "
+                                   f"{entry.get('status') if entry else 'no entry'})")
+            if entry.get("title") != title:
+                raise ys.SpecError(f"the ledger entry {key} has title {entry.get('title')!r}, not {title!r}")
+            if entry.get("video_id") not in (None, resume):
+                raise ys.SpecError(f"the ledger entry {key} names video {entry.get('video_id')}, not {resume}")
+        elif entry is not None and not args.replace:
             raise ys.SpecError(f"{key} already has a ledger entry (status {entry.get('status')}, video id "
                                f"{entry.get('video_id') or 'none'}); a human must check Studio, or pass --replace")
         ids: dict[str, Optional[str]] = {"video": None}
@@ -583,6 +621,8 @@ def _run_upload(args: Namespace) -> int:
         if code != 0:
             print(f"the Studio login check failed (exit {code}); nothing was uploaded", file=sys.stderr)
             return code
+        if resume:
+            return _run_resume(ledger, key, spec, resume, headed)
         try:
             ledger.reserve(key, {"title": title, "orientation": args.orientation,
                                  "scheduled_at": when.isoformat() if when else None}, replace=args.replace)
@@ -657,6 +697,10 @@ def register(sub: Any) -> None:
     up.add_argument("--allow-no-known", action="store_true",
                     help="proceed although known-videos.json does not exist (no clip is on the channel yet)")
     up.add_argument("--headed", action="store_true", help="show the browser window (do not click in it)")
+    up.add_argument("--resume-video-id", metavar="ID",
+                    help="finish an EXISTING private test video instead of uploading: needs --visibility private and "
+                         "a ledger entry for the clip's #test key that is 'unknown' with this exact title; sets the "
+                         "thumbnail and reads everything back")
     fg = sub.add_parser("ledger-forget", help="remove one ledger entry a human has reconciled (status unknown or pending)")
     fg.add_argument("--key", required=True, help="e.g. E42/C14/V#test; entries that record a scheduled or private "
                                                  "video are refused")

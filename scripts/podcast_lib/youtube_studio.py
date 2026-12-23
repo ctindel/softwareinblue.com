@@ -131,6 +131,9 @@ LOGIN_TIMEOUT_S = 15 * 60
 POLL_S = 15
 LIST_TIMEOUT_S = 60  # resume: the Content list must show its rows within this
 LIST_POLL_S = 2
+ID_LOOKUP_TIMEOUT_S = 120  # after Finish: how long the new video's row may take to show in the Content list
+ID_LOOKUP_POLL_S = 10
+UDVID_RE = re.compile(r"[?&]udvid=([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")  # the 'Edit draft' link carries the new id
 CONTENT_TABS = ("upload", "short")  # the Content list's Videos tab and Shorts tab (URL segments; live-verified 2026-12-22)
 NEXT_RETRY_S = 20  # a Next click that changed nothing for this long is repeated (while the footer range is unchanged)
 NEXT_RETRIES = 2
@@ -224,6 +227,8 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "final_button": ("button", r"^(done|publish|save|schedule)$"),  # last button of the dialog
     "edit_save": ("button", r"^save$"),  # the edit page's Save (resume mode); not a publish
     "video_link": ("link", r"youtu\.be/|youtube\.com/(watch|video|shorts)"),  # "Video link", inside upload_dialog
+    # inside upload_dialog: its href has udvid=<the new video's id>. UNVERIFIED selector (seen in earlier live runs only)
+    "edit_draft_link": ("link", r"edit draft"),
     "channel_chooser": ("heading", r"choose a channel|select a channel|channel chooser"),
 }
 
@@ -1052,11 +1057,15 @@ def _loc(page: Any, key: str) -> Any:
     return page.get_by_role(kind, name=re.compile(pattern, re.IGNORECASE))
 
 
-def _share_link(page: Any) -> Any:
-    """The video link, looked up INSIDE the upload dialog only: an older link elsewhere on the page is ignored."""
-    kind, pattern = SELECTORS["video_link"]
+def _dialog_link_by_key(page: Any, key: str) -> Any:
+    kind, pattern = SELECTORS[key]
     dialog = _loc(page, "upload_dialog").first
     return dialog.get_by_role(kind, name=re.compile(pattern, re.IGNORECASE)).first
+
+
+def _share_link(page: Any) -> Any:
+    """The video link, looked up INSIDE the upload dialog only: an older link elsewhere on the page is ignored."""
+    return _dialog_link_by_key(page, "video_link")
 
 
 def _visible(page: Any, key: str) -> bool:
@@ -1226,10 +1235,16 @@ class StudioPage:
         dialog the Content list shows other videos' links (the live failure named the full episode's, not the draft)."""
         try:
             link = _share_link(self.page)
-            if link.count() == 0 or not link.is_visible():
-                return None
-            vid = video_id_from_link(link.get_attribute("href") or link.inner_text())
-            return f"https://youtu.be/{vid}" if vid else None
+            if link.count() > 0 and link.is_visible():
+                vid = video_id_from_link(link.get_attribute("href") or link.inner_text())
+                if vid:
+                    return f"https://youtu.be/{vid}"
+            draft = _dialog_link_by_key(self.page, "edit_draft_link")
+            if draft.count() > 0 and draft.is_visible():
+                m = UDVID_RE.search(draft.get_attribute("href") or "")
+                if m:
+                    return f"https://youtu.be/{m.group(1)}"
+            return None
         except Exception:
             return None
 
@@ -1605,23 +1620,79 @@ class StudioPage:
         _loc(p, "final_button").first.click()
 
         self.phase_to("read-video-id")
-        link = _share_link(p)
-        _wait_visible_locator(link, UI_TIMEOUT_S)
-        href = link.get_attribute("href") or link.inner_text()
-        video_id = video_id_from_link(href)
-        if not video_id:
-            raise self.fail(f"no YouTube video id in the share link {redact(href)[:80]!r}")
-        if self.recorded_id and self.recorded_id != video_id:
-            raise self.fail(f"the dialog's video link changed from {self.recorded_id} to {video_id} during the upload; "
-                            f"neither was verified")
-        if self.recorded_id != video_id:
-            self.recorded_id = video_id
-            if spec.on_video_id is not None:
-                spec.on_video_id(video_id)  # recorded before the read-back, so a failed read-back still knows the id
+        video_id = self._read_new_video_id(spec)
+        self._record_video_id(video_id, spec.on_video_id)  # before the thumbnail step: a later failure still names it
 
         self._set_thumbnail_on_edit_page(video_id, spec.thumbnail)
         self.verify_saved(video_id, spec)
         return UploadResult(video_id=video_id, skipped=tuple(self.skipped))
+
+    def _record_video_id(self, video_id: str, hook: Optional[Callable[[str], None]]) -> None:
+        if self.recorded_id and self.recorded_id != video_id:
+            raise self.fail(f"the video id read now ({video_id}) is not the one read from the dialog "
+                            f"({self.recorded_id}); neither was verified")
+        if self.recorded_id != video_id:
+            self.recorded_id = video_id
+            if hook is not None:
+                hook(video_id)  # recorded before the read-back, so a failed read-back still knows the id
+
+    def _dialog_open(self) -> bool:
+        dialog = _loc(self.page, "upload_dialog").first
+        return dialog.count() > 0 and dialog.is_visible()
+
+    def _read_new_video_id(self, spec: UploadSpec) -> str:
+        """After Finish: the new video's id. A Public or Scheduled finish shows the share dialog with the Video link.
+        A Private finish closes the dialog with no link (live 2026-12-23), so then the id is the one the dialog's
+        'Edit draft' link gave earlier, or else the id on the Content-list row with exactly this title. That lookup
+        is only trusted when the title check ran before the upload (refuse_if_title_exists): it proved no video had
+        this title, so one row with it now is the new one."""
+        p = self.page
+        deadline = _now() + UI_TIMEOUT_S
+        while True:
+            link = _share_link(p)
+            if link.count() > 0 and link.is_visible():
+                href = link.get_attribute("href") or link.inner_text()
+                video_id = video_id_from_link(href)
+                if not video_id:
+                    raise self.fail(f"no YouTube video id in the share link {redact(href)[:80]!r}")
+                return video_id
+            if self.recorded_id and not self._dialog_open():
+                return self.recorded_id  # the dialog gave the id before Finish and has closed
+            if not self._dialog_open():
+                return self._id_from_list_row(spec)
+            if _now() >= deadline:
+                break
+            _sleep(LIST_POLL_S)
+        detail = f"the upload dialog is still open after {UI_TIMEOUT_S}s and shows no video link"
+        try:  # a failure still records whatever id the list can give, so the ledger need not be read from logs
+            found = self._id_from_list_row(spec)
+        except StudioError as e:
+            raise self.fail(f"{detail}; the Content list gave no id either ({e.detail})") from e
+        self._record_video_id(found, spec.on_video_id)
+        raise self.fail(f"{detail}; the Content list has exactly one video with this title, id {found} "
+                        f"(recorded); it was not verified")
+
+    def _id_from_list_row(self, spec: UploadSpec) -> str:
+        """The id of the one Content-list row (in the clip's own tab) whose title is exactly the upload's. Waits for the
+        row to appear; zero rows at the deadline or more than one row is a failure that names what was seen."""
+        if not (spec.refuse_if_title_exists and spec.channel):
+            raise self.fail("the upload dialog closed without a video link, and the title was not checked before the "
+                            "upload, so no list row can be taken as the new video; find it in Studio Content")
+        deadline = _now() + ID_LOOKUP_TIMEOUT_S
+        while True:
+            ids = self.title_video_ids(spec.channel, spec.title, spec.title_tabs)
+            self.phase = "read-video-id"
+            if len(ids) > 1:
+                raise self.fail(f"the Content list now has {len(ids)} videos titled exactly {spec.title!r} "
+                                f"({', '.join(ids)}); cannot tell which is the new upload")
+            if ids:
+                if not VIDEO_ID_RE.fullmatch(ids[0]):
+                    raise self.fail(f"the Content-list row titled {spec.title!r} has no /video/<id>/edit link")
+                return ids[0]
+            if _now() >= deadline:
+                raise self.fail(f"the upload dialog closed without a video link and no row titled exactly "
+                                f"{spec.title!r} showed in the Content list within {ID_LOOKUP_TIMEOUT_S}s")
+            _sleep(ID_LOOKUP_POLL_S)
 
     def _readback(self, video_id: str, spec: Any) -> list[tuple[str, Optional[str]]]:
         """A fresh load of the video's Studio edit page: (field, problem or None) for the title, the description,
@@ -1710,6 +1781,28 @@ class StudioPage:
         self._wait_enabled("edit_save", UI_TIMEOUT_S)
         self._unique("edit_save", "the edit page's Save").click()
         self._wait_saved(UI_TIMEOUT_S)
+
+    def adopt_private(self, video_id: str, spec: UploadSpec) -> None:
+        """Finish an existing PRIVATE video whose id is known (a test upload that stopped before its thumbnail): open
+        its edit page, refuse unless its title is exactly the plan's and its visibility reads Private, then set the
+        thumbnail and read everything back. Nothing is uploaded; no file is chosen."""
+        p = self.page
+        self.phase_to("open-video")
+        try:
+            p.goto(f"{STUDIO_URL}/video/{video_id}/edit", wait_until="domcontentloaded")
+            _wait_visible(p, "title_box", UI_TIMEOUT_S)
+        except Exception as e:
+            raise self.fail(f"video {video_id} could not be opened on its Studio page ({type(e).__name__}: {e})") from e
+        title = _read(_loc(p, "title_box").first)
+        if _squash(title) != _squash(spec.title):
+            raise self.fail(f"video {video_id} is titled {redact(title)[:80]!r}, not {spec.title!r}; "
+                            f"nothing was changed")
+        m = VISIBILITY_RE.search(p.inner_text("body"))
+        if spec.visibility != "private" or not m or m.group(1).lower() != "private":
+            raise self.fail(f"video {video_id} is not shown as Private (or the plan is not private); only a private "
+                            f"test video is finished this way; nothing was changed")
+        self._set_thumbnail_on_edit_page(video_id, spec.thumbnail)
+        self.verify_saved(video_id, spec)
 
     def verify_saved(self, video_id: str, spec: UploadSpec) -> None:
         """Read the saved video back on its Studio page: title, description, visibility or schedule, thumbnail.
@@ -2075,6 +2168,27 @@ def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = Non
         if studio is not None:
             studio.settle_quietly()  # closing the browser mid-save loses the typed title and description
         raise
+    finally:
+        ctx.close()
+
+
+def adopt_video(spec: UploadSpec, video_id: str, *, launch: Optional[Callable[..., Any]] = None,
+                headed: bool = False) -> UploadResult:
+    """Set the thumbnail on, and read back, an existing private video (see StudioPage.adopt_private). No upload."""
+    check_resume_id(video_id)
+    if headed:
+        _say(HEADED_LOG, err=True)
+    ctx = _open_context(headless=not headed, launch=launch)
+    try:
+        studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
+        studio.open(spec.channel)
+        try:
+            studio.adopt_private(video_id, spec)
+        except (StudioError, NotSignedIn, ChannelChoice):
+            raise
+        except Exception as e:
+            raise studio.fail(f"{type(e).__name__}: {e}") from e
+        return UploadResult(video_id=video_id, skipped=tuple(studio.skipped))
     finally:
         ctx.close()
 

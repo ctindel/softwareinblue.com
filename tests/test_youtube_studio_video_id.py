@@ -133,10 +133,32 @@ def test_the_edit_draft_links_udvid_is_the_id_while_the_dialog_is_still_on_the_d
     assert res.video_id == NEW
     (vid, _g, _t, fills), = s.recorded
     assert vid == NEW and fills == 0  # known at the details-form step, before anything was typed
-    assert SHORTS not in s.page.gotos  # no list lookup was needed
+    assert s.page.gotos.count(SHORTS) == 1  # only the title check before the upload; no lookup after Finish
 
 
 def test_a_udvid_that_is_not_an_11_character_id_is_ignored(paths):
     s = Scene(paths, draft_link="https://studio.youtube.com/video/?udvid=short")
     assert s.run().video_id == NEW  # found from the row instead
-    assert SHORTS in s.page.gotos
+    assert s.page.gotos.count(SHORTS) == 2  # the title check, then the lookup after Finish
+
+
+# ---- adopt_video: finish an existing private test video (upload-clip --resume-video-id) -----------------------
+
+def _adopt_page(paths, *, title=TITLE, visibility="Private"):
+    s = Scene(paths)
+    _edit_page_shows(s.page, visibility=visibility, title=title, description=s.spec.description)
+    return s
+
+
+def test_adopt_sets_the_thumbnail_and_reads_back_without_choosing_a_file(paths):
+    s = _adopt_page(paths)
+    res = ys.adopt_video(s.spec, NEW, launch=_launch_with(s.page))
+    assert res.video_id == NEW and s.page.uploads == [] and s.page.thumb_uploads
+
+
+@pytest.mark.parametrize("kw", [{"title": "[TEST] another video"}, {"visibility": "Public"}])
+def test_adopt_refuses_a_video_with_another_title_or_not_private_and_changes_nothing(paths, kw):
+    s = _adopt_page(paths, **kw)
+    with pytest.raises(ys.StudioError, match="nothing was changed"):
+        ys.adopt_video(s.spec, NEW, launch=_launch_with(s.page))
+    assert s.page.thumb_uploads == [] and "edit_save" not in s.page.clicks
