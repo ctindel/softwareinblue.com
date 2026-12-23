@@ -41,7 +41,7 @@ from scripts.podcast_lib import asana_tracking as at
 from scripts.podcast_lib import buffer_client as bc
 from scripts.podcast_lib import buffer_publish as bp
 from scripts.podcast_lib import clip_schedule as cs
-from scripts.podcast_lib import clip_files, drive_share, outbound, unattended as ua
+from scripts.podcast_lib import clip_files, clip_quote_gate, drive_share, outbound, posting, unattended as ua
 from scripts.podcast_lib.clip_artifacts import handles_from_meta
 from scripts.podcast_lib.commands.publish_clip_socials import CHANNELS, plan_clip
 from scripts.podcast_lib.posting import load_metadata, metadata_path, render_clip_post
@@ -165,6 +165,8 @@ def run(
         raise typer.Exit(2)
     try:
         meta = load_metadata(episode)
+        clip_quote_gate.require([(episode, c["number"]) for c in meta["clips"]], posting.REPO_ROOT, meta=meta,
+                                overridable=False)
         wanted = bp.parse_variants(variants)
         keys = bp.parse_channels(channels, CHANNELS)
         first = date.fromisoformat(start) if start else datetime.now(SHOW_ZONE).date() + timedelta(days=1)

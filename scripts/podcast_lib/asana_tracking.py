@@ -1176,6 +1176,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="episodes scheduled after every other clip, in episode order, e.g. 33,34")
     p.add_argument("--reslot", action="append", default=[], metavar="EP:N",
                    help="one clip leaves the sequence and takes the next free weekday after its own date, e.g. 30:3")
+    p.add_argument("--allow-missing-quote", action="store_true",
+                   help="schedule although clips have no approved quote and cards (legacy bypass; lists them)")
     p.add_argument("--apply", action="store_true")
     sub.add_parser("status", help="open tasks and subtasks with due dates (reads only)")
     return parser

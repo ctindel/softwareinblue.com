@@ -40,7 +40,7 @@ def test_a_clip_with_an_approved_quote_and_both_cards_passes(tmp_path):
 
 def test_a_missing_quote_is_named(tmp_path):
     add_cards(tmp_path, 43, 1)
-    (p,) = gate.clip_problems({"clips": [{"number": 1}]}, 43, 1, tmp_path)
+    (p,) = gate.clip_problems({"clips": [{"number": 1, "overlay_highlight": "x"}]}, 43, 1, tmp_path)
     assert "overlay_text" in p
 
 

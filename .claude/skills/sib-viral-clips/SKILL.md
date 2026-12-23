@@ -66,6 +66,10 @@ Shared elements, visible for the whole clip until the end card (V-43):
 3. **Name tab under the UI zone (9:16, owner-chosen).** The name tab is flush on the video's bottom edge (Y 1326-1470), below Y 1248, so Shorts and TikTok UI can cover it. Decision recorded as a known trade-off; captions, hook card and cutaway words stay at Y 1248 or above and the caption box stays clear of the tab. Revisit if clips show the tab hidden on a real phone.
 4. **Hook card in platform UI zones (as built).** The built 9:16 card (x 150-930, Y 195-465) straddles the video top edge: its top is in the top UI zone (above Y 270) and its right edge passes x 888, where platform buttons sit. The built 16:9 card is x 288-1632, y 124-248, one line. Provisional: as built. Accept, or narrow it to x 60-888 and Y 270 or below? It must stay off the face (frame grabs at 0 s, 3 s and 7 s) and holds frame 0 to about 7-8 s (V-39).
 
+## Quote gate (before the clip is built)
+
+Pick and record the quote **before** building the clip: `clips[].overlay_text` (at most 45 characters) and `clips[].overlay_highlight` (a verbatim phrase of it, at most 6 words) in `episodes/Episode<N>/SIB_E<N>_metadata.yaml`, and render both cards under `hugosite/static/img/episode/Episode<N>/Clip<K>/d2/` (`short-tiktok-1080x1920-blue.png`, `thumbnail-youtube-1920x1080-blue.png`). The hook card burned into the video uses this same quote. `scripts/podcast_lib/clip_quote_gate.py` enforces it: `clip_manifest build/publish`, `schedule-clips`, `upload-clip`, `publish-clip-socials`, `publish-clip-youtube` and `top-up-clip-socials` refuse a clip that lacks any piece and name what is missing. Only `clip_manifest`, `schedule-clips` and `upload-clip` take `--allow-missing-quote` (a deliberate legacy bypass that still lists the clips); the publish commands have none. Legacy clips with no recorded highlight are refused until backfilled.
+
 ## a. Inputs
 
 - Finished episode mp4 (Final timeline render).

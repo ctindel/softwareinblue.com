@@ -50,7 +50,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator, Optional, Sequence
 
-from scripts.podcast_lib import human_gate, outbound
+from scripts.podcast_lib import clip_quote_gate, human_gate, outbound
 from scripts.podcast_lib import youtube_studio as ys
 from scripts.podcast_lib.clip_manifest import ManifestError, read_manifests
 from scripts.podcast_lib.release.private import PrivateFileError, open_private, private_dir
@@ -554,6 +554,7 @@ def _run_upload(args: Namespace) -> int:
         when = ys.parse_publish_at(args.schedule) if args.schedule else None
         if when is not None and when - datetime.now(ys.SHOW_ZONE) < MIN_LEAD:
             raise ys.SpecError(f"the schedule {when:%Y-%m-%d %H:%M} must be at least 30 minutes from now")
+        clip_quote_gate.require([(args.episode, args.clip)], REPO_ROOT, allow=args.allow_missing_quote)
         manifest = find_manifest(read_manifests(REPO_ROOT), args.episode)
         plan = build_plan(manifest, args.clip, args.orientation)
         roots = ys.approved_clip_roots()
@@ -696,6 +697,8 @@ def register(sub: Any) -> None:
                          "check)")
     up.add_argument("--allow-no-known", action="store_true",
                     help="proceed although known-videos.json does not exist (no clip is on the channel yet)")
+    up.add_argument("--allow-missing-quote", action="store_true",
+                    help="upload although the clip has no approved quote and cards (legacy bypass; says what is missing)")
     up.add_argument("--headed", action="store_true", help="show the browser window (do not click in it)")
     up.add_argument("--resume-video-id", metavar="ID",
                     help="finish an EXISTING private test video instead of uploading: needs --visibility private and "
