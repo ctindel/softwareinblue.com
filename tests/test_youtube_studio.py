@@ -3193,15 +3193,84 @@ def test_a_saved_page_that_does_not_show_uploaded_thumbnail_fails_loud(paths):
     assert exc.value.step == "verify-in-studio" and "does not show 'Uploaded thumbnail'" in exc.value.detail
 
 
-def test_a_stale_uploaded_label_with_the_same_image_does_not_pass(paths):
-    """Why: a video that already shows 'Uploaded thumbnail' must not pass when the image did not change."""
+def _stale_page(before: str, after: str):
+    """A video that already has a saved custom thumbnail (label present). Save changes nothing; a fresh load shows
+    `after` as the header image src."""
     page = _signed_in_studio()
     _edit_page_shows(page, visibility="Public")
-    page.present.add("thumbnail_uploaded")  # label already there before and after
-    page.save_commits = False  # the old image stays
+    page.present.add("thumbnail_uploaded")
+    page.save_commits = False
+    page.thumb_src = before
+    inner = page.on_goto
+
+    def on_goto(url: str) -> None:
+        inner(url)
+        if page.clicks.count("edit_save"):
+            page.thumb_src = after
+    page.on_goto = on_goto
+    return page
+
+
+VID = "https://i9.ytimg.com/vi/AAAAAAAAAAA/mqdefault.jpg"
+
+
+@pytest.mark.parametrize("before,after,why", [
+    (f"{VID}?v=aaa111&sqp=one", f"{VID}?v=aaa111&sqp=two", "stale page, only the signed sqp= differs"),
+    (f"{VID}?v=aaa111&sqp=one", f"{VID}?v=aaa111&sqp=one", "identical src"),
+    (f"{VID}?v=aaa111&sqp=one", "https://i3.ytimg.com/vi/AAAAAAAAAAA/mqdefault.jpg?v=aaa111&sqp=one", "only the host"),
+    (f"{VID}?sqp=one", f"{VID}?sqp=two", "no v= before or after"),
+], ids=["sqp", "same", "host", "no-v"])
+def test_only_a_changed_v_value_counts_as_a_changed_thumbnail(paths, before, after, why):
+    """Why: the src carries signed sqp=/rs= params that differ between loads; only `v=` is the image's version."""
+    page = _stale_page(before, after)
     with pytest.raises(StudioError) as exc:
         ys.upload_video(_spec(paths), launch=_launch_with(page))
-    assert exc.value.step == "verify-in-studio" and "image did not change" in exc.value.detail
+    assert exc.value.step == "verify-in-studio" and "did not change" in exc.value.detail, why
+
+
+def test_a_new_v_value_over_an_old_one_or_over_none_passes(paths):
+    for before, after in [(f"{VID}?v=aaa111&sqp=one", f"{VID}?v=bbb222&sqp=two"),
+                          (f"{VID}?sqp=one", f"{VID}?v=bbb222&sqp=two")]:
+        page = _stale_page(before, after)
+        assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+def test_another_video_id_in_the_header_image_does_not_pass(paths):
+    page = _stale_page(f"{VID}?sqp=one", "https://i9.ytimg.com/vi/ZZZZZZZZZZZ/mqdefault.jpg?v=bbb222")
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "verify-in-studio" and "video id" in exc.value.detail
+
+
+def test_a_header_image_that_cannot_be_read_before_choosing_the_file_stops_before_any_click(paths):
+    """Why: no 'before' means the change check would silently become label-only (fail-open)."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.thumb_src = None
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "thumbnail" and "header image" in exc.value.detail
+    assert "thumbnail_button" not in page.clicks and page.thumb_uploads == []
+
+
+def test_the_read_back_waits_for_the_header_image_to_appear(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    reads = {"n": 0}
+    real = FakePage.evaluate
+
+    def evaluate(self, js):
+        if "Video thumbnail" in js and "edit_save" in self.clicks:
+            reads["n"] += 1
+            if reads["n"] < 3:
+                return None  # not rendered yet on the fresh load
+        return real(self, js)
+    FakePage.evaluate = evaluate
+    try:
+        assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    finally:
+        FakePage.evaluate = real
+    assert reads["n"] >= 3
 
 
 def test_resume_saves_the_thumbnail_and_reads_the_changed_image_back(paths):
