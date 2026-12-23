@@ -77,10 +77,72 @@ Shared elements, visible for the whole clip until the end card (V-43):
 
 Rank by the selection rules: V-01 (one claim, number, opinion or story turn), V-02 (start at the payoff), V-04 (cold open), V-06 (self-contained arc ending on the consequence), V-08 (length). Favor a question-then-answer or a solo statement.
 
-- Hook quotes are **verbatim** from the transcript. Never paraphrase.
+- Hook quotes are **verbatim** from the transcript. Never paraphrase. Score each candidate quote with section b2 ("What makes a quote viral").
 - Per V-03, drop the host question or turn it into on-screen text of at most 8 words.
 - List 5-8 candidates, each: start-end timestamps, speaker sequence, hook line, one-line arc, score with reasons (which V-rules it meets), length.
 - **Ask the owner to pick** before spending time on shots or art.
+
+## b2. What makes a quote viral
+
+Use this to pick the quote on a clip thumbnail card (and the on-screen hook line) and to rank candidate moments. Evidence behind it is mostly vendor analyses and practitioner experience, a little platform data; treat it as odds, not guarantees. Details and sources: `docs/viral-quote-research.md`.
+
+### Scoring checklist (1 point each; pick the highest, never ship below 5 of 8)
+
+1. **Hook type.** The quote is one of: contrarian or counterintuitive claim ("Nobody really wants to hear buzzwords"); specific number, name or concrete story detail ("$2.5M and six people is enough"); confession or vulnerable admission ("I had zero respect for sales"); blunt verdict or emotion ("AI prospecting emails are just gross"); a warning or identity call aimed at "you" (the viewer's role, the viewer's risk). Open-loop teasers ("here is what changed") only if the clip pays off. Flat explanation ("Training is a very strategic company function") and setup score 0.
+2. **Length.** Target 20-35 characters and at most 6 words. Hard maximum for the card: 45 characters. (The validator's 90 characters is an outer limit for the model, not a target; a 46-90 character quote may pass validation but should not be picked for the card unless nothing shorter works.)
+3. **One claim.** One idea, one verb. No "and ... but ..." chains.
+4. **Self-contained test.** Read it alone, as a stranger on a feed. No dangling "it / they / he / that" pointing at an earlier sentence, no unexplained acronym or product name, no "as I said". If the first sentence needs the previous one, drop it.
+5. **Payoff test.** The clip must deliver what the quote promises within its first 5-10 seconds of speech, and the claim must be true to what the guest argues. Bait that the clip does not pay off costs the swipe-away rate and trust.
+6. **Complete thought.** Starts at a natural beginning and ends on the payoff word. Never a mid-thought fragment ("The amount of time it takes to organize an event").
+7. **Plain words.** A buyer or engineer outside the guest's niche understands every word. Jargon only if it is the surprise itself.
+8. **Highlight words.** See below.
+
+### Highlight rules (the `highlight` field, verbatim, at most 6 words)
+
+- Highlight the 1-3 words that carry the surprise, verdict, number or emotion: "buzzwords", "big and brittle", "no deal", "$2.5M".
+- Never highlight the subject pronoun, a function word, or a bland category word alone ("Training", "Pricing", "signals").
+- One highlighted run per card. More than one run dilutes the emphasis.
+- The highlight must appear in the quote exactly (same case and punctuation); the validator enforces this.
+
+### Hard rules (SIB)
+
+- The quote is the **guest's own words**, a contiguous excerpt (fillers may be dropped, "..." may join two excerpts of 3+ words with no negation between). Never the host, never paraphrased, never reordered.
+- No invented claims: the quote must not say more, or something sharper, than the guest said in context.
+- Never the word "elastic" on a card.
+- No profanity, no raw URLs or handles.
+
+### Do and don't, from SIB's own owner-approved quotes
+
+Do (score high):
+
+| Quote | Highlight | Why it works |
+|---|---|---|
+| Nobody really wants to hear buzzwords | buzzwords | Contrarian, one claim, 37 chars, highlight is the payload word |
+| Salesforce is big and brittle | big and brittle | Blunt verdict about a named thing, 29 chars |
+| AI prospecting emails are just gross | AI prospecting emails | Emotion, relevant to the B2B audience |
+| No next steps means no deal | no deal | Rule of thumb a "you" can use, 27 chars, payoff is the highlight |
+| $2.5M and six people is enough | $2.5M | Specific numbers, surprising scale |
+| I had zero respect for sales | zero respect | Confession, personal stakes |
+
+Weaker under this rubric (they were approved before the rubric existed; keep as warnings):
+
+| Quote | Problem |
+|---|---|
+| It was two million dollars | No referent: fails the self-contained test, "it" points outside |
+| It took a while to convince Eric | Needs the previous context and an unknown name |
+| They snuck him in through the gate | Two unresolved pronouns; story setup with no payoff on the card |
+| The amount of time it takes to organize an event | Mid-thought fragment, 48 chars (over 45), no claim |
+| It's those additional signals that we need to mine | 50 chars, jargon, "those" needs context; highlight "signals" is vague |
+| Skywalker was designed to be a modern Abbey Road | 48 chars; a good fact but a long card, shorten ("a modern Abbey Road") |
+| Training is a very strategic company function | Flat explanation, no tension; highlight "Training" is a category word |
+
+### Platform notes (for the post, not the card)
+
+Card and first 3 seconds are shared across platforms; adapt the rest. YouTube Shorts: swipe-away is the gate, start on the claim. LinkedIn: professional insight and a clear claim, longer is fine (30-90 s), captions burned in. Instagram Reels: shares and watch time matter, original uploads, keep short. Facebook: older, more skeptical audience, back a bold claim fast with proof, practical value. X: burned-in captions are mandatory (no auto-captions), short.
+
+### Sources
+
+See the list in `docs/viral-quote-research.md` (OpusClip, QuickReel, Komet Media, Content Allies, Conbersa, Emplifi, Wistia, Hootsuite, Vidyard, Resonate, ThumbnailCreator/Ampifire, Instagram/Mosseri summaries, YouTube swipe-away summaries).
 
 ## c. Shot plan
 
@@ -228,6 +290,7 @@ Check against the table before handing over:
 - [ ] Cuts: crossfaded, pauses 120-400 ms, none inside the first 1 s, every filler cut has the Smooth Cut transition (or the recorded fallback) at the minimum duration, handles present, captions match the new audio
 - [ ] Smooth Cut QA: view the frames around a sample of cuts (about 10 or every cut if fewer, including the longest filler removed) and check for face-morphing artifacts (warped mouth, eyes, glasses, headset edges, double outlines); fix or replace the treatment on any bad cut and log it
 - [ ] Verbatim hook quote matches the transcript
+- [ ] Hook quote and card quote score at least 5 of 8 on the section b2 checklist (card text at most 45 characters, highlight picked by the b2 rules)
 
 Any failure: fix it, re-render, re-check. Do not hand over with an open item; if one stays open, list it.
 
