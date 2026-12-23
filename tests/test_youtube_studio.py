@@ -719,69 +719,86 @@ def test_a_snapshot_without_aria_support_still_saves_and_names_what_it_could_not
     assert next(exc.value.snapshot.glob("*.png")).exists()
 
 
-class _FlakyClick:
-    """A locator whose humanized click fails with a given message once; dispatch_event is the fallback."""
+class _FailingClick:
+    """A locator whose click fails; any other call is a fallback the driver must not make."""
 
-    def __init__(self, message: str | None, dispatch_fails: bool = False) -> None:
-        self.message, self.dispatch_fails = message, dispatch_fails
+    def __init__(self, message: str) -> None:
+        self.message = message
         self.calls: list[str] = []
 
     def click(self) -> None:
         self.calls.append("click")
-        if self.message:
-            raise RuntimeError(self.message)
+        raise RuntimeError(self.message)
 
-    def scroll_into_view_if_needed(self) -> None:
-        self.calls.append("scroll")
-
-    def dispatch_event(self, name: str) -> None:
-        self.calls.append(f"dispatch:{name}")
-        if self.dispatch_fails:
-            raise RuntimeError("detached")
+    def __getattr__(self, name: str):
+        self.calls.append(name)
+        raise AssertionError(f"the driver called {name} after a failed click")
 
 
-def test_a_humanized_click_that_cannot_scroll_is_retried_once_on_the_same_element_and_said_aloud(capsys):
-    """Why: live 2026-12-23 the stealth browser's click failed on ytcp-icon-button and menu items; the retry is the
-    same element, scrolled into view, with a dispatched click, and it is never silent."""
-    loc = _FlakyClick("Element not found while scrolling into view")
-    ys._click(loc)
-    assert loc.calls == ["click", "scroll", "dispatch:click"]
-    assert "humanized click failed" in capsys.readouterr().err
+OBSCURED = ("Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator(\"button\")\n  - scrolling into view if "
+            "needed\n  - <div class=\"scrim\"> intercepts pointer events\n  - retrying click action")
 
 
-def test_the_upload_goes_on_when_the_create_menu_item_click_needs_the_fallback(paths, monkeypatch, capsys):
-    """Why: the Create menu's items are the controls the humanized click failed on; the fallback is wired into the
-    flow, not only available."""
-    page = _signed_in_studio()
-    _edit_page_shows(page, visibility="Public")
-    seen: list[str] = []
-    real_click = FakeLocator.click
-
-    def click(self) -> None:
-        if self.key == "upload_menu_item" and "failed" not in seen:
-            seen.append("failed")
-            raise RuntimeError("Element not found while scrolling into view")
-        real_click(self)
-    monkeypatch.setattr(FakeLocator, "click", click)
-    monkeypatch.setattr(FakeLocator, "scroll_into_view_if_needed", lambda self: seen.append("scroll"), raising=False)
-    monkeypatch.setattr(FakeLocator, "dispatch_event", lambda self, name: real_click(self), raising=False)
-    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
-    assert seen == ["failed", "scroll"] and "upload_menu_item" in page.clicks
-    assert "humanized click failed" in capsys.readouterr().err
-
-
-def test_any_other_click_failure_is_not_retried():
-    loc = _FlakyClick("Timeout 30000ms exceeded")
-    with pytest.raises(RuntimeError, match="Timeout"):
+@pytest.mark.parametrize("message", ["Element not found while scrolling into view", OBSCURED])
+def test_a_failed_click_fails_loud_and_is_never_replaced_by_a_dispatched_event(message):
+    """Why: a dispatched event skips the visibility, enabled and hit-target checks the real click refused; on Next,
+    Publish or Save that could act on a control a person could not click. A click that fails stops the run."""
+    loc = _FailingClick(message)
+    with pytest.raises(RuntimeError):
         ys._click(loc)
     assert loc.calls == ["click"]
 
 
-def test_a_failing_retry_stays_loud():
-    loc = _FlakyClick("Element not found while scrolling into view", dispatch_fails=True)
-    with pytest.raises(RuntimeError, match="detached"):
-        ys._click(loc)
-    assert _FlakyClick(None).calls == []
+def test_a_failing_create_menu_click_stops_the_upload(paths):
+    page = _signed_in_studio()
+    real_click = FakeLocator.click
+
+    def click(self) -> None:
+        if self.key == "upload_menu_item":
+            raise RuntimeError("Element not found while scrolling into view")
+        real_click(self)
+    FakeLocator.click = click
+    try:
+        with pytest.raises(StudioError):
+            ys.upload_video(_spec(paths), launch=_launch_with(page))
+    finally:
+        FakeLocator.click = real_click
+    assert page.uploads == []
+
+
+def test_a_large_dialog_tree_keeps_the_language_elements_and_an_email_is_redacted(paths):
+    """Why: redact() cuts at 4096 characters; the language elements, the reason for the file, come last and an
+    account email must not be written in clear."""
+    page = _signed_in_studio()
+    page.__class__ = _AriaDialogPage
+    page.present.discard("title_box")
+    page.visible.discard("title_box")
+    page.dialogs = [FakeDialog("Upload")]
+    big = "- dialog:\n" + "".join(f"  - button \"item {i}\"\n" for i in range(600)) + "  - text: chad@example.com\n"
+    assert len(big) > 8000
+    real = FakePage.get_by_role
+
+    def with_trees(role, name=None):
+        found = real(page, role, name)
+        if role == "dialog" and name is None:
+            found.nth = lambda i: _AriaNode(big)
+        return found
+    page.get_by_role = with_trees
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    text = next(exc.value.snapshot.glob("*.aria.txt")).read_text()
+    assert "ytcp-form-language-input" in text and "chad@example.com" not in text and "<redacted>" in text
+    assert "[tree truncated" in text
+
+
+def test_a_clip_upload_without_a_language_says_unset_is_intentional(paths, capsys):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, language=None, clip_roots=(paths["video"].parent,)), launch=_launch_with(page))
+    err = capsys.readouterr().err
+    assert "left as Studio's default" in err and "by hand" not in err
+
+
 
 
 def test_a_field_that_does_not_stick_is_a_failure_not_a_silent_mismatch(paths):
