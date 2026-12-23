@@ -7,3 +7,25 @@ episode:
   - heading: Dr. Tuli's character profile in "Secrets of the Universe"
     urls:
     - https://secretsoftheuniversefilm.com/character-profile-dr-santona-tuli/
+  guest:
+    slug: santonatuli
+    full_name: Santona Tuli
+    short_title: Head of Data at Upsolver
+    company: Upsolver
+clips:
+- number: 1
+  overlay_text: Research isn't actually endless
+- number: 2
+  overlay_text: No one else is likely to be running the same analysis
+- number: 3
+  overlay_text: Generally don't write the best code
+- number: 4
+  overlay_text: I hate all BI tools
+- number: 5
+  overlay_text: It's more efficient and cheaper than Spark
+- number: 6
+  overlay_text: One Toolset for Batch and Streaming
+- number: 7
+  overlay_text: Let's just approach it as a stream
+- number: 8
+  overlay_text: I got to tell my story

@@ -7,3 +7,31 @@ episode:
   - heading: ELK Stack Mr. Robot
     urls:
     - https://www.youtube.com/watch?v=3sWxfLNV_wE
+  guest:
+    slug: jeffyoshimura
+    full_name: Jeff Yoshimura
+    short_title: Former CMO at Snyk
+    company: Snyk
+clips:
+- number: 1
+  overlay_text: People were shoving gear out the door
+- number: 2
+  overlay_text: Millions of people that bet their careers on Salesforce
+- number: 3
+  overlay_text: I didn't wear a marketing hat
+- number: 4
+  overlay_text: A fantastic time to be a founder
+- number: 5
+  overlay_text: You're probably gonna have a lot of churn
+- number: 6
+  overlay_text: Nobody ever checks if TCO was right
+- number: 7
+  overlay_text: Not put a bunch of gates in front of them
+- number: 8
+  overlay_text: There could be 50 different things
+- number: 9
+  overlay_text: That is a magical moment
+- number: 10
+  overlay_text: I think outbound is dead
+- number: 11
+  overlay_text: You need to bet on the future

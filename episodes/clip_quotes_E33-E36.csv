@@ -2,30 +2,29 @@ episode,clip,guest,quote,highlight,rubric_score,hook_type,runner_up,third_candid
 33,1,Francesca Krihely-Price,Oso is Spanish for bear,Spanish for bear,6,specific detail,Authorization is one of those pieces of plumbing,We are an authorization as a service company
 33,2,Francesca Krihely-Price,Authorization is a $25 billion market,$25 billion,7,number,authorization is just the new one that's come about,different ways of abstracting complexities in software
 33,3,Francesca Krihely-Price,You're not going to see results immediately,not going to see results,6,contrarian,please don't measure blog posts visits,the best blog content is stuff that people find years later
-33,4,Francesca Krihely-Price,The more somber environment now is actually better,actually better,5,contrarian,growth at all costs thing is sort of pervasive now,some companies spent an enormous amount of money that they didn't need to
+33,4,Francesca Krihely-Price,Somber environment now is actually better,actually better,5,contrarian,growth at all costs thing is sort of pervasive now,some companies spent an enormous amount of money that they didn't need to
 33,5,Francesca Krihely-Price,I don't expect to get any of the money back,any of the money back,8,confession,"You mobilize capital early, and you get out early",that's what angel investors do
 33,6,Francesca Krihely-Price,I never tell any of my companies to do anything,never tell,7,contrarian,you need to be learning more than you're burning,will this matter if the company's not here in a year
 33,7,Francesca Krihely-Price,I want to be told that things are not right,want to be told,8,confession,how fast the truth reaches the top,People never want to tell their leaders that they're wrong
 34,1,Shane Connelly,The CEO noticed a bad result,bad result,6,concrete story,it's super deep in the math side for most people,There's sort of a tradeoff in the search world
-34,2,Shane Connelly,Come up with something that is truly universal truth,truly universal truth,5,verdict,those are going to be fraught with failure,it's going to be really hard
+34,2,Shane Connelly,Something that is truly universal truth,universal truth,5,verdict,those are going to be fraught with failure,it's going to be really hard
 34,3,Shane Connelly,"Chinese, there's no spaces between words",no spaces,7,specific fact,the longest Turkish word is like 280 characters long,German is a little bit like that
 34,4,Shane Connelly,"Transformers for sure, 2018 became very obvious",2018,6,specific detail,the wrong question to ask,synonyms and zero hit queries
 34,5,Shane Connelly,Vectara is not a vector database,not a vector database,7,contrarian,build the Mac of semantic search,"Vectara is an all-in-one, batteries included, end-to-end system"
-34,6,Shane Connelly,Get back a result that was written in Japanese,written in Japanese,6,specific detail,"That's a secret, Steve",we do not train on our customers' data
+34,6,Shane Connelly,A result that was written in Japanese,written in Japanese,6,specific detail,"That's a secret, Steve",we do not train on our customers' data
 34,7,Shane Connelly,What tends to remain is hyper-specific terminology,hyper-specific terminology,5,claim,it's an arms race,that's a huge loss potentially of data
-34,8,Shane Connelly,Do you want to produce software 60 to 90% slower,90% slower,7,number,it will be a very sad day indeed when we have to,many people drastically underestimate the amount of maintenance you have to incur
+34,8,Shane Connelly,Produce software 60 to 90% slower,90% slower,7,number,it will be a very sad day indeed when we have to,many people drastically underestimate the amount of maintenance you have to incur
 35,1,Santona Tuli,Research isn't actually endless,isn't actually endless,7,contrarian,"it was a very purposeful, intentional decision",it's definitely milestone driven
 35,2,Santona Tuli,No one else is likely to be running the same analysis,No one else,6,confession,200 pages down to 60 pages,It's almost like a dissertation
-35,3,Santona Tuli,Physicists generally don't write the best code,don't write the best code,7,confession,it's very efficient for how deeply nested the data is,It's such a weird dichotomy
+35,3,Santona Tuli,Generally don't write the best code,write the best code,7,confession,it's very efficient for how deeply nested the data is,It's such a weird dichotomy
 35,4,Santona Tuli,I hate all BI tools,hate all BI tools,7,blunt verdict,it's a frustration index for me,I have sympathy for getting the right level of abstraction
 35,5,Santona Tuli,It's more efficient and cheaper than Spark,cheaper than Spark,6,claim,Spark has its issues,I really like to think about workflow orchestration
 35,7,Santona Tuli,Let's just approach it as a stream,as a stream,6,claim,that's like the cheat code,They're just writing straight SQL
 35,8,Santona Tuli,I got to tell my story,tell my story,7,emotion,It's fake and not fake at the same time,that is just so awesome to overhear
 36,2,Jeff Yoshimura,Millions of people that bet their careers on Salesforce,bet their careers,6,specific,billions of dollars of just ecosystem,it started with just vision
 36,3,Jeff Yoshimura,I didn't wear a marketing hat,marketing hat,7,confession,my job was to go sell the cloud,build a fantastic product and word of mouth selling
-36,4,Jeff Yoshimura,It's actually a fantastic time to be a founder,fantastic time,7,contrarian,you can get a massive valuation on zero revenue,things have come back to earth
-36,5,Jeff Yoshimura,"If you're price-based on users, you're probably gonna have a lot of churn",a lot of churn,5,warning,"Pricing and packaging is, I think, so important to a business",how much is it costing you to run the service
-36,6,Jeff Yoshimura,No one wants to know the answer if you're wrong,No one wants to know,8,blunt verdict,it's about saving face,that project's dead
+36,4,Jeff Yoshimura,A fantastic time to be a founder,fantastic time,7,contrarian,you can get a massive valuation on zero revenue,things have come back to earth
+36,5,Jeff Yoshimura,You're probably gonna have a lot of churn,lot of churn,5,warning,"Pricing and packaging is, I think, so important to a business",how much is it costing you to run the service
 36,7,Jeff Yoshimura,Not put a bunch of gates in front of them,gates,6,warning,they didn't want to be sold to,let them have access to and be able to try
 36,8,Jeff Yoshimura,There could be 50 different things,50 different things,6,number,"many, many, many campaigns and many, many touches that influence a large deal","It wasn't one thing, two things, three things"
 36,9,Jeff Yoshimura,That is a magical moment,magical moment,6,emotion,just born out of the wild,super cool story
