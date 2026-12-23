@@ -151,7 +151,6 @@ DIALOG_PERCENT_RE = re.compile(r"\b\d{1,3}(?:\.\d+)?\s?%")  # a progress percent
 BODY_PROGRESS_RE = re.compile(r"\b\d{1,3}\s?% \.\.\.")  # the footer's "3% ... 4 minutes left" (not a dashboard 4.8%)
 STEPPER_RE = re.compile(r"\b(?:details|video elements|checks|visibility)\b")  # 2+ labels = the stepper
 UPLOAD_WIZARD_BUTTON_TEXT = ("select from video", "upload file")  # with a visible 'Next', these mark the wizard
-VIDEO_LINK_RE = re.compile(r"https://youtu\.be/[A-Za-z0-9_-]+")
 UPLOAD_WARNING = ("an upload may be in progress or half-created in Studio (video link {link}); "
                   "check Studio drafts before retrying")
 
@@ -749,9 +748,23 @@ def _squash(text: str) -> str:
     return " ".join("".join(ch for ch in t if unicodedata.category(ch) != "Cf").split())
 
 
+MENTION_SPACE_RE = re.compile(r"\s*@\s*")
+
+
+def _comparable(text: str) -> str:
+    """_squash, then the one benign Studio change: it turns `@handle` into a mention chip and may add a space before
+    it ("tiktok.com/@softwareinblue" reads back "tiktok.com/ @softwareinblue"). Whitespace touching an `@` is
+    dropped on both sides. Any other difference, whitespace elsewhere included, stays a difference."""
+    return MENTION_SPACE_RE.sub("@", _squash(text))
+
+
+def _same_text(typed: str, read: str) -> bool:
+    return _comparable(typed) == _comparable(read)
+
+
 def _first_difference(typed: str, read: str, width: int = 40) -> str:
-    """Where two texts first part, with context from each side (not the whole texts)."""
-    a, b = _squash(typed), _squash(read)
+    """Where two texts first part (as _same_text compares them), with context from each side, not the whole texts."""
+    a, b = _comparable(typed), _comparable(read)
     i = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
     start = max(0, i - 10)
     return f"at character {i}: expected {a[start:start + width]!r}, read {b[start:start + width]!r}"
@@ -1018,8 +1031,19 @@ class StudioPage:
             body, wizard = "", self.file_chosen
         if not wizard:
             return None
-        m = VIDEO_LINK_RE.search(body)
-        return UPLOAD_WARNING.format(link=m.group(0) if m else "not visible")
+        return UPLOAD_WARNING.format(link=self._dialog_link() or "not visible")
+
+    def _dialog_link(self) -> Optional[str]:
+        """The video link of the upload dialog (its own Video link control), or None. Never the page text: behind the
+        dialog the Content list shows other videos' links (the live failure named the full episode's, not the draft)."""
+        try:
+            link = _share_link(self.page)
+            if link.count() == 0 or not link.is_visible():
+                return None
+            vid = video_id_from_link(link.get_attribute("href") or link.inner_text())
+            return f"https://youtu.be/{vid}" if vid else None
+        except Exception:
+            return None
 
     def fail(self, detail: str) -> StudioError:
         warning = self.upload_warning()
@@ -1060,7 +1084,7 @@ class StudioPage:
         loc = self._unique(key, f"the {what} field") if unique else _loc(self.page, key).first
         loc.fill(value)
         got = _read(loc)
-        if _squash(got) != _squash(value):
+        if not _same_text(got, value):
             raise RuntimeError(f"{what} does not read back as typed; {_first_difference(value, got)}")
 
     def _click_checked(self, key: str, what: str) -> None:
@@ -1295,6 +1319,15 @@ class StudioPage:
                                 + ("; a dialog was closed and the file was chosen again once" if chosen_again else ""))
             _sleep(FORM_SLICE_S)
 
+    def _record_early_id(self, spec: UploadSpec) -> Optional[str]:
+        """The details page already shows the dialog's Video link: record that id now, so a failure at any later step
+        (title, description, ...) leaves it in the ledger instead of only in an error message. Never an error here."""
+        link = self._dialog_link()
+        vid = video_id_from_link(link or "")
+        if vid and spec.on_video_id is not None:
+            spec.on_video_id(vid)
+        return vid
+
     def _upload(self, spec: UploadSpec, checked: CheckedVideo) -> UploadResult:
         p = self.page
         self._dismiss()  # the open-studio step may have left an announcement over the page
@@ -1308,6 +1341,7 @@ class StudioPage:
 
         self.phase_to("details-form")
         self._await_details_form(checked)
+        early_id = self._record_early_id(spec)
 
         self.phase_to("title")
         self._fill_checked("title_box", spec.title, "title")
@@ -1355,6 +1389,9 @@ class StudioPage:
         video_id = video_id_from_link(href)
         if not video_id:
             raise self.fail(f"no YouTube video id in the share link {redact(href)[:80]!r}")
+        if early_id and early_id != video_id:
+            raise self.fail(f"the dialog's video link changed from {early_id} to {video_id} during the upload; "
+                            f"neither was verified")
         if spec.on_video_id is not None:
             spec.on_video_id(video_id)  # recorded before the read-back, so a failed read-back still knows the id
 
@@ -1376,7 +1413,7 @@ class StudioPage:
         results.append(("title", None if _squash(title) == _squash(spec.title)
                         else f"title differs: {_first_difference(spec.title, title)}"))
         description = _read(_loc(p, "description_box").first)
-        results.append(("description", None if _squash(description) == _squash(spec.description)
+        results.append(("description", None if _same_text(description, spec.description)
                         else f"description differs: {_first_difference(spec.description, description)}"))
         body = p.inner_text("body")
         if spec.publish_at is not None:

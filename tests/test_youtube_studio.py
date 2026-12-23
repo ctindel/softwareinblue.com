@@ -1675,11 +1675,15 @@ def test_the_file_is_not_chosen_again_once_the_wizard_is_up(paths, monkeypatch):
 
 @pytest.mark.parametrize("body, link_text", [(EARLY_WIZARD_BODY, "not visible"),
                                              (LIVE_WIZARD_BODY, LIVE_WIZARD_LINK)],
-                         ids=["early-badge-and-stepper", "live-text"])
+                         ids=["early-badge-and-stepper", "live-link"])
 def test_a_wizard_that_never_shows_its_form_fails_loud_with_the_video_link_and_no_second_selection(paths, body, link_text):
     """Why: an upload may already be running. The failure must say so and name the link, so no one retries blind."""
     page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: (p.dialogs.append(_live_wizard()),
                                                                     setattr(p, "body", body)) if n == 1 else None)
+    if link_text == "not visible":  # the dialog's Video link control is not on the page yet
+        page.visible.discard("video_link")
+    else:  # it is: the warning names the id in that control (not text found elsewhere on the page)
+        page.attrs[("video_link", "href")] = link_text
     with pytest.raises(StudioError) as exc:
         ys.upload_video(_spec(paths), launch=_launch_with(page))
     assert exc.value.step == "details-form"
@@ -1698,6 +1702,7 @@ def test_an_interrupt_during_the_upload_prints_the_warning_before_the_browser_cl
     """Why: Ctrl-C closes the browser and cuts the transfer. The operator must be told before that happens."""
     page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: (p.dialogs.append(_live_wizard()),
                                                                     setattr(p, "body", LIVE_WIZARD_BODY)) if n == 1 else None)
+    page.attrs[("video_link", "href")] = LIVE_WIZARD_LINK
 
     def on_sleep(n: int) -> None:
         if n == 3:
@@ -1978,7 +1983,7 @@ def test_a_genuinely_different_description_still_fails_and_names_the_first_diffe
         ys.upload_video(_spec(paths, description=MULTI), launch=_launch_with(page))
     assert exc.value.step == "description"
     assert "at character" in exc.value.detail and "expected" in exc.value.detail and "read" in exc.value.detail
-    assert len(exc.value.detail) < 300  # context from each side, not the whole text twice
+    assert len(exc.value.detail.split("; an upload may")[0]) < 300  # context from each side, not the whole text twice
 
 
 def test_a_title_that_differs_only_by_whitespace_is_accepted(paths):
@@ -2743,3 +2748,105 @@ def test_validate_accepts_no_language_but_still_refuses_an_unknown_tag(paths):
     ys.validate_resume(_resume_spec(paths, language=None))
     with pytest.raises(ys.SpecError):
         ys.validate(_spec(paths, language="xx-YY"))
+
+
+# ---- live private test 2 (2026-12-22): Studio turns `@softwareinblue` in the description into a mention chip ----
+# Snapshot 20261222T233657-description.png: the box shows "https://www.tiktok.com/ [chip @softwareinblue]" on one
+# line and "Apple Podcasts: ..." on the next. The log's "read ... Apple Podcast" is the 40-character window of the
+# error message, one character short only because the read text is one space longer than the typed text.
+
+MENTION_TYPED = ("Line one.\n\nTikTok: https://www.tiktok.com/@softwareinblue\n"
+                 "Apple Podcasts: https://podcasts.apple.com/us/podcast/x/id1561899125\n\nSpotify: https://open.spotify.com/show/x")
+MENTION_READ = MENTION_TYPED.replace("tiktok.com/@softwareinblue", "tiktok.com/ @softwareinblue")
+
+
+def test_the_observed_mention_mismatch_is_accepted_in_the_description(paths):
+    """Why: the live run failed on a description Studio had stored correctly; only the chip's space differs."""
+    assert MENTION_READ != MENTION_TYPED
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.readback["description_box"] = MENTION_READ
+    spec = _spec(paths, description=MENTION_TYPED)
+    assert ys.upload_video(spec, launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+def test_the_exact_log_strings_compare_equal_once_the_window_is_not_the_issue():
+    typed = "x https://www.tiktok.com/@softwareinblue Apple Podcasts"
+    assert ys._same_text(typed, "x https://www.tiktok.com/ @softwareinblue\nApple Podcasts")
+    assert ys._same_text(typed, "x https://www.tiktok.com/@softwareinblue Apple Podcasts \n")
+
+
+@pytest.mark.parametrize("read", [
+    MENTION_READ[:-1],                                      # truncated by one character
+    MENTION_READ[:MENTION_READ.index("Apple Podcasts") + 14],  # truncated mid-description
+    MENTION_READ.replace("Apple Podcasts", "Apple Podcast"),  # the log's "one character short" is a real failure
+    MENTION_READ.replace("Line one", "Line 1"),             # a changed word
+    MENTION_READ.replace("Apple Podcasts: https://podcasts.apple.com/us/podcast/x/id1561899125\n", ""),  # missing line
+    MENTION_READ.replace("@softwareinblue", "@softwareinblu"),  # a changed handle
+    MENTION_READ.replace("tiktok.com", "tik tok.com"),      # a space away from any mention is still corruption
+    MENTION_READ.replace("@softwareinblue", "@software inblue"),  # a split handle is not the benign chip space
+    MENTION_READ.replace("@softwareinblue", ""),            # the mention dropped
+], ids=["one-char-short", "truncated", "word-short", "changed-word", "missing-line", "changed-handle",
+        "space-elsewhere", "split-handle", "mention-dropped"])
+def test_real_corruption_still_fails_the_description_with_a_mention(paths, read):
+    page = _signed_in_studio()
+    page.readback["description_box"] = read
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths, description=MENTION_TYPED), launch=_launch_with(page))
+    assert exc.value.step == "description" and "does not read back" in exc.value.detail
+
+
+def test_the_saved_video_read_back_accepts_the_mention_space_but_not_a_missing_line(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public", description=MENTION_READ)
+    assert ys.upload_video(_spec(paths, description=MENTION_TYPED), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public", description=MENTION_READ.replace("Line one.\n\n", ""))
+    with pytest.raises(StudioError, match="description differs"):
+        ys.upload_video(_spec(paths, description=MENTION_TYPED), launch=_launch_with(page))
+
+
+def test_the_error_window_is_taken_from_the_compared_texts_so_the_first_difference_is_the_real_one():
+    msg = ys._first_difference("a https://t.com/@h b c", "a https://t.com/ @h b d")
+    assert "b c'" in msg and "b d'" in msg  # points at c vs d, not at the chip's space
+
+
+# ---- the id is recorded as soon as the details page shows the share link ----------------------------------
+
+def test_the_video_id_is_recorded_when_the_details_form_appears_so_a_description_failure_still_has_it(paths):
+    page = _signed_in_studio()
+    page.readback["description_box"] = MENTION_READ.replace("Line one", "Line 1")
+    ids: list[str] = []
+    with pytest.raises(StudioError):
+        ys.upload_video(_spec(paths, description=MENTION_TYPED, on_video_id=ids.append), launch=_launch_with(page))
+    assert ids == ["AAAAAAAAAAA"]
+
+
+def test_a_missing_share_link_on_the_details_page_is_not_an_error_and_the_id_is_read_after_done(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.visible.discard("video_link")  # not shown yet on the details page
+    page.on_click = lambda key: page.visible.add("video_link") if key == "final_button" else None
+    ids: list[str] = []
+    assert ys.upload_video(_spec(paths, on_video_id=ids.append), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert ids == ["AAAAAAAAAAA"]
+
+
+def test_a_share_link_that_changes_between_the_details_page_and_done_fails_loud(paths):
+    page = _signed_in_studio()
+    page.on_click = (lambda key: page.attrs.__setitem__(("video_link", "href"), "https://youtu.be/BBBBBBBBBBB")
+                     if key == "final_button" else None)
+    with pytest.raises(StudioError, match="AAAAAAAAAAA.*BBBBBBBBBBB"):
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+
+
+def test_the_failure_warning_never_names_a_link_from_the_page_behind_the_dialog(paths):
+    """Why: the live failure named V6l2cxZu6eQ, the full-episode link in the Content list behind the dialog (and in
+    the typed description), not the new draft. Only the dialog's own Video link may be named."""
+    page = _studio_at_upload(accept_on=(), on_file_set=lambda p, n: (p.dialogs.append(_live_wizard()),
+        setattr(p, "body", "Content list\nsee https://youtu.be/V6l2cxZu6eQ\n" + LIVE_WIZARD_BODY.replace(LIVE_WIZARD_LINK, ""))) if n == 1 else None)
+    page.visible.discard("video_link")
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert "V6l2cxZu6eQ" not in str(exc.value)
+    assert WARNING.format(link="not visible") in str(exc.value)
