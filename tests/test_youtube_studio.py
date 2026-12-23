@@ -659,8 +659,129 @@ def test_a_snapshot_is_redacted_before_it_is_written(paths):
     page.body = "error page: POSTIZ_TOKEN=abc123secretvalue visible"
     with pytest.raises(StudioError) as exc:
         ys.upload_video(_spec(paths), launch=_launch_with(page))
-    text = next(exc.value.snapshot.glob("*.txt")).read_text()
+    text = next(exc.value.snapshot.glob("*-details-form.txt")).read_text()
     assert "abc123secretvalue" not in text and "<redacted>" in text
+
+
+class _AriaDialogPage(FakePage):
+    """A page whose dialog has an accessibility tree and whose DOM has language elements, the way a live one does."""
+
+    def evaluate(self, js: str):
+        assert "language" in js
+        return ['ytcp-dropdown-trigger role=button label="" text="Title and description language" visible=true '
+                'in=div<ytcp-form-language-input<div']
+
+
+class _AriaNode:
+    def __init__(self, tree: str, visible: bool = True) -> None:
+        self.tree, self.shown = tree, visible
+
+    def is_visible(self) -> bool:
+        return self.shown
+
+    def aria_snapshot(self) -> str:
+        return self.tree
+
+
+def test_a_failure_snapshot_also_holds_the_dialogs_accessibility_tree_and_the_language_elements(paths):
+    """Why: live 2026-12-23 the language box matched 0 elements in the wizard and the body text (cut at 20000
+    characters, and without the dialog's contents) could not say why. The next failure must show the dialog's tree."""
+    page = _signed_in_studio()
+    page.__class__ = _AriaDialogPage
+    page.present.discard("title_box")
+    page.visible.discard("title_box")
+    page.dialogs = [FakeDialog("Upload")]
+
+    def with_trees(role, name=None):
+        found = FakePage.get_by_role(page, role, name)
+        if role == "dialog" and name is None:
+            found.nth = lambda i: _AriaNode("- dialog:\n  - heading \"Details\"\n  - button \"Show less\"")
+        return found
+    page.get_by_role = with_trees
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    aria = next(exc.value.snapshot.glob("*.aria.txt"))
+    text = aria.read_text()
+    assert stat.S_IMODE(os.stat(aria).st_mode) == 0o600
+    assert '- button "Show less"' in text and "dialogs on the page: 1" in text
+    assert "Title and description language" in text and "ytcp-form-language-input" in text
+
+
+def test_a_snapshot_without_aria_support_still_saves_and_names_what_it_could_not_read(paths):
+    page = _signed_in_studio()
+    page.present.discard("title_box")
+    page.visible.discard("title_box")
+    page.dialogs = [FakeDialog("Upload")]  # FakeDialogNode has no aria_snapshot, FakePage no evaluate
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    text = next(exc.value.snapshot.glob("*.aria.txt")).read_text()
+    assert "no accessibility tree" in text and "language elements not read" in text
+    assert next(exc.value.snapshot.glob("*.png")).exists()
+
+
+class _FlakyClick:
+    """A locator whose humanized click fails with a given message once; dispatch_event is the fallback."""
+
+    def __init__(self, message: str | None, dispatch_fails: bool = False) -> None:
+        self.message, self.dispatch_fails = message, dispatch_fails
+        self.calls: list[str] = []
+
+    def click(self) -> None:
+        self.calls.append("click")
+        if self.message:
+            raise RuntimeError(self.message)
+
+    def scroll_into_view_if_needed(self) -> None:
+        self.calls.append("scroll")
+
+    def dispatch_event(self, name: str) -> None:
+        self.calls.append(f"dispatch:{name}")
+        if self.dispatch_fails:
+            raise RuntimeError("detached")
+
+
+def test_a_humanized_click_that_cannot_scroll_is_retried_once_on_the_same_element_and_said_aloud(capsys):
+    """Why: live 2026-12-23 the stealth browser's click failed on ytcp-icon-button and menu items; the retry is the
+    same element, scrolled into view, with a dispatched click, and it is never silent."""
+    loc = _FlakyClick("Element not found while scrolling into view")
+    ys._click(loc)
+    assert loc.calls == ["click", "scroll", "dispatch:click"]
+    assert "humanized click failed" in capsys.readouterr().err
+
+
+def test_the_upload_goes_on_when_the_create_menu_item_click_needs_the_fallback(paths, monkeypatch, capsys):
+    """Why: the Create menu's items are the controls the humanized click failed on; the fallback is wired into the
+    flow, not only available."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    seen: list[str] = []
+    real_click = FakeLocator.click
+
+    def click(self) -> None:
+        if self.key == "upload_menu_item" and "failed" not in seen:
+            seen.append("failed")
+            raise RuntimeError("Element not found while scrolling into view")
+        real_click(self)
+    monkeypatch.setattr(FakeLocator, "click", click)
+    monkeypatch.setattr(FakeLocator, "scroll_into_view_if_needed", lambda self: seen.append("scroll"), raising=False)
+    monkeypatch.setattr(FakeLocator, "dispatch_event", lambda self, name: real_click(self), raising=False)
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert seen == ["failed", "scroll"] and "upload_menu_item" in page.clicks
+    assert "humanized click failed" in capsys.readouterr().err
+
+
+def test_any_other_click_failure_is_not_retried():
+    loc = _FlakyClick("Timeout 30000ms exceeded")
+    with pytest.raises(RuntimeError, match="Timeout"):
+        ys._click(loc)
+    assert loc.calls == ["click"]
+
+
+def test_a_failing_retry_stays_loud():
+    loc = _FlakyClick("Element not found while scrolling into view", dispatch_fails=True)
+    with pytest.raises(RuntimeError, match="detached"):
+        ys._click(loc)
+    assert _FlakyClick(None).calls == []
 
 
 def test_a_field_that_does_not_stick_is_a_failure_not_a_silent_mismatch(paths):
