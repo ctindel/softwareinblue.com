@@ -212,7 +212,7 @@ def _footer(a: int, b: int) -> str:
 def _paged(first, second):
     page = _channel_page(first)
     page.enabled.add("next_page")
-    page.body = _footer(1, 30)
+    page.body = _footer(1, 1)
     return page
 
 
@@ -225,7 +225,7 @@ def test_a_next_click_that_studio_ignores_is_repeated_while_the_footer_still_sho
     def on_click(key):
         if key == "next_page" and page.clicks.count("next_page") == 2:  # the first click is ignored
             page.rows = second
-            page.body = _footer(31, 60)
+            page.body = _footer(2, 2)
             page.enabled.discard("next_page")
     page.on_click = on_click
     with pytest.raises(ys.TitleExists) as e:
@@ -240,7 +240,7 @@ def test_a_page_that_was_skipped_by_a_repeated_click_is_a_failure_not_a_silent_g
     def on_click(key):
         if key == "next_page" and page.clicks.count("next_page") == 2:
             page.rows = [_live_row("Third", "XXXXXXXXXXX")]
-            page.body = _footer(61, 90)  # skipped 31-60
+            page.body = _footer(3, 3)  # skipped item 2
             page.enabled.discard("next_page")
     page.on_click = on_click
     with pytest.raises(ys.StudioError, match="skipped a page of"):
@@ -255,7 +255,7 @@ def test_a_next_click_is_never_repeated_when_the_list_has_changed(paths):
     def on_click(key):
         if key == "next_page":
             page.swap(second, stale=3)  # slow but it does change
-            page.body = _footer(31, 60)
+            page.body = _footer(2, 2)
             page.enabled.discard("next_page")
     page.on_click = on_click
     _edit_page_shows(page, visibility="Public")
@@ -276,7 +276,7 @@ def test_hover_links_on_a_row_are_not_a_page_change(paths):
         if key == "next_page" and n == 1:
             page.rows = [hovered]  # the mouse is over the row; the click itself was ignored
         if key == "next_page" and n == 2:
-            page.rows, page.body = second, _footer(31, 60)
+            page.rows, page.body = second, _footer(2, 2)
             page.enabled.discard("next_page")
     page.on_click = on_click
     with pytest.raises(ys.TitleExists) as e:

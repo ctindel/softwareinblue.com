@@ -1656,23 +1656,32 @@ class StudioPage:
         d.shown[d.keys.index("done")].click()
 
     def _await_list_rows(self) -> Any:
-        """The Content list's rows, once its DATA rows stop changing. The table's header row (columnheader elements,
-        no cells) is on screen before any video row and is never counted: a list with only its header is still
-        loading, or empty, and after LIST_TIMEOUT_S that is a refusal by name, never 'loaded with no videos'.
-        No empty-state text of Studio has been observed, so an empty list is not recognised as such."""
+        """The Content list's rows, once its DATA rows are all there. The table's header row (columnheader elements,
+        no cells) and placeholder rows with no title are never counted. Loaded means data rows > 0, unchanged
+        between two polls, and, when the footer range ('1-30 of 214') is readable, exactly as many as that range
+        (a short last page passes). At LIST_TIMEOUT_S anything else is a refusal by name: unsettled or mismatched
+        rows are never returned, and no rows is never 'the title is free'. No empty-state text of Studio has been
+        observed, so an empty list is not recognised as such."""
         rows = self.page.get_by_role("row")
         deadline = _now() + LIST_TIMEOUT_S
         last = -1
         while True:
             n, data = _list_state(rows)
-            if data > 0 and data == last:
+            footer = self._page_range()
+            want = footer[1] - footer[0] + 1 if footer else None
+            if data > 0 and data == last and (want is None or data == want):
                 return rows
             if _now() >= deadline:
                 if data == 0:
                     seen = "only the table header" if n else "no rows"
                     raise self.fail(f"the Content list did not load: {seen} and no video rows after "
                                     f"{LIST_TIMEOUT_S}s (still loading, or empty); nothing was changed")
-                return rows
+                if want is not None and data != want:
+                    raise self.fail(f"the Content list did not load: {data} data rows but the footer says items "
+                                    f"{footer[0]}-{footer[1]} ({want} rows) after {LIST_TIMEOUT_S}s; "
+                                    f"nothing was changed")
+                raise self.fail(f"the Content list did not settle: its row count was still changing after "
+                                f"{LIST_TIMEOUT_S}s; nothing was changed")
             last = data
             _sleep(LIST_POLL_S)
 
@@ -1801,9 +1810,15 @@ def _host_ok(href: str) -> bool:
 
 
 def _list_state(rows: Any) -> tuple[int, int]:
-    """(all rows, data rows) of the Content list. A data row has cells; the header row has only columnheaders."""
+    """(all rows, data rows) of the Content list. A data row has cells and a title; the header row has only
+    columnheaders and a placeholder (skeleton) row has no text."""
     n = rows.count()
-    return n, sum(1 for i in range(n) if rows.nth(i).get_by_role("cell").count() > 0)
+    data = 0
+    for i in range(n):
+        cells = rows.nth(i).get_by_role("cell")
+        if _row_title([cells.nth(j).inner_text() for j in range(cells.count())]):
+            data += 1
+    return n, data
 
 
 def _paginator_problem(tab: str, rows: Any) -> str:
