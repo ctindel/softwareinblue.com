@@ -735,3 +735,14 @@ def test_a_clip_without_cards_is_refused_before_anything_is_planned(world, argv)
     r = run(*argv, "--post")
     assert r.exit_code == 2 and "quote card missing" in r.output and "thumbnail-youtube-1920x1080-blue.png" in r.output
     assert world.gws.calls == [] and world.fake.tool_calls("create_post") == []
+
+
+@pytest.mark.quote_gate
+@pytest.mark.parametrize("argv", [CLIP_SOCIAL, CLIP_YT, ["top-up-clip-socials", "46", "--start", "2031-01-06"]])
+def test_the_publish_commands_have_no_quote_gate_override(world, argv):
+    """Why: owner decision, a clip that fails the gate cannot be posted through these commands at all. This turns red
+    if a command starts passing overridable=True or grows the flag."""
+    helped = run(argv[0], "--help")
+    assert "--allow-missing-quote" not in helped.output
+    r = run(*argv, "--post")
+    assert r.exit_code == 2 and "no override" in r.output and "--allow-missing-quote" not in r.output
