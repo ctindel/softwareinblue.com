@@ -783,6 +783,22 @@ Clip transcript (speaker-labelled):
 """
 
 
+# Condensed from the "What makes a quote viral" rubric in .claude/skills/sib-viral-clips/SKILL.md.
+# Advice only: the hard gate stays validate_quotes (QUOTE_MAX_CHARS, HIGHLIGHT_MAX_WORDS).
+_QUOTE_RUBRIC = """Viral-quote rubric (prefer quotes that score well on it):
+- Hook type: a contrarian claim, a specific number, name or story detail, a confession, a blunt
+  verdict, or a warning aimed at "you". Not an explainer, a greeting or setup.
+- Length: aim for 20-35 characters and at most 6 words; never over 45 characters for the card.
+  90 is only the outer validator limit, not a target.
+- Keep one claim per quote: a complete thought that ends on the payoff, never a mid-thought fragment.
+- Self-contained test: it makes sense with no earlier sentence (no "it", "they", "he" that
+  points outside the quote) and uses plain words, not unexplained jargon.
+- Payoff test: the clip delivers what the quote promises; no bait.
+- Highlight: the 1-3 words that carry the surprise, verdict, number or emotion, never filler
+  or a pronoun.
+- Use the guest's own words only, invent no claims, and never use the word "elastic"."""
+
+
 def build_quote_prompt(ctx: dict) -> str:
     return f"""Pick three eye-catching quotes from this podcast clip for a thumbnail.
 Episode {ctx['episode_number']}, guest {_inline(ctx['guest_name'], 120)}.
@@ -798,6 +814,8 @@ Rules:
 - Each quote has a "highlight": a phrase copied EXACTLY (same case and punctuation)
   from that quote, at most 6 words.
 - Three different quotes. Provocative, self-contained, no profanity.
+
+{_QUOTE_RUBRIC}
 
 Return ONLY JSON: {{"quotes": [{{"quote": "...", "highlight": "..."}}, ...]}} with exactly 3 items.
 
