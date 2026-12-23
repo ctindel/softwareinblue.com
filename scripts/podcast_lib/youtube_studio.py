@@ -183,6 +183,8 @@ _now: Callable[[], float] = time.monotonic
 # noted `Live` were read from a real page, the others are still unchecked.
 # ---------------------------------------------------------------------------
 
+LANGUAGE_BOX_HEADING = r"^\s*title (?:and|&) description language"
+
 SELECTORS: dict[str, tuple[str, str]] = {
     "create_button": ("button", r"^create$"),  # top bar; also the signed-in marker
     "upload_menu_item": ("menuitem", r"^upload videos$"),  # Create menu
@@ -200,7 +202,13 @@ SELECTORS: dict[str, tuple[str, str]] = {
     # its accessible name, is "Show advanced settings" (`<button aria-label="Show advanced settings">Show more`).
     # Playwright matches the accessible name, so "^show more$" found 0 elements while the button was on screen.
     "show_more": ("button", r"^show advanced settings$"),  # Details step: reveals the advanced fields (language, ...)
-    "language_box": ("combobox", r"title and description language"),  # under Show more; options are by exact label
+    # Live (2026-12-23, the edit page with the advanced section open): the language fields are NOT comboboxes. Each is
+    # <ytcp-dropdown-trigger role="button"> wrapping <div role="button">, so a role lookup finds TWO elements per field
+    # (and a combobox lookup none). Its text is the heading, then the shown value ("Select" while unset):
+    # "Title and description language\nSelect". "Video language" is the field next to it and must not match. The
+    # upload dialog uses the same component (inferred, not observed). Kind "dropdown_trigger": the trigger element
+    # itself, found by its heading text. Options are by exact label.
+    "language_box": ("dropdown_trigger", LANGUAGE_BOX_HEADING),
     "category_box": ("combobox", r"^category"),  # under Show more (clips only); UNVERIFIED, skipped loudly if absent
     # The Content list's paginator (title lookup). Live (2026-12-22): ytcp-icon-button named "Navigate to the next page",
     # below the first screen (the list is ~2800 px tall), next to "...first page", "...previous page", "...last page".
@@ -809,6 +817,12 @@ def _row_title(cell_texts: list[str]) -> str:
     return ""
 
 
+def _language_shown(box: Any) -> str:
+    """The value the language trigger shows: its text with the heading ("Title and description language") removed
+    and whitespace collapsed. "Select" while unset."""
+    return re.sub(LANGUAGE_BOX_HEADING + r"\s*", "", _squash(box.inner_text()), count=1, flags=re.IGNORECASE)
+
+
 def _squash(text: str) -> str:
     """The text as the driver compares it: NFKC, zero-width and bidi characters removed, every whitespace run one space."""
     t = unicodedata.normalize("NFKC", text or "")
@@ -968,6 +982,8 @@ def _loc(page: Any, key: str) -> Any:
     kind, pattern = SELECTORS[key]
     if kind == "css":
         return page.locator(pattern)
+    if kind == "dropdown_trigger":  # Studio's dropdown element itself, by its text (the role lookup also finds its inner div)
+        return page.locator("ytcp-dropdown-trigger").filter(has_text=re.compile(pattern, re.IGNORECASE))
     return page.get_by_role(kind, name=re.compile(pattern, re.IGNORECASE))
 
 
@@ -1257,7 +1273,7 @@ class StudioPage:
         if not _visible(p, "language_box"):
             self._unique("show_more", "the 'Show advanced settings' button").click()
         box = self._unique("language_box", "the language box")
-        if _squash(box.inner_text()) != label:
+        if _language_shown(box) != label:
             box.click()
             options = p.get_by_role("option", name=re.compile(rf"^{re.escape(label)}$", re.IGNORECASE))
             n = options.count()
@@ -1265,7 +1281,7 @@ class StudioPage:
                 raise RuntimeError(f"the language option {label!r} matches {n} elements, not exactly one; "
                                    f"nothing was chosen")
             options.first.click()
-        shown = _squash(box.inner_text())
+        shown = _language_shown(box)
         if shown != label:
             raise RuntimeError(f"the language box does not read back {label!r}; it shows {shown[:80]!r}")
 
@@ -1573,7 +1589,23 @@ class StudioPage:
                             else f"visibility text is missing or is not {spec.visibility}"))
         results.append(("thumbnail", None if _loc(p, "thumbnail_uploaded").count() == 1
                         else "the thumbnail section does not show 'Uploaded thumbnail'"))
+        if spec.language is not None:  # no language: _set_language already said so; nothing is stored to check
+            results.append(("language", self._stored_language_problem(studio_language_label(spec.language))))
         return results
+
+    def _stored_language_problem(self, label: str) -> Optional[str]:
+        """On the freshly loaded edit page the advanced section is collapsed: open it (a toggle, not a save), read the
+        language trigger and compare its value with the label. None when equal, else the message."""
+        p = self.page
+        if not _visible(p, "language_box"):
+            if not _visible(p, "show_more"):
+                return "the language box and the 'Show advanced settings' button are both missing on the edit page"
+            self._unique("show_more", "the 'Show advanced settings' button").click()
+        loc = _loc(p, "language_box")
+        if loc.count() != 1:
+            return f"the language box matches {loc.count()} elements on the edit page, not exactly one"
+        stored = _language_shown(loc.first)
+        return None if stored == label else _not_persisted("language", label, stored)
 
     def _choose_thumbnail(self, thumbnail: Path) -> None:
         """On a video's edit page: click the one `Upload file` control of the thumbnail section, give the chooser the
