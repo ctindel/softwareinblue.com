@@ -184,7 +184,7 @@ clips:
   quote_starts_with: Are you building an MCP server
   quote_ends_with: any piece of data you put into Clickhouse Cloud should be agent-ready from the beginning
   description: Tanya discusses the Clickhouse MCP server and how they use it internally themselves
-  overlay_text: We were the first users of our own MCP server
+  overlay_text: First users of our own MCP server
   links:
     youtube: ''
     posted_tiktok: ''
