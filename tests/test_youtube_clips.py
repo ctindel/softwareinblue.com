@@ -919,6 +919,17 @@ def test_resume_finishes_the_existing_private_video_without_uploading_and_fills_
     assert e["status"] == "private" and e["video_id"] == RESUME_ID
 
 
+def test_resume_is_accepted_again_for_the_entry_a_failed_resume_left_unknown_with_the_same_id(env, adopted):
+    """Why: the 9th live test failed in the thumbnail step of a resume; the entry is 'unknown' WITH the video id, and
+    the next attempt on that same video must be allowed (a different id stays refused, see below)."""
+    _unknown_test_entry(env, video_id=RESUME_ID)
+    assert clips.Ledger().get("E42/C14/V#test")["video_id"] == RESUME_ID
+    assert _resume(env) == 0
+    (a,) = adopted
+    assert a["id"] == RESUME_ID
+    assert clips.Ledger().get("E42/C14/V#test")["status"] == "private"
+
+
 @pytest.mark.parametrize("why", ["no entry", "entry already private", "title differs", "other video id", "bad id",
                                  "not private"])
 def test_resume_is_refused_unless_the_ledger_entry_is_unknown_and_matches_exactly(env, adopted, capsys, why):

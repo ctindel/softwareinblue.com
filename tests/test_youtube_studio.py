@@ -73,6 +73,13 @@ class FakeLocator:
     def click(self) -> None:
         self.page.clicks.append(self.key)
         self.page.on_click(self.key)
+        if self.key == "edit_save":  # Save: a pending thumbnail becomes the saved one; Save is disabled again
+            if not self.page.save_stays_enabled:
+                self.page.enabled.discard("edit_save")
+            if self.page.thumb_pending and self.page.save_commits:
+                self.page.present.add("thumbnail_uploaded")
+                self.page.thumb_src = "https://i9.ytimg.com/vi/AAAAAAAAAAA/mqdefault.jpg?v=6b180d60"
+                self.page.thumb_pending = False
         if self.key == "show_more":  # Show more reveals the advanced fields, the language box among them
             self.page.visible.add("language_box")
         if self.key.startswith("visibility_") or self.key == "not_made_for_kids":
@@ -195,6 +202,15 @@ class FakeKeyboard:
         self._append("insert_text", text)
 
 
+def _show_thumbnail_preview(page: "FakePage") -> None:
+    """What Studio shows once the file is accepted (live 2026-12-23 snapshot): the new image in the thumbnail slot,
+    no `Upload file` control, `Undo changes` and `Save` enabled. NOT yet 'Uploaded thumbnail': that is the label of a
+    saved custom thumbnail (seen only on wF10RDKVTRw and 6cW_rZWX1xM, whose thumbnails were already saved)."""
+    page.present.discard("thumbnail_button")
+    page.enabled.add("edit_save")
+    page.thumb_pending = True
+
+
 class FakePage:
     """Only the methods the driver may call. Sets say which elements exist, show, are enabled or are selected."""
 
@@ -225,8 +241,12 @@ class FakePage:
         self.on_file_set = lambda page, n: None  # hook: runs after each file selection
         self.on_click = lambda key: None  # hook: runs after each click on a SELECTORS element
         # hook: runs after a thumbnail file is given to the chooser; by default the section then shows
-        # 'Uploaded thumbnail' (the label Studio shows for a custom thumbnail)
-        self.on_thumbnail_set = lambda page: page.present.add("thumbnail_uploaded")
+        # (the 'Uploaded thumbnail' label appears only after Save)
+        self.on_thumbnail_set = _show_thumbnail_preview
+        self.thumb_src = "https://i9.ytimg.com/vi/AAAAAAAAAAA/mq2.jpg?sqp=auto"  # the header image's src (no v= = auto)
+        self.thumb_pending = False  # a chosen file shown as a preview, not saved yet
+        self.save_commits = True  # False: Save is clicked but the thumbnail is not stored
+        self.save_stays_enabled = False  # True: Save is still enabled after the click (the save never finished)
         self.on_dialog_click = lambda dialog, name: None  # hook: runs after a click on a dialog's button
         self.counts: dict[str, int] = {}  # how many elements a SELECTORS key matches (default: 1 if present)
         self.hrefs: list[str] = []  # the page's links (a[href]), for the channel check
@@ -267,6 +287,11 @@ class FakePage:
 
     def inner_text(self, _selector: str) -> str:
         return self.body
+
+    def evaluate(self, js: str):
+        if "Video thumbnail" in js:  # the src of the header image `Video thumbnail: <title>`
+            return self.thumb_src
+        raise AttributeError("'FakePage' object has no evaluate for this script")  # the language-DOM dump says so
 
     def screenshot(self, path: str, full_page: bool = False) -> None:
         Path(path).write_bytes(b"\x89PNG fake")
@@ -3093,17 +3118,166 @@ def test_a_thumbnail_section_that_never_shows_uploaded_thumbnail_fails_loud_and_
     page.on_thumbnail_set = lambda pg: None  # Studio took the file and showed nothing
     with pytest.raises(StudioError) as exc:
         ys.upload_video(_spec(paths), launch=_launch_with(page))
-    assert exc.value.step == "thumbnail" and "Uploaded thumbnail" in exc.value.detail
+    assert exc.value.step == "thumbnail" and "still shows 'Upload file'" in exc.value.detail
     assert "edit_save" not in page.clicks
 
 
-def test_resume_proves_the_uploaded_thumbnail_before_it_saves(paths):
+def test_resume_proves_the_new_image_is_shown_before_it_saves(paths):
     page = _draft_page()
     page.on_thumbnail_set = lambda pg: None
     with pytest.raises(StudioError) as exc:
         ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
-    assert exc.value.step == "resume-thumbnail" and "Uploaded thumbnail" in exc.value.detail
+    assert exc.value.step == "resume-thumbnail" and "still shows 'Upload file'" in exc.value.detail
     assert "edit_save" not in page.clicks
+
+
+# ---- the order: file chosen -> preview -> Save -> saved -> fresh load shows 'Uploaded thumbnail' ----------------
+# Live 2026-12-23 (9th test, UABMVybkfpo): after the file was chosen the page showed the new card with Undo changes and
+# Save enabled and NO 'Uploaded thumbnail'; the driver waited for that label before Save and failed. That label only
+# exists once the thumbnail is saved.
+
+def test_the_label_uploaded_thumbnail_is_only_required_after_save_on_a_fresh_load(paths):
+    """Why: waiting for the post-save label before clicking Save can never succeed (live 9th test)."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    assert "thumbnail_uploaded" not in page.present  # the page before and just after the file is chosen
+    assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    edit = "https://studio.youtube.com/video/AAAAAAAAAAA/edit"
+    assert page.clicks.index("thumbnail_button") < page.clicks.index("edit_save")
+    assert page.gotos.count(edit) == 2  # the page to set the thumbnail on, then a fresh load for the read-back
+    assert page.gotos[-1] == edit and page.thumb_src.endswith("v=6b180d60")
+
+
+def test_a_thumbnail_that_is_never_previewed_is_not_saved_and_names_the_upload_control(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.on_thumbnail_set = lambda pg: None
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "thumbnail" and "still shows 'Upload file'" in exc.value.detail
+    assert "edit_save" not in page.clicks
+
+
+def test_a_preview_with_a_disabled_save_is_not_clicked(paths):
+    """Why: Save disabled means Studio did not register a change; clicking it would prove nothing."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+
+    def preview_only(pg):
+        pg.present.discard("thumbnail_button")
+        pg.enabled.discard("edit_save")
+    page.on_thumbnail_set = preview_only
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "thumbnail" and "Save" in exc.value.detail and "edit_save" not in page.clicks
+
+
+def test_a_save_that_never_finishes_fails_loud_before_the_fresh_load(paths):
+    """Why: leaving the page while Save is still pending can drop the thumbnail (the browser closes on exit)."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.save_stays_enabled = True
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "thumbnail" and "Save" in exc.value.detail
+    assert page.gotos.count("https://studio.youtube.com/video/AAAAAAAAAAA/edit") == 1  # no read-back was started
+
+
+def test_a_saved_page_that_does_not_show_uploaded_thumbnail_fails_loud(paths):
+    """Why: Save was clicked and finished but the fresh page has no custom thumbnail: it was not stored."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.save_commits = False
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "verify-in-studio" and "does not show 'Uploaded thumbnail'" in exc.value.detail
+
+
+def _stale_page(before: str, after: str):
+    """A video that already has a saved custom thumbnail (label present). Save changes nothing; a fresh load shows
+    `after` as the header image src."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.present.add("thumbnail_uploaded")
+    page.save_commits = False
+    page.thumb_src = before
+    inner = page.on_goto
+
+    def on_goto(url: str) -> None:
+        inner(url)
+        if page.clicks.count("edit_save"):
+            page.thumb_src = after
+    page.on_goto = on_goto
+    return page
+
+
+VID = "https://i9.ytimg.com/vi/AAAAAAAAAAA/mqdefault.jpg"
+
+
+@pytest.mark.parametrize("before,after,why", [
+    (f"{VID}?v=aaa111&sqp=one", f"{VID}?v=aaa111&sqp=two", "stale page, only the signed sqp= differs"),
+    (f"{VID}?v=aaa111&sqp=one", f"{VID}?v=aaa111&sqp=one", "identical src"),
+    (f"{VID}?v=aaa111&sqp=one", "https://i3.ytimg.com/vi/AAAAAAAAAAA/mqdefault.jpg?v=aaa111&sqp=one", "only the host"),
+    (f"{VID}?sqp=one", f"{VID}?sqp=two", "no v= before or after"),
+], ids=["sqp", "same", "host", "no-v"])
+def test_only_a_changed_v_value_counts_as_a_changed_thumbnail(paths, before, after, why):
+    """Why: the src carries signed sqp=/rs= params that differ between loads; only `v=` is the image's version."""
+    page = _stale_page(before, after)
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "verify-in-studio" and "did not change" in exc.value.detail, why
+
+
+def test_a_new_v_value_over_an_old_one_or_over_none_passes(paths):
+    for before, after in [(f"{VID}?v=aaa111&sqp=one", f"{VID}?v=bbb222&sqp=two"),
+                          (f"{VID}?sqp=one", f"{VID}?v=bbb222&sqp=two")]:
+        page = _stale_page(before, after)
+        assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+def test_another_video_id_in_the_header_image_does_not_pass(paths):
+    page = _stale_page(f"{VID}?sqp=one", "https://i9.ytimg.com/vi/ZZZZZZZZZZZ/mqdefault.jpg?v=bbb222")
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "verify-in-studio" and "video id" in exc.value.detail
+
+
+def test_a_header_image_that_cannot_be_read_before_choosing_the_file_stops_before_any_click(paths):
+    """Why: no 'before' means the change check would silently become label-only (fail-open)."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    page.thumb_src = None
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    assert exc.value.step == "thumbnail" and "header image" in exc.value.detail
+    assert "thumbnail_button" not in page.clicks and page.thumb_uploads == []
+
+
+def test_the_read_back_waits_for_the_header_image_to_appear(paths):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    reads = {"n": 0}
+    real = FakePage.evaluate
+
+    def evaluate(self, js):
+        if "Video thumbnail" in js and "edit_save" in self.clicks:
+            reads["n"] += 1
+            if reads["n"] < 3:
+                return None  # not rendered yet on the fresh load
+        return real(self, js)
+    FakePage.evaluate = evaluate
+    try:
+        assert ys.upload_video(_spec(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    finally:
+        FakePage.evaluate = real
+    assert reads["n"] >= 3
+
+
+def test_resume_saves_the_thumbnail_and_reads_the_changed_image_back(paths):
+    page = _draft_page()
+    ys.resume_draft(_resume_spec(paths), launch=_launch_with(page))
+    assert page.clicks.index("thumbnail_button") < page.clicks.index("edit_save")
+    assert page.thumb_src.endswith("v=6b180d60") and page.gotos[-1].endswith(f"/video/{RESUME_ID}/edit")
 
 
 # ---- thumbnail size and shape (Studio's own hover text for a Short: up to 2160x3840, 9:16, under 50 MB, JPG/PNG) ----
