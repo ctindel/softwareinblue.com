@@ -34,7 +34,7 @@ TEXT = ("In this short clip, Tanya Bragin, VP of Product and Marketing at ClickH
 
 def _file_entry(ep: int, n: int, key: str, root: Path | None, ext: str = "mp4") -> dict:
     name = f"SIB_E{ep}_clip{n}{key}.{ext}"
-    data = (f"{ep}-{n}-{key}-".encode() * 100_000)[:MIB + 16]
+    data = (f"{ep}-{n}-{key}-".encode() * 200_000)[:MIB + 16]
     if root is not None:
         d = root / f"Episode{ep}"
         d.mkdir(parents=True, exist_ok=True)
@@ -201,8 +201,10 @@ def test_a_relative_path_is_refused(env):
 
 
 def test_a_directory_is_not_a_clip(env):
+    folder = env.root / "Episode42" / "folder.mp4"
+    folder.mkdir()
     with pytest.raises(ys.SpecError, match="not a regular file"):
-        ys.check_clip_file(env.root / "Episode42", ys.approved_clip_roots())
+        ys.check_clip_file(folder, ys.approved_clip_roots())
 
 
 def test_a_file_too_small_or_too_large_is_refused(env, monkeypatch):
@@ -233,7 +235,10 @@ def test_a_configured_root_that_is_missing_a_symlink_or_too_shallow_is_refused(e
     monkeypatch.setenv("SIB_CLIP_ROOTS", "/Users")
     with pytest.raises(ys.SpecError, match="not allowed|too shallow"):
         ys.approved_clip_roots()
-    monkeypatch.setenv("SIB_CLIP_ROOTS", str(Path.home()))
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("SIB_CLIP_ROOTS", str(home))
     with pytest.raises(ys.SpecError, match="home directory"):
         ys.approved_clip_roots()
 
@@ -457,7 +462,7 @@ def test_pending_and_unknown_ledger_entries_block_for_a_human_and_are_not_planne
 def test_an_episode_with_nothing_missing_takes_no_day():
     rows = _plan([make_manifest(42, (14,)), make_manifest(43, (1,))],
                  known={"E42/C14/V": "AAAAAAAAAAA", "E42/C14/H": "BBBBBBBBBBB"})
-    assert [r.when.date() for r in rows if r.action == "schedule"] == [date(2026, 12, 28)]
+    assert {r.when.date() for r in rows if r.action == "schedule"} == {date(2026, 12, 28)}
     assert {r.episode for r in rows if r.action == "schedule"} == {43}
 
 

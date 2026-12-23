@@ -1,20 +1,46 @@
 ---
 name: sib-publish-clips
-description: SIB sub-workflow: publish cut clips of an episode through Buffer (YouTube Shorts, LinkedIn, X and Instagram across two Buffer accounts), hosting the clip files on Drive. Use when the editor has delivered clip files and the user wants clips scheduled or posted.
+description: SIB sub-workflow: publish cut clips of an episode. YouTube (V Shorts and H videos) goes through the Studio browser driver with a custom thumbnail; LinkedIn company page, Facebook, Instagram and X go through Buffer, hosting the clip files on Drive. Use when the editor has delivered clip files and the user wants clips scheduled or posted.
 ---
 
 # sib-publish-clips
 
 Thin wrapper over the clip commands of `podcast.py` (see the `podcast-postprocessing` skill, "Phase B"). Clip publishing is **not tracked in the release state file yet**; say so when reporting.
 
+**Two paths.** YouTube gets every clip, V and H, through the Studio driver (below), never through Buffer. Buffer is for the other channels only: LinkedIn company page, Facebook, Instagram and X. `publish-clip-youtube` (the Buffer YouTube path) is retired for new clips: do not run it, or the clip is posted twice.
+
+## YouTube: Studio driver (this Mac only)
+
+`python3 -m scripts.podcast_lib.youtube_studio ...`, with the dedicated profile `~/.config/sib-youtube/profile`. A human signs in once (`login`); the code never handles credentials. `SIB_YOUTUBE_CHANNEL` must be set in `scripts/podcast_lib/.env`. Every clip not yet on YouTube is scheduled, one episode's worth of clips per day, and every new clip is added when it is created.
+
+1. See what is missing and when it would go (no browser, writes nothing):
+
+```bash
+python3 -m scripts.podcast_lib.youtube_studio plan --start YYYY-MM-DD [--first-time 09:00] [--spacing-minutes 15] [--episodes 42,43]
+```
+
+   It reads the `clip-manifests` branch, `~/.config/sib-youtube/clips-ledger.json` and `~/.config/sib-youtube/known-videos.json` (`{"E42/C14/V": "<video id>"}`, the videos that already exist). Every (episode, clip, V|H) is listed as `schedule`, `skip` (known or already in the ledger) or `blocked` (ledger `pending` or `unknown`: a human reconciles in Studio first). One day per episode, all its clips on that day from 09:00 Eastern, 15 minutes apart; an episode that does not fit in a day is refused, not wrapped.
+2. Dry-run one video first and read it (title, description, file, thumbnail, schedule in Eastern and UTC; opens nothing):
+
+```bash
+python3 -m scripts.podcast_lib.youtube_studio upload-clip --episode 42 --clip 14 --orientation V \
+  --thumbnail hugosite/static/img/episode/Episode42/Clip14/d2/short-tiktok-1080x1920-blue.png \
+  --schedule 2026-12-28T09:00 --dry-run
+```
+
+   The thumbnail is the clip's d2 card: `short-tiktok-1080x1920-blue.png` for V, `thumbnail-youtube-1920x1080-blue.png` for H (2 MB at most). The clip file is found by the manifest's file name under an approved clip root (`SIB_CLIP_ROOTS`, default `~/Documents/Business/Software_in_Blue` and the NAS) and must match the manifest's size and sha256.
+3. Only after the user's yes, run it without `--dry-run`. A person at a terminal must approve a scheduled upload. Run long uploads under `caffeinate -i` (the command also starts one for itself). Add `--visibility private` (no `--schedule`) for a private test upload; it is titled `[TEST] ...` and never blocks the real clip. Add `--headed` for a watched run (do not click in the window).
+4. `check-login` runs first: exit 75 means signed out, nothing is uploaded; tell the user to run `python3 -m scripts.podcast_lib.youtube_studio login`. The ledger entry is written `pending` before anything is clicked, the video id is recorded the moment it is read, and the saved video is read back (title, description, schedule or visibility, thumbnail) before the entry becomes `scheduled`.
+5. Failure handling: nothing is retried. A failure after the ledger entry was written leaves it `unknown` and the next run is refused. Tell the user to look in YouTube Studio Content for the video or draft, then fix or delete the entry by hand. A video with the same exact title already on the channel, or a known video id, is refused (`--replace` overrides the ledger and the title check, never `known-videos.json`).
+6. Unverified Studio labels (category box, paginator) are marked as such in `SELECTORS`; if the category box is not offered the run says so and the category is set by hand.
+
 ## Steps
 
 1. Check the clip files: `python3 -m scripts.podcast_lib.release intake <EPISODE> --scope clips --json`. The `clip_files` row names every missing file. Stop and tell the user if any is missing. A clip file is `SIB_E<N>_clip<I>V.<ext>` or `SIB_E<N>_clip<I>H.<ext>`, where `<ext>` is any video container. Buffer takes only mp4, mov, m4v, avi and webm; anything else must be transcoded first and is refused before any upload. Size is at most 1 GiB.
    - **Drive-only mode:** when there is no local file, the clip is taken from the file already in Drive under `Software_in_Blue/Episode<NN>`. The refusal names what is missing. Exactly one Drive file must match per variant.
-2. Per clip, always dry-run first and show the output (it prints the exact payloads, the file names with sizes and md5 or Drive ids, and the Drive plan: folder and owner `ctindel@elastic.co`). The YouTube type (short or regularVideo) comes from the file's own width, height and duration: ffprobe for a local file, Drive's video metadata for a Drive-only one. If neither is available it fails loud and posts nothing:
+2. Per clip, always dry-run first and show the output (it prints the exact payloads, the file names with sizes and md5 or Drive ids, and the Drive plan: folder and owner `ctindel@elastic.co`). (YouTube is not here: see the Studio driver above.) These are the Buffer channels:
 
 ```bash
-python3 podcast.py publish-clip-youtube <EPISODE> <CLIP> --publish-at <ISO>
 python3 podcast.py publish-clip-socials <EPISODE> <CLIP> --publish-at <ISO> [--variants V,H]
 python3 -m scripts.podcast_lib.drive_share plan <EPISODE> --clips <CLIP>
 ```
@@ -44,7 +70,7 @@ python3 podcast.py top-up-clip-socials <EPISODE> [--start YYYY-MM-DD] [--time HH
 - **Account chain.** `SIB_DRIVE_GWS_CONFIGS` is a comma list of gws config dir names under `~/.config`, default `gws-gmail-ctindel,gws-elastic-ctindel`. The first account shares. The approval names it. A 403 from it stops the run unless the person passes `--allow-fallback-account`, which then tries the next account and prints which one did it.
 - **Unshare.** `drive_share unshare <FILE_ID>` refuses while scheduled Buffer posts use the file, and when Buffer cannot be asked, unless `--i-know`. With no recorded permission id it removes each anyone-permission with the account that lists it. `drive_share sweep` lists ledger entries whose Buffer posts are all published (dry run; `--apply` unshares them).
 - The YouTube Short is only a vertical or square V file of 3 minutes or less. Every H file is a regular video. A file over 15 minutes is refused.
-- **Two Buffer accounts.** Account a (`CHAD_TINDEL_NET_BUFFER_API_KEY`) has the LinkedIn company page and YouTube. The personal LinkedIn profile is never a clip target: clips go to the company page only, and a clip command refuses `--channels linkedin_profile`. Account b (`CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY`) has X and Instagram; Facebook is reported as "not connected" until it is added in Buffer. `publish-clip-socials` posts to all of them; `publish-clip-youtube` posts to account a only. Each account has its own plan cap and is run on its own: a refusal on one is reported and the other still runs. A failure with an unknown state (a post that may exist) stops the accounts after it, which are reported as not attempted.
+- **Two Buffer accounts.** Account a (`CHAD_TINDEL_NET_BUFFER_API_KEY`) has the LinkedIn company page (its Buffer YouTube channel is no longer used for clips). The personal LinkedIn profile is never a clip target: clips go to the company page only, and a clip command refuses `--channels linkedin_profile`. Account b (`CHAD_SOFTWAREINBLUE_COM_BUFFER_API_KEY`) has X and Instagram; Facebook is reported as "not connected" until it is added in Buffer. `publish-clip-socials` posts to all of them; `publish-clip-youtube` is retired (YouTube goes through the Studio driver above). Each account has its own plan cap and is run on its own: a refusal on one is reported and the other still runs. A failure with an unknown state (a post that may exist) stops the accounts after it, which are reported as not attempted.
 - **Per-platform limits, checked before anything is shared.** A variant that breaks one platform's limit is skipped for that platform only, with the reason printed (for example `skipped X clip 1 V: 1300 s is over X's 1200 s limit`). Limits and their sources are in `scripts/podcast_lib/platform_limits.py`: X video 20 min and 512 MB (the default-account figure the cited page states; not re-confirmed offline, so the owner should check it), X text 280 weighted characters; Instagram Reel 3 s to 15 min, 300 MB, caption 2200 characters; Facebook Reel 3 to 90 s and 9:16; LinkedIn 3 s to 30 min. The X video aspect, Facebook file size and LinkedIn aspect were not confirmed in the docs and are not enforced.
 - **Variants.** Each `--variants` entry is its own video post on each connected channel. X uses its short (`clip_twitter`) text; the rest use the long text. A horizontal (H) clip is not a Facebook Reel, so it is skipped there.
 - Posts are recorded under `clips[].links.buffer`, one key per channel and variant (`linkedin_page_V`, and `b_x_V`, `b_instagram_H` for account b), each with its account. A post already recorded is skipped with a notice (`skipped ...: already recorded`), never posted twice, on either account. `--force` reruns after a run that may have created a post on one account; check Buffer for that account first. The other account is not posted again.
