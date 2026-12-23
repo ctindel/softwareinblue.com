@@ -486,6 +486,11 @@ CHANNEL_HELP = ("SIB_YOUTUBE_CHANNEL is not set: the title lookup and the upload
                 "SIB_YOUTUBE_CHANNEL=UC... to scripts/podcast_lib/.env, or run: export SIB_YOUTUBE_CHANNEL=UC...")
 
 
+# Clips do not set Title and description language: the existing public SIB clips have it unset in Studio and it was
+# never asked for. None skips the driver's language step and its read-back. The full-episode upload keeps en-US.
+CLIP_LANGUAGE: Optional[str] = None
+
+
 def _run_forget(args: Namespace) -> int:
     try:
         if not LEDGER_KEY_RE.fullmatch(args.key):
@@ -547,13 +552,14 @@ def _run_upload(args: Namespace) -> int:
         spec = ys.UploadSpec(
             episode=args.episode, video=video, thumbnail=thumb, title=title, description=plan.description,
             visibility="private" if private else "public", publish_at=when, channel=channel,
-            clip_roots=tuple(roots), category=CATEGORY, on_video_id=on_id, refuse_if_title_exists=True,
+            clip_roots=tuple(roots), category=CATEGORY, language=CLIP_LANGUAGE, on_video_id=on_id, refuse_if_title_exists=True,
             title_tabs=("short",) if args.orientation == "V" else ("upload",),
             video_sha256=plan.video_sha256)
         ys.validate(spec)
     except (ys.SpecError, ClipError, KnownError, LedgerError, ManifestError, ValueError) as e:
         return _refuse(str(e))
 
+    print("[youtube] language not set for clips: left as Studio's default", file=sys.stderr)
     print(f"clip:        {key}\ntitle:       {title}\nvideo:       {video} ({video.stat().st_size:,} bytes, "
           f"sha256 matches the manifest)\nthumbnail:   {thumb}\ncategory:    {CATEGORY} (if Studio offers it)\n"
           + (f"schedule:    {when:%Y-%m-%d %H:%M} America/New_York ({when.astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC)"

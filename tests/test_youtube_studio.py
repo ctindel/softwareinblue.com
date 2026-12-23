@@ -659,8 +659,120 @@ def test_a_snapshot_is_redacted_before_it_is_written(paths):
     page.body = "error page: POSTIZ_TOKEN=abc123secretvalue visible"
     with pytest.raises(StudioError) as exc:
         ys.upload_video(_spec(paths), launch=_launch_with(page))
-    text = next(exc.value.snapshot.glob("*.txt")).read_text()
+    text = next(exc.value.snapshot.glob("*-details-form.txt")).read_text()
     assert "abc123secretvalue" not in text and "<redacted>" in text
+
+
+class _AriaDialogPage(FakePage):
+    """A page whose dialog has an accessibility tree and whose DOM has language elements, the way a live one does."""
+
+    def evaluate(self, js: str):
+        assert "language" in js
+        return ['ytcp-dropdown-trigger role=button label="" text="Title and description language" visible=true '
+                'in=div<ytcp-form-language-input<div']
+
+
+class _AriaNode:
+    def __init__(self, tree: str, visible: bool = True) -> None:
+        self.tree, self.shown = tree, visible
+
+    def is_visible(self) -> bool:
+        return self.shown
+
+    def aria_snapshot(self) -> str:
+        return self.tree
+
+
+def test_a_failure_snapshot_also_holds_the_dialogs_accessibility_tree_and_the_language_elements(paths):
+    """Why: live 2026-12-23 the language box matched 0 elements in the wizard and the body text (cut at 20000
+    characters, and without the dialog's contents) could not say why. The next failure must show the dialog's tree."""
+    page = _signed_in_studio()
+    page.__class__ = _AriaDialogPage
+    page.present.discard("title_box")
+    page.visible.discard("title_box")
+    page.dialogs = [FakeDialog("Upload")]
+
+    def with_trees(role, name=None):
+        found = FakePage.get_by_role(page, role, name)
+        if role == "dialog" and name is None:
+            found.nth = lambda i: _AriaNode("- dialog:\n  - heading \"Details\"\n  - button \"Show less\"")
+        return found
+    page.get_by_role = with_trees
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    aria = next(exc.value.snapshot.glob("*.aria.txt"))
+    text = aria.read_text()
+    assert stat.S_IMODE(os.stat(aria).st_mode) == 0o600
+    assert '- button "Show less"' in text and "dialogs on the page: 1" in text
+    assert "Title and description language" in text and "ytcp-form-language-input" in text
+
+
+def test_a_snapshot_without_aria_support_still_saves_and_names_what_it_could_not_read(paths):
+    page = _signed_in_studio()
+    page.present.discard("title_box")
+    page.visible.discard("title_box")
+    page.dialogs = [FakeDialog("Upload")]  # FakeDialogNode has no aria_snapshot, FakePage no evaluate
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    text = next(exc.value.snapshot.glob("*.aria.txt")).read_text()
+    assert "no accessibility tree" in text and "language elements not read" in text
+    assert next(exc.value.snapshot.glob("*.png")).exists()
+
+
+def test_a_failing_create_menu_click_stops_the_upload(paths):
+    page = _signed_in_studio()
+    real_click = FakeLocator.click
+
+    def click(self) -> None:
+        if self.key == "upload_menu_item":
+            raise RuntimeError("Element not found while scrolling into view")
+        real_click(self)
+    FakeLocator.click = click
+    try:
+        with pytest.raises(StudioError):
+            ys.upload_video(_spec(paths), launch=_launch_with(page))
+    finally:
+        FakeLocator.click = real_click
+    assert page.uploads == []
+
+
+def test_a_large_dialog_tree_keeps_the_language_elements_and_an_email_is_redacted(paths):
+    """Why: redact() cuts at 4096 characters; the language elements, the reason for the file, come last and an
+    account email must not be written in clear."""
+    page = _signed_in_studio()
+    page.__class__ = _AriaDialogPage
+    page.present.discard("title_box")
+    page.visible.discard("title_box")
+    page.dialogs = [FakeDialog("Upload")]
+    big = "- dialog:\n" + "".join(f"  - button \"item {i}\"\n" for i in range(600)) + "  - text: chad@example.com\n"
+    assert 8000 < len(big) < ys.MAX_TREE_CHARS
+    real = FakePage.get_by_role
+
+    def with_trees(role, name=None):
+        found = real(page, role, name)
+        if role == "dialog" and name is None:
+            found.nth = lambda i: _AriaNode(big)
+        return found
+    page.get_by_role = with_trees
+    with pytest.raises(StudioError) as exc:
+        ys.upload_video(_spec(paths), launch=_launch_with(page))
+    text = next(exc.value.snapshot.glob("*.aria.txt")).read_text()
+    assert "ytcp-form-language-input" in text and "chad@example.com" not in text and "<redacted>" in text
+    assert "[tree truncated" not in text  # under the cap: nothing is cut
+
+
+def test_a_tree_over_the_cap_is_cut_and_marked(paths):
+    assert "...[tree truncated]" in ys._redacted_part("x\n" * ys.MAX_TREE_CHARS)
+
+
+def test_a_clip_upload_without_a_language_says_unset_is_intentional(paths, capsys):
+    page = _signed_in_studio()
+    _edit_page_shows(page, visibility="Public")
+    ys.upload_video(_spec(paths, language=None, clip_roots=(paths["video"].parent,)), launch=_launch_with(page))
+    err = capsys.readouterr().err
+    assert "left as Studio's default" in err and "by hand" not in err
+
+
 
 
 def test_a_field_that_does_not_stick_is_a_failure_not_a_silent_mismatch(paths):

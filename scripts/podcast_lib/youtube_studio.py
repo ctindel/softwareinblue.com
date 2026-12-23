@@ -975,7 +975,72 @@ def save_artifacts(page: Any, label: str, step: str) -> Path:
     fd = open_private(base.with_suffix(".txt"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(redact(head + "\n" + body[:20000]))
+    fd = open_private(base.with_suffix(".aria.txt"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(redact(f"step: {step}\nurl: {page.url}\n") + "\n" + _dialog_outline(page))
     return folder
+
+
+# Every element (shadow roots included) whose own text, aria-label or title mentions language: its tag, role, label,
+# the text it shows and its ancestors' tags. This is what a role/name selector for the field has to be written from.
+LANGUAGE_DOM_JS = """() => {
+  const out = [], seen = new Set();
+  const walk = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.shadowRoot) walk(el.shadowRoot);
+      const own = Array.from(el.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join(' ').trim();
+      const label = el.getAttribute('aria-label') || el.getAttribute('title') || '';
+      if (!/language/i.test(own + ' ' + label) || seen.has(el)) continue;
+      seen.add(el);
+      const chain = []; let p = el.parentElement;
+      for (let i = 0; i < 5 && p; i++, p = p.parentElement) chain.push(p.tagName.toLowerCase());
+      const r = el.getBoundingClientRect();
+      out.push(el.tagName.toLowerCase() + ' role=' + (el.getAttribute('role') || '-') + ' label=' + JSON.stringify(label)
+               + ' text=' + JSON.stringify(own.slice(0, 80)) + ' visible=' + (r.width > 0 && r.height > 0)
+               + ' in=' + chain.join('<'));
+    }
+  };
+  walk(document);
+  return out.slice(0, 60);
+}"""
+
+
+MAX_TREE_CHARS = 30000
+
+
+def _redacted_part(text: str) -> str:
+    """One part of the aria file, cut to MAX_TREE_CHARS (marked) and then redacted line by line: redact() itself
+    cuts at 4096 characters, which would drop whatever follows a large tree."""
+    if len(text) > MAX_TREE_CHARS:
+        text = text[:MAX_TREE_CHARS] + "\n...[tree truncated]"
+    return "\n".join(redact(line) for line in text.splitlines())
+
+
+def _dialog_outline(page: Any) -> str:
+    """The failure snapshot's second file: the accessibility tree of each open dialog (the page's body text may not
+    include the dialog and is cut at 20000 characters), then the language-related DOM elements. Every part is
+    best effort and names its own failure; it never raises."""
+    parts: list[str] = []
+    try:
+        dialogs = page.get_by_role("dialog")
+        n = dialogs.count()
+        parts.append(f"dialogs on the page: {n}")
+        for i in range(n):
+            node = dialogs.nth(i)
+            try:
+                visible = node.is_visible()
+                tree = node.aria_snapshot() if visible else "(not visible)"
+            except Exception as e:
+                tree = f"(no accessibility tree: {type(e).__name__}: {e})"
+            parts.append(f"--- dialog {i + 1} ---\n" + _redacted_part(tree))
+    except Exception as e:
+        parts.append(f"(dialogs not read: {type(e).__name__}: {e})")
+    try:
+        hits = page.evaluate(LANGUAGE_DOM_JS)
+        parts.append("--- elements mentioning language ---\n" + _redacted_part("\n".join(hits) if hits else "(none)"))
+    except Exception as e:
+        parts.append(f"(language elements not read: {type(e).__name__}: {e})")
+    return "\n".join(parts) + "\n"
 
 
 def _loc(page: Any, key: str) -> Any:
@@ -1259,11 +1324,14 @@ class StudioPage:
         if not loc.is_checked():
             raise RuntimeError(f"{what} did not become selected")
 
-    def _set_language(self, language: Optional[str]) -> None:
+    def _set_language(self, language: Optional[str], *, intentional: bool = False) -> None:
         """Title and description language: open Show more if the box is hidden, then (unless the box already shows
         the label) choose the option whose label is exactly the map's, then read the box back: its whole displayed
         text, whitespace collapsed, must EQUAL the label. Each lookup must match exactly one element; nothing is
         guessed. No visibility, publish or Save control is touched here. No language (None) skips the step, loudly."""
+        if language is None and intentional:
+            _say("[youtube] language not set for clips: left as Studio's default (unset is intentional)", err=True)
+            return
         if language is None:
             _say("[youtube] language NOT set: no language was resolved for this run; set Title and description "
                  "language by hand", err=True)
@@ -1511,7 +1579,7 @@ class StudioPage:
         self._click_checked("not_made_for_kids", "'not made for kids'")
 
         self.phase_to("language")
-        self._set_language(spec.language)
+        self._set_language(spec.language, intentional=bool(spec.clip_roots))
 
         self.phase_to("category")
         self._set_category(spec.category)
