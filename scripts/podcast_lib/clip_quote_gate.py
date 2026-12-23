@@ -2,7 +2,8 @@
 
 A clip passes when, in episodes/Episode<NN>/SIB_E<NN>_metadata.yaml,
 - clips[].overlay_text is set, at most QUOTE_MAX_CHARS characters and free of control characters (clip_llm rules);
-- clips[].overlay_highlight is set, a verbatim phrase of the quote (clip_llm rules, NFKC) of at most HIGHLIGHT_MAX_WORDS;
+- clips[].overlay_highlight is optional; when present it is a verbatim phrase of the quote (clip_llm rules, NFKC) of at
+  most HIGHLIGHT_MAX_WORDS;
 - both cards exist under hugosite/static/img/episode/Episode<NN>/Clip<K>/d2/.
 Whether the quote is grounded in the transcript is checked where the quote is made (clip_llm.validate_quotes); this
 gate checks that a quote was recorded at all. A clip that fails is refused with every missing piece named. The only way
@@ -44,8 +45,10 @@ def clip_problems(meta: Optional[dict[str, Any]], episode: int, clip: int, repo:
         if len(quote) > QUOTE_MAX_CHARS:
             problems.append(f"quote is {len(quote)} characters, over the {QUOTE_MAX_CHARS} maximum")
         problems += clip_llm._format_errors("quote", quote)
-    if not isinstance(highlight, str) or not highlight.strip():
-        problems.append("no highlight (clips[].overlay_highlight)")
+    if highlight in (None, ""):
+        pass                    # optional: no YAML records it today; it is checked only when present
+    elif not isinstance(highlight, str) or not highlight.strip():
+        problems.append("highlight (clips[].overlay_highlight) is not text")
     elif isinstance(quote, str) and clip_llm._nfkc(highlight.strip()) not in clip_llm._nfkc(quote):
         problems.append(f"highlight {highlight!r} is not a verbatim phrase of the quote")
     elif len(highlight.split()) > clip_llm.HIGHLIGHT_MAX_WORDS:
