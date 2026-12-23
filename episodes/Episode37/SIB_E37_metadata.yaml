@@ -106,3 +106,11 @@ clips:
     posted_tiktok: ''
     posted_linkedin: ''
     posted_twitter: ''
+- number: 10
+  description: "his reasons for why he thinks Product Managers will never be able to just describe a product in human language and have an LLM build it, because making the requirements specific enough that an LLM could generate the final product will basically be the same as specifying it in code anyway. What we'll see sooner is using LLMs to copycat or make derivative products of something that already exists."
+  overlay_text: "PMs will never just describe and ship"
+  links:
+    youtube: ''
+    posted_tiktok: ''
+    posted_linkedin: ''
+    posted_twitter: ''
