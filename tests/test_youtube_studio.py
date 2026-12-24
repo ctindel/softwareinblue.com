@@ -3838,3 +3838,43 @@ def test_a_scheduled_upload_whose_video_scheduled_dialog_shows_another_time_fail
     with pytest.raises(StudioError, match="Video scheduled"):
         ys.upload_video(spec, launch=_launch_with(page))
     assert seen == ["AAAAAAAAAAA"] and page.dialog_clicks == []
+
+
+@pytest.mark.parametrize("text", [
+    "Your video will be set to public on January 3, 2031 at 3:30 PM",    # day
+    "Your video will be set to public on February 2, 2031 at 3:30 PM",   # month
+    "Your video will be set to public on January 2, 2032 at 3:30 PM",    # year
+    "Your video will be set to public on January 2, 2031 at 3:30 AM",    # AM/PM
+])
+def test_the_new_upload_path_fails_closed_on_a_wrong_day_month_year_or_am_pm(paths, text):
+    page = _signed_in_studio()
+    page.after_schedule = FakeDialog("Video scheduled", text, buttons=("Close", "Close"))
+    _edit_page_shows(page, schedule="Jan 2, 2031 at 3:30 PM")
+    with pytest.raises(StudioError, match="Video scheduled"):
+        ys.upload_video(_winter(paths), launch=_launch_with(page))
+    assert page.dialog_clicks == []
+
+
+def test_the_new_upload_reads_and_records_the_video_id_before_the_video_scheduled_dialog_is_closed(paths):
+    """Why: when the Video link is only on the 'Video scheduled' dialog, closing it first loses the id. Modelled here:
+    the link appears with that dialog and goes away when it is closed."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, schedule="Jan 2, 2031 at 3:30 PM")
+    page.present.discard("video_link")
+    page.visible.discard("video_link")
+
+    def on_click(key):
+        if key == "schedule_button":
+            page.present.add("video_link")
+            page.visible.add("video_link")
+    page.on_click = on_click
+    events = []
+
+    def on_close(dialog, name):
+        events.append(("close", name))
+        page.present.discard("video_link")
+        page.visible.discard("video_link")
+    page.on_dialog_click = on_close
+    spec = dataclasses.replace(_winter(paths), on_video_id=lambda v: events.append(("id", v)))
+    assert ys.upload_video(spec, launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert events == [("id", "AAAAAAAAAAA"), ("close", "Close")]

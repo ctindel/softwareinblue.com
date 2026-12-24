@@ -374,3 +374,101 @@ def test_the_video_scheduled_dialog_is_closed_with_close_or_done_only(paths):
     d = Draft(paths, after_schedule=_scheduled_dialog(buttons=("Publish now",)))
     d.run()  # no Close control: nothing is pressed; the read-back decides
     assert d.page.dialog_clicks == []
+
+
+# --- round 1 review: other dialogs, hour range, read-back branch, close check, id before close ---
+
+def test_an_unrelated_dialog_that_merely_contains_the_word_visibility_is_not_the_visibility_dialog(paths):
+    """Why: a stray dialog ('Change visibility?') next to a matching 'Video scheduled' must not be trusted as the
+    Visibility dialog left behind; only the upload wizard or the Visibility dialog (Back button) may stay."""
+    d = Draft(paths)
+    prior = d.page.on_click
+
+    def click(key):
+        prior(key)
+        if key == "schedule_button":
+            d.page.dialogs.append(FakeDialog("Change visibility?", "Visibility will change.", buttons=("Cancel", "OK")))
+    d.page.on_click = click
+    with pytest.raises(StudioError, match="still open"):
+        d.run()
+    assert d.page.dialog_clicks == []
+
+
+def test_a_dialog_with_another_heading_that_says_scheduled_with_the_right_date_is_not_accepted(paths):
+    text = "Your video will be set to public on December 28, 2026 at 9:00 AM"
+    d = Draft(paths, after_schedule=_scheduled_dialog(text, heading="Discard scheduled changes?"))
+    with pytest.raises(StudioError, match="still open"):
+        d.run()
+    assert d.page.dialog_clicks == []
+
+
+def test_two_video_scheduled_dialogs_fail_closed(paths):
+    d = Draft(paths)
+    prior = d.page.on_click
+
+    def click(key):
+        prior(key)
+        if key == "schedule_button":
+            d.page.dialogs.append(_scheduled_dialog())
+    d.page.on_click = click
+    with pytest.raises(StudioError, match="2 'Video scheduled' dialogs"):
+        d.run()
+    assert d.page.dialog_clicks == []
+
+
+def test_with_every_dialog_closed_the_read_back_must_still_show_the_exact_date_and_time(paths):
+    """Why: success without a 'Video scheduled' dialog rests on the read-back alone, which compares the full date and
+    time (verify_saved -> _readback); a different stored day or hour must fail there."""
+    for stored in ("Scheduled for Dec 29, 2026 at 9:00 AM", "Scheduled for Dec 28, 2026 at 9:00 PM",
+                   "Scheduled for Dec 28, 2026 at 21:00 PM"):
+        d = Draft(paths, after_schedule="closed", stored_schedule=stored)
+        with pytest.raises(StudioError, match=VID):
+            d.run()
+
+
+@pytest.mark.parametrize("hour", ["21:00 PM", "13:00 PM", "0:30 AM", "9:75 AM"])
+def test_an_impossible_clock_time_in_the_video_scheduled_dialog_is_not_read_as_a_time(paths, hour):
+    d = Draft(paths, after_schedule=_scheduled_dialog(f"Your video will be set to public on December 28, 2026 at {hour}"))
+    with pytest.raises(StudioError, match="Video scheduled"):
+        d.run()
+    assert d.page.dialog_clicks == []
+
+
+@pytest.mark.parametrize("text", ["will be set to public on December 28, 2026 at 21:00 PM",
+                                  "will be set to public on December 28, 2026 at 0:30 AM",
+                                  "will be set to public on December 28, 2026 at 9:00"])
+def test_the_dialog_time_parser_rejects_impossible_hours_and_a_missing_am_pm(text):
+    assert ys._scheduled_dialog_time(text) is None
+    assert ys._scheduled_dialog_time("will be set to public on December 28, 2026 at 12:30 AM") == datetime(2026, 12, 28, 0, 30)
+
+
+@pytest.mark.parametrize("body", ["Scheduled for Dec 28, 2026 at 21:00 PM", "Scheduled for Dec 28, 2026 at 13:00 PM",
+                                  "Scheduled for Dec 28, 2026 at 0:30 AM"])
+def test_the_edit_page_schedule_pattern_rejects_impossible_hours(body):
+    assert ys.SCHEDULE_RE.search(body) is None
+
+
+def test_a_video_scheduled_dialog_that_will_not_close_is_noted_not_hidden(paths):
+    """Why: the close is checked (bounded). A dialog that stays after Close is recorded as a note on the result
+    (fail soft: the video IS scheduled and read back), never retried with another button."""
+    d = Draft(paths)
+    from tests.test_youtube_studio import FakeButtonNode
+    stay = []
+
+    def click_keeps_dialog(self):  # Close does nothing
+        self.page.dialog_clicks.append((self.dialog.heading, self.name))
+        stay.append(1)
+    import pytest as _p
+    mp = _p.MonkeyPatch()
+    mp.setattr(FakeButtonNode, "click", click_keeps_dialog)
+    try:
+        res = d.run()
+    finally:
+        mp.undo()
+    assert len(d.page.dialog_clicks) == 1 and any("not close" in n for n in res.skipped)
+
+
+def test_a_video_scheduled_dialog_without_close_or_done_is_noted_and_nothing_else_is_clicked(paths):
+    d = Draft(paths, after_schedule=_scheduled_dialog(buttons=("Publish now",)))
+    res = d.run()
+    assert d.page.dialog_clicks == [] and any("no Close or Done" in n for n in res.skipped)

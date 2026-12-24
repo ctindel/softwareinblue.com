@@ -123,7 +123,7 @@ SIGN_IN_HOSTS = frozenset({"accounts.google.com", "accounts.youtube.com"})
 # Tolerant of the other layouts it may use: a line break after "Scheduled", "Dec 8, 2026, 7:00 AM", a narrow no-break
 # space before AM/PM (\s covers it). A date or time in any other shape does not match, and that is a failure.
 SCHEDULE_RE = re.compile(r"Scheduled(?:\s+for)?[:\s]+([A-Za-z]{3})\s+(\d{1,2}),\s*(\d{4}),?\s+(?:at\s+)?"
-                         r"(\d{1,2}):(\d{2})\s*(AM|PM)", re.IGNORECASE)
+                         r"(1[0-2]|0?[1-9]):([0-5]\d)\s*(AM|PM)", re.IGNORECASE)
 DRAFT_TEXT_RE = re.compile(r"this video is in a draft state", re.IGNORECASE)  # the edit page's banner (live 2026-12-23)
 SAVED_AS_PRIVATE_RE = re.compile(r"\bsaved as private\b", re.IGNORECASE)  # the Edit draft dialog's mark (live)
 SCHEDULED_WORD_RE = re.compile(r"\bscheduled\b", re.IGNORECASE)
@@ -133,7 +133,8 @@ ZONE_NOTE_RE = re.compile(r"\(GMT([+-]\d{4})\)")  # "Default set to local time z
 # behind it with Back and Schedule greyed out.
 SCHEDULED_HEADING = "video scheduled"
 SCHEDULED_AT_RE = re.compile(r"will be set to public on\s+([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})\s+at\s+"
-                             r"(\d{1,2}):(\d{2})\s*(AM|PM)", re.IGNORECASE)
+                             r"(1[0-2]|0?[1-9]):([0-5]\d)\s*(AM|PM)(?![A-Za-z])", re.IGNORECASE)
+SCHEDULED_CLOSE_TIMEOUT_S = 10
 SCHEDULED_CLOSE_BUTTONS = ("close", "done")  # the only buttons pressed on it: never schedule, publish or save
 FULL_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
                "November", "December")
@@ -950,6 +951,8 @@ def _scheduled_dialog_time(text: str) -> Optional[datetime]:
 
 def _parse_schedule_text(match: re.Match) -> datetime:
     mon, day, year, hour, minute, ampm = match.groups()
+    if not 1 <= int(hour) <= 12:
+        raise ValueError(f"not a 12-hour clock hour: {hour!r}")
     month = [m.lower() for m in MONTHS].index(mon.lower()) + 1
     h = int(hour) % 12 + (12 if ampm.upper() == "PM" else 0)
     return datetime(int(year), month, int(day), h, int(minute))
@@ -1215,6 +1218,12 @@ def _is_upload_dialog(d: _Dialog) -> bool:
     if len(set(STEPPER_RE.findall(folded))) >= 2:
         return True
     return "next" in d.keys and any(t in folded for t in UPLOAD_WIZARD_BUTTON_TEXT)
+
+
+def _is_visibility_dialog(d: _Dialog) -> bool:
+    """The upload wizard, or its Visibility step left behind (live: it has Back and Schedule buttons and the word
+    Visibility). A dialog that merely contains the word 'visibility' is not it."""
+    return _is_upload_dialog(d) or ("back" in d.keys and "visibility" in _fold(d.text))
 
 
 def _announcement_button(d: _Dialog) -> Optional[Any]:
@@ -1991,7 +2000,7 @@ class StudioPage:
             done = [d for d in open_ if _fold(d.heading) == SCHEDULED_HEADING]
             if len(done) > 1:
                 raise self.fail(f"{len(done)} 'Video scheduled' dialogs are shown; nothing was clicked{named}")
-            if done and all(d is done[0] or "visibility" in _fold(d.text) or _is_upload_dialog(d) for d in open_):
+            if done and all(d is done[0] or _is_visibility_dialog(d) for d in open_):
                 if _scheduled_dialog_time(done[0].text) != want:
                     raise self.fail(f"the 'Video scheduled' dialog says {redact(_squash(done[0].text))[:120]!r}, not "
                                     f"{_studio_date(when)} at {_studio_time(when)} (Eastern); the video may be "
@@ -2003,12 +2012,26 @@ class StudioPage:
             _sleep(POLL_S)
 
     def _close_scheduled_dialog(self, d: Optional[_Dialog]) -> None:
-        """Close the 'Video scheduled' dialog with its Close (or Done) button. Nothing else is pressed."""
+        """Close the 'Video scheduled' dialog with its Close (or Done) button, then check (bounded) that it is gone.
+        Nothing else is ever pressed. The video is already scheduled and is read back next, so a dialog that cannot
+        be closed is a note on the result (self.skipped), not a failure."""
         if d is None:
             return
         hits = [i for i, k in enumerate(d.keys) if k in SCHEDULED_CLOSE_BUTTONS]
-        if hits:
-            d.shown[hits[0]].click()
+        if not hits:
+            self._note_unclosed("no Close or Done button on the 'Video scheduled' dialog; nothing was clicked")
+            return
+        d.shown[hits[0]].click()
+        deadline = _now() + SCHEDULED_CLOSE_TIMEOUT_S
+        while any(_fold(x.heading) == SCHEDULED_HEADING for x in _dialogs(self.page)):
+            if _now() >= deadline:
+                self._note_unclosed(f"the 'Video scheduled' dialog did not close within {SCHEDULED_CLOSE_TIMEOUT_S}s")
+                return
+            _sleep(POLL_S)
+
+    def _note_unclosed(self, note: str) -> None:
+        _say(f"[youtube] NOTE: {note}", err=True)
+        self.skipped.append(note)
 
     def _finish_schedule_dialog(self, when: datetime, video_id: str = "") -> None:
         self._close_scheduled_dialog(self._await_scheduled_dialog(when, video_id))
