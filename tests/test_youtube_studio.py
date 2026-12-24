@@ -72,14 +72,15 @@ class FakeLocator:
 
     def click(self) -> None:
         self.page.clicks.append(self.key)
-        self.page.on_click(self.key)
         self.page.schedule_click(self.key)
+        self.page.on_click(self.key)
         if self.key == "edit_save":  # Save: a pending thumbnail becomes the saved one; Save is disabled again
             if not self.page.save_stays_enabled:
                 self.page.enabled.discard("edit_save")
             if self.page.thumb_pending and self.page.save_commits:
                 self.page.present.add("thumbnail_uploaded")
-                self.page.thumb_src = "https://i9.ytimg.com/vi/AAAAAAAAAAA/mqdefault.jpg?v=6b180d60"
+                vid = re.search(r"/vi/([^/]+)/", self.page.thumb_src).group(1)  # the same video, now a custom image
+                self.page.thumb_src = f"https://i9.ytimg.com/vi/{vid}/mqdefault.jpg?v=6b180d60"
                 self.page.thumb_pending = False
         if self.key == "show_more":  # Show more reveals the advanced fields, the language box among them
             self.page.visible.add("language_box")
@@ -293,7 +294,7 @@ class FakePage:
         # The Visibility step's Schedule section (live 2026-12-23): default tomorrow 12:00 AM, the browser's zone.
         self.sched = {"date": "Dec 24, 2026", "time": "12:00\u202fAM", "zone": "(GMT-0500)", "buf": "",
                       "selected": False}
-        self.sched_rejects = False  # True: the date and time inputs ignore Enter (nothing is committed)
+        self.sched_rejects: object = False  # True, "date" or "time": that input ignores Enter (nothing is committed)
 
     def schedule_text(self, key: str) -> str:
         sc = self.sched
@@ -318,10 +319,11 @@ class FakePage:
 
     def schedule_commit(self) -> None:
         sc = self.sched
-        if self.sched_rejects:
+        if self.sched_rejects is True or self.sched_rejects == ("date" if self.focus == "schedule_date_input" else "time"):
             return
         if self.focus == "schedule_date_input" and SCHEDULE_DATE_RE.match(sc["buf"]):
-            sc["date"] = sc["buf"]
+            if self.sched_rejects != "date-kept-old":  # the picker closes but keeps the old date
+                sc["date"] = sc["buf"]
             self.present.discard("schedule_date_input")
             self.visible.discard("schedule_date_input")
         elif self.focus == "schedule_time_input" and (m := SCHEDULE_TIME_RE.match(sc["buf"])):
@@ -740,10 +742,18 @@ def test_a_date_or_time_that_does_not_show_what_was_typed_stops_before_schedule_
     final button, and a mismatch is fatal."""
     page = _signed_in_studio()
     _edit_page_shows(page, schedule="Jan 2, 2031 at 3:30 PM")
-    page.sched_rejects = True
-    with pytest.raises(StudioError, match=field):
+    page.sched_rejects = field
+    with pytest.raises(StudioError, match=f"schedule {field}"):
         ys.upload_video(_winter(paths), launch=_launch_with(page))
     assert "schedule_button" not in page.clicks and "final_button" not in page.clicks
+
+
+def test_a_picker_that_closes_on_the_old_date_is_caught_by_reading_the_date_back(paths):
+    page = _signed_in_studio()
+    page.sched_rejects = "date-kept-old"
+    with pytest.raises(StudioError, match="schedule date reads 'Dec 24, 2026'"):
+        ys.upload_video(_winter(paths), launch=_launch_with(page))
+    assert "schedule_button" not in page.clicks
 
 
 @pytest.mark.parametrize("when,zone,ok", [
@@ -1284,7 +1294,7 @@ def test_a_channel_that_is_not_an_id_is_refused_when_read(monkeypatch, value):
 
 def test_the_selectors_are_one_lookup_each_by_role_or_a_single_file_input():
     roles = {"button", "menuitem", "textbox", "radio", "combobox", "link", "heading", "img", "dialog", "css",
-             "dropdown_trigger"}  # the language fields: role lookups find two elements each (live 2026-12-23)
+             "dropdown_trigger", "tab"}  # the language fields: role lookups find two elements each (live 2026-12-23)
     for key, (kind, pattern) in SELECTORS.items():
         assert kind in roles, key
         if kind != "css":

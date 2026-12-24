@@ -26,6 +26,11 @@ Checks and records, in this order:
   7. `scheduled` (or `private`) is written. Any failure after step 4 leaves `unknown` for a human to reconcile in
      Studio. Nothing is retried, and the next run is refused until the entry is fixed by hand.
 
+To schedule a private draft that a failed upload left behind (ledger entry 'unknown'), add --resume-video-id ID to the
+same command: nothing is uploaded; the draft's id, exact title, draft state and thumbnail are checked, the schedule is
+entered and read back before it is confirmed, and the entry becomes `scheduled` with the id. --yes, the quote gate,
+known-videos and the daily cap apply unchanged.
+
 Run long uploads under `caffeinate -i` (the command also starts one for itself on macOS) so the Mac does not sleep.
 
 Files (0600 / 0700, under ~/.config/sib-youtube/):
@@ -548,10 +553,12 @@ def _refuse(msg: str) -> int:
 
 def _run_resume(ledger: Ledger, key: str, spec: Any, video_id: str, headed: bool) -> int:
     """--resume-video-id: the video exists; nothing is uploaded. The id goes into the ledger first, then the thumbnail
-    and the read-back run. A failure leaves the entry 'unknown' (now with the id); success makes it 'private'."""
+    and the read-back run. A failure leaves the entry 'unknown' (now with the id); success makes it 'private', or
+    'scheduled' (with the time) when the plan has a schedule: then the draft is scheduled in Studio first."""
     ledger.update(key, video_id=video_id)
+    scheduled = spec.publish_at is not None
     try:
-        result = ys.adopt_video(spec, video_id, headed=headed)
+        result = (ys.schedule_existing if scheduled else ys.adopt_video)(spec, video_id, headed=headed)
     except ys.NotSignedIn as e:
         print(redact(f"not signed in: {e}. Run: {ys.LOGIN_COMMAND}"), file=sys.stderr)
         return ys.EXIT_NOT_SIGNED_IN
@@ -566,7 +573,11 @@ def _run_resume(ledger: Ledger, key: str, spec: Any, video_id: str, headed: bool
         if not isinstance(e, Exception):
             raise
         return 1
-    ledger.update(key, status="private", video_id=result.video_id, skipped=list(result.skipped))
+    if scheduled:
+        ledger.update(key, status="scheduled", video_id=result.video_id, scheduled_at=spec.publish_at.isoformat(),
+                      skipped=list(result.skipped))
+    else:
+        ledger.update(key, status="private", video_id=result.video_id, skipped=list(result.skipped))
     print(f"done: {key} is video {result.video_id}"
           + (f" (not set by the page: {', '.join(result.skipped)})" if result.skipped else ""))
     return 0
@@ -602,8 +613,6 @@ def _run_upload(args: Namespace) -> int:
         resume = args.resume_video_id
         if resume:
             ys.check_resume_id(resume)
-            if not private:
-                raise ys.SpecError("--resume-video-id finishes a private test video: use --visibility private")
             if entry is None or entry.get("status") != "unknown":
                 raise ys.SpecError(f"{key} must have a ledger entry with status 'unknown' to be resumed (it has "
                                    f"{entry.get('status') if entry else 'no entry'})")
@@ -738,9 +747,11 @@ def register(sub: Any) -> None:
                     help="upload although the clip has no approved quote and cards (legacy bypass; says what is missing)")
     up.add_argument("--headed", action="store_true", help="show the browser window (do not click in it)")
     up.add_argument("--resume-video-id", metavar="ID",
-                    help="finish an EXISTING private test video instead of uploading: needs --visibility private and "
-                         "a ledger entry for the clip's #test key that is 'unknown' with this exact title; sets the "
-                         "thumbnail and reads everything back")
+                    help="finish an EXISTING video instead of uploading. With --visibility private: a private test "
+                         "video (ledger key E42/C14/V#test, 'unknown', this exact title): sets the thumbnail and reads "
+                         "everything back. With --schedule ... --yes: a private DRAFT of the real clip (ledger key "
+                         "E42/C14/V, 'unknown', this exact title): checks the id, title and draft state, makes sure the "
+                         "custom thumbnail is saved, schedules it and reads the schedule back")
     fg = sub.add_parser("ledger-forget", help="remove one ledger entry a human has reconciled (status unknown or pending)")
     fg.add_argument("--key", required=True, help="e.g. E42/C14/V#test; entries that record a scheduled or private "
                                                  "video are refused")

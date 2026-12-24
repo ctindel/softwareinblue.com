@@ -60,7 +60,7 @@ import struct
 import sys
 import time
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 from urllib.parse import parse_qs, urlsplit
@@ -119,9 +119,16 @@ CHANNEL_ID_RE = re.compile(r"UC[A-Za-z0-9_-]{22}")
 VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
 LINK_ID_RE = re.compile(r"(?:youtu\.be/|youtube\.com/(?:watch\?v=|video/|shorts/))([A-Za-z0-9_-]{11})")
 SIGN_IN_HOSTS = frozenset({"accounts.google.com", "accounts.youtube.com"})
-# "Scheduled for Dec 8, 2026 at 7:00 AM" (Studio's wording is unverified; the match is the check)
-SCHEDULE_RE = re.compile(r"Scheduled for\s+([A-Za-z]{3})\s+(\d{1,2}),\s*(\d{4}),?\s+(?:at\s+)?(\d{1,2}):(\d{2})\s*(AM|PM)",
-                         re.IGNORECASE)
+# "Scheduled for Dec 8, 2026 at 7:00 AM" (Studio's wording on the edit page is unverified; the match is the check).
+# Tolerant of the other layouts it may use: a line break after "Scheduled", "Dec 8, 2026, 7:00 AM", a narrow no-break
+# space before AM/PM (\s covers it). A date or time in any other shape does not match, and that is a failure.
+SCHEDULE_RE = re.compile(r"Scheduled(?:\s+for)?[:\s]+([A-Za-z]{3})\s+(\d{1,2}),\s*(\d{4}),?\s+(?:at\s+)?"
+                         r"(\d{1,2}):(\d{2})\s*(AM|PM)", re.IGNORECASE)
+DRAFT_TEXT_RE = re.compile(r"this video is in a draft state", re.IGNORECASE)  # the edit page's banner (live 2026-12-23)
+SAVED_AS_PRIVATE_RE = re.compile(r"\bsaved as private\b", re.IGNORECASE)  # the Edit draft dialog's mark (live)
+SCHEDULED_WORD_RE = re.compile(r"\bscheduled\b", re.IGNORECASE)
+ZONE_NOTE_RE = re.compile(r"\(GMT([+-]\d{4})\)")  # "Default set to local time zone (GMT-0500)" (live)
+CONFIRM_BUTTONS = ("close", "done", "got it", "ok")  # a 'scheduled' confirmation dialog may be closed with one of these
 VISIBILITY_RE = re.compile(r"Visibility\s*\n\s*(Private|Unlisted|Public)\b", re.IGNORECASE)
 
 SETTLE_TIMEOUT_S = 60
@@ -224,8 +231,25 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "visibility_unlisted": ("radio", r"^unlisted$"),
     "visibility_public": ("radio", r"^public$"),
     "visibility_schedule": ("radio", r"^schedule$"),
-    "schedule_date": ("textbox", r"^date"),
+    "schedule_date": ("textbox", r"^date"),  # UNVERIFIED and used only by the episode resume(); see schedule_* below
     "schedule_time": ("combobox", r"^time"),
+    # Live (2026-12-23), the Visibility step of a draft's `Edit draft` dialog. There is NO Schedule radio: the dialog
+    # opens with the Save or publish radios (Private / Unlisted / Public, PUBLIC SELECTED BY DEFAULT) and, below them,
+    # a collapsed `Schedule` section with a `Click to expand` button (the only one while Save or publish is open).
+    # Expanding it folds the radios away and shows `Schedule as public`: the date is a picker button (`Dec 24, 2026`,
+    # an outer ytcp-text-dropdown-trigger#datepicker-trigger wrapping an inner button of the same name, so a role
+    # lookup finds two), the time is a plain text input in #time-of-day-container (`12:00 AM`, the space is U+202F),
+    # then a `Time zone` button and the note `Default set to local time zone (GMT-0500)`. The picker is a nested dialog
+    # `Select date` with a textbox `Enter date`. The final button is `Schedule` (it is `Publish` while the section is
+    # collapsed, which goes live at once, so only an exact `Schedule` is ever pressed).
+    "edit_draft_button": ("button", r"^edit draft$"),  # the edit page of a draft; opens the upload wizard
+    "visibility_tab": ("tab", r"^visibility$"),
+    "schedule_expander": ("button", r"^click to expand$"),
+    "schedule_date_trigger": ("css", "ytcp-datetime-picker #datepicker-trigger"),
+    "schedule_date_input": ("textbox", r"^enter date$"),
+    "schedule_time_input": ("css", "#time-of-day-container input"),
+    "schedule_zone": ("button", r"^default set to local time zone \(gmt[+-]\d{4}\)$"),
+    "schedule_button": ("button", r"^schedule$"),
     "final_button": ("button", r"^(done|publish|save|schedule)$"),  # last button of the dialog
     "edit_save": ("button", r"^save$"),  # the edit page's Save (resume mode); not a publish
     "video_link": ("link", r"youtu\.be/|youtube\.com/(watch|video|shorts)"),  # "Video link", inside upload_dialog
@@ -1332,9 +1356,9 @@ class StudioPage:
             else:
                 self.page.keyboard.insert_text(part)
 
-    def _require_focus(self, loc: Any) -> None:
+    def _require_focus(self, loc: Any, what: str = "description box") -> None:
         if not loc.evaluate("el => el === document.activeElement || el.contains(document.activeElement)"):
-            raise RuntimeError("the description box does not have focus; no key was sent")
+            raise RuntimeError(f"the {what} does not have focus; no key was sent")
 
     def _settle_saved(self) -> None:
         """Let the dialog's autosave run and finish. Typed text is stored by a debounced save, so the wait starts with
@@ -1630,15 +1654,16 @@ class StudioPage:
 
         if spec.publish_at is not None:
             self.phase_to("schedule")
-            self._click_checked("visibility_schedule", "'Schedule'")
-            self._fill_checked("schedule_date", _studio_date(spec.publish_at), "schedule date")
-            self._fill_checked("schedule_time", _studio_time(spec.publish_at), "schedule time")
+            self._set_schedule(spec.publish_at)
         else:
             self.phase_to(f"visibility-{spec.visibility}")
             self._click_checked(f"visibility_{spec.visibility}", f"visibility {spec.visibility}")
 
         self.phase_to("finish")
-        _loc(p, "final_button").first.click()
+        if spec.publish_at is not None:
+            self._press_schedule()
+        else:
+            _loc(p, "final_button").first.click()
 
         self.phase_to("read-video-id")
         video_id = self._read_new_video_id(spec)
@@ -1858,6 +1883,132 @@ class StudioPage:
                             f"({type(e).__name__}: {e})") from e
         self._choose_thumbnail(thumbnail)
         self._save_edit_page()
+
+    def _type_over(self, loc: Any, text: str, what: str) -> None:
+        """Replace what a schedule input holds with `text` and press Enter. The input is clicked, then the KEYBOARD does
+        the rest: select all, Backspace, the text, Enter (live 2026-12-23: Playwright's per-locator press did nothing in
+        the time input, and typing without clearing APPENDS to the old value)."""
+        kb = self.page.keyboard
+        loc.click()
+        self._require_focus(loc, what)
+        kb.press("ControlOrMeta+A")
+        kb.press("Backspace")
+        kb.type(text, delay=KEY_DELAY_MS)
+        kb.press("Enter")
+
+    def _set_schedule(self, when: datetime) -> None:
+        """On the Visibility step: open the Schedule section, enter the date and time by typing, and check by reading the
+        dialog back that it shows the requested instant in Eastern. Raises before the final button is touched on any
+        mismatch. Pressing Schedule is the caller's step (_press_schedule). No visibility radio is ever clicked."""
+        p = self.page
+        if not _visible(p, "schedule_date_trigger"):
+            self._unique("schedule_expander", "the Schedule section's 'Click to expand' button").click()
+            try:
+                _wait_visible(p, "schedule_date_trigger", UI_TIMEOUT_S)
+            except Exception as e:
+                raise RuntimeError(f"the Schedule section did not open: no date shown after the click "
+                                   f"({type(e).__name__})") from e
+        date_text, time_text = _studio_date(when), _studio_time(when)
+        trigger = self._unique("schedule_date_trigger", "the schedule date button")
+        trigger.click()
+        self._type_over(self._unique("schedule_date_input", "the 'Enter date' box"), date_text, "schedule date")
+        if _loc(p, "schedule_date_input").count():  # Studio keeps the picker open on a date it does not accept
+            raise RuntimeError(f"schedule date {date_text!r} was not accepted: the date picker is still open")
+        shown = _squash(trigger.inner_text())
+        if shown != date_text:
+            raise RuntimeError(f"schedule date reads {shown!r}, expected {date_text!r}")
+        box = self._unique("schedule_time_input", "the schedule time box")
+        self._type_over(box, time_text, "schedule time")
+        got = _squash(box.input_value())
+        if got != time_text:
+            raise RuntimeError(f"schedule time reads {got!r}, expected {time_text!r}")
+        m = ZONE_NOTE_RE.search(self._unique("schedule_zone", "the time zone note").inner_text())
+        off = when.utcoffset() or timedelta(0)
+        minutes = int(off.total_seconds() // 60)
+        want = f"{'+' if minutes >= 0 else '-'}{abs(minutes) // 60:02d}{abs(minutes) % 60:02d}"
+        if not m or m.group(1) != want:
+            raise RuntimeError(f"the time zone note reads {m.group(0) if m else 'nothing readable'}, expected "
+                               f"(GMT{want}) = {SHOW_ZONE_NAME} on {when:%Y-%m-%d}")
+        if _squash(trigger.inner_text()) != date_text or _squash(box.input_value()) != time_text:
+            raise RuntimeError("the schedule date or time changed after it was entered")  # the final look, before Schedule
+
+    def _press_schedule(self) -> None:
+        """Press the dialog's one `Schedule` button. Anything else (Publish, Save, Done) is never pressed here."""
+        loc = _loc(self.page, "schedule_button")
+        n = loc.count()
+        if n != 1:
+            raise RuntimeError(f"the dialog shows {n} Schedule buttons, not exactly one; nothing was pressed "
+                               f"(a Publish button would go live at once)")
+        if not loc.first.is_enabled():
+            raise RuntimeError("the Schedule button is disabled; nothing was pressed")
+        loc.first.click()
+
+    def _finish_schedule_dialog(self) -> None:
+        """After Schedule: wait for the wizard to close. A dialog that says 'scheduled' and offers exactly one of
+        CONFIRM_BUTTONS is closed (its wording was not seen live); any other dialog that stays is a failure."""
+        deadline = _now() + UI_TIMEOUT_S
+        while True:
+            open_ = _dialogs(self.page)
+            if not open_:
+                return
+            if len(open_) == 1 and SCHEDULED_WORD_RE.search(open_[0].text):
+                d = open_[0]
+                hits = [i for i, k in enumerate(d.keys) if k in CONFIRM_BUTTONS]
+                if len(hits) == 1 and not any(k in ("schedule", "publish", "save") for k in d.keys):
+                    d.shown[hits[0]].click()
+                    continue
+            if _now() >= deadline:
+                raise self.fail(f"the Visibility dialog is still open {UI_TIMEOUT_S}s after Schedule was pressed "
+                                f"(dialogs: {', '.join(repr(_first_line(d.text)[:60]) for d in open_)})")
+            _sleep(POLL_S)
+
+    def schedule_draft(self, video_id: str, spec: UploadSpec) -> None:
+        """Schedule an EXISTING private draft: open its edit page, check the id, the exact title and that it is a draft,
+        make sure its custom thumbnail is saved, open the Visibility dialog, check it says it is private and not
+        scheduled, enter the schedule, press Schedule and read the saved video back. Nothing is uploaded."""
+        p = self.page
+        self.phase_to("open-video")
+        edit_url = f"{STUDIO_URL}/video/{video_id}/edit"
+        try:
+            p.goto(edit_url, wait_until="domcontentloaded")
+            _wait_visible(p, "title_box", UI_TIMEOUT_S)
+        except Exception as e:
+            raise self.fail(f"video {video_id} could not be opened on its Studio page ({type(e).__name__}: {e})") from e
+        if _video_path(p.url) != f"/video/{video_id}/edit":
+            raise self.fail(f"the edit page opened {_video_path(p.url)}, not /video/{video_id}/edit; nothing was changed")
+        title = _read(_loc(p, "title_box").first)
+        if _squash(title) != _squash(spec.title):
+            raise self.fail(f"video {video_id} is titled {redact(title)[:80]!r}, not {spec.title!r}; nothing was changed")
+        body = p.inner_text("body")
+        if not DRAFT_TEXT_RE.search(body) or SCHEDULED_WORD_RE.search(body):
+            raise self.fail(f"video {video_id} is not shown as an unscheduled draft ('This video is in a draft state'); "
+                            f"only a private draft is scheduled this way; nothing was changed")
+
+        self.phase_to("thumbnail-check")
+        if _loc(p, "thumbnail_uploaded").count() == 1:
+            _say("[youtube] the custom thumbnail is already saved")
+        else:
+            _say("[youtube] the draft has no custom thumbnail yet (the first run stopped before that step): setting it")
+            self._set_thumbnail_on_edit_page(video_id, spec.thumbnail)
+            p.goto(edit_url, wait_until="domcontentloaded")
+            _wait_visible(p, "title_box", UI_TIMEOUT_S)
+            problem = self._thumbnail_problem()
+            if problem:
+                raise self.fail(f"video {video_id}: {problem}; nothing was scheduled")
+
+        self.phase_to("schedule")
+        self._unique("edit_draft_button", "the 'Edit draft' button").click()
+        self._unique("visibility_tab", "the dialog's Visibility tab").click()
+        dialogs = _dialogs(p)
+        text = " ".join(d.text for d in dialogs)
+        if len(dialogs) != 1 or not SAVED_AS_PRIVATE_RE.search(text) or SCHEDULED_WORD_RE.search(text):
+            raise self.fail(f"the dialog of video {video_id} does not read 'Saved as private' and unscheduled "
+                            f"({len(dialogs)} dialog(s)); nothing was changed")
+        self._set_schedule(spec.publish_at)
+        self.phase_to("finish")
+        self._press_schedule()
+        self._finish_schedule_dialog()
+        self.verify_saved(video_id, spec)
 
     def adopt_private(self, video_id: str, spec: UploadSpec) -> None:
         """Finish an existing PRIVATE video whose id is known (a test upload that stopped before its thumbnail): open
@@ -2259,6 +2410,32 @@ def adopt_video(spec: UploadSpec, video_id: str, *, launch: Optional[Callable[..
         studio.open(spec.channel)
         try:
             studio.adopt_private(video_id, spec)
+        except (StudioError, NotSignedIn, ChannelChoice):
+            raise
+        except Exception as e:
+            raise studio.fail(f"{type(e).__name__}: {e}") from e
+        return UploadResult(video_id=video_id, skipped=tuple(studio.skipped))
+    finally:
+        ctx.close()
+
+
+def schedule_existing(spec: UploadSpec, video_id: str, *, launch: Optional[Callable[..., Any]] = None,
+                      headed: bool = False) -> UploadResult:
+    """Schedule an existing private draft (see StudioPage.schedule_draft) and read it back. No upload, no file chosen.
+
+    Raises SpecError before a browser is opened; NotSignedIn / ChannelChoice / StudioError after."""
+    check_resume_id(video_id)
+    if spec.publish_at is None:
+        raise SpecError("scheduling an existing draft needs a schedule time")
+    _check_plan(spec.title, spec.description, spec.thumbnail, spec.visibility, spec.publish_at)
+    if headed:
+        _say(HEADED_LOG, err=True)
+    ctx = _open_context(headless=not headed, launch=launch)
+    try:
+        studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
+        studio.open(spec.channel)
+        try:
+            studio.schedule_draft(video_id, spec)
         except (StudioError, NotSignedIn, ChannelChoice):
             raise
         except Exception as e:
