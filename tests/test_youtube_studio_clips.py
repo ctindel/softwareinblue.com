@@ -60,6 +60,7 @@ def _studio(category_box: bool = True) -> ClipPage:
     page = ClipPage(base.url)
     page.__dict__.update({k: v for k, v in base.__dict__.items()
                           if k not in ("language_options", "combobox_names", "rows")})
+    page.keyboard = type(base.keyboard)(page)  # the copied keyboard still belongs to `base`
     page.language_options = ["English (United States)", "English", CATEGORY]
     page.combobox_names = {"language_box": "Title and description language", "video_language_box": "Video language",
                            "schedule_time": "Time", "category_box": "Category"}
