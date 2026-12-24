@@ -732,6 +732,29 @@ def _oembed_fetch(video_id: str) -> tuple[int, str]:
             return r.status_code, body.decode("utf-8", "replace")
 
 
+def _end_of_day(d: date) -> datetime:
+    return datetime.combine(d, time(23, 59, 59), tzinfo=ys.SHOW_ZONE)
+
+
+def _aware(value: datetime) -> datetime:
+    """A naive time is read as the END of that day in New York (the latest it could mean), never as UTC or local."""
+    return value if value.tzinfo is not None else _end_of_day(value.date())
+
+
+def scheduled_time(task: Any) -> tuple[Optional[datetime], Optional[str]]:
+    """(time, source): the LAST valid `Scheduled:` line ("line"), else the task's due date ("due"), else (None, None).
+    Always timezone-aware: a date-only or naive value is the end of that day in America/New_York. Only a "line" may let a
+    video be completed; "due" may only decide overdue or not."""
+    for raw in reversed(SCHEDULED_RE.findall(task.notes)):
+        try:
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+                return _end_of_day(date.fromisoformat(raw)), "line"
+            return _aware(datetime.fromisoformat(raw.replace("Z", "+00:00"))), "line"
+        except ValueError:
+            continue
+    return (_aware(task.due), "due") if task.due is not None else (None, None)
+
+
 def public_status(video_id: str) -> str:
     """'public', 'not-public' or 'unknown'. Only a clean 200 whose body embeds THIS video is public; only 401, 403 and
     404 are not-public. A redirect, 429, 5xx, a bad body, a timeout or any network error is unknown, never public."""
@@ -775,17 +798,6 @@ def _run_verify_public(args: Namespace) -> int:
             print(redact(f"{t.key}: Asana could not be written: {e}"), file=sys.stderr)
             return False
 
-    def scheduled_time(task: Any) -> Optional[datetime]:
-        """The LAST valid `Scheduled:` line, else the task's due date, else None."""
-        for sm in reversed(SCHEDULED_RE.findall(task.notes)):
-            try:
-                when = datetime.fromisoformat(sm.replace("Z", "+00:00"))
-            except ValueError:
-                continue
-            if when.tzinfo is not None:
-                return when
-        return task.due
-
     def check(task: Any) -> bool:
         """Is this subtask's video public AND due? Prints what it found. True only for a clean public and due video."""
         nonlocal bad
@@ -800,13 +812,16 @@ def _run_verify_public(args: Namespace) -> int:
             print(f"UNKNOWN: {key}: the recorded URL has no video id", file=sys.stderr)
             bad += 1
             return False
-        when = scheduled_time(task)
+        when, source = scheduled_time(task)
         status = public_status(vid_m.group(1))
         if status == "public":
-            if when is None:
-                print(f"UNKNOWN: {key} ({urls[-1]}) is public but has no Scheduled: line or due date, so it cannot be "
-                      f"told from a video that went public early or is unlisted (low confidence); not completing. "
-                      f"Set a Scheduled: line.", file=sys.stderr)
+            if source != "line":
+                print(f"UNKNOWN: {key} ({urls[-1]}) is public but has no Scheduled: line or due date"
+                      if when is None else
+                      f"UNKNOWN: {key} ({urls[-1]}) is public but has no Scheduled: line (only the task due date "
+                      f"{when.isoformat()}, a planning date)", file=sys.stderr, end="")
+                print(", so it cannot be told from a video that went public early or is unlisted (low confidence); "
+                      "not completing. Set a Scheduled: line.", file=sys.stderr)
                 bad += 1
                 return False
             if _now() < when:
@@ -840,7 +855,10 @@ def _run_verify_public(args: Namespace) -> int:
             ver = remote.by_key.get(f"{parent}/{asana_tracking.YT_VERIFY}")
             have = [t for t in subs.values() if t is not None]
             if not any(asana_tracking.recorded_urls(t.notes) for t in have):
-                continue                    # nothing scheduled yet for this clip
+                print(f"UNKNOWN: {parent}: no YouTube subtask has a recorded URL (not scheduled yet, or recorded "
+                      f"wrongly); nothing can be verified", file=sys.stderr)
+                bad += 1
+                continue
             top = remote.by_key.get(parent)
             posted = remote.sections.get("Posted")
             if top is not None and (top.completed or (posted is not None and top.section_gid == posted)):

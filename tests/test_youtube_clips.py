@@ -1502,9 +1502,12 @@ def test_alert_dry_run_writes_nothing(env, vp):
     assert env.asana.writes() == []
 
 
-def test_a_clip_with_no_url_yet_is_left_alone(env, vp):
+def test_a_clip_with_no_url_yet_is_a_loud_unknown_not_a_silent_skip(env, vp, capsys):
+    """Why: a non-Posted clip whose YouTube subtasks have no URL is either not scheduled yet or recorded wrongly; either
+    way a daily job must say so (exit 1) rather than look healthy."""
     other = seed_asana(env.asana, "yt-v", clip=15)           # scheduled nowhere yet: no URL
-    assert ys.main(["verify-public"]) == 0 and not other["completed"]
+    assert ys.main(["verify-public"]) == 1 and not other["completed"]
+    assert "UNKNOWN" in capsys.readouterr().err
     assert ID_V in vp.state["calls"] and all(c in (ID_V, ID_H) for c in vp.state["calls"])
 
 
@@ -1780,3 +1783,59 @@ def test_an_unreadable_ledger_refuses_before_any_upload(env, capsys):
     os.chmod(clips.Ledger().path, 0o600)
     assert run(env, orientation="H") == 2
     assert env.calls["upload"] == []
+
+
+# ---- round 4 review ------------------------------------------------------------------------------------------
+
+def _due_only(vp, due):
+    for t in (vp.sub, vp.h):
+        t["notes"] = "\n".join(ln for ln in t["notes"].splitlines() if not ln.startswith("Scheduled:"))
+        t["due_at"] = due.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def test_a_due_date_may_judge_overdue_but_never_lets_a_public_video_complete(env, vp, capsys):
+    """Why: the due date is a planning date, not the time the video was scheduled for; public + due date only is
+    low-confidence, exactly like no time at all."""
+    _due_only(vp, PUBLISH)                                   # long past at NOW
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert "UNKNOWN" in capsys.readouterr().err
+    assert not vp.sub["completed"] and not vp.h["completed"] and not vp.ver["completed"] and env.asana.writes() == []
+
+
+def test_a_due_date_still_decides_alert_for_a_video_that_is_not_public(env, vp, capsys):
+    _due_only(vp, PUBLISH)
+    vp.state["answer"] = (404, "")
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert "ALERT" in capsys.readouterr().err
+
+
+def test_a_date_only_scheduled_line_is_read_as_the_end_of_that_day_in_new_york(env, vp):
+    for t in (vp.sub, vp.h):
+        t["notes"] = t["notes"].replace(f"Scheduled: {PUBLISH.isoformat()}", "Scheduled: 2026-12-28")
+    vp.state["now"] = datetime(2026, 12, 28, 23, 0, tzinfo=ET)          # before 23:59:59 ET: not due yet
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert not vp.sub["completed"] and env.asana.writes() == []
+    vp.state["now"] = datetime(2026, 12, 29, 0, 30, tzinfo=ET)          # after the end of the day
+    assert ys.main(["verify-public", "--apply"]) == 0 and vp.sub["completed"] and vp.h["completed"] and vp.ver["completed"]
+
+
+def test_a_naive_scheduled_time_is_read_as_the_end_of_that_day_in_new_york_not_a_crash(env, vp):
+    for t in (vp.sub, vp.h):
+        t["notes"] = t["notes"].replace(f"Scheduled: {PUBLISH.isoformat()}", "Scheduled: 2026-12-28T09:00")
+    vp.state["now"] = datetime(2026, 12, 28, 15, 0, tzinfo=ET)          # a naive 09:00 would be past; end of day is not
+    assert ys.main(["verify-public", "--apply"]) == 0 and not vp.sub["completed"]
+
+
+def test_the_scheduled_time_helper_is_always_timezone_aware(monkeypatch):
+    class T:
+        notes, due = "Scheduled: 2026-12-28", datetime(2026, 12, 28, 9, 0)      # naive due date too
+    when, source = clips.scheduled_time(T)
+    assert when.tzinfo is not None and (when.hour, when.minute) == (23, 59) and source == "line"
+    T.notes = "no line"
+    when, source = clips.scheduled_time(T)
+    assert when.tzinfo is not None and source == "due" and (when.hour, when.minute) == (23, 59)
+
+
+def test_writing_still_requires_iso_with_offset(env):
+    assert clips.scheduled_line("2026-12-28") is None and clips.scheduled_line("2026-12-28T09:00") is None
+    assert clips.scheduled_line("2026-12-28T09:00:00-05:00") == "Scheduled: 2026-12-28T09:00:00-05:00"
