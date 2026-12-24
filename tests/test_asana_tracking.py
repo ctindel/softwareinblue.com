@@ -1413,3 +1413,147 @@ def test_apply_does_not_mutate_a_posted_historical_clip(fake, episodes, tmp_path
     assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
     assert not any("clip17" in str(b) or p.endswith("/subtasks") and "ep42/clip17" in str(b)
                    for _, p, b in fake.writes()[mark:] if b)
+
+
+# ---- apply --only-missing-subtasks: add yt-h / yt-verify to existing parents and nothing else -------------------
+
+import copy
+
+
+def _only(fake, tmp_path, *extra, apply=False, slugs="yt-h,yt-verify"):
+    client = AsanaClient(TOKEN, writes_enabled=apply, transport=fake.transport(),
+                         log_path=tmp_path / "sib-asana" / "w2.jsonl", sleep=lambda s: None)
+    out, err = io.StringIO(), io.StringIO()
+    import contextlib
+    argv = ["apply", "--only-missing-subtasks", slugs, *extra] + (["--apply"] if apply else [])
+    with contextlib.redirect_stderr(err):
+        code = at.main(argv, client=client, today=TODAY, out=out)
+    client.close()
+    return code, out.getvalue(), err.getvalue()
+
+
+@pytest.fixture
+def old_tree(fake, episodes, tmp_path):
+    """Episode 42 clips 11-20 as tracked before yt-h / yt-verify existed; clip 14 Scheduled, 15 Posted,
+    16 completed, 17 has no YouTube subtask at all, the rest still in Needs approval."""
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    for n in range(11, 21):
+        for slug in ("yt-h", "yt-verify"):
+            del fake.tasks[_task(fake, f"ep42/clip{n}/{slug}")["gid"]]
+    _task(fake, "ep42/clip14")["memberships"][0]["section"] = {"gid": _section_gid(fake, "Scheduled")}
+    _task(fake, "ep42/clip15")["memberships"][0]["section"] = {"gid": _section_gid(fake, "Posted")}
+    _task(fake, "ep42/clip16")["completed"] = True
+    del fake.tasks[_task(fake, "ep42/clip17/yt-v")["gid"]]
+    _task(fake, "ep42/clip12/yt-v")["due_at"] = "2027-02-01T14:00:00.000Z"   # a sibling date that differs from its parent's
+    return fake
+
+
+CREATING = [11, 12, 13, 14, 18, 19, 20]
+
+
+def test_only_missing_dry_run_lists_every_create_by_key_and_parent_and_writes_nothing(old_tree, tmp_path):
+    mark = len(old_tree.writes())
+    code, out, _ = _only(old_tree, tmp_path)
+    assert code == 0 and len(old_tree.writes()) == mark, "a dry run must not write (a mutation that writes fails here)"
+    for n in CREATING:
+        for slug in ("yt-h", "yt-verify"):
+            assert f"CREATE ep42/clip{n}/{slug} under ep42/clip{n}" in out
+    assert out.count("CREATE ") == 14 and "DRY RUN" in out
+
+
+def test_only_missing_apply_creates_just_those_subtasks_and_changes_nothing_that_exists(old_tree, tmp_path):
+    """Why: the owner wants the gap filled without touching one existing date, note, section or platform."""
+    before = copy.deepcopy(old_tree.tasks)
+    code, out, _ = _only(old_tree, tmp_path, apply=True)
+    assert code == 0
+    new = {g: t for g, t in old_tree.tasks.items() if g not in before}
+    assert len(new) == 14
+    for g, t in before.items():
+        assert old_tree.tasks[g] == t, f"existing task {t['name']!r} was modified"
+    assert all(m == "POST" and p.endswith("/subtasks") for m, p, _ in old_tree.writes()[-14:])
+    for t in new.values():
+        assert at.marker_key(t["notes"]).rsplit("/", 1)[1] in ("yt-h", "yt-verify")
+
+
+def test_only_missing_uses_the_templates_and_the_yt_v_sibling_due_date_never_a_new_one(old_tree, tmp_path):
+    _only(old_tree, tmp_path, apply=True)
+    h12, v12 = _task(old_tree, "ep42/clip12/yt-h"), _task(old_tree, "ep42/clip12/yt-verify")
+    assert h12["name"] == "Schedule horizontal YouTube video for E42 clip 12"
+    assert v12["name"] == "Verify YouTube clip for E42 clip 12 is public"
+    assert "--orientation H" in h12["notes"] and "verify-public" in v12["notes"]
+    assert h12["due_at"] == v12["due_at"] == "2027-02-01T14:00:00.000Z" != _task(old_tree, "ep42/clip12")["due_at"]
+    # no yt-v sibling date: the parent's
+    _task(old_tree, "ep42/clip13/yt-v")["due_at"] = None
+    del old_tree.tasks[_task(old_tree, "ep42/clip13/yt-h")["gid"]]
+    _only(old_tree, tmp_path, apply=True)
+    assert _task(old_tree, "ep42/clip13/yt-h")["due_at"] == _task(old_tree, "ep42/clip13")["due_at"]
+
+
+def test_only_missing_never_gives_a_posted_completed_or_youtube_less_parent_anything(old_tree, tmp_path):
+    _, out, _ = _only(old_tree, tmp_path, apply=True)
+    for n in (15, 16, 17):
+        assert not [t for t in old_tree.tasks.values() if (at.marker_key(t["notes"]) or "").startswith(f"ep42/clip{n}/yt-h")]
+        assert not [t for t in old_tree.tasks.values() if (at.marker_key(t["notes"]) or "") == f"ep42/clip{n}/yt-verify"]
+    assert "ep42/clip15: skipped (Posted)" in out and "ep42/clip16: skipped (completed)" in out
+    assert "ep42/clip17: skipped (no YouTube subtask)" in out
+
+
+def test_only_missing_creates_yt_h_before_yt_verify_so_yt_verify_is_last(old_tree, tmp_path):
+    _only(old_tree, tmp_path, apply=True)
+    order = [t["gid"] for t in old_tree.tasks.values() if t["parent"] == _task(old_tree, "ep42/clip14")["gid"]]
+    keys = [at.marker_key(old_tree.tasks[g]["notes"]).rsplit("/", 1)[1] for g in order]
+    assert keys[-2:] == ["yt-h", "yt-verify"] and keys.count("yt-verify") == 1
+
+
+def test_only_missing_is_idempotent(old_tree, tmp_path):
+    _only(old_tree, tmp_path, apply=True)
+    mark = len(old_tree.writes())
+    code, out, _ = _only(old_tree, tmp_path, apply=True)
+    assert code == 0 and len(old_tree.writes()) == mark and "CREATE " not in out and "Nothing to create" in out
+
+
+def test_only_missing_does_not_recreate_a_subtask_that_exists_even_completed(old_tree, tmp_path):
+    _only(old_tree, tmp_path, apply=True, slugs="yt-h")
+    _task(old_tree, "ep42/clip14/yt-h")["completed"] = True
+    mark = len(old_tree.writes())
+    _only(old_tree, tmp_path, apply=True, slugs="yt-h")
+    assert len(old_tree.writes()) == mark
+
+
+def test_only_missing_with_one_slug_creates_only_that_one(old_tree, tmp_path):
+    _only(old_tree, tmp_path, apply=True, slugs="yt-verify")
+    assert not [t for t in old_tree.tasks.values() if (at.marker_key(t["notes"]) or "").endswith("/yt-h")]
+    assert _task(old_tree, "ep42/clip14/yt-verify")
+
+
+@pytest.mark.parametrize("slugs", ["li-co-h", "yt-v", "verify", "yt-h,drive", "", "ep42/clip14/yt-h", "yt-h,,yt-verify"])
+def test_only_missing_refuses_any_key_outside_the_allowlist_before_any_read_or_write(old_tree, tmp_path, slugs):
+    n = len(old_tree.requests)
+    code, _, err = _only(old_tree, tmp_path, apply=True, slugs=slugs)
+    assert code == 1 and "yt-h" in err and "yt-verify" in err
+    assert len(old_tree.requests) == n
+
+
+def test_only_missing_respects_the_episode_and_clips_filters(old_tree, tmp_path):
+    _only(old_tree, tmp_path, "--episode", "42", "--clips", "12-13", apply=True)
+    keys = {at.marker_key(t["notes"]) for t in old_tree.tasks.values()}
+    assert {"ep42/clip12/yt-h", "ep42/clip13/yt-verify"} <= keys
+    assert not ({"ep42/clip11/yt-h", "ep42/clip14/yt-verify", "ep42/clip20/yt-h"} & keys)
+    code, _, err = _only(old_tree, tmp_path, "--clips", "12-13")
+    assert code == 1 and "--clips needs --episode" in err
+    mark = len(old_tree.writes())
+    _only(old_tree, tmp_path, "--episode", "99", apply=True)
+    assert len(old_tree.writes()) == mark
+
+
+def test_only_missing_refuses_the_schedule_flags_that_apply_uses(old_tree, tmp_path):
+    code, _, err = _only(old_tree, tmp_path, "--start", "2026-12-14")
+    assert code == 1 and "--start" in err
+
+
+def test_only_missing_never_touches_other_platform_or_release_tasks(old_tree, tmp_path):
+    assert _task(old_tree, "ep46/release")      # the fixture tree carries the release tasks
+    before = copy.deepcopy(old_tree.tasks)
+    _only(old_tree, tmp_path, apply=True)
+    assert [g for g in before if old_tree.tasks[g] != before[g]] == []
+    assert not [t for g, t in old_tree.tasks.items() if g not in before and "/release" in at.marker_key(t["notes"])]

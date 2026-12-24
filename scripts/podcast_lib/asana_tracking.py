@@ -1170,15 +1170,20 @@ def _parse_clips(spec: str) -> list[int]:
     return list(range(int(m.group(1)), int(m.group(2)) + 1))
 
 
-def _add_plan_args(p: argparse.ArgumentParser) -> None:
-    """Every date and episode is explicit: nothing about the schedule is hardcoded in this tool."""
-    p.add_argument("--episode", type=int, required=True, help="clip episode number, e.g. 42")
-    p.add_argument("--clips", required=True, help="clip range, e.g. 11-20")
-    p.add_argument("--start", type=date.fromisoformat, required=True, help="first slot, YYYY-MM-DD (must be today or later)")
-    p.add_argument("--skip-from", type=date.fromisoformat, required=True, help="skip window start, inclusive")
-    p.add_argument("--skip-to", type=date.fromisoformat, required=True, help="skip window end, inclusive")
+PLAN_REQUIRED = ("episode", "clips", "start", "skip_from", "skip_to", "release_episode")
+ONLY_MISSING_REFUSES = ("start", "skip_from", "skip_to", "time", "release_episode", "release_date", "release_time")
+
+
+def _add_plan_args(p: argparse.ArgumentParser, required: bool = True) -> None:
+    """Every date and episode is explicit: nothing about the schedule is hardcoded in this tool.
+    `required=False` (apply, which may run --only-missing-subtasks) defers the check to _require_plan_args."""
+    p.add_argument("--episode", type=int, required=required, help="clip episode number, e.g. 42")
+    p.add_argument("--clips", required=required, help="clip range, e.g. 11-20")
+    p.add_argument("--start", type=date.fromisoformat, required=required, help="first slot, YYYY-MM-DD (must be today or later)")
+    p.add_argument("--skip-from", type=date.fromisoformat, required=required, help="skip window start, inclusive")
+    p.add_argument("--skip-to", type=date.fromisoformat, required=required, help="skip window end, inclusive")
     p.add_argument("--time", default=None, help=f"clip post time, HH:MM {ZONE_LABEL} (default {DEFAULT_TIME}, marked DEFAULT)")
-    p.add_argument("--release-episode", type=int, required=True,
+    p.add_argument("--release-episode", type=int, required=required,
                    help="full-episode release task to include; 0 to omit")
     p.add_argument("--release-date", type=date.fromisoformat, default=None,
                    help="release (Spotify publish) day YYYY-MM-DD, for an episode with no release state yet; "
@@ -1193,9 +1198,13 @@ def build_parser() -> argparse.ArgumentParser:
     for name in ("plan", "apply"):
         p = sub.add_parser(name, help=("dry-run table of tasks to create (reads only)" if name == "plan"
                                        else "create tasks and subtasks (dry run unless --apply)"))
-        _add_plan_args(p)
+        _add_plan_args(p, required=name == "plan")
         if name == "apply":
             p.add_argument("--apply", action="store_true", help="perform the writes")
+            p.add_argument("--only-missing-subtasks", default=None, metavar="yt-h,yt-verify",
+                           help="instead of the full apply: add ONLY these missing subtasks (allowlist: "
+                                f"{', '.join(MISSING_SUBTASK_ALLOWLIST)}) to existing open clip parents; --episode and "
+                                "--clips only narrow it; nothing existing is updated")
     p = sub.add_parser("record-url", help="record a post URL on its subtask and complete it")
     p.add_argument("--key", required=True)
     p.add_argument("--url", required=True)
@@ -1239,18 +1248,27 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
          today: Optional[date] = None, out: Optional[TextIO] = None, sources: Any = None) -> int:
     out = out or sys.stdout
     today = today or datetime.now(SHOW_ZONE).date()
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
     apply = bool(getattr(args, "apply", False))
-    if args.command in ("plan", "apply"):
+    if args.command == "apply" and args.only_missing_subtasks is None:
+        missing_args = [f"--{n.replace('_', '-')}" for n in PLAN_REQUIRED if getattr(args, n) is None]
+        if missing_args:
+            parser.error("the following arguments are required: " + ", ".join(missing_args))
+    if args.command in ("plan", "apply") and getattr(args, "only_missing_subtasks", None) is None:
         args.time_is_default = args.time is None
         args.time = args.time or DEFAULT_TIME
     try:
+        if args.command == "apply" and args.only_missing_subtasks is not None:
+            args.only_slugs = _parse_only_missing(args)
         if client is None:
             if args.command == "schedule-clips":
                 from scripts.podcast_lib.asana_clip_schedule import PacedClient as _Client
             else:
                 _Client = AsanaClient
             client = _Client(load_token(), writes_enabled=apply)
+        if args.command == "apply" and args.only_missing_subtasks is not None:
+            return _run_only_missing(args, client, out, apply)
         if args.command == "schedule-clips":
             from scripts.podcast_lib import asana_clip_schedule
             return asana_clip_schedule.run(args, client, out, sources=sources, today=today, apply=apply)
@@ -1312,6 +1330,95 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
         print(f"refused: {e}", file=sys.stderr)
         return 1
     raise AssertionError(args.command)
+
+
+# ---- apply --only-missing-subtasks ------------------------------------------
+
+MISSING_SUBTASK_ALLOWLIST = ("yt-h", YT_VERIFY)    # in template order: yt-verify is created last
+
+
+def _parse_only_missing(args: argparse.Namespace) -> list[str]:
+    """The allowlisted slugs in template order, or a refusal. Checked before anything is read or written."""
+    wanted = (args.only_missing_subtasks or "").split(",")
+    bad = [w for w in wanted if w not in MISSING_SUBTASK_ALLOWLIST]
+    if bad:
+        raise TrackingError(f"--only-missing-subtasks takes only {', '.join(MISSING_SUBTASK_ALLOWLIST)} "
+                            f"(comma separated); refused: {', '.join(repr(b) for b in bad)}")
+    given = [a for a in ONLY_MISSING_REFUSES if getattr(args, a) is not None]
+    if given:
+        raise TrackingError("--only-missing-subtasks changes no dates or parents; remove "
+                            + ", ".join("--" + g.replace("_", "-") for g in given))
+    if args.clips and not args.episode:
+        raise TrackingError("--clips needs --episode")
+    if args.clips:
+        _parse_clips(args.clips)
+    return [s for s in MISSING_SUBTASK_ALLOWLIST if s in wanted]
+
+
+@dataclass(frozen=True)
+class MissingCreate:
+    parent: RemoteTask
+    task: Task
+
+
+def plan_missing_subtasks(remote: Remote, slugs: Sequence[str], episode: Optional[int] = None,
+                          clips: Optional[Sequence[int]] = None) -> tuple[list[MissingCreate], list[str]]:
+    """Creates for the listed slugs under every open clip parent that lacks them, and a line for each parent that
+    is skipped. Nothing existing is ever changed. Name and notes are the schedule-clips templates; the due date is
+    the clip's yt-v sibling's, else the parent's, never a new one."""
+    from scripts.podcast_lib import asana_clip_schedule as cs      # lazy: it imports this module
+    gid_to_name = {gid: name for name, gid in remote.sections.items()}
+    creates: list[MissingCreate] = []
+    notes: list[str] = []
+    for key, parent in sorted(remote.by_key.items(), key=lambda kv: kv[1].due or datetime.max.replace(tzinfo=timezone.utc)):
+        m = CLIP_PARENT_RE.fullmatch(key)
+        if not m:
+            continue
+        ep, n = int(m.group(1)), int(m.group(2))
+        if (episode is not None and ep != episode) or (clips is not None and n not in clips):
+            continue
+        if parent.completed:
+            notes.append(f"{key}: skipped (completed)")
+            continue
+        if gid_to_name.get(parent.section_gid or "") == "Posted":
+            notes.append(f"{key}: skipped (Posted)")
+            continue
+        if not any(f"{key}/{y}" in remote.by_key for y in YT_SLUGS):
+            notes.append(f"{key}: skipped (no YouTube subtask)")
+            continue
+        yt_v = remote.by_key.get(f"{key}/yt-v")
+        due = yt_v.due if yt_v is not None and yt_v.due else parent.due
+        for slug in slugs:
+            ckey = f"{key}/{slug}"
+            if ckey in remote.by_key:
+                continue
+            creates.append(MissingCreate(parent, Task(
+                key=ckey, name=CLIP_BY_SLUG[slug].name.format(ep=ep, n=n, guest=""),
+                notes=cs._sub_notes(ckey, None, None), due=due, spec=CLIP_BY_SLUG[slug])))
+    return creates, notes
+
+
+def _run_only_missing(args: argparse.Namespace, client: AsanaClient, out: TextIO, apply: bool) -> int:
+    clips = _parse_clips(args.clips) if args.clips else None
+    remote = load_remote(client)
+    creates, notes = plan_missing_subtasks(remote, args.only_slugs, args.episode, clips)
+    for line in notes:
+        print(line, file=out)
+    for c in creates:
+        print(f"CREATE {c.task.key} under {c.parent.key} (due {_fmt_due(c.task.due)})", file=out)
+    if not creates:
+        print("Nothing to create: every open clip parent already has these subtasks.", file=out)
+        return 0
+    if not apply:
+        print(f"\nDRY RUN: no writes, {len(creates)} subtask(s) planned. Re-run with --apply to create them. "
+              "Each is appended to the end of its parent's subtask list (yt-h before yt-verify, so yt-verify is "
+              "last unless the parent already had a yt-verify); nothing existing is updated.", file=out)
+        return 0
+    for c in creates:       # one POST per subtask, in plan order; never a PUT, never a parent write
+        client.post(f"/tasks/{c.parent.gid}/subtasks", create_body(c.task, remote.me_gid),
+                    op="create_subtask", key=c.task.key)
+    print(f"\nApplied: created {len(creates)} subtask(s); nothing existing was changed.", file=out)
+    return 0
 
 
 def _render_status(out: TextIO, remote: Remote) -> None:
