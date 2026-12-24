@@ -73,6 +73,7 @@ class FakeLocator:
     def click(self) -> None:
         self.page.clicks.append(self.key)
         self.page.on_click(self.key)
+        self.page.schedule_click(self.key)
         if self.key == "edit_save":  # Save: a pending thumbnail becomes the saved one; Save is disabled again
             if not self.page.save_stays_enabled:
                 self.page.enabled.discard("edit_save")
@@ -91,6 +92,9 @@ class FakeLocator:
         self.page.values[self.key] = value
         self.page.focus = self.key
 
+    def input_value(self) -> str:
+        return self.page.schedule_text(self.key)
+
     def evaluate(self, _js: str):
         if "activeElement" in _js:  # is this the element the keyboard would type into?
             lost = self.page.focus_lost_after_keys is not None and len(self.page.keys) >= self.page.focus_lost_after_keys
@@ -101,6 +105,8 @@ class FakeLocator:
         return self.page.attrs.get((self.key, name))
 
     def inner_text(self) -> str:
+        if self.key in SCHEDULE_FIELDS or self.key == "schedule_zone":
+            return self.page.schedule_text(self.key)
         if self.key == "language_box":  # the real trigger's text: its heading, then the shown value ("Select" if unset)
             return f"Title and description language\n{self.page.values.get(self.key) or 'Select'}"
         return self.page.values.get(self.key, "")
@@ -184,13 +190,39 @@ class _FileChooser:
         return False
 
 
+SCHEDULE_FIELDS = ("schedule_date_trigger", "schedule_date_input", "schedule_time_input")
+SCHEDULE_DATE_RE = re.compile(r"^([A-Z][a-z]{2}) (\d{1,2}), (\d{4})$")
+SCHEDULE_TIME_RE = re.compile(r"^(\d{1,2}):(\d{2}) ?(AM|PM)$")
+
+
 class FakeKeyboard:
-    """Only what the description entry may use: type and insert_text, at the end of the field that was last filled."""
+    """What the driver may use: type and insert_text at the end of the description, and the schedule fields' keys
+    (select all, Backspace, typed text, Enter) as the live Date and Time inputs behave (Studio dialog, 2026-12-23)."""
 
     def __init__(self, page: "FakePage") -> None:
         self.page = page
 
+    def press(self, key: str) -> None:
+        pg = self.page
+        assert pg.focus in ("schedule_date_input", "schedule_time_input"), f"key {key} sent with focus {pg.focus}"
+        pg.keys.append(("press", key))
+        if key == "ControlOrMeta+A":
+            pg.sched["selected"] = True
+        elif key == "Backspace":
+            pg.sched["buf"] = "" if pg.sched["selected"] else pg.sched["buf"][:-1]
+            pg.sched["selected"] = False
+        elif key == "Enter":
+            pg.schedule_commit()
+        else:
+            raise AssertionError(f"unexpected key {key}")
+
     def _append(self, kind: str, text: str) -> None:
+        pg = self.page
+        if pg.focus in ("schedule_date_input", "schedule_time_input"):
+            pg.keys.append((kind, text))
+            pg.sched["buf"] = text if pg.sched["selected"] else pg.sched["buf"] + text
+            pg.sched["selected"] = False
+            return
         assert self.page.focus == "description_box", f"keyboard used outside the description (focus {self.page.focus})"
         self.page.keys.append((kind, text))
         self.page.values["description_box"] += text
@@ -258,6 +290,42 @@ class FakePage:
         self.values["video_language_box"] = "English (United States)"
         self.language_choices: list[str] = []  # the labels of the options that were clicked
         self.language_sticks = True  # False: a click on an option does not change what the box shows
+        # The Visibility step's Schedule section (live 2026-12-23): default tomorrow 12:00 AM, the browser's zone.
+        self.sched = {"date": "Dec 24, 2026", "time": "12:00\u202fAM", "zone": "(GMT-0500)", "buf": "",
+                      "selected": False}
+        self.sched_rejects = False  # True: the date and time inputs ignore Enter (nothing is committed)
+
+    def schedule_text(self, key: str) -> str:
+        sc = self.sched
+        return {"schedule_date_trigger": sc["date"], "schedule_time_input": sc["time"],
+                "schedule_date_input": sc["buf"],
+                "schedule_zone": f"Default set to local time zone {sc['zone']}"}[key]
+
+    def schedule_click(self, key: str) -> None:
+        sc = self.sched
+        if key == "schedule_expander":  # the Schedule section opens: its fields and the Schedule button appear
+            for k in ("schedule_date_trigger", "schedule_time_input", "schedule_zone", "schedule_button"):
+                self.present.add(k)
+                self.visible.add(k)
+                self.enabled.add(k)
+        elif key == "schedule_date_trigger":  # the nested 'Select date' dialog with its Enter date box
+            self.present.add("schedule_date_input")
+            self.visible.add("schedule_date_input")
+        elif key in ("schedule_date_input", "schedule_time_input"):
+            self.focus = key
+            sc["buf"] = sc["date"] if key == "schedule_date_input" else sc["time"]
+            sc["selected"] = False
+
+    def schedule_commit(self) -> None:
+        sc = self.sched
+        if self.sched_rejects:
+            return
+        if self.focus == "schedule_date_input" and SCHEDULE_DATE_RE.match(sc["buf"]):
+            sc["date"] = sc["buf"]
+            self.present.discard("schedule_date_input")
+            self.visible.discard("schedule_date_input")
+        elif self.focus == "schedule_time_input" and (m := SCHEDULE_TIME_RE.match(sc["buf"])):
+            sc["time"] = f"{int(m.group(1))}:{m.group(2)}\u202f{m.group(3)}"
 
     def get_by_role(self, role: str, name=None) -> FakeLocator:
         if role in ("dialog", "alertdialog") and name is None:  # the driver lists every dialog and reads each one
@@ -277,8 +345,10 @@ class FakePage:
             return FakeHrefs(self)
         if css == "ytcp-dropdown-trigger":
             return FakeTriggers(self)
-        assert css == SELECTORS["file_input"][1], f"unexpected CSS selector {css!r}"
-        return FakeLocator(self, "file_input")
+        for key, (kind, pattern) in SELECTORS.items():
+            if kind == "css" and pattern == css:
+                return FakeLocator(self, key)
+        raise AssertionError(f"unexpected CSS selector {css!r}")
 
     def goto(self, url: str, wait_until=None) -> None:
         self.gotos.append(url)
@@ -500,8 +570,9 @@ def _signed_in_studio(url: str = "https://studio.youtube.com/") -> FakePage:
                   "not_made_for_kids", "next_button", "visibility_private", "visibility_unlisted",
                   "visibility_public", "visibility_schedule", "schedule_date", "schedule_time",
                   "final_button", "upload_menu_item", "upload_dialog", "video_link", "edit_save",
-                  "show_more", "language_box"}
-    p.visible |= {"create_button", "upload_menu_item", "title_box", "upload_dialog", "video_link", "show_more"}
+                  "show_more", "language_box", "schedule_expander"}
+    p.visible |= {"create_button", "upload_menu_item", "title_box", "upload_dialog", "video_link", "show_more",
+                  "schedule_expander"}
     p.enabled |= {"next_button", "final_button", "create_button", "edit_save"}
     p.attrs[("video_link", "href")] = "https://youtu.be/AAAAAAAAAAA"
     return p
@@ -628,13 +699,88 @@ def test_the_description_is_read_back_too(paths):
         ys.upload_video(_spec(paths), launch=_launch_with(page))
 
 
-def test_a_scheduled_upload_sets_the_date_and_time_and_checks_the_schedule_on_the_edit_page(paths):
+def _winter(paths, **kw):
+    return _spec(paths, publish_at=datetime(2031, 1, 2, 15, 30, tzinfo=ZoneInfo("America/New_York")), **kw)
+
+
+def test_a_scheduled_upload_opens_the_schedule_section_types_the_date_and_time_and_presses_schedule(paths):
+    """Why: the live Visibility step has no Schedule radio (live 2026-12-23: the run died at 'Element not found').
+    The Schedule section is collapsed behind 'Click to expand'; its date is a picker with a typed 'Enter date' box and
+    its time a text input. The final button is 'Schedule', never Publish, and no visibility radio is ever clicked
+    (Public is the dialog's default and must stay untouched)."""
+    page = _signed_in_studio()
+    page.sched["zone"] = "(GMT-0500)"
+    _edit_page_shows(page, schedule="Jan 2, 2031 at 3:30 PM")
+    assert ys.upload_video(_winter(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    clicks = page.clicks
+    assert clicks.index("schedule_expander") < clicks.index("schedule_date_trigger") < clicks.index("schedule_button")
+    assert page.sched["date"] == "Jan 2, 2031" and page.sched["time"] == "3:30\u202fPM"
+    assert [k for k in page.keys if k[0] == "type"][-2:] == [("type", "Jan 2, 2031"), ("type", "3:30 PM")]
+    assert not {"visibility_schedule", "visibility_public", "visibility_unlisted", "visibility_private",
+                "final_button"} & set(clicks)
+    assert ("schedule_date", "Jan 2, 2031") not in page.fills  # typed, not filled
+
+
+def test_the_old_date_and_time_are_cleared_before_the_new_ones_are_typed(paths):
+    """Why: typing into the field without clearing APPENDS ('Dec 24, 202Dec 28, 20266', live): select all and Backspace
+    first, then type, then Enter."""
     page = _signed_in_studio()
     _edit_page_shows(page, schedule="Jan 2, 2031 at 3:30 PM")
-    spec = _spec(paths, publish_at=datetime(2031, 1, 2, 15, 30, tzinfo=ZoneInfo("America/New_York")))
-    assert ys.upload_video(spec, launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
-    assert ("schedule_date", "Jan 2, 2031") in page.fills and ("schedule_time", "3:30 PM") in page.fills
-    assert "visibility_schedule" in page.checked
+    ys.upload_video(_winter(paths), launch=_launch_with(page))
+    keys = page.keys
+    first = keys.index(("press", "ControlOrMeta+A"))
+    assert keys[first:first + 4] == [("press", "ControlOrMeta+A"), ("press", "Backspace"), ("type", "Jan 2, 2031"),
+                                     ("press", "Enter")]
+    assert keys.count(("press", "ControlOrMeta+A")) == 2 and keys.count(("press", "Enter")) == 2
+
+
+@pytest.mark.parametrize("field", ["date", "time"])
+def test_a_date_or_time_that_does_not_show_what_was_typed_stops_before_schedule_is_pressed(paths, field):
+    """Why: a video that goes public at the wrong hour is the failure to avoid; the dialog is read back BEFORE the
+    final button, and a mismatch is fatal."""
+    page = _signed_in_studio()
+    _edit_page_shows(page, schedule="Jan 2, 2031 at 3:30 PM")
+    page.sched_rejects = True
+    with pytest.raises(StudioError, match=field):
+        ys.upload_video(_winter(paths), launch=_launch_with(page))
+    assert "schedule_button" not in page.clicks and "final_button" not in page.clicks
+
+
+@pytest.mark.parametrize("when,zone,ok", [
+    (datetime(2031, 1, 2, 15, 30), "(GMT-0500)", True), (datetime(2031, 1, 2, 15, 30), "(GMT-0400)", False),
+    (datetime(2031, 7, 2, 15, 30), "(GMT-0400)", True), (datetime(2031, 7, 2, 15, 30), "(GMT-0500)", False),
+    (datetime(2031, 7, 2, 15, 30), "(GMT+0000)", False)])
+def test_the_time_zone_note_must_be_the_easterns_offset_on_that_day(paths, when, zone, ok):
+    """Why: Studio schedules in the browser's zone; the offset on the requested day proves it is Eastern then."""
+    page = _signed_in_studio()
+    page.sched["zone"] = zone
+    shown = f"{when:%b} {when.day}, {when.year} at 3:30 PM"
+    _edit_page_shows(page, schedule=shown)
+    spec = _spec(paths, publish_at=when.replace(tzinfo=ZoneInfo("America/New_York")))
+    if ok:
+        ys.upload_video(spec, launch=_launch_with(page))
+        assert "schedule_button" in page.clicks
+    else:
+        with pytest.raises(StudioError, match="time zone"):
+            ys.upload_video(spec, launch=_launch_with(page))
+        assert "schedule_button" not in page.clicks
+
+
+def test_without_a_schedule_button_nothing_final_is_pressed(paths):
+    """Why: if the section did not open, the dialog's button is still Publish, which goes public at once."""
+    page = _signed_in_studio()
+    page.on_click = lambda key: page.present.discard("schedule_button") if key == "schedule_expander" else None
+    with pytest.raises(StudioError, match="Schedule button"):
+        ys.upload_video(_winter(paths), launch=_launch_with(page))
+    assert "final_button" not in page.clicks and "schedule_button" not in page.clicks
+
+
+def test_two_expanders_are_refused_not_guessed(paths):
+    page = _signed_in_studio()
+    page.counts["schedule_expander"] = 2
+    with pytest.raises(StudioError, match="not exactly one"):
+        ys.upload_video(_winter(paths), launch=_launch_with(page))
+    assert "schedule_expander" not in page.clicks
 
 
 def test_a_schedule_that_reads_back_at_another_time_is_a_failure(paths):

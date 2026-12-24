@@ -985,7 +985,7 @@ def test_resume_is_accepted_again_for_the_entry_a_failed_resume_left_unknown_wit
 
 
 @pytest.mark.parametrize("why", ["no entry", "entry already private", "title differs", "other video id", "bad id",
-                                 "not private"])
+                                 "scheduled resume, no entry for the real key"])
 def test_resume_is_refused_unless_the_ledger_entry_is_unknown_and_matches_exactly(env, adopted, capsys, why):
     if why != "no entry":
         _unknown_test_entry(env, video_id="OTHEROTHER11" [:11] if why == "other video id" else None)
@@ -995,7 +995,7 @@ def test_resume_is_refused_unless_the_ledger_entry_is_unknown_and_matches_exactl
     if why == "title differs":
         led.update("E42/C14/V#test", title="[TEST] some other title")
     vid = "short" if why == "bad id" else RESUME_ID
-    code = (run(env, "--resume-video-id", vid, schedule=True) if why == "not private" else _resume(env, vid=vid))
+    code = (run(env, "--resume-video-id", vid, schedule=True) if why.startswith("scheduled") else _resume(env, vid=vid))
     assert code == 2 and adopted == [] and env.calls["upload"] == []
     if why != "no entry":
         assert led.get("E42/C14/V#test")["status"] in ("unknown", "private")  # untouched
@@ -1012,6 +1012,100 @@ def test_a_failed_resume_leaves_the_entry_unknown_with_the_id_and_is_not_retried
     assert _resume(env) == 1
     e = clips.Ledger().get("E42/C14/V#test")
     assert e["status"] == "unknown" and e["video_id"] == RESUME_ID and calls == [RESUME_ID]
+
+
+# ---------------------------------------------------------------------------
+# --resume-video-id with --schedule: schedule an EXISTING private draft (the first live run left E42/C14/V 'unknown' with
+# a private draft and no id). Nothing is uploaded; every other guard of a scheduled upload still applies.
+# ---------------------------------------------------------------------------
+
+SCHED_ID = "E6ZFppoMKeM"
+
+
+def _unknown_real_entry(env, video_id=None):
+    """What the live run left: E42/C14/V 'unknown', the real title, no id (the Schedule step failed)."""
+    def hook(spec):
+        if video_id:
+            spec.on_video_id(video_id)
+        raise ys.StudioError("schedule", "Element not found while scrolling into view")
+    env.upload_hook = hook
+    assert run(env) == 1
+    env.upload_hook = None
+    env.calls["upload"].clear()
+
+
+@pytest.fixture
+def scheduled_existing(env, monkeypatch):
+    seen = []
+
+    def schedule_existing(spec, video_id, *, launch=None, headed=False):
+        seen.append({"spec": spec, "id": video_id, "ledger": clips.Ledger().get("E42/C14/V")})
+        return ys.UploadResult(video_id=video_id)
+    monkeypatch.setattr(ys, "schedule_existing", schedule_existing)
+    monkeypatch.setattr(ys, "adopt_video", lambda *a, **k: pytest.fail("the private-test path was used"))
+    return seen
+
+
+def test_resume_with_schedule_schedules_the_existing_draft_and_records_it_in_the_ledger(env, scheduled_existing):
+    _unknown_real_entry(env)
+    assert run(env, "--resume-video-id", SCHED_ID) == 0
+    assert env.calls["upload"] == []  # nothing was uploaded
+    (a,) = scheduled_existing
+    assert a["id"] == SCHED_ID and a["spec"].visibility == "public" and a["spec"].publish_at == env.future
+    assert a["spec"].title == "Episode 42 | Clip 14 | Tanya Bragin | VP of Product and Marketing at ClickHouse"
+    assert a["ledger"]["video_id"] == SCHED_ID  # recorded before the browser opens
+    e = clips.Ledger().get("E42/C14/V")
+    assert e["status"] == "scheduled" and e["video_id"] == SCHED_ID and e["scheduled_at"] == env.future.isoformat()
+
+
+def test_resume_with_schedule_still_needs_yes_and_does_nothing_without_it(env, scheduled_existing, capsys):
+    """Why: a scheduled upload is permission-gated; resuming must not be a way around --yes."""
+    _unknown_real_entry(env)
+    assert run(env, "--resume-video-id", SCHED_ID, yes=False) == 2
+    assert scheduled_existing == [] and clips.Ledger().get("E42/C14/V")["status"] == "unknown"
+    assert "--yes" in capsys.readouterr().err
+
+
+def test_resume_with_schedule_keeps_the_daily_cap(env, scheduled_existing, monkeypatch, capsys):
+    _unknown_real_entry(env)
+    monkeypatch.setenv("SIB_YT_MAX_UPLOADS_PER_DAY", "1")
+    clips.Ledger().reserve("E42/C14/H", {"title": "other"})  # another clip already put in the ledger today
+    assert run(env, "--resume-video-id", SCHED_ID) == 2
+    assert scheduled_existing == [] and "SIB_YT_MAX_UPLOADS_PER_DAY" in capsys.readouterr().err
+
+
+def test_resume_with_schedule_keeps_the_known_videos_guard(env, scheduled_existing, capsys):
+    _unknown_real_entry(env)
+    write_known(env.cfg, {"E42/C14/V": "XXXXXXXXXXX"})
+    assert run(env, "--resume-video-id", SCHED_ID) == 2
+    assert scheduled_existing == [] and "already on the channel" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("why", ["no entry", "entry already scheduled", "title differs", "other video id", "bad id"])
+def test_resume_with_schedule_is_refused_unless_the_ledger_entry_is_unknown_and_matches(env, scheduled_existing, why):
+    if why != "no entry":
+        _unknown_real_entry(env, video_id="OTHEROTHER1" if why == "other video id" else None)
+    led = clips.Ledger()
+    if why == "entry already scheduled":
+        led.update("E42/C14/V", status="scheduled")
+    if why == "title differs":
+        led.update("E42/C14/V", title="some other title")
+    assert run(env, "--resume-video-id", "short" if why == "bad id" else SCHED_ID) == 2
+    assert scheduled_existing == [] and env.calls["upload"] == []
+
+
+def test_a_failed_scheduled_resume_leaves_the_entry_unknown_with_the_id_and_is_not_retried(env, monkeypatch, capsys):
+    _unknown_real_entry(env)
+    calls = []
+
+    def schedule_existing(spec, video_id, *, launch=None, headed=False):
+        calls.append(video_id)
+        raise ys.StudioError("verify-in-studio", "scheduled for another time")
+    monkeypatch.setattr(ys, "schedule_existing", schedule_existing)
+    assert run(env, "--resume-video-id", SCHED_ID) == 1
+    e = clips.Ledger().get("E42/C14/V")
+    assert e["status"] == "unknown" and e["video_id"] == SCHED_ID and calls == [SCHED_ID]
+    assert "Nothing was retried" in capsys.readouterr().err
 
 
 @pytest.mark.quote_gate
