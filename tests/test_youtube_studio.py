@@ -2501,7 +2501,19 @@ def test_resume_refuses_a_page_on_another_channel(paths):
 
 
 def test_resume_scheduled_sets_the_date_and_time_and_checks_the_schedule_after_save(paths):
-    page = _draft_page(after_save_body="Scheduled for Jan 2, 2031 at 3:30 PM")
+    page = _draft_page(after_save_body="Visibility\nScheduled\n")  # live: the sidebar names no date or time
+    page.present.add("next_page")
+    loaded = page.on_goto
+
+    def scheduled_list(url: str) -> None:  # after Save the Content list row reads Scheduled with the date
+        loaded(url)
+        if url.endswith("/videos/short"):
+            page.url = f"{ys.STUDIO_URL}/channel/{RESUME_CHANNEL}/videos/short"
+            page.rows = [FakeRow(hrefs=["/video/OTHEROTHER1/edit"], cells=["Another short", "Public"])]
+        elif url.endswith("/videos/upload") and len(page.gotos) > 3:
+            page.rows = [FakeRow(hrefs=[f"/video/{RESUME_ID}/edit"],
+                                 cells=["Episode 46 | Jenny White", "\u2014", "Scheduled", "Jan 2, 2031"])]
+    page.on_goto = scheduled_list
     spec = _resume_spec(paths, visibility="public",
                         publish_at=datetime(2031, 1, 2, 15, 30, tzinfo=ZoneInfo("America/New_York")))
     assert ys.resume_draft(spec, launch=_launch_with(page)) == RESUME_ID

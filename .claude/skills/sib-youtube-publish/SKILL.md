@@ -71,7 +71,7 @@ Automating YouTube Studio is against YouTube's Terms of Service and Google's sig
 
 ## Times, gates, and limits
 
-- `--publish-at` without an offset is America/New_York, the show's zone. The browser runs in that zone too. After Done, the saved video's "Scheduled for" text must match the plan. The plan prints the instant in Eastern and in UTC.
+- `--publish-at` without an offset is America/New_York, the show's zone. The browser runs in that zone too. The exact time is confirmed by the "Video scheduled" dialog. The read-back then needs the edit page sidebar to say Visibility / Scheduled and the video's Content-list row (its id and exact title) to read Scheduled with the planned date (Eastern); a Public, Private, Unlisted or Draft row, another date, or no row fails. The thumbnail label is waited for up to 60 s. The plan prints the instant in Eastern and in UTC.
 - A public or scheduled upload needs a person at a terminal (`human_gate`), unless the release engine started the command (`SIB_RELEASE_CHILD`). The CLI checks only the shape of that marker and does not read the engine's state. Anyone who sets it by hand gets past the gate. The gate stops unattended runs, not deliberate ones.
 - An episode that already has a YouTube id (`episode.links.youtube_full` or the Hugo `youtube` field) is refused with exit 2 before any upload.
 - `--video` must be an `.mp4` under `episodes/`, with no symlink in the path. The thumbnail must be a `.png` or `.jpg`, 2 MB at most.
