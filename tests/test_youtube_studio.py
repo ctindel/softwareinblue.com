@@ -3878,3 +3878,71 @@ def test_the_new_upload_reads_and_records_the_video_id_before_the_video_schedule
     spec = dataclasses.replace(_winter(paths), on_video_id=lambda v: events.append(("id", v)))
     assert ys.upload_video(spec, launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
     assert events == [("id", "AAAAAAAAAAA"), ("close", "Close")]
+
+
+# ---------------------------------------------------------------------------
+# Every SELECTORS entry must be a selector Playwright can parse (live bug: video_link's raw "/" ended the
+# regex literal early, `link[name=/youtu\.be/|.../i]`, so read-video-id died after a successful upload).
+# ---------------------------------------------------------------------------
+
+def _unescaped_slashes(pattern: str) -> list[int]:
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern[i] == "\\":
+            i += 2
+            continue
+        if pattern[i] == "/":
+            out.append(i)
+        i += 1
+    return out
+
+
+@pytest.mark.parametrize("key", sorted(SELECTORS))
+def test_a_selector_pattern_has_no_raw_slash_that_would_end_playwrights_regex_literal(key):
+    kind, pattern = SELECTORS[key]
+    if kind == "css":
+        return
+    assert _unescaped_slashes(pattern) == [], f"{key}: write \\/ for a slash in {pattern!r}"
+
+
+def test_every_selector_entry_is_parsed_by_a_real_playwright_locator():
+    sync_api = pytest.importorskip("playwright.sync_api")
+    try:
+        pw = sync_api.sync_playwright().start()
+        browser = pw.chromium.launch()
+    except Exception as e:  # no browser installed here: the pure-python slash check above still runs
+        pytest.skip(f"no headless chromium: {type(e).__name__}")
+    try:
+        page = browser.new_page()
+        page.set_content("<dialog open><a href='https://youtu.be/AAAAAAAAAAA'>https://youtu.be/AAAAAAAAAAA</a></dialog>")
+        for key in SELECTORS:
+            ys._loc(page, key).count()  # InvalidSelectorError on a bad entry
+        # the lookup the live run used: inside the dialog, then .first
+        assert ys._share_link(page).get_attribute("href") == "https://youtu.be/AAAAAAAAAAA"
+    finally:
+        browser.close()
+        pw.stop()
+
+
+@pytest.mark.parametrize("text", [
+    "https://youtu.be/AAAAAAAAAAA",
+    "https://youtube.com/watch?v=AAAAAAAAAAA",
+    "https://www.youtube.com/watch?v=AAAAAAAAAAA",
+    "https://www.youtube.com/shorts/AAAAAAAAAAA",
+    "https://www.youtube.com/video/AAAAAAAAAAA/edit",
+    "https://www.youtube.com/watch?feature=shared&v=AAAAAAAAAAA",
+])
+def test_the_video_link_selector_and_id_extraction_accept_every_share_link_form(text):
+    assert re.search(SELECTORS["video_link"][1], text, re.IGNORECASE)
+    assert ys.video_id_from_link(text) == "AAAAAAAAAAA"
+
+
+@pytest.mark.parametrize("text", [
+    "https://studio.youtube.com/channel/UCabcdefghijklmnopqrstuv",
+    "https://example.com/watch?v=AAAAAAAAAAA",
+    "https://www.youtube.com/@somechannel",
+    "Video link",
+])
+def test_the_video_link_selector_and_id_extraction_reject_unrelated_links(text):
+    assert not re.search(SELECTORS["video_link"][1], text, re.IGNORECASE)
+    assert ys.video_id_from_link(text) is None
