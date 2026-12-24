@@ -15,14 +15,18 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from scripts.podcast_lib import asana_tracking as at
 from scripts.podcast_lib import clip_manifest, human_gate, outbound
 from scripts.podcast_lib import youtube_clips as clips
 from scripts.podcast_lib import youtube_studio as ys
+from scripts.podcast_lib.asana_client import AsanaClient, AsanaError
+from tests.asana_fakes import FakeAsana
 from tests.thumbs import png_bytes
 
 ET = ZoneInfo("America/New_York")
 CHANNEL = "UC8qfPUKO_rPmtvuB4nV87rg"
 MIB = 1024 * 1024
+ASANA_SENTINEL = "PAT-SENTINEL-0123456789abcdef"
 TEXT = ("In this short clip, Tanya Bragin, VP of Product and Marketing at ClickHouse, joins Chad Tindel and "
         "Steve Mayzak to discuss the ClickHouse MCP server.\n\nView the full episode here:\n\n"
         "https://youtu.be/OTHbF9IeQnw\n\nSubscribe to us on your favorite social media platforms to get notified "
@@ -130,9 +134,21 @@ def env(tmp_path, monkeypatch):
             raise human_gate.HumanGateError("no person at the terminal")
     monkeypatch.setattr(outbound, "require_approval", gate)
 
+    # Asana: always a fake (never the network). Tests flip env.asana_down, or seed tasks with seed_asana().
+    fake = FakeAsana()
+
+    def asana_session(writes):
+        if env.asana_down:
+            raise AsanaError("fake: Asana unreachable")
+        client = AsanaClient(ASANA_SENTINEL, writes_enabled=writes, transport=fake.transport(),
+                             log_path=tmp_path / "asana-writes.jsonl", sleep=lambda s: None)
+        return client, at.load_remote(client)
+    monkeypatch.setattr(clips, "_asana_session", asana_session)
+
     class Env:
         pass
     env = Env()
+    env.asana, env.asana_down = fake, False
     env.root, env.repo, env.cfg, env.manifest, env.calls = root, repo, cfg, manifest, calls
     env.login_code, env.upload_hook, env.gate_refuses = 0, None, False
     env.card_v = card / "short-tiktok-1080x1920-blue.png"
@@ -1118,3 +1134,171 @@ def test_upload_clip_refuses_a_clip_with_no_recorded_quote_and_uploads_nothing(e
 @pytest.mark.quote_gate
 def test_upload_clip_override_is_explicit(env):
     assert run(env, "--allow-missing-quote") == 0 and len(env.calls["upload"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Asana is the system of record for what is scheduled; the ledger is only the crash-safe in-progress lock
+# ---------------------------------------------------------------------------
+
+SHORT_URL = "https://www.youtube.com/shorts/AAAAAAAAAAA"
+WATCH_URL = "https://www.youtube.com/watch?v=AAAAAAAAAAA"
+
+
+def seed_asana(fake, slug="yt-v", ep=42, clip=14, notes_extra="", completed=False):
+    """A clip parent task in the SIB project with one YouTube subtask; returns the subtask's task dict."""
+    parent = fake.new_gid()
+    fake.tasks[parent] = {"gid": parent, "name": f"Post Episode {ep} clip {clip}", "completed": False,
+                          "notes": f"[sib-key: ep{ep}/clip{clip}]", "due_at": None, "parent": None,
+                          "memberships": [{"project": {"gid": at.PROJECT_GID}, "section": None}]}
+    sub = fake.new_gid()
+    fake.tasks[sub] = {"gid": sub, "name": f"Schedule YouTube for E{ep} clip {clip}", "completed": completed,
+                       "notes": f"[sib-key: ep{ep}/clip{clip}/{slug}]\nbody{notes_extra}", "due_at": None,
+                       "parent": parent, "memberships": []}
+    return fake.tasks[sub]
+
+
+def puts(fake):
+    return [w for w in fake.writes() if w[0] == "PUT"]
+
+
+def test_a_scheduled_vertical_clip_records_its_shorts_url_on_the_asana_subtask_and_completes_it(env):
+    """Why: Asana is the record of what is scheduled; the same URL line and completion `record-url` writes."""
+    sub = seed_asana(env.asana, "yt-v")
+    assert run(env) == 0
+    assert f"URL: {SHORT_URL}" in sub["notes"] and sub["completed"] is True
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is False
+
+
+def test_a_horizontal_clip_records_a_watch_url_on_the_yt_h_subtask(env):
+    sub = seed_asana(env.asana, "yt-h")
+    assert run(env, orientation="H") == 0
+    assert f"URL: {WATCH_URL}" in sub["notes"] and sub["completed"] is True
+
+
+def test_recording_twice_writes_nothing_the_second_time_and_never_duplicates_the_url(env):
+    """Why: a rerun (or a reconcile after a lost reply) must not add a second URL line or a second write."""
+    sub = seed_asana(env.asana)
+    assert run(env) == 0
+    n = len(puts(env.asana))
+    assert clips.record_clip_in_asana("E42/C14/V", "AAAAAAAAAAA") is True
+    assert len(puts(env.asana)) == n and sub["notes"].count("URL:") == 1
+
+
+def test_an_asana_outage_never_fails_or_undoes_the_upload_and_prints_the_exact_command(env, capsys):
+    """Why: the video exists on YouTube; failing the run would make a human re-upload it."""
+    env.asana_down = True
+    assert run(env) == 0
+    e = clips.Ledger().get("E42/C14/V")
+    assert e["status"] == "scheduled" and e["video_id"] == "AAAAAAAAAAA" and e["asana_pending"] is True
+    err = capsys.readouterr().err
+    assert ("python3 -m scripts.podcast_lib.asana_tracking record-url --key ep42/clip14/yt-v "
+            f"--url {SHORT_URL} --apply") in err
+    assert "WARNING" in err and "Asana" in err
+
+
+def test_an_asana_write_failure_after_a_good_read_is_also_only_a_warning_and_leaks_no_token(env, capsys):
+    sub = seed_asana(env.asana)
+    env.asana.fail("PUT", f"/tasks/{sub['gid']}", "500")
+    assert run(env) == 0
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is True and not sub["completed"]
+    out, err = capsys.readouterr()
+    assert ASANA_SENTINEL not in out + err and "asana_tracking record-url --key ep42/clip14/yt-v" in err
+
+
+def test_a_missing_asana_subtask_is_a_warning_with_the_command_not_a_failed_upload(env, capsys):
+    assert run(env) == 0
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is True
+    assert "record-url --key ep42/clip14/yt-v" in capsys.readouterr().err
+
+
+def test_a_private_test_upload_never_touches_asana(env):
+    env.asana_down = True  # any session attempt would be a loud warning; a test upload makes none
+    assert run(env, "--visibility", "private", schedule=False) == 0
+    assert "asana_pending" not in clips.Ledger().get("E42/C14/V#test")
+    assert env.asana.requests == []
+
+
+def test_resume_with_schedule_records_in_asana_too(env, scheduled_existing):
+    _unknown_real_entry(env)
+    sub = seed_asana(env.asana)
+    assert run(env, "--resume-video-id", SCHED_ID) == 0
+    assert f"URL: https://www.youtube.com/shorts/{SCHED_ID}" in sub["notes"]
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is False
+
+
+# ---- reconcile ---------------------------------------------------------------------------------
+
+def _pending_entry(env, key="E42/C14/V", video="AAAAAAAAAAA", **fields):
+    clips.Ledger().reserve(key, {"title": "t", "orientation": key[-1], "scheduled_at": "x"})
+    clips.Ledger().update(key, status="scheduled", video_id=video, **fields)
+
+
+def test_reconcile_dry_run_writes_nothing_and_apply_records_and_clears_the_flag(env, capsys):
+    sub = seed_asana(env.asana)
+    _pending_entry(env, asana_pending=True)
+    assert ys.main(["reconcile"]) == 0
+    assert puts(env.asana) == [] and clips.Ledger().get("E42/C14/V")["asana_pending"] is True
+    assert "would record" in capsys.readouterr().out
+    assert ys.main(["reconcile", "--apply"]) == 0
+    assert f"URL: {SHORT_URL}" in sub["notes"] and sub["completed"] is True
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is False
+
+
+def test_reconcile_is_idempotent_a_second_run_makes_no_asana_request(env):
+    seed_asana(env.asana)
+    _pending_entry(env, asana_pending=True)
+    assert ys.main(["reconcile", "--apply"]) == 0
+    before = len(env.asana.requests)
+    assert ys.main(["reconcile", "--apply"]) == 0
+    assert len(env.asana.requests) == before
+
+
+def test_reconcile_picks_up_scheduled_entries_that_predate_the_flag_but_never_tests_or_unknown(env):
+    sub = seed_asana(env.asana)
+    _pending_entry(env)                                           # scheduled, no flag: made before this feature
+    clips.Ledger().reserve("E42/C14/H", {"title": "t", "orientation": "H"})   # pending: no video yet
+    clips.Ledger().reserve("E42/C14/V#test", {"title": "[TEST] t", "orientation": "V"})
+    clips.Ledger().update("E42/C14/V#test", status="scheduled", video_id="BBBBBBBBBBB")
+    assert ys.main(["reconcile", "--apply"]) == 0
+    assert sub["notes"].count("URL:") == 1 and "BBBBBBBBBBB" not in sub["notes"]
+    assert "asana_pending" not in clips.Ledger().get("E42/C14/H")
+
+
+def test_reconcile_reports_a_failed_entry_exits_1_and_keeps_the_flag(env, capsys):
+    _pending_entry(env, asana_pending=True)          # no subtask in Asana
+    assert ys.main(["reconcile", "--apply"]) == 1
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is True
+    assert "record-url --key ep42/clip14/yt-v" in capsys.readouterr().err
+
+
+def test_reconcile_with_asana_down_changes_nothing_and_exits_1(env):
+    env.asana_down = True
+    _pending_entry(env, asana_pending=True)
+    assert ys.main(["reconcile", "--apply"]) == 1
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is True
+
+
+# ---- the duplicate guard consults Asana ------------------------------------------------------
+
+def test_a_url_already_recorded_in_asana_refuses_the_upload_even_with_replace(env, capsys):
+    """Why: Asana is the record of what is scheduled; known-videos.json is only a local cache of it."""
+    seed_asana(env.asana, notes_extra="\nURL: https://www.youtube.com/shorts/ZZZZZZZZZZZ", completed=True)
+    assert run(env) == 2 and env.calls["upload"] == []
+    assert run(env, "--replace") == 2 and env.calls["upload"] == []
+    assert "ZZZZZZZZZZZ" in capsys.readouterr().err
+
+
+def test_an_asana_subtask_without_a_url_does_not_block_the_upload(env):
+    seed_asana(env.asana)
+    assert run(env) == 0 and len(env.calls["upload"]) == 1
+
+
+def test_with_asana_unreachable_the_guard_is_skipped_loudly_and_known_videos_still_applies(env, capsys):
+    env.asana_down = True
+    assert run(env) == 0
+    assert "guard skipped" in capsys.readouterr().err
+
+
+def test_a_private_test_ignores_the_asana_guard(env):
+    seed_asana(env.asana, notes_extra="\nURL: https://www.youtube.com/shorts/ZZZZZZZZZZZ")
+    assert run(env, "--visibility", "private", schedule=False) == 0

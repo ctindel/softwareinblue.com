@@ -31,6 +31,12 @@ same command: nothing is uploaded; the draft's id, exact title, draft state and 
 entered and read back before it is confirmed, and the entry becomes `scheduled` with the id. --yes, the quote gate,
 known-videos and the daily cap apply unchanged.
 
+Asana is the record of what is scheduled: once a clip is `scheduled` (also by --resume-video-id), its URL is recorded on the
+Asana YouTube subtask (ep42/clip14/yt-v|yt-h) with asana_tracking.record_url. An Asana failure never fails or undoes the
+upload: a loud warning with the exact `asana_tracking record-url ... --apply` command, exit 0, and `asana_pending: true` in
+the ledger entry. `reconcile [--apply]` writes every scheduled entry not yet in Asana. A URL already recorded in Asana for the
+clip refuses the upload (even with --replace); Asana unreachable skips that guard with a note. The ledger stays the in-progress lock.
+
 Run long uploads under `caffeinate -i` (the command also starts one for itself on macOS) so the Mac does not sleep.
 
 Files (0600 / 0700, under ~/.config/sib-youtube/):
@@ -57,7 +63,8 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator, Optional, Sequence
 
-from scripts.podcast_lib import clip_quote_gate, human_gate, outbound
+from scripts.podcast_lib import asana_tracking, clip_quote_gate, human_gate, outbound
+from scripts.podcast_lib.asana_client import AsanaClient, AsanaError, load_token
 from scripts.podcast_lib import youtube_studio as ys
 from scripts.podcast_lib.clip_manifest import ManifestError, read_manifests
 from scripts.podcast_lib.release.private import PrivateFileError, open_private, private_dir
@@ -67,7 +74,7 @@ CONFIG_ROOT = ys.CONFIG_ROOT
 REPO_ROOT = ys.REPO_ROOT
 LEDGER_NAME = "clips-ledger.json"
 KNOWN_NAME = "known-videos.json"
-COMMANDS = ("upload-clip", "plan", "ledger-forget")
+COMMANDS = ("upload-clip", "plan", "ledger-forget", "reconcile")
 ORIENTATIONS = ("V", "H")
 CATEGORY = "Science & Technology"
 TEST_PREFIX = "[TEST] "
@@ -517,6 +524,127 @@ def _run_forget(args: Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Asana: the system of record for what is scheduled. The ledger above is only the crash-safe in-progress lock.
+# ---------------------------------------------------------------------------
+
+LEDGER_CLIP_RE = re.compile(r"E(\d+)/C(\d+)/([VH])")   # a real clip key (no #test)
+YT_ID_RE = re.compile(r"(?:/shorts/|[?&]v=|youtu\.be/)([A-Za-z0-9_-]{11})")
+
+
+def asana_key(key: str) -> str:
+    """E42/C14/V -> ep42/clip14/yt-v: the YouTube subtask of the clip (V video, H video)."""
+    m = LEDGER_CLIP_RE.fullmatch(key)
+    if not m:
+        raise LedgerError(f"{key!r} is not a clip key like E42/C14/V")
+    return f"ep{m.group(1)}/clip{m.group(2)}/yt-{m.group(3).lower()}"
+
+
+def youtube_url(video_id: str, orientation: str) -> str:
+    return (f"https://www.youtube.com/shorts/{video_id}" if orientation == "V"
+            else f"https://www.youtube.com/watch?v={video_id}")
+
+
+def record_command(key: str, video_id: str) -> str:
+    return (f"python3 -m scripts.podcast_lib.asana_tracking record-url --key {asana_key(key)} "
+            f"--url {youtube_url(video_id, key[-1])} --apply")
+
+
+def _asana_session(writes: bool) -> tuple[AsanaClient, Any]:
+    """The one seam to Asana (tests replace it with a fake): a client and a fresh read-only snapshot of the project."""
+    client = AsanaClient(load_token(), writes_enabled=writes)
+    return client, asana_tracking.load_remote(client)
+
+
+def asana_recorded_url(key: str) -> Optional[str]:
+    """The URL Asana holds for this clip's YouTube subtask, or None. Raises when Asana cannot be read."""
+    _, remote = _asana_session(False)
+    task = remote.by_key.get(asana_key(key))
+    urls = asana_tracking.recorded_urls(task.notes) if task else []
+    return urls[-1] if urls else None
+
+
+def record_clip_in_asana(key: str, video_id: str, session: Optional[tuple[AsanaClient, Any]] = None) -> bool:
+    """Record the video URL on the clip's Asana subtask with `asana_tracking.record_url` (writes the URL line and
+    completes the subtask; a no-op when both are already there). True on success; raises on any Asana problem."""
+    client, remote = session or _asana_session(True)
+    try:
+        asana_tracking.record_url(client, remote, asana_key(key), youtube_url(video_id, key[-1]), apply=True)
+    finally:
+        if session is None:
+            client.close()
+    return True
+
+
+def _asana_after_schedule(ledger: Ledger, key: str, video_id: str) -> None:
+    """Scheduled successfully: write Asana. NEVER fails or undoes the upload: a problem is a loud warning with the exact
+    command to run later, and `asana_pending` stays in the ledger entry for `reconcile`."""
+    if not LEDGER_CLIP_RE.fullmatch(key):
+        return  # a private test
+    try:
+        record_clip_in_asana(key, video_id)
+        pending, why = False, None
+    except Exception as e:  # AsanaError, TrackingError, a missing token, a network error: all the same to the upload
+        pending, why = True, redact(f"{type(e).__name__}: {e}")[:300]
+        print(f"WARNING: the video IS scheduled ({youtube_url(video_id, key[-1])}) but ASANA WAS NOT UPDATED: {why}\n"
+              f"  Run this later (or `youtube_studio reconcile --apply`):\n  {record_command(key, video_id)}\n"
+              f"  (note, not an upload failure: the upload succeeded and this run exits 0)", file=sys.stderr)
+    try:
+        ledger.update(key, asana_pending=pending, asana_error=why)
+    except Exception as le:
+        print(redact(f"the ledger could not record asana_pending={pending} ({le}); use the command above"),
+              file=sys.stderr)
+
+
+def _asana_guard(key: str, resume: Optional[str]) -> None:
+    """Refuse a clip whose YouTube subtask already holds a URL in Asana (the record of what is scheduled), unless that
+    URL is the very draft being resumed. Asana unreachable: say so and go on (known-videos.json still applies)."""
+    try:
+        url = asana_recorded_url(key)
+    except Exception as e:
+        print(redact(f"[asana] not reachable ({type(e).__name__}: {e}): the already-scheduled guard skipped; "
+                     f"only known-videos.json and the ledger were checked"), file=sys.stderr)
+        return
+    if url is None:
+        return
+    m = YT_ID_RE.search(url)
+    if resume and m and m.group(1) == resume:
+        return
+    raise ys.SpecError(f"{key} is already recorded in Asana as {url} (subtask {asana_key(key)}); --replace does not "
+                       f"override this. Fix the Asana subtask first if it is wrong")
+
+
+def _run_reconcile(args: Namespace) -> int:
+    """Write to Asana every scheduled ledger entry not yet recorded there. Dry run unless --apply."""
+    try:
+        entries = Ledger().entries()
+    except LedgerError as e:
+        return _refuse(str(e))
+    todo = sorted((k, e) for k, e in entries.items()
+                  if LEDGER_CLIP_RE.fullmatch(k) and e.get("status") == "scheduled" and e.get("video_id")
+                  and e.get("asana_pending") is not False)
+    if not todo:
+        print("reconcile: nothing to do (every scheduled ledger entry is recorded in Asana)")
+        return 0
+    failed = 0
+    session = None
+    for key, entry in todo:
+        vid = entry["video_id"]
+        if not args.apply:
+            print(f"would record {youtube_url(vid, key[-1])} on {asana_key(key)}  (re-run with --apply)")
+            continue
+        try:
+            session = session or _asana_session(True)
+            record_clip_in_asana(key, vid, session=session)
+            Ledger().update(key, asana_pending=False, asana_error=None)
+            print(f"recorded {key}: {youtube_url(vid, key[-1])} on {asana_key(key)}")
+        except Exception as e:
+            failed += 1
+            session = None
+            print(redact(f"FAILED {key}: {type(e).__name__}: {e}\n  by hand: {record_command(key, vid)}"), file=sys.stderr)
+    return 1 if failed else 0
+
+
 MAX_PER_DAY_ENV = "SIB_YT_MAX_UPLOADS_PER_DAY"
 DEFAULT_MAX_PER_DAY = 25
 
@@ -576,6 +704,7 @@ def _run_resume(ledger: Ledger, key: str, spec: Any, video_id: str, headed: bool
     if scheduled:
         ledger.update(key, status="scheduled", video_id=result.video_id, scheduled_at=spec.publish_at.isoformat(),
                       skipped=list(result.skipped))
+        _asana_after_schedule(ledger, key, result.video_id)
     else:
         ledger.update(key, status="private", video_id=result.video_id, skipped=list(result.skipped))
     print(f"done: {key} is video {result.video_id}"
@@ -608,6 +737,8 @@ def _run_upload(args: Namespace) -> int:
         if plan.key in known:
             raise ys.SpecError(f"{plan.key} is already on the channel as video {known[plan.key]} "
                                f"(known-videos.json); --replace does not override this")
+        if not private:
+            _asana_guard(plan.key, args.resume_video_id)
         ledger = Ledger()
         entry = ledger.get(key)
         resume = args.resume_video_id
@@ -716,6 +847,8 @@ def _run_upload(args: Namespace) -> int:
             return 1
         ledger.update(key, status="private" if private else "scheduled", video_id=result.video_id,
                       skipped=list(result.skipped))
+        if not private:
+            _asana_after_schedule(ledger, key, result.video_id)
     print(f"done: {key} is video {result.video_id}"
           + (f" (not set by the page: {', '.join(result.skipped)})" if result.skipped else ""))
     return 0
@@ -755,6 +888,9 @@ def register(sub: Any) -> None:
     fg = sub.add_parser("ledger-forget", help="remove one ledger entry a human has reconciled (status unknown or pending)")
     fg.add_argument("--key", required=True, help="e.g. E42/C14/V#test; entries that record a scheduled or private "
                                                  "video are refused")
+    rc = sub.add_parser("reconcile", help="record in Asana every scheduled ledger entry not yet recorded there "
+                                          "(dry run unless --apply)")
+    rc.add_argument("--apply", action="store_true", help="write to Asana (record-url on each YouTube subtask)")
     pl = sub.add_parser("plan", help="list the clips missing from YouTube and their days and times; opens no browser")
     pl.add_argument("--start", required=True, help="first day, YYYY-MM-DD (today or later)")
     pl.add_argument("--first-time", default=DEFAULT_FIRST_TIME, help="first slot of each day, HH:MM Eastern")
@@ -767,4 +903,6 @@ def register(sub: Any) -> None:
 def run(args: Namespace) -> int:
     if args.command == "ledger-forget":
         return _run_forget(args)
+    if args.command == "reconcile":
+        return _run_reconcile(args)
     return _run_upload(args) if args.command == "upload-clip" else _run_plan(args)

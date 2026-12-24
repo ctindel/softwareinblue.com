@@ -139,3 +139,7 @@ Finished clips also get their tasks from `python3 -m scripts.podcast_lib.clip_ma
 - A key with no task in Asana is reported, never created. Creating clip tasks stays the tracking plan's job.
 - The top-up never sets `completed`. A clip task closes only through the existing `record-url` / `complete-step` path, and only once a person has confirmed the post is published with its link. Nothing in the top-up checks Buffer's `sent` status; that check is still manual.
 - Dry run shows old -> new for every move; `--post` applies them after the Buffer posts.
+
+## YouTube clip URLs are recorded by the Studio driver
+
+`youtube_studio upload-clip` (and its `--resume-video-id` schedule) calls `record_url` itself for `ep<N>/clip<n>/yt-v` (or `yt-h`) once a clip is scheduled, so Asana, not the local ledger, is the record of what is scheduled. A failed write never fails the upload: it prints the exact `record-url ... --apply` command and leaves `asana_pending` in the ledger entry; `youtube_studio reconcile [--apply]` writes the rest. See `sib-publish-clips`.
