@@ -48,7 +48,11 @@ Files (0600 / 0700, under ~/.config/sib-youtube/):
   clips-ledger.json   {"version": 1, "entries": {"E42/C14/V": {status, video_id, scheduled_at, title, ...}}}
   known-videos.json   {"E42/C14/V": "<11-character video id>", ...} videos that already exist on the channel
                       (from the thumbnail-upload records). A known video is refused even with --replace.
+  thumbnail-hashes.json  same layout; thumbnail hashes of known videos that have no ledger entry (sync-thumbnails)
 A private test upload is keyed "E42/C14/V#test" and its title starts "[TEST] ", so it never blocks the real clip.
+
+`sync-thumbnails [--episode N] [--dry-run] [--baseline]` puts a card that changed in the repo after upload on the video
+already on YouTube (thumbnail only; Scheduled or Public videos only; no --yes). See the sib-publish-clips skill.
 """
 from __future__ import annotations
 
@@ -82,7 +86,9 @@ CONFIG_ROOT = ys.CONFIG_ROOT
 REPO_ROOT = ys.REPO_ROOT
 LEDGER_NAME = "clips-ledger.json"
 KNOWN_NAME = "known-videos.json"
-COMMANDS = ("upload-clip", "plan", "ledger-forget", "reconcile", "verify-public")
+THUMB_STATE_NAME = "thumbnail-hashes.json"  # thumbnail hashes of videos that have no ledger entry (known-videos.json)
+COMMANDS = ("upload-clip", "plan", "ledger-forget", "reconcile", "verify-public", "sync-thumbnails",
+            "thumbnail-mark-synced")
 ORIENTATIONS = ("V", "H")
 CATEGORY = "Science & Technology"
 TEST_PREFIX = "[TEST] "
@@ -267,7 +273,7 @@ class Ledger:
     @contextlib.contextmanager
     def _locked(self) -> Iterator[dict[str, dict]]:
         private_dir(self.path.parent)  # created 0700, verified
-        lock = os.open(self.path.parent / (LEDGER_NAME + ".lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        lock = os.open(self.path.parent / (self.path.name + ".lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         try:
             fcntl.flock(lock, fcntl.LOCK_EX)
             entries = self._read()
@@ -298,6 +304,11 @@ class Ledger:
             if key not in entries:
                 raise LedgerError(f"{key} has no ledger entry to update")
             entries[key].update(fields, updated=_now_iso())
+
+    def upsert(self, key: str, **fields: Any) -> None:
+        """Create the entry if it is missing, then set the fields (the thumbnail-hash file has no `pending` step)."""
+        with self._locked() as entries:
+            entries.setdefault(key, {}).update(fields, updated=_now_iso())
 
     def release(self, key: str) -> None:
         """Undo a reservation: nothing was created. Restores the entry --replace had set aside, if any."""
@@ -967,6 +978,7 @@ def _run_resume(ledger: Ledger, key: str, spec: Any, video_id: str, headed: bool
     and the read-back run. A failure leaves the entry 'unknown' (now with the id); success makes it 'private', or
     'scheduled' (with the time) when the plan has a schedule: then the draft is scheduled in Studio first."""
     ledger.update(key, video_id=video_id)
+    thumb_sha = file_sha256(spec.thumbnail)
     scheduled = spec.publish_at is not None
     try:
         result = (ys.schedule_existing if scheduled else ys.adopt_video)(spec, video_id, headed=headed)
@@ -986,10 +998,11 @@ def _run_resume(ledger: Ledger, key: str, spec: Any, video_id: str, headed: bool
         return 1
     if scheduled:
         ledger.update(key, status="scheduled", video_id=result.video_id, scheduled_at=spec.publish_at.isoformat(),
-                      skipped=list(result.skipped))
+                      skipped=list(result.skipped), thumbnail_sha256=thumb_sha)
         _asana_after_schedule(ledger, key, result.video_id)
     else:
-        ledger.update(key, status="private", video_id=result.video_id, skipped=list(result.skipped))
+        ledger.update(key, status="private", video_id=result.video_id, skipped=list(result.skipped),
+                      thumbnail_sha256=thumb_sha)
     print(f"done: {key} is video {result.video_id}"
           + (f" (not set by the page: {', '.join(result.skipped)})" if result.skipped else ""))
     return 0
@@ -1042,6 +1055,7 @@ def _run_upload(args: Namespace) -> int:
             raise ys.SpecError(f"{key} already has a ledger entry (status {entry.get('status')}, video id "
                                f"{entry.get('video_id') or 'none'}); a human must check Studio, or pass --replace")
         ids: dict[str, Optional[str]] = {"video": None}
+        thumb_sha = file_sha256(thumb)  # what is given to Studio; recorded with the video so a later card change shows
 
         def on_id(vid: str) -> None:
             ids["video"] = vid
@@ -1133,11 +1147,251 @@ def _run_upload(args: Namespace) -> int:
                 raise
             return 1
         ledger.update(key, status="private" if private else "scheduled", video_id=result.video_id,
-                      skipped=list(result.skipped))
+                      skipped=list(result.skipped), thumbnail_sha256=thumb_sha)
         if not private:
             _asana_after_schedule(ledger, key, result.video_id)
     print(f"done: {key} is video {result.video_id}"
           + (f" (not set by the page: {', '.join(result.skipped)})" if result.skipped else ""))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# sync-thumbnails: a card that changed in the repo after the video was uploaded must reach YouTube
+# ---------------------------------------------------------------------------
+
+MAX_THUMB_CHANGES_ENV = "SIB_YT_MAX_THUMBNAIL_CHANGES_PER_DAY"
+DEFAULT_MAX_THUMB_CHANGES = 10  # Studio has a daily custom-thumbnail limit of its own; stay well under it
+SHA256_RE = re.compile(r"[0-9a-f]{64}")
+MARK_SYNCED_COMMAND = "python3 -m scripts.podcast_lib.youtube_studio thumbnail-mark-synced"
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def max_thumb_changes_per_day(environ: Optional[Any] = None) -> int:
+    env = os.environ if environ is None else environ
+    raw = env.get(MAX_THUMB_CHANGES_ENV)
+    if raw is None:
+        return DEFAULT_MAX_THUMB_CHANGES
+    try:
+        n = int(raw)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise ys.SpecError(f"{MAX_THUMB_CHANGES_ENV}={raw!r} is not a whole number of at least 1")
+    return n
+
+
+@dataclass(frozen=True)
+class SyncRow:
+    key: str
+    video_id: Optional[str]
+    state: str  # ok | stale | unknown | skip
+    recorded: Optional[str]
+    current: Optional[str]
+    why: str = ""
+
+    @property
+    def card(self) -> Path:
+        ep, clip, o = re.fullmatch(r"E(\d+)/C(\d+)/([VH])", self.key).groups()
+        return REPO_ROOT / thumbnail_relpath(int(ep), int(clip), o)
+
+
+def sync_rows(repo: Path, ledger: dict[str, dict], state: dict[str, dict], known: dict[str, str],
+              episode: Optional[int] = None) -> list[SyncRow]:
+    """One row per real clip video we know of (ledger entries and known-videos.json; never a #test key).
+    ok: the card's hash is the recorded one. stale: it differs. unknown: no hash was ever recorded (what was uploaded
+    cannot be known, so nothing is replaced and nothing is assumed). skip: not Scheduled or Public, or no card."""
+    rows = []
+    for key in sorted(k for k in {*ledger, *known} if KEY_RE.fullmatch(k)):
+        if episode is not None and int(key[1:].split("/")[0]) != episode:
+            continue
+        entry, kv = ledger.get(key), known.get(key)
+        if entry is not None:
+            vid = entry.get("video_id")
+            if entry.get("status") != "scheduled":  # a ledger 'scheduled' video is Scheduled or by now Public
+                rows.append(SyncRow(key, vid, "skip", None, None, f"ledger status {entry.get('status')}"))
+                continue
+            if not vid:
+                rows.append(SyncRow(key, None, "skip", None, None, "the ledger entry has no video id"))
+                continue
+            if kv and kv != vid:
+                rows.append(SyncRow(key, vid, "skip", None, None,
+                                    f"known-videos.json names {kv}, the ledger {vid}: reconcile by hand"))
+                continue
+        else:
+            vid = kv
+        ep, clip, o = re.fullmatch(r"E(\d+)/C(\d+)/([VH])", key).groups()
+        card = Path(repo) / thumbnail_relpath(int(ep), int(clip), o)
+        linked = next((q for q in (card, *card.parents) if q != Path(repo) and q.is_symlink()
+                       and Path(repo) in q.parents), None)
+        if linked is not None or not card.is_file() or card.stat().st_size == 0:
+            why = (f"the card path goes through a symlink: {linked}" if linked is not None
+                   else f"the card is missing or empty: {card}")
+            rows.append(SyncRow(key, vid, "skip", None, None, why))
+            continue
+        current = file_sha256(card)
+        recorded = (entry or {}).get("thumbnail_sha256")
+        side = state.get(key)
+        if not recorded and side and side.get("video_id") == vid:
+            recorded = side.get("thumbnail_sha256")
+        if not recorded:
+            rows.append(SyncRow(key, vid, "unknown", None, current, "no hash was recorded for the uploaded thumbnail"))
+        elif recorded == current:
+            rows.append(SyncRow(key, vid, "ok", recorded, current))
+        else:
+            rows.append(SyncRow(key, vid, "stale", recorded, current,
+                                f"the card is {current[:12]}, YouTube was given {recorded[:12]}"))
+    return rows
+
+
+def format_sync_rows(rows: Sequence[SyncRow]) -> str:
+    if not rows:
+        return "no clip video is known (ledger and known-videos.json are empty)"
+    return "\n".join(f"{r.key:<12} {r.video_id or '-':<12} {r.state:<8} {r.why}".rstrip() for r in rows)
+
+
+def _thumb_stores() -> tuple[Ledger, Ledger]:
+    return Ledger(), Ledger(CONFIG_ROOT / THUMB_STATE_NAME)
+
+
+def _record_thumb(key: str, video_id: str, **fields: Any) -> None:
+    """The fields go on the clip's ledger entry when it has one, else into thumbnail-hashes.json."""
+    ledger, state = _thumb_stores()
+    if ledger.get(key) is not None:
+        ledger.update(key, **fields)
+    else:
+        state.upsert(key, video_id=video_id, **fields)
+
+
+def _attempts_today(entries: Sequence[dict], today: str) -> int:
+    return sum(int(e.get("thumbnail_sync_count") or 0) for e in entries if e.get("thumbnail_sync_day") == today)
+
+
+def _run_sync(args: Namespace) -> int:
+    try:
+        cap = max_thumb_changes_per_day()
+        ledger, state = _thumb_stores()
+        rows = sync_rows(REPO_ROOT, ledger.entries(), state.entries(), load_known(allow_missing=True), args.episode)
+    except (ys.SpecError, LedgerError, KnownError) as e:
+        return _refuse(str(e))
+    print(format_sync_rows(rows))
+    unknown = [r for r in rows if r.state == "unknown"]
+    if args.baseline:
+        for r in unknown:
+            print(f"{MARK_SYNCED_COMMAND} --key {r.key} --sha256 <sha256 of the file that was uploaded to {r.video_id}>")
+        print(f"{len(unknown)} video(s) have no recorded hash. Nothing was changed: what YouTube holds is not guessed.")
+        return 0
+    if unknown:
+        print(f"{len(unknown)} video(s) are 'unknown' (no recorded hash) and were left alone; see --baseline")
+    stale = []
+    for r in (r for r in rows if r.state == "stale"):
+        try:  # the same gate upload-clip uses: an approved quote and both real PNG cards, per clip
+            clip_quote_gate.require([(int(r.key[1:].split("/")[0]), int(r.key.split("/")[1][1:]))], REPO_ROOT)
+        except clip_quote_gate.QuoteGateError as e:
+            print(f"skipped {r.key}: {' '.join(str(e).split())}")
+            continue
+        stale.append(r)
+    if not stale:
+        print("nothing to replace: no recorded thumbnail differs from its card")
+        return 0
+    if args.dry_run:
+        print(f"dry run: {len(stale)} thumbnail(s) would be replaced; nothing was opened or written")
+        return 0
+    today = datetime.now(timezone.utc).date().isoformat()
+    used = _attempts_today([*ledger.entries().values(), *state.entries().values()], today)
+    todo, deferred = stale[:max(cap - used, 0)], stale[max(cap - used, 0):]
+    if deferred:
+        print(f"deferred by the daily cap ({used} of {cap} attempts used today, UTC {today}; {MAX_THUMB_CHANGES_ENV}): "
+              + ", ".join(r.key for r in deferred))
+    if not todo:
+        return 0
+    channel = ys.channel_from_env()
+    if channel is None:
+        return _refuse(CHANNEL_HELP)
+    headed = ys.resolve_headed(args.headed)
+    targets = {r.key: r.current for r in todo}
+    finished: set[str] = set()
+    with keep_awake():
+        code = ys.check_login(channel)
+        if code != 0:
+            print(f"the Studio login check failed (exit {code}); nothing was changed"
+                  + (f". Run: {ys.LOGIN_COMMAND}" if code == ys.EXIT_NOT_SIGNED_IN else ""), file=sys.stderr)
+            return code
+
+        def before(job: Any) -> None:
+            entry = ledger.get(job.key) or state.get(job.key) or {}
+            n = int(entry.get("thumbnail_sync_count") or 0) if entry.get("thumbnail_sync_day") == today else 0
+            _record_thumb(job.key, job.video_id, thumbnail_sync_state="pending", thumbnail_sync_target=targets[job.key],
+                          thumbnail_sync_at=_now_iso(), thumbnail_sync_day=today, thumbnail_sync_count=n + 1)
+
+        def after(job: Any, v: str) -> None:
+            # the hash of the file that was given to Studio (read at planning time); if the card changed since, the
+            # next run sees the difference and syncs again
+            _record_thumb(job.key, job.video_id, thumbnail_sha256=targets[job.key], thumbnail_sync_state="done",
+                          thumbnail_synced_at=_now_iso(), thumbnail_header_v=v)
+            finished.add(job.key)
+            print(f"done: {job.key} ({job.video_id}) now shows thumbnail v={v}")
+        jobs = [ys.ThumbnailJob(r.key, r.video_id, r.card.resolve()) for r in todo]
+        try:
+            ys.replace_thumbnails(jobs, channel=channel, before=before, after=after, headed=headed)
+        except ys.NotSignedIn as e:
+            print(redact(f"not signed in: {e}. Run: {ys.LOGIN_COMMAND}"), file=sys.stderr)
+            return ys.EXIT_NOT_SIGNED_IN
+        except ys.ChannelChoice as e:
+            print(redact(str(e)), file=sys.stderr)
+            return ys.EXIT_CHANNEL_CHOICE
+        except Exception as e:
+            detail = redact(f"{type(e).__name__}: {e}")
+            print(f"FAILED: {detail}", file=sys.stderr)
+            # the run stops at its first failure: that is the first job that did not finish (it may have been refused
+            # before its attempt began). The old hash stays, so the next run tries again
+            failed = next((r for r in todo if r.key not in finished), None)
+            if failed is not None:
+                try:
+                    _record_thumb(failed.key, failed.video_id, thumbnail_sync_state="failed",
+                                  thumbnail_sync_detail=detail[:500])
+                except Exception as le:
+                    print(redact(f"the ledger could not be updated ({le})"), file=sys.stderr)
+            return 1
+    return 0
+
+
+def _run_mark_synced(args: Namespace) -> int:
+    """Record by hand that `video` already shows the file with this sha256. The one-time entry for a video that was
+    replaced outside this tool (E42 C15). Nothing is read from YouTube and nothing is guessed."""
+    try:
+        if not KEY_RE.fullmatch(args.key):
+            raise ys.SpecError(f"{args.key!r} is not a clip key like E42/C15/V")
+        digest = args.sha256.strip().lower()
+        if not SHA256_RE.fullmatch(digest):
+            raise ys.SpecError("--sha256 must be 64 hexadecimal characters (shasum -a 256 <the uploaded file>)")
+        ledger, state = _thumb_stores()
+        entry = ledger.get(args.key)
+        vid = (entry or {}).get("video_id") or load_known(allow_missing=True).get(args.key)
+        if not vid:
+            raise ys.SpecError(f"{args.key} is in neither the ledger (with a video id) nor known-videos.json")
+        if entry is not None and entry.get("status") != "scheduled":  # 'scheduled' covers Scheduled and by now Public
+            raise ys.SpecError(f"{args.key} has ledger status {entry.get('status')!r}, not scheduled or public: "
+                               f"a private or unknown video's thumbnail is not recorded")
+        side = state.get(args.key)
+        old = (entry or {}).get("thumbnail_sha256") or (side if side and side.get("video_id") == vid else {}).get(
+            "thumbnail_sha256")
+        if old and old != digest and not args.force:
+            raise ys.SpecError(f"{args.key} already records thumbnail sha256 {old}; the new value is {digest}. "
+                               f"Overwriting it can hide a stale thumbnail: pass --force if you checked")
+        if old and old != digest:
+            print(f"overwriting the recorded sha256 of {args.key}: old {old}, new {digest}")
+        _record_thumb(args.key, vid, thumbnail_sha256=digest, thumbnail_sync_state="done",
+                      thumbnail_sha256_source="manual", thumbnail_synced_at=_now_iso())
+    except (ys.SpecError, LedgerError, KnownError) as e:
+        return _refuse(str(e))
+    print(f"recorded: {args.key} (video {vid}) shows the thumbnail with sha256 {digest}")
     return 0
 
 
@@ -1183,6 +1437,17 @@ def register(sub: Any) -> None:
     vp.add_argument("--apply", action="store_true", help="write to Asana (complete subtasks, add the ALERT note)")
     vp.add_argument("--grace-hours", type=float, default=DEFAULT_GRACE_HOURS,
                     help="hours after the scheduled time before a not-public video is an ALERT (default 2)")
+    st = sub.add_parser("sync-thumbnails", help="replace the thumbnail of every Scheduled or Public clip video whose card "
+                                                "changed in the repo since it was uploaded (no --yes needed)")
+    st.add_argument("--episode", type=int, help="only this episode's clips")
+    st.add_argument("--dry-run", action="store_true", help="list what would be replaced; open nothing, write nothing")
+    st.add_argument("--baseline", action="store_true",
+                    help="list the videos with no recorded hash and the command to record one; changes nothing")
+    st.add_argument("--headed", action="store_true", help="show the browser window (do not click in it)")
+    ms = sub.add_parser("thumbnail-mark-synced", help="record by hand the sha256 of the thumbnail a video already shows")
+    ms.add_argument("--key", required=True, help="e.g. E42/C15/V")
+    ms.add_argument("--sha256", required=True, help="sha256 of the card file that was uploaded")
+    ms.add_argument("--force", action="store_true", help="overwrite a different hash that is already recorded")
     pl = sub.add_parser("plan", help="list the clips missing from YouTube and their days and times; opens no browser")
     pl.add_argument("--start", required=True, help="first day, YYYY-MM-DD (today or later)")
     pl.add_argument("--first-time", default=DEFAULT_FIRST_TIME, help="first slot of each day, HH:MM Eastern")
@@ -1199,4 +1464,8 @@ def run(args: Namespace) -> int:
         return _run_reconcile(args)
     if args.command == "verify-public":
         return _run_verify_public(args)
+    if args.command == "sync-thumbnails":
+        return _run_sync(args)
+    if args.command == "thumbnail-mark-synced":
+        return _run_mark_synced(args)
     return _run_upload(args) if args.command == "upload-clip" else _run_plan(args)
