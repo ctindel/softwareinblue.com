@@ -127,6 +127,14 @@ SCHEDULE_RE = re.compile(r"Scheduled(?:\s+for)?[:\s]+([A-Za-z]{3})\s+(\d{1,2}),\
 DRAFT_TEXT_RE = re.compile(r"this video is in a draft state", re.IGNORECASE)  # the edit page's banner (live 2026-12-23)
 SAVED_AS_PRIVATE_RE = re.compile(r"\bsaved as private\b", re.IGNORECASE)  # the Edit draft dialog's mark (live)
 SCHEDULED_WORD_RE = re.compile(r"\bscheduled\b", re.IGNORECASE)
+# A scheduled video's edit page shows only "Visibility\nScheduled" in the sidebar, with no date or time (live
+# 2026-12-23, video yH0cFRw0Y-M); the date is in its Content-list row and the exact time only in the Visibility dialog.
+SIDEBAR_SCHEDULED_RE = re.compile(r"Visibility\s*\n\s*Scheduled\b", re.IGNORECASE)
+LIST_DATE_RE = re.compile(r"\b([A-Za-z]{3}) (\d{1,2}), (\d{4})\b")
+ROW_NOT_SCHEDULED_RE = re.compile(r"\b(?:public|unlisted|private|draft)\b", re.IGNORECASE)
+THUMBNAIL_LABEL_TIMEOUT_S = 60  # 'Uploaded thumbnail' renders a moment after the page loads (live 2026-12-23)
+ROW_READBACK_TIMEOUT_S = 60  # the scheduled video's Content-list row may lag the edit page
+ROW_READBACK_POLL_S = 10
 ZONE_NOTE_RE = re.compile(r"\(GMT([+-]\d{4})\)")  # "Default set to local time zone (GMT-0500)" (live)
 # The dialog Studio shows after Schedule (live 2026-12-23): heading "Video scheduled", text "Your video will be set to
 # public on December 28, 2026 at 9:00 AM", a header and a footer Close button. The Visibility dialog stays in the DOM
@@ -1533,15 +1541,15 @@ class StudioPage:
                 again()
             _sleep(LIST_POLL_S)
 
-    def title_video_ids(self, channel: str, title: str, tabs: tuple[str, ...] = CONTENT_TABS) -> list[str]:
-        """Ids of the channel's videos whose title is exactly `title`, from every page of each tab in `tabs` (default:
-        the Videos tab AND the Shorts tab). A clip passes only its own orientation's tab. Read-only. A tab that cannot be read
-        (wrong channel, no rows, a page that does not change) is a failure: the title is never assumed to be free.
-        UNVERIFIED against a live page until the private test run."""
+    def _iter_list_rows(self, channel: str, tabs: tuple[str, ...], phase_prefix: Optional[str] = "title-lookup",
+                        purpose: str = "the title lookup") -> Any:
+        """Yields every data-capable row of every page of each tab's Content list, in order (the caller reads the row
+        before asking for the next one). A tab that cannot be read (wrong channel, no rows, a page that does not
+        change, no paginator) is a failure. phase_prefix None leaves the driver's phase alone."""
         p = self.page
-        found: list[str] = []
         for tab in tabs:
-            self.phase_to(f"title-lookup-{tab}")
+            if phase_prefix:
+                self.phase_to(f"{phase_prefix}-{tab}")
             p.goto(f"{STUDIO_URL}/channel/{channel}/videos/{tab}", wait_until="domcontentloaded")
             problem = _list_problem(p.url, channel)
             if problem:
@@ -1550,18 +1558,7 @@ class StudioPage:
             rows = self._await_list_rows()
             for _page in range(MAX_LIST_PAGES):
                 for i in range(rows.count()):
-                    row = rows.nth(i)
-                    cells = row.get_by_role("cell")
-                    if cells.count() == 0:
-                        continue
-                    if _squash(_row_title([cells.nth(j).inner_text() for j in range(cells.count())])) != _squash(title):
-                        continue
-                    hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
-                    ids = [m.group(1) for h in hrefs
-                           if (m := re.fullmatch(r"/video/([A-Za-z0-9_-]{11})(?:/edit)?", _video_path(h)))]
-                    vid = ids[0] if ids else "unknown-id"
-                    if vid not in found:
-                        found.append(vid)
+                    yield tab, rows.nth(i)
                 nxt = _loc(p, "next_page").first
                 if nxt.count() == 0:  # no paginator at all is NOT the last page: the selector may be wrong
                     raise self.fail(_paginator_problem(tab, rows))
@@ -1571,8 +1568,27 @@ class StudioPage:
                 nxt.click()
                 rows = self._await_page_change(before, before_range, again=nxt.click)
             else:
-                raise self.fail(f"the {tab} tab has more than {MAX_LIST_PAGES} pages; the title lookup was not "
+                raise self.fail(f"the {tab} tab has more than {MAX_LIST_PAGES} pages; {purpose} was not "
                                 f"completed")
+
+    def title_video_ids(self, channel: str, title: str, tabs: tuple[str, ...] = CONTENT_TABS) -> list[str]:
+        """Ids of the channel's videos whose title is exactly `title`, from every page of each tab in `tabs` (default:
+        the Videos tab AND the Shorts tab). A clip passes only its own orientation's tab. Read-only. A tab that cannot be read
+        (wrong channel, no rows, a page that does not change) is a failure: the title is never assumed to be free.
+        UNVERIFIED against a live page until the private test run."""
+        found: list[str] = []
+        for _tab, row in self._iter_list_rows(channel, tabs):
+            cells = row.get_by_role("cell")
+            if cells.count() == 0:
+                continue
+            if _squash(_row_title([cells.nth(j).inner_text() for j in range(cells.count())])) != _squash(title):
+                continue
+            hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
+            ids = [m.group(1) for h in hrefs
+                   if (m := re.fullmatch(r"/video/([A-Za-z0-9_-]{11})(?:/edit)?", _video_path(h)))]
+            vid = ids[0] if ids else "unknown-id"
+            if vid not in found:
+                found.append(vid)
         return found
 
     def _wait_enabled(self, key: str, timeout_s: int) -> None:
@@ -1802,15 +1818,22 @@ class StudioPage:
         results.append(("description", None if _same_text(description, spec.description)
                         else _not_persisted("description", spec.description, description)))
         body = p.inner_text("body")
+        schedule_at = -1
+        exact_time_seen = False
         if spec.publish_at is not None:
             m = SCHEDULE_RE.search(body)
-            if not m:
-                problem: Optional[str] = "no 'Scheduled for' text"
-            elif _parse_schedule_text(m) != spec.publish_at.replace(tzinfo=None):
-                problem = (f"scheduled for {m.group(0)!r}, expected {spec.publish_at:%b %d %Y %I:%M %p} "
-                           f"{SHOW_ZONE_NAME}")
+            if m:  # the page states the date and time (older wording): it must be the requested one
+                exact_time_seen = True
+                problem = (None if _parse_schedule_text(m) == spec.publish_at.replace(tzinfo=None)
+                           else f"scheduled for {m.group(0)!r}, expected {spec.publish_at:%b %d %Y %I:%M %p} "
+                                f"{SHOW_ZONE_NAME}")
+            elif SIDEBAR_SCHEDULED_RE.search(body):
+                problem = None  # the sidebar names no date; the Content-list row is checked below
             else:
-                problem = None
+                shown = VISIBILITY_RE.search(body)
+                problem = (f"the sidebar shows Visibility {shown.group(1)!r}, not Scheduled" if shown
+                           else "no 'Scheduled for' text and no 'Visibility / Scheduled' in the sidebar")
+            schedule_at = len(results)
             results.append(("schedule", problem))
         else:
             m = VISIBILITY_RE.search(body)
@@ -1819,13 +1842,63 @@ class StudioPage:
         results.append(("thumbnail", self._thumbnail_problem()))
         if spec.language is not None:  # no language: _set_language already said so; nothing is stored to check
             results.append(("language", self._stored_language_problem(studio_language_label(spec.language))))
+        if schedule_at >= 0 and results[schedule_at][1] is None:
+            # last: it leaves the edit page. The exact time was confirmed by the 'Video scheduled' dialog (strict).
+            row = self._scheduled_row_problem(video_id, spec, need_row=bool(spec.channel) or not exact_time_seen)
+            results[schedule_at] = ("schedule", row)
         return results
+
+    def _scheduled_row_problem(self, video_id: str, spec: Any, need_row: bool) -> Optional[str]:
+        """The Content-list row of exactly this video (its id, its exact title) must read Scheduled with the requested
+        date (Eastern, as 'Dec 28, 2026'). Public, Private, Unlisted or Draft in the row, a different date, or no
+        date is a failure. A row that is not there yet is polled for ROW_READBACK_TIMEOUT_S, then it is a failure."""
+        if not spec.channel:
+            return ("no channel id, so the Content list cannot be read to confirm the date" if need_row else None)
+        want = _studio_date(spec.publish_at)
+        deadline = _now() + ROW_READBACK_TIMEOUT_S
+        while True:
+            problem, found = self._scheduled_row_once(video_id, spec, want)
+            if found or _now() >= deadline:
+                return problem
+            _sleep(ROW_READBACK_POLL_S)
+
+    def _scheduled_row_once(self, video_id: str, spec: Any, want: str) -> tuple[Optional[str], bool]:
+        linking = []
+        for _tab, row in self._iter_list_rows(spec.channel, getattr(spec, "title_tabs", CONTENT_TABS), phase_prefix=None,
+                                              purpose="the schedule read-back"):
+            hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
+            if any(_is_target_href(h, video_id) for h in hrefs):
+                cells = row.get_by_role("cell")
+                linking.append([cells.nth(j).inner_text() for j in range(cells.count())])
+        if not linking:
+            return f"no Content-list row links to video {video_id}", False
+        if len(linking) > 1:
+            return f"{len(linking)} Content-list rows link to video {video_id}; refusing to guess", True
+        texts = linking[0]
+        if _squash(_row_title(texts)) != _squash(spec.title):
+            return f"the Content-list row for video {video_id} is titled {_row_title(texts)[:80]!r}, not {spec.title!r}", True
+        title_cell = next(i for i, t in enumerate(texts) if _row_title([t]))
+        rest = " ".join(_squash(t) for t in texts[title_cell + 1:])
+        if ROW_NOT_SCHEDULED_RE.search(rest):
+            return f"the Content-list row for video {video_id} shows {_squash(rest)[:80]!r}, not Scheduled", True
+        if not SCHEDULED_WORD_RE.search(rest):
+            return f"the Content-list row for video {video_id} does not read Scheduled ({_squash(rest)[:80]!r})", True
+        dates = [f"{m.group(1).capitalize()} {int(m.group(2))}, {m.group(3)}" for m in LIST_DATE_RE.finditer(rest)]
+        if not dates:
+            return f"the Content-list row for video {video_id} shows no date (expected {want})", True
+        if any(d != want for d in dates):
+            return f"the Content-list row for video {video_id} shows {dates}, expected {want} ({SHOW_ZONE_NAME})", True
+        return None, True
 
     def _thumbnail_problem(self) -> Optional[str]:
         """On the freshly loaded edit page: the section shows `Uploaded thumbnail` and, if a file was chosen in this run,
         the header image is not the one from before (so an older custom thumbnail's label cannot pass)."""
-        if _loc(self.page, "thumbnail_uploaded").count() != 1:
-            return "the thumbnail section does not show 'Uploaded thumbnail'"
+        deadline = _now() + THUMBNAIL_LABEL_TIMEOUT_S
+        while _loc(self.page, "thumbnail_uploaded").count() != 1:
+            if _now() >= deadline:
+                return (f"the thumbnail section does not show 'Uploaded thumbnail' "
+                        f"(waited {THUMBNAIL_LABEL_TIMEOUT_S}s)")
+            _sleep(LIST_POLL_S)
         if self.thumb_chosen:
             now = self._wait_thumbnail_identity()
             if now is None:

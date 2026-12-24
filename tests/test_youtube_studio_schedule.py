@@ -13,14 +13,17 @@ import pytest
 
 from scripts.podcast_lib import youtube_studio as ys
 from scripts.podcast_lib.youtube_studio import StudioError
-from tests.test_youtube_studio import FakeDialog, _launch_with, paths  # noqa: F401  (paths is a fixture)
+from tests.test_youtube_studio import FakeDialog, FakeRow, _launch_with, paths  # noqa: F401  (paths is a fixture)
 from tests.test_youtube_studio_clips import CHANNEL, _studio
 
 VID = "E6ZFppoMKeM"
 TITLE = "Episode 42 | Clip 14 | Tanya Bragin | VP of Product and Marketing at ClickHouse"
 WHEN = datetime(2026, 12, 28, 9, 0, tzinfo=ZoneInfo("America/New_York"))
 DRAFT_BODY = f"This video is in a draft state\nEdit draft\n{TITLE}\n"
-SCHEDULED_BODY = "Scheduled for Dec 28, 2026 at 9:00 AM"
+# Live 2026-12-23 (video yH0cFRw0Y-M): a scheduled video's edit page shows only this in the sidebar, no date or time.
+SCHEDULED_BODY = "Visibility\nScheduled\n"
+# The Content-list row of that video: title cell, restrictions, Visibility 'Scheduled' and the date.
+SCHEDULED_ROW_CELLS = [TITLE + "\nAdd description", "\u2014", "Scheduled", "Dec 28, 2026"]
 EDIT = f"https://studio.youtube.com/video/{VID}/edit"
 
 
@@ -41,7 +44,7 @@ class Draft:
     """The draft on a scripted page. thumbnail: a custom thumbnail is already saved. dialog_extra: what Edit draft opens."""
 
     def __init__(self, paths, *, thumbnail=True, dialog_extra="Saved as private", draft_text=True, title=TITLE,
-                 stored_schedule=SCHEDULED_BODY, after_schedule="live"):
+                 stored_schedule=SCHEDULED_BODY, after_schedule="live", row_cells=None):
         self.page = page = _studio()
         page.url = f"https://studio.youtube.com/channel/{CHANNEL}"
         page.present |= {"edit_draft_button", "visibility_tab", "thumbnail_uploaded"}
@@ -54,7 +57,15 @@ class Draft:
         page.after_schedule = "none"  # this class scripts what follows Schedule itself (below)
         self.scheduled = False
 
+        page.present.add("next_page")  # the Content list's paginator (disabled: one page)
+        cells = SCHEDULED_ROW_CELLS if row_cells is None else row_cells
+
         def on_goto(url):
+            page.dialogs = []  # a navigation drops every dialog
+            if "/videos/" in url:  # the video is listed on the Videos tab only
+                page.rows = ([FakeRow(hrefs=[f"/video/{VID}/edit"], cells=cells if self.scheduled else [TITLE, "Draft"])]
+                             if url.endswith("/videos/upload") else [FakeRow(hrefs=["/video/OTHEROTHER1/edit"],
+                                                                             cells=["Another short", "Public"])])
             if "/edit" in url:
                 page.body = stored_schedule if self.scheduled else (DRAFT_BODY if draft_text else f"{TITLE}\n")
                 page.readback["title_box"] = title
