@@ -141,11 +141,13 @@ def env(tmp_path, monkeypatch):
     return env
 
 
-def run(env, *extra, orientation="V", schedule=True, thumb=None, clip=14):
+def run(env, *extra, orientation="V", schedule=True, thumb=None, clip=14, yes=True):
     argv = ["upload-clip", "--episode", "42", "--clip", str(clip), "--orientation", orientation,
             "--thumbnail", str(thumb or (env.card_v if orientation == "V" else env.card_h))]
     if schedule:
         argv += ["--schedule", env.future.strftime("%Y-%m-%dT%H:%M")]
+        if yes:
+            argv += ["--yes"]
     return ys.main(argv + list(extra))
 
 
@@ -614,12 +616,64 @@ def test_the_mac_is_kept_awake_around_the_upload_only(env):
     assert env.calls["awake"] == ["enter", "exit"]
 
 
-def test_a_person_must_approve_a_scheduled_upload_and_a_refusal_changes_nothing(env, capsys):
-    env.gate_refuses = True
+# REWRITTEN (owner decision 2026-12-23): these replace test_a_person_must_approve_a_scheduled_upload_and_a_refusal_
+# changes_nothing, which asserted that a terminal/person gate stops a scheduled upload. Scheduling is now
+# non-interactive: it needs the explicit --yes flag, and no terminal.
+
+def test_scheduling_without_yes_refuses_with_the_plan_and_changes_nothing(env, capsys):
+    assert run(env, yes=False) == 2
+    cap = capsys.readouterr()
+    assert "--yes" in cap.err and "E42/C14/V" in cap.out and "Episode 42 | Clip 14" in cap.out
+    assert env.calls["login"] == 0 and env.calls["upload"] == [] and not (env.cfg / "clips-ledger.json").exists()
+
+
+def test_unattended_with_piped_stdio_and_yes_proceeds_without_any_terminal_check(env, monkeypatch):
+    monkeypatch.setattr(human_gate, "_stdin_tty", lambda: False)
+    monkeypatch.setattr(human_gate, "_stdout_tty", lambda: False)
+    monkeypatch.setenv("SIB_UNATTENDED", "1")
+    monkeypatch.setattr(outbound, "require_approval", lambda a: pytest.fail("no approval prompt/terminal gate"))
+    assert run(env) == 0
+    assert len(env.calls["upload"]) == 1
+    assert clips.Ledger().get("E42/C14/V")["status"] == "scheduled"
+
+
+def test_the_daily_cap_refuses_the_next_clip_and_n_is_configurable(env, monkeypatch, capsys):
+    monkeypatch.setenv("SIB_YT_MAX_UPLOADS_PER_DAY", "1")
+    assert run(env, orientation="V") == 0
+    assert run(env, orientation="H") == 2  # the second distinct clip (key) of the day
+    assert "SIB_YT_MAX_UPLOADS_PER_DAY" in capsys.readouterr().err
+    assert len(env.calls["upload"]) == 1
+
+
+def test_the_daily_cap_defaults_to_25(env):
+    assert clips.max_uploads_per_day({}) == 25
+    assert clips.max_uploads_per_day({"SIB_YT_MAX_UPLOADS_PER_DAY": "7"}) == 7
+    for bad in ("0", "-1", "x", ""):
+        with pytest.raises(ys.SpecError):
+            clips.max_uploads_per_day({"SIB_YT_MAX_UPLOADS_PER_DAY": bad})
+
+
+def test_the_daily_cap_counts_only_todays_actions_and_not_private_tests(env, monkeypatch):
+    monkeypatch.setenv("SIB_YT_MAX_UPLOADS_PER_DAY", "1")
+    assert run(env, "--visibility", "private", schedule=False) == 0  # a test does not count
+    led = clips.Ledger()
+    led.reserve("E41/C1/V", {"title": "old"})
+    led.update("E41/C1/V", status="scheduled")
+    with led._locked() as entries:  # scheduled yesterday (UTC)
+        entries["E41/C1/V"]["created"] = (datetime.now(ZoneInfo("UTC")) - timedelta(days=1)).isoformat(timespec="seconds")
+    assert run(env) == 0
+
+
+def test_an_invalid_cap_refuses_before_anything_opens(env, monkeypatch):
+    monkeypatch.setenv("SIB_YT_MAX_UPLOADS_PER_DAY", "lots")
     assert run(env) == 2
-    assert "person" in capsys.readouterr().err
-    assert env.calls["login"] == 0  # the person is asked before any browser is opened
-    assert env.calls["upload"] == [] and not (env.cfg / "clips-ledger.json").exists()
+    assert env.calls["login"] == 0 and env.calls["upload"] == []
+
+
+def test_yes_does_not_bypass_the_quote_gate_or_the_duplicate_ledger_guard(env):
+    assert run(env) == 0
+    assert run(env) == 2  # same key again: ledger entry exists
+    assert len(env.calls["upload"]) == 1
 
 
 def test_a_private_test_upload_needs_no_person_and_is_marked_as_a_test(env):

@@ -3,7 +3,7 @@
     python3 -m scripts.podcast_lib.youtube_studio plan --start 2026-12-28
     python3 -m scripts.podcast_lib.youtube_studio upload-clip --episode 42 --clip 14 --orientation V \\
         --thumbnail hugosite/static/img/episode/Episode42/Clip14/d2/short-tiktok-1080x1920-blue.png \\
-        --schedule 2026-12-28T09:00 [--visibility private] [--dry-run] [--replace] [--headed]
+        --schedule 2026-12-28T09:00 --yes [--visibility private] [--dry-run] [--replace] [--headed]
 
 `plan` opens no browser and writes nothing. It reads the clip manifests (the `clip-manifests` branch), the ledger and
 the known-videos file (required; --allow-no-known if no clip is on the channel yet), lists every (episode, clip, orientation) that is not on YouTube, and gives each episode ONE day
@@ -16,7 +16,9 @@ time, read-back of title, description, schedule or visibility and thumbnail, and
 
 Checks and records, in this order:
   1. everything that can be checked offline (plan, file, hash, card, schedule, known videos, ledger); --dry-run stops here
-  2. a person approves a scheduled upload (a private test needs none)
+  2. a scheduled upload needs the explicit flag --yes (no terminal is needed, so it runs from cron or an agent);
+     without it the plan is printed and the run is refused. At most SIB_YT_MAX_UPLOADS_PER_DAY (default 25)
+     distinct clips are scheduled per UTC day of the action. A private test needs neither.
   3. `check-login` first: exit 75 (signed out) or 76 (channel choice) uploads nothing
   4. the ledger entry is written as `pending` BEFORE anything is clicked
   5. the driver lists the channel and refuses when a video with this exact title is already there
@@ -510,6 +512,35 @@ def _run_forget(args: Namespace) -> int:
     return 0
 
 
+MAX_PER_DAY_ENV = "SIB_YT_MAX_UPLOADS_PER_DAY"
+DEFAULT_MAX_PER_DAY = 25
+
+
+def max_uploads_per_day(environ: Optional[Any] = None) -> int:
+    env = os.environ if environ is None else environ
+    raw = env.get(MAX_PER_DAY_ENV)
+    if raw is None:
+        return DEFAULT_MAX_PER_DAY
+    try:
+        n = int(raw)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise ys.SpecError(f"{MAX_PER_DAY_ENV}={raw!r} is not a whole number of at least 1")
+    return n
+
+
+def check_daily_cap(ledger: "Ledger", key: str, now: Optional[datetime] = None) -> None:
+    """Refuse when N other distinct real (non-test) clips were already put in the ledger today (UTC)."""
+    limit = max_uploads_per_day()
+    today = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).date().isoformat()
+    done = {k for k, e in ledger.entries().items()
+            if k != key and not k.endswith("#test") and str(e.get("created", "")).startswith(today)}
+    if len(done) >= limit:
+        raise ys.SpecError(f"daily cap reached: {len(done)} clips were already scheduled today (UTC {today}); the "
+                           f"limit is {limit} ({MAX_PER_DAY_ENV}). Try again tomorrow or raise the limit on purpose.")
+
+
 def _refuse(msg: str) -> int:
     print(redact(f"refused: {msg}"), file=sys.stderr)
     return EXIT_REFUSED
@@ -609,9 +640,12 @@ def _run_upload(args: Namespace) -> int:
         return 0
 
     if not private:
+        if not args.yes:
+            return _refuse(f"nothing was scheduled: this was only the plan above. Pass --yes to schedule {key} for "
+                           f"{when:%Y-%m-%d %H:%M} (no terminal is needed)")
         try:
-            outbound.require_approval(f"scheduling YouTube clip {key} for {when:%Y-%m-%d %H:%M}")
-        except human_gate.HumanGateError as e:
+            check_daily_cap(ledger, key)
+        except (ys.SpecError, LedgerError) as e:
             return _refuse(str(e))
     headed = ys.resolve_headed(args.headed)
     with keep_awake():
@@ -691,6 +725,9 @@ def register(sub: Any) -> None:
     up.add_argument("--thumbnail", required=True, help="the clip's d2 card: vertical for V, horizontal for H")
     up.add_argument("--schedule", help="YYYY-MM-DDTHH:MM, America/New_York (required unless --visibility private)")
     up.add_argument("--visibility", choices=("scheduled", "private"), default="scheduled")
+    up.add_argument("--yes", action="store_true",
+                    help="actually schedule (required for --schedule; no terminal needed). Without it the plan is "
+                         "printed and the run is refused")
     up.add_argument("--dry-run", action="store_true", help="check everything and print the plan; open nothing")
     up.add_argument("--replace", action="store_true",
                     help="upload although the ledger has an entry (never overrides known-videos.json or the title "
