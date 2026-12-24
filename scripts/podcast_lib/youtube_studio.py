@@ -345,7 +345,7 @@ class UploadSpec:
     on_video_id: Optional[Callable[[str], None]] = None  # called with the id the moment it is read, before the read-back
     refuse_if_title_exists: bool = False  # list the channel's videos first; an exact title match raises TitleExists
     video_sha256: Optional[str] = None  # the expected content hash; checked again just before the file is chosen
-    title_tabs: tuple[str, ...] = CONTENT_TABS  # which Content tabs the title check reads; a clip reads its own only
+    title_tabs: tuple[str, ...] = CONTENT_TABS  # which Content tabs the title check and the id lookup read; a clip reads the tabs its orientation and length can be on
     # Ids that may share the title: the same clip's OTHER orientation, registered in the ledger or known-videos.json.
     # A V and an H of one clip share one title on purpose; any other same-title row is still a duplicate.
     title_ok_video_ids: frozenset[str] = frozenset()
@@ -1876,14 +1876,23 @@ class StudioPage:
         own = tuple(getattr(spec, "title_tabs", CONTENT_TABS))
         tabs = own + tuple(t for t in CONTENT_TABS if t not in own)
         linking = []
-        for _tab, row in self._iter_list_rows(spec.channel, tabs, phase_prefix=None, purpose="the schedule read-back"):
-            hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
-            if any(_is_target_href(h, video_id) for h in hrefs):
-                cells = row.get_by_role("cell")
-                linking.append([cells.nth(j).inner_text() for j in range(cells.count())])
-                self.stop_after_page = True  # finish this page (a second link would be refused), read no more
+        unreadable = []
+        for tab in tabs:
+            try:  # one tab that fails to load on this pass (empty, no paginator, a page that does not change) is no match
+                for _tab, row in self._iter_list_rows(spec.channel, (tab,), phase_prefix=None,
+                                                      purpose="the schedule read-back"):
+                    hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
+                    if any(_is_target_href(h, video_id) for h in hrefs):
+                        cells = row.get_by_role("cell")
+                        linking.append([cells.nth(j).inner_text() for j in range(cells.count())])
+                        self.stop_after_page = True  # finish this page (a second link would be refused), read no more
+            except StudioError as e:
+                unreadable.append(f"the {tab} tab: {e.detail}")
+            if linking:
+                break
         if not linking:
-            return f"no Content-list row links to video {video_id}", False
+            seen = f" ({'; '.join(unreadable)})" if unreadable else ""
+            return f"no Content-list row links to video {video_id}{seen}", False
         if len(linking) > 1:
             return f"{len(linking)} Content-list rows link to video {video_id}; refusing to guess", True
         texts = linking[0]

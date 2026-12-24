@@ -446,3 +446,55 @@ class _StudioLikePage:
 
 def test_the_language_box_lookup_finds_exactly_one_element_on_the_real_markup():
     assert ys._loc(_StudioLikePage(), "language_box").count() == 1
+
+
+# ---- a vertical clip over 3 minutes is a regular video: Studio lists it on the Videos tab (E42 clip 17 V, 5:16) -----
+
+def _set_v_duration(env, seconds):
+    env.manifest["clips"][0]["files"]["V"]["duration_s"] = seconds
+
+
+@pytest.mark.parametrize("seconds, tabs", [(141.9, ("short",)), (179.9, ("short",)), (180, ("short", "upload")),
+                                           (316, ("short", "upload"))])
+def test_a_vertical_clip_is_checked_on_the_tabs_its_length_can_land_on(env, seconds, tabs):
+    """Why: the manifest's duration_s is the length Studio sorts by (3 min and over is no Short)."""
+    _set_v_duration(env, seconds)
+    assert run(env) == 0
+    assert env.calls["upload"][-1].title_tabs == tabs
+
+
+def test_a_horizontal_clip_stays_on_the_videos_tab_whatever_its_length(env):
+    assert run(env, orientation="H") == 0
+    assert env.calls["upload"][-1].title_tabs == ("upload",)
+
+
+def test_an_unknown_duration_checks_both_tabs(env):
+    """Why: a length that is not known cannot rule the Videos tab out; fail closed."""
+    import dataclasses
+    plan = clips.build_plan(env.manifest, 14, "V")
+    assert clips.title_tabs_for(dataclasses.replace(plan, video_duration_s=None)) == ("short", "upload")
+
+
+def test_a_long_vertical_clip_is_refused_when_an_earlier_same_title_long_one_is_on_the_videos_tab(paths):
+    """Why: the old check read only the Shorts tab and would upload a second copy of a 5-minute V clip."""
+    page = _two_tabs([_live_row("O", "YYYYYYYYYYY")], [_live_row(TITLE, "wF10RDKVTRw")])
+    with pytest.raises(ys.TitleExists) as e:
+        ys.upload_video(_spec_checked(paths, title=TITLE, title_tabs=("short", "upload")), launch=_launch_with(page))
+    assert e.value.video_ids == ["wF10RDKVTRw"] and page.uploads == []
+
+
+def test_a_long_vertical_clip_whose_registered_h_sibling_is_on_the_videos_tab_is_not_refused(paths):
+    """Why: the PR #85 exemption: the same-title H is allowed only when its id is registered to the other orientation."""
+    page = _two_tabs([_live_row("O", "YYYYYYYYYYY")], [_live_row(TITLE, "wF10RDKVTRw")], edit_page=True)
+    spec = _spec_checked(paths, title=TITLE, title_tabs=("short", "upload"),
+                         title_ok_video_ids=frozenset({"wF10RDKVTRw"}))
+    assert ys.upload_video(spec, launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+def test_a_same_title_video_that_is_not_the_registered_sibling_still_refuses(paths):
+    page = _two_tabs([_live_row("O", "YYYYYYYYYYY")], [_live_row(TITLE, "wF10RDKVTRw"), _live_row(TITLE, "zzzzzzzzzzz")])
+    spec = _spec_checked(paths, title=TITLE, title_tabs=("short", "upload"),
+                         title_ok_video_ids=frozenset({"wF10RDKVTRw"}))
+    with pytest.raises(ys.TitleExists) as e:
+        ys.upload_video(spec, launch=_launch_with(page))
+    assert e.value.video_ids == ["zzzzzzzzzzz"]

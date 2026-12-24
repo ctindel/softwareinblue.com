@@ -290,7 +290,8 @@ def test_a_next_page_click_that_is_always_ignored_fails_after_a_bounded_number_o
     page.on_goto, page.on_click = goto, click
     with pytest.raises(StudioError, match="did not change"):
         d.run()
-    assert clicks["next"] == 1 + ys.NEXT_RETRIES  # the click plus the bounded retries, no more
+    # per walk of a tab: the click plus the bounded retries, no more; two tabs, the minimum number of passes
+    assert clicks["next"] == 2 * ys.ROW_READBACK_MIN_PASSES * (1 + ys.NEXT_RETRIES)
 
 
 def test_a_row_that_never_says_scheduled_fails_closed(paths):
@@ -318,3 +319,113 @@ def test_the_walk_stops_after_the_page_that_has_the_row(paths):
     d.page.on_goto, d.page.on_click = goto, click
     assert d.run().video_id == VID
     assert "next_page" not in clicks and not any(u.endswith("/videos/short") for u in d.page.gotos)
+
+
+# ---- review round 1 (PR #91): a failing tab on one pass, the Next retry without a footer, the page cap, row lag ----
+
+def test_an_empty_second_tab_on_one_pass_does_not_abort_the_read_back(paths):
+    """Why: the Shorts tab can come up empty once; the row on the Videos tab must still be found on a later pass."""
+    cells = ["", f"5:16\n{TITLE}\nAdd description", "\u2014", "Scheduled", "Dec 28, 2026\nScheduled"]
+    d = _vertical_draft(paths, cells, tabs=("upload", "short"))
+    real = d.page.on_goto
+    loads = {"short": 0}
+
+    def goto2(url):
+        real(url)
+        if url.endswith("/videos/upload"):
+            d.page.rows = ([FakeRow(hrefs=[f"/video/{VID}/edit"], cells=cells)] if loads["short"] >= 1 and d.scheduled
+                           else [FakeRow(hrefs=["/video/OTHEROTHER1/edit"], cells=["Another", "Public"])])
+        elif url.endswith("/videos/short"):
+            loads["short"] += 1
+            d.page.rows, d.page.body = [], "x"
+    d.page.on_goto = goto2
+    assert d.run().video_id == VID
+
+
+def test_a_tab_that_stays_empty_still_fails_closed_after_the_passes(paths):
+    d = Draft(paths)
+    real = d.page.on_goto
+
+    def goto(url):
+        real(url)
+        if "/videos/" in url:
+            d.page.rows, d.page.body = [], "x"
+    d.page.on_goto = goto
+    with pytest.raises(StudioError, match="did not load|no Content-list row"):
+        d.run()
+
+
+def test_the_next_click_is_repeated_when_the_footer_range_cannot_be_read(paths):
+    """Why: with no 'a-b of n' footer the retry used to be switched off, so one ignored click cost the whole wait."""
+    d = Draft(paths)
+    page = d.page
+    real_goto, real_click = page.on_goto, page.on_click
+    clicks = {"n": 0}
+    other = FakeRow(hrefs=["/video/OTHEROTHER1/edit"], cells=["Another video", "Public"])
+    mine = FakeRow(hrefs=[f"/video/{VID}/edit"], cells=SCHEDULED_ROW_CELLS)
+
+    def goto(url):
+        real_goto(url)
+        if url.endswith("/videos/upload") and d.scheduled:
+            page.rows, page.body = [other], "no footer here"
+            page.enabled.add("next_page")
+
+    def click(key):
+        real_click(key)
+        if key == "next_page":
+            clicks["n"] += 1
+            if clicks["n"] >= 2:
+                page.rows = [mine]
+                page.enabled.discard("next_page")
+    page.on_goto, page.on_click = goto, click
+    t0 = ys._now()
+    assert d.run().video_id == VID and clicks["n"] == 2
+    assert ys._now() - t0 < ys.LIST_TIMEOUT_S  # repeated within the one walk, not rescued by a later pass
+
+
+def test_an_endless_paginator_stops_at_the_page_cap(paths, monkeypatch):
+    """Why: a list that never reaches its last page must raise, not loop for ever."""
+    monkeypatch.setattr(ys, "MAX_LIST_PAGES", 3)
+    d = Draft(paths)
+    page = d.page
+    real_goto, real_click = page.on_goto, page.on_click
+    state = {"page": 0}
+
+    def goto(url):
+        real_goto(url)
+        if "/videos/" in url:
+            state["page"] = 0
+            page.rows, page.body = [FakeRow(hrefs=["/video/OTHEROTHER1/edit"], cells=["Other 0", "Public"])], "1-1 of 9"
+            page.enabled.add("next_page")
+
+    def click(key):
+        real_click(key)
+        if key == "next_page":
+            state["page"] += 1
+            n = state["page"]
+            page.rows = [FakeRow(hrefs=["/video/OTHEROTHER1/edit"], cells=[f"Other {n}", "Public"])]
+            page.body = f"{n + 1}-{n + 1} of 9"
+    page.on_goto, page.on_click = goto, click
+    with pytest.raises(StudioError, match="more than 3 pages"):
+        d.run()
+    assert state["page"] <= 3 * ys.ROW_READBACK_MIN_PASSES * 2
+
+
+def test_a_fast_walk_still_waits_for_a_row_that_appears_late(paths):
+    """Why: the pass minimum must not replace the 60 s wait; lists that load at once still get polled until the deadline."""
+    d = Draft(paths)
+    real = d.page.on_goto
+    loads = {"n": 0}
+
+    def goto(url):
+        real(url)
+        if "/videos/" in url:
+            loads["n"] += 1
+            late = ys._now() >= 50  # the row shows up after 50 fake seconds
+            d.page.rows = ([FakeRow(hrefs=[f"/video/{VID}/edit"], cells=SCHEDULED_ROW_CELLS)]
+                           if late and url.endswith("/upload") and d.scheduled
+                           else [FakeRow(hrefs=["/video/OTHEROTHER1/edit"], cells=["Another", "Public"])])
+    d.page.on_goto = goto
+    t0 = ys._now()
+    assert d.run().video_id == VID
+    assert ys._now() - t0 >= 50
