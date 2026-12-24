@@ -180,13 +180,13 @@ def test_clip_task_names_and_subtask_list_have_no_tiktok_and_no_mov(episodes):
     task = at.clip_task(42, 11, chosen[11], date(2026, 12, 14), "07:00")
     assert task.name == "Post Episode 42 clip 11"
     names = [c.name for c in task.children]
-    assert len(names) == 9
+    assert len(names) == 10
     assert names[0] == ("Make SIB_E42_clip11H and clip11V world-readable "
                         "(files already in Drive Software_in_Blue/Episode42)")
-    assert names[-1] == "Verify every post URL is recorded on its subtask"
+    assert names[-2:] == ["Verify every post URL is recorded on its subtask", "Verify YouTube clip for E42 clip 11 is public"]
     joined = "\n".join(names)
     assert "TikTok" not in joined and ".mov" not in joined and "Upload" not in joined
-    assert len({c.key for c in task.children}) == 9
+    assert len({c.key for c in task.children}) == 10
 
 
 def test_clip_notes_carry_the_exact_post_text_and_the_marker(episodes):
@@ -351,14 +351,14 @@ def test_apply_without_flag_is_a_dry_run(fake, episodes, tmp_path):
 def test_apply_creates_everything_then_second_apply_creates_nothing(fake, episodes, tmp_path):
     code, out, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
     assert code == 0, out
-    assert "created 112" in out  # 11 parents + 101 subtasks (90 clip + 11 release)
+    assert "created 122" in out  # 11 parents + 111 subtasks (100 clip + 11 release)
     assert len(fake.sections) == 4
     parents = [t for t in fake.tasks.values() if t["parent"] is None]
     assert len(parents) == 11
     code2, out2, _ = run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
     assert code2 == 0
     assert "created 0" in out2 and "updated 0" in out2
-    assert len(fake.tasks) == 11 + 10 * 9 + 11
+    assert len(fake.tasks) == 11 + 10 * 10 + 11
 
 
 def test_apply_never_completes_or_sends_completed(fake, episodes, tmp_path):
@@ -1142,7 +1142,7 @@ def test_clip_subtasks_follow_the_routing():
     """YouTube and the LinkedIn company page take V and H; X, Instagram and Facebook take V only; the personal
     LinkedIn profile is never a clip target."""
     assert [s.slug for s in at.CLIP_SUBTASKS] == [
-        "drive", "li-co-h", "li-co-v", "yt-h", "yt-v", "x-v", "ig-v", "fb-v", "verify"]
+        "drive", "li-co-h", "li-co-v", "yt-h", "yt-v", "x-v", "ig-v", "fb-v", "verify", "yt-verify"]
     hosts = {s.slug: s.hosts for s in at.CLIP_SUBTASKS if s.slug in ("x-v", "ig-v", "fb-v")}
     assert hosts == {"x-v": ("x.com", "twitter.com"), "ig-v": ("instagram.com",),
                      "fb-v": ("facebook.com", "fb.watch")}
@@ -1179,3 +1179,121 @@ def test_an_open_social_subtask_blocks_verify(fake, episodes, tmp_path):
     sub["completed"], sub["notes"] = False, "[sib-key: ep42/clip11/x-v]"
     code, out, _ = run(["verify", "--key", "ep42/clip11"], fake, episodes, tmp_path)
     assert code == 1 and "x-v" in out
+
+
+# ---- the YouTube clip is done only when it is PUBLIC (owner, 2026-12-23): record-url without completing, and a
+# final yt-verify subtask that must be complete before the parent can be verified ------------------------------
+
+def _task(fake, key):
+    return next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == key)
+
+
+def _remote(fake, tmp_path):
+    client = AsanaClient(TOKEN, writes_enabled=True, transport=fake.transport(),
+                         log_path=tmp_path / "w.jsonl", sleep=lambda s: None)
+    return client, at.load_remote(client)
+
+
+def test_record_url_can_record_the_url_and_a_note_without_completing_and_is_idempotent(fake, episodes, tmp_path):
+    """Why: a scheduled video is not a posted video; the subtask stays open until it is public."""
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    client, remote = _remote(fake, tmp_path)
+    url, note = "https://www.youtube.com/watch?v=AAAAAAAAAAA", "Scheduled: 2026-12-28T09:00:00-05:00"
+    at.record_url(client, remote, "ep42/clip11/yt-v", url, apply=True, complete=False, note=note)
+    sub = _task(fake, "ep42/clip11/yt-v")
+    assert f"URL: {url}" in sub["notes"] and note in sub["notes"] and sub["completed"] is False
+    n = len(fake.writes())
+    client, remote = _remote(fake, tmp_path)
+    msg = at.record_url(client, remote, "ep42/clip11/yt-v", url, apply=True, complete=False, note=note)
+    assert "nothing to do" in msg and len(fake.writes()) == n
+    assert sub["notes"].count("URL:") == 1 and sub["notes"].count("Scheduled:") == 1
+
+
+def test_record_url_still_completes_by_default_for_every_other_caller(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    client, remote = _remote(fake, tmp_path)
+    at.record_url(client, remote, "ep42/clip11/li-co-v", "https://www.linkedin.com/feed/update/x", apply=True)
+    assert _task(fake, "ep42/clip11/li-co-v")["completed"] is True
+
+
+def test_new_clips_get_yt_verify_as_their_last_subtask(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    for n in range(11, 21):
+        assert _task(fake, f"ep42/clip{n}/yt-verify")["name"] == f"Verify YouTube clip for E42 clip {n} is public"
+    created = [b for m, p, b in fake.writes() if m == "POST" and p.endswith("/subtasks")]
+    clip11 = [b["data"]["notes"].split("]")[0] for b in created if "[sib-key: ep42/clip11/" in b["data"]["notes"]]
+    assert clip11[-2:] == ["[sib-key: ep42/clip11/verify", "[sib-key: ep42/clip11/yt-verify"]
+
+
+def test_apply_adds_yt_verify_to_an_existing_parent_once(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    gone = _task(fake, "ep42/clip12/yt-verify")
+    del fake.tasks[gone["gid"]]                       # a task made before this subtask existed
+    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+    assert _task(fake, "ep42/clip12/yt-verify")["completed"] is False
+    n = len(fake.writes())
+    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+    assert len(fake.writes()) == n
+
+
+def test_apply_adds_yt_verify_under_an_approved_parent_that_has_a_youtube_subtask_and_touches_nothing_else(
+        fake, episodes, tmp_path):
+    """Why: the E42 clips were approved before this subtask existed; they still must not be completed unverified."""
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    gids, parent = _family_gids(fake, "ep42/clip14")
+    parent["memberships"][0]["section"] = {"gid": _section_gid(fake, "Scheduled")}
+    del fake.tasks[_task(fake, "ep42/clip14/yt-verify")["gid"]]
+    mark = len(fake.writes())
+    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+    new = fake.writes()[mark:]
+    assert [(m, p.rsplit("/", 2)[-2:]) for m, p, _ in new] == [("POST", [parent["gid"], "subtasks"])]
+    assert _task(fake, "ep42/clip14/yt-verify")["parent"] == parent["gid"]
+
+
+def test_verify_waits_for_yt_verify_and_asks_for_apply_when_it_is_missing(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    complete_clip(fake, 11)
+    _task(fake, "ep42/clip11/yt-verify")["completed"] = False
+    code, out, _ = run(["verify", "--key", "ep42/clip11", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 1 and "ep42/clip11/yt-verify: not complete" in out
+    assert _task(fake, "ep42/clip11")["completed"] is False
+    del fake.tasks[_task(fake, "ep42/clip11/yt-verify")["gid"]]
+    code, out, _ = run(["verify", "--key", "ep42/clip11"], fake, episodes, tmp_path)
+    assert code == 1 and "ep42/clip11/yt-verify: subtask missing (run apply)" in out
+
+
+def test_apply_keeps_the_publish_at_and_alert_lines_on_a_subtask(fake, episodes, tmp_path):
+    """Why: verify-public reads the scheduled time from the subtask notes; a later apply must not erase it."""
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    sub = _task(fake, "ep42/clip11/yt-v")
+    sub["notes"] += "\nURL: https://www.youtube.com/watch?v=AAAAAAAAAAA\nScheduled: 2026-12-28T09:00:00-05:00\nALERT: x"
+    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+    assert "Scheduled: 2026-12-28T09:00:00-05:00" in sub["notes"] and "ALERT: x" in sub["notes"]
+
+
+def test_verify_refuses_to_post_a_parent_while_a_youtube_subtask_is_open_even_if_yt_verify_is_complete(
+        fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    complete_clip(fake, 11)
+    _task(fake, "ep42/clip11/yt-v")["completed"] = False
+    code, out, _ = run(["verify", "--key", "ep42/clip11", "--apply"], fake, episodes, tmp_path, apply=True)
+    assert code == 1 and "ep42/clip11/yt-v: not complete" in out
+    assert _task(fake, "ep42/clip11")["completed"] is False
+
+
+def test_record_url_cli_no_complete_and_note(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    code, out, _ = run(["record-url", "--key", "ep42/clip11/yt-v", "--url", "https://www.youtube.com/watch?v=AAAAAAAAAAA",
+                        "--no-complete", "--note", "Scheduled: 2026-12-28T09:00:00-05:00", "--apply"],
+                       fake, episodes, tmp_path, apply=True)
+    sub = _task(fake, "ep42/clip11/yt-v")
+    assert code == 0 and sub["completed"] is False and "Scheduled: 2026-12-28T09:00:00-05:00" in sub["notes"]
+
+
+def test_a_v_only_clip_with_a_youtube_subtask_but_no_yt_verify_cannot_be_verified(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    for slug in ("yt-h", "li-co-h", "yt-verify"):       # V-only template: no legacy subtasks
+        del fake.tasks[_task(fake, f"ep42/clip12/{slug}")["gid"]]
+    complete_clip(fake, 12)
+    code, out, _ = run(["verify", "--key", "ep42/clip12"], fake, episodes, tmp_path)
+    assert code == 1 and "ep42/clip12/yt-verify: subtask missing (run apply)" in out

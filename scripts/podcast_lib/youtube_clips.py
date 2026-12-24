@@ -31,11 +31,16 @@ same command: nothing is uploaded; the draft's id, exact title, draft state and 
 entered and read back before it is confirmed, and the entry becomes `scheduled` with the id. --yes, the quote gate,
 known-videos and the daily cap apply unchanged.
 
-Asana is the record of what is scheduled: once a clip is `scheduled` (also by --resume-video-id), its URL is recorded on the
-Asana YouTube subtask (ep42/clip14/yt-v|yt-h) with asana_tracking.record_url. An Asana failure never fails or undoes the
-upload: a loud warning with the exact `asana_tracking record-url ... --apply` command, exit 0, and `asana_pending: true` in
-the ledger entry. `reconcile [--apply]` writes every scheduled entry not yet in Asana. A URL already recorded in Asana for the
-clip refuses the upload (even with --replace); Asana unreachable skips that guard with a note. The ledger stays the in-progress lock.
+Asana is the record of what is scheduled, and a clip is done only when it is PUBLIC: once a clip is `scheduled` (also by
+--resume-video-id), `URL: https://www.youtube.com/watch?v=<id>` and `Scheduled: <ISO with offset>` are written on the Asana
+YouTube subtask (ep42/clip14/yt-v|yt-h) with asana_tracking.record_url(complete=False): the subtask stays OPEN. `verify-public
+[--apply] [--grace-hours 2]` follows behind: an anonymous oEmbed check (200 = public, which includes unlisted; 401/403/404 = not;
+anything else unknown, never completes) completes the subtask and, once every YouTube video of the clip is complete, the final
+ep42/clip14/yt-verify; overdue and not public prints ALERT, notes it once in Asana, exit 1. An Asana failure never fails or undoes
+the upload: a loud warning with the exact record-url command, exit 0, `asana_pending: true` in the ledger entry; `reconcile
+[--apply]` writes every scheduled entry not yet in Asana. A URL already recorded in Asana for the clip refuses the upload (even
+with --replace; resuming that same video id is fine); --dry-run makes no Asana request; Asana unreachable skips the guard with a
+note. The ledger stays the in-progress lock.
 
 Run long uploads under `caffeinate -i` (the command also starts one for itself on macOS) so the Mac does not sleep.
 
@@ -63,6 +68,8 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator, Optional, Sequence
 
+import httpx
+
 from scripts.podcast_lib import asana_tracking, clip_quote_gate, human_gate, outbound
 from scripts.podcast_lib.asana_client import AsanaClient, AsanaError, load_token
 from scripts.podcast_lib import youtube_studio as ys
@@ -74,7 +81,7 @@ CONFIG_ROOT = ys.CONFIG_ROOT
 REPO_ROOT = ys.REPO_ROOT
 LEDGER_NAME = "clips-ledger.json"
 KNOWN_NAME = "known-videos.json"
-COMMANDS = ("upload-clip", "plan", "ledger-forget", "reconcile")
+COMMANDS = ("upload-clip", "plan", "ledger-forget", "reconcile", "verify-public")
 ORIENTATIONS = ("V", "H")
 CATEGORY = "Science & Technology"
 TEST_PREFIX = "[TEST] "
@@ -540,36 +547,50 @@ def asana_key(key: str) -> str:
     return f"ep{m.group(1)}/clip{m.group(2)}/yt-{m.group(3).lower()}"
 
 
-def youtube_url(video_id: str, orientation: str) -> str:
-    return (f"https://www.youtube.com/shorts/{video_id}" if orientation == "V"
-            else f"https://www.youtube.com/watch?v={video_id}")
+def youtube_url(video_id: str, orientation: str = "V") -> str:
+    """The one URL form recorded in Asana, for Shorts and regular videos alike (/watch?v= plays both)."""
+    return f"https://www.youtube.com/watch?v={video_id}"
 
 
-def record_command(key: str, video_id: str) -> str:
+def scheduled_line(publish_at: Optional[str]) -> Optional[str]:
+    return f"Scheduled: {publish_at}" if publish_at else None
+
+
+def record_command(key: str, video_id: str, publish_at: Optional[str] = None) -> str:
+    note = scheduled_line(publish_at)
     return (f"python3 -m scripts.podcast_lib.asana_tracking record-url --key {asana_key(key)} "
-            f"--url {youtube_url(video_id, key[-1])} --apply")
+            f"--url {youtube_url(video_id)} --no-complete" + (f' --note "{note}"' if note else "") + " --apply")
 
 
 def _asana_session(writes: bool) -> tuple[AsanaClient, Any]:
-    """The one seam to Asana (tests replace it with a fake): a client and a fresh read-only snapshot of the project."""
+    """The one seam to Asana (tests replace it with a fake): a client and a fresh read-only snapshot of the project.
+    The client is closed again if the snapshot cannot be read."""
     client = AsanaClient(load_token(), writes_enabled=writes)
-    return client, asana_tracking.load_remote(client)
+    try:
+        return client, asana_tracking.load_remote(client)
+    except BaseException:
+        client.close()
+        raise
 
 
 def asana_recorded_url(key: str) -> Optional[str]:
     """The URL Asana holds for this clip's YouTube subtask, or None. Raises when Asana cannot be read."""
-    _, remote = _asana_session(False)
+    client, remote = _asana_session(False)
+    client.close()
     task = remote.by_key.get(asana_key(key))
     urls = asana_tracking.recorded_urls(task.notes) if task else []
     return urls[-1] if urls else None
 
 
-def record_clip_in_asana(key: str, video_id: str, session: Optional[tuple[AsanaClient, Any]] = None) -> bool:
-    """Record the video URL on the clip's Asana subtask with `asana_tracking.record_url` (writes the URL line and
-    completes the subtask; a no-op when both are already there). True on success; raises on any Asana problem."""
+def record_clip_in_asana(key: str, video_id: str, publish_at: Optional[str] = None,
+                         session: Optional[tuple[AsanaClient, Any]] = None) -> bool:
+    """Record the video URL and its scheduled time on the clip's Asana YouTube subtask with `asana_tracking.record_url`
+    and LEAVE THE SUBTASK OPEN: it is completed only when the video is public (`verify-public`). A no-op when both lines
+    are already there. True on success; raises on any Asana problem."""
     client, remote = session or _asana_session(True)
     try:
-        asana_tracking.record_url(client, remote, asana_key(key), youtube_url(video_id, key[-1]), apply=True)
+        asana_tracking.record_url(client, remote, asana_key(key), youtube_url(video_id), apply=True,
+                                  complete=False, note=scheduled_line(publish_at))
     finally:
         if session is None:
             client.close()
@@ -581,13 +602,14 @@ def _asana_after_schedule(ledger: Ledger, key: str, video_id: str) -> None:
     command to run later, and `asana_pending` stays in the ledger entry for `reconcile`."""
     if not LEDGER_CLIP_RE.fullmatch(key):
         return  # a private test
+    publish_at = (ledger.get(key) or {}).get("scheduled_at")
     try:
-        record_clip_in_asana(key, video_id)
+        record_clip_in_asana(key, video_id, publish_at)
         pending, why = False, None
     except Exception as e:  # AsanaError, TrackingError, a missing token, a network error: all the same to the upload
         pending, why = True, redact(f"{type(e).__name__}: {e}")[:300]
-        print(f"WARNING: the video IS scheduled ({youtube_url(video_id, key[-1])}) but ASANA WAS NOT UPDATED: {why}\n"
-              f"  Run this later (or `youtube_studio reconcile --apply`):\n  {record_command(key, video_id)}\n"
+        print(f"WARNING: the video IS scheduled ({youtube_url(video_id)}) but ASANA WAS NOT UPDATED: {why}\n"
+              f"  Run this later (or `youtube_studio reconcile --apply`):\n  {record_command(key, video_id, publish_at)}\n"
               f"  (note, not an upload failure: the upload succeeded and this run exits 0)", file=sys.stderr)
     try:
         ledger.update(key, asana_pending=pending, asana_error=why)
@@ -611,7 +633,8 @@ def _asana_guard(key: str, resume: Optional[str]) -> None:
     if resume and m and m.group(1) == resume:
         return
     raise ys.SpecError(f"{key} is already recorded in Asana as {url} (subtask {asana_key(key)}); --replace does not "
-                       f"override this. Fix the Asana subtask first if it is wrong")
+                       f"override this. If that URL is stale or wrong, fix Asana first: edit the subtask's notes and "
+                       f"delete the URL: line (and the Scheduled: line), and un-complete the subtask if it was completed")
 
 
 def _run_reconcile(args: Namespace) -> int:
@@ -631,18 +654,147 @@ def _run_reconcile(args: Namespace) -> int:
     for key, entry in todo:
         vid = entry["video_id"]
         if not args.apply:
-            print(f"would record {youtube_url(vid, key[-1])} on {asana_key(key)}  (re-run with --apply)")
+            print(f"would record {youtube_url(vid)} on {asana_key(key)}  (re-run with --apply)")
             continue
         try:
             session = session or _asana_session(True)
-            record_clip_in_asana(key, vid, session=session)
+            record_clip_in_asana(key, vid, entry.get("scheduled_at"), session=session)
             Ledger().update(key, asana_pending=False, asana_error=None)
-            print(f"recorded {key}: {youtube_url(vid, key[-1])} on {asana_key(key)}")
+            print(f"recorded {key}: {youtube_url(vid)} on {asana_key(key)}")
         except Exception as e:
             failed += 1
             session = None
-            print(redact(f"FAILED {key}: {type(e).__name__}: {e}\n  by hand: {record_command(key, vid)}"), file=sys.stderr)
+            print(redact(f"FAILED {key}: {type(e).__name__}: {e}\n  by hand: {record_command(key, vid, entry.get('scheduled_at'))}"), file=sys.stderr)
     return 1 if failed else 0
+
+
+# ---- verify-public: follows behind the scheduler and closes the Asana tasks once the video is really public ----------
+
+OEMBED_URL = "https://www.youtube.com/oembed"
+DEFAULT_GRACE_HOURS = 2.0
+YT_SUB_RE = re.compile(r"ep(\d+)/clip(\d+)/yt-([vh])")
+SCHEDULED_RE = re.compile(r"^Scheduled: (\S+)\s*$", re.M)
+ALERT_RE = re.compile(r"^ALERT: ", re.M)
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _oembed_fetch(video_id: str) -> tuple[int, str]:
+    """(status, body) of YouTube's public oEmbed for the video. No cookies, no login, no Studio, redirects not followed.
+    200 only for a public (or unlisted) video; 401/403/404 for private or scheduled. Raises on a network failure."""
+    with httpx.Client(timeout=10.0, follow_redirects=False, trust_env=False) as client:
+        r = client.get(OEMBED_URL, params={"url": youtube_url(video_id), "format": "json"})
+    return r.status_code, r.text
+
+
+def public_status(video_id: str) -> str:
+    """'public', 'not-public' or 'unknown'. Only a clean 200 whose body embeds THIS video is public; only 401, 403 and
+    404 are not-public. A redirect, 429, 5xx, a bad body, a timeout or any network error is unknown, never public."""
+    try:
+        status, body = _oembed_fetch(video_id)
+    except Exception:
+        return "unknown"
+    if status in (401, 403, 404):
+        return "not-public"
+    if status != 200:
+        return "unknown"
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return "unknown"
+    html = data.get("html") if isinstance(data, dict) else None
+    return "public" if isinstance(html, str) and f"/embed/{video_id}" in html else "unknown"
+
+
+def _run_verify_public(args: Namespace) -> int:
+    """For every clip whose Asana YouTube subtask holds a URL and is open (or whose yt-verify is open): ask YouTube
+    anonymously whether it is public. Public: complete the subtask and yt-verify. Overdue (past --grace-hours after
+    its `Scheduled:` time) and not public: ALERT, once in the Asana notes, exit 1. Never changes anything on YouTube,
+    never completes a parent (only `asana_tracking verify` does)."""
+    try:
+        client, remote = _asana_session(bool(args.apply))
+    except Exception as e:
+        print(redact(f"verify-public: Asana cannot be read ({type(e).__name__}: {e}); nothing was changed"),
+              file=sys.stderr)
+        return 1
+    grace = timedelta(hours=args.grace_hours)
+    bad = 0
+    parents = sorted({k.rsplit("/", 1)[0] for k in remote.by_key if YT_SUB_RE.fullmatch(k)})
+
+    def put_done(t: Any) -> bool:
+        try:
+            client.put(f"/tasks/{t.gid}", {"completed": True}, op="verify_public", key=t.key)
+            return True
+        except AsanaError as e:
+            print(redact(f"{t.key}: public, but Asana could not be written: {e}"), file=sys.stderr)
+            return False
+    try:
+        for parent in parents:
+            subs = [remote.by_key[f"{parent}/{y}"] for y in asana_tracking.YT_SLUGS if f"{parent}/{y}" in remote.by_key]
+            ver = remote.by_key.get(f"{parent}/{asana_tracking.YT_VERIFY}")
+            done = {t.key: t.completed for t in subs}
+            for task in subs:
+                key = task.key
+                urls = asana_tracking.recorded_urls(task.notes)
+                if task.completed or not urls:
+                    continue
+                vid_m = YT_ID_RE.search(urls[-1])
+                if not vid_m:
+                    print(f"{key}: the recorded URL has no video id; skipped", file=sys.stderr)
+                    bad += 1
+                    continue
+                vid = vid_m.group(1)
+                sm = SCHEDULED_RE.search(task.notes)
+                try:
+                    when = datetime.fromisoformat(sm.group(1)) if sm else None
+                    if when is not None and when.tzinfo is None:
+                        when = None
+                except ValueError:
+                    when = None
+                status = public_status(vid)
+                if status == "public":
+                    if not args.apply:
+                        print(f"{key}: public; would complete {key} (re-run with --apply)")
+                    elif put_done(task):
+                        done[key] = True
+                        print(f"{key}: public; completed {key}")
+                    else:
+                        bad += 1
+                    continue
+                if not (when is not None and _now() > when + grace):
+                    due = f"scheduled {when.isoformat()}" if when else "no scheduled time recorded"
+                    print(f"{key}: pending ({status}; {due})")
+                    continue
+                bad += 1
+                if status == "unknown":
+                    print(f"UNKNOWN: {key} ({urls[-1]}) was due {when.isoformat()} and YouTube could not be asked or "
+                          f"gave no clear answer; nothing was changed. Look at it in YouTube Studio.", file=sys.stderr)
+                    continue
+                print(f"ALERT: {key} ({urls[-1]}) is NOT PUBLIC {args.grace_hours:g} h after its scheduled time "
+                      f"{when.isoformat()}. Check YouTube Studio; nothing was changed on YouTube.", file=sys.stderr)
+                if args.apply and not ALERT_RE.search(task.notes):
+                    line = (f"ALERT: not public {args.grace_hours:g} h after its scheduled time {when.isoformat()}; "
+                            f"check YouTube Studio (found by youtube_studio verify-public)")
+                    try:
+                        client.put(f"/tasks/{task.gid}", {"notes": task.notes.rstrip() + "\n" + line},
+                                   op="verify_public_alert", key=key)
+                    except AsanaError as e:
+                        print(redact(f"{key}: the ALERT note could not be written to Asana: {e}"), file=sys.stderr)
+            # yt-verify is the LAST subtask: only once every YouTube video of the clip (V and H) is complete
+            if ver is not None and not ver.completed and subs and all(done.values()):
+                if not args.apply:
+                    print(f"{parent}: every YouTube video is public/complete; would complete {ver.key} (re-run with --apply)")
+                elif put_done(ver):
+                    print(f"{parent}: every YouTube video is public; completed {ver.key}")
+                else:
+                    bad += 1
+            elif ver is None and subs and all(done.values()) and not all(t.completed for t in subs):
+                print(f"{parent}/yt-verify is missing: run asana_tracking apply", file=sys.stderr)
+    finally:
+        client.close()
+    return 1 if bad else 0
 
 
 MAX_PER_DAY_ENV = "SIB_YT_MAX_UPLOADS_PER_DAY"
@@ -737,7 +889,10 @@ def _run_upload(args: Namespace) -> int:
         if plan.key in known:
             raise ys.SpecError(f"{plan.key} is already on the channel as video {known[plan.key]} "
                                f"(known-videos.json); --replace does not override this")
-        if not private:
+        if not private and args.dry_run:
+            print("[asana] dry run: no Asana request is made, so the already-scheduled Asana guard skipped",
+                  file=sys.stderr)
+        elif not private:
             _asana_guard(plan.key, args.resume_video_id)
         ledger = Ledger()
         entry = ledger.get(key)
@@ -891,6 +1046,11 @@ def register(sub: Any) -> None:
     rc = sub.add_parser("reconcile", help="record in Asana every scheduled ledger entry not yet recorded there "
                                           "(dry run unless --apply)")
     rc.add_argument("--apply", action="store_true", help="write to Asana (record-url on each YouTube subtask)")
+    vp = sub.add_parser("verify-public", help="complete the Asana YouTube subtasks of clips that are now public; ALERT "
+                                               "on ones overdue and still not public (dry run unless --apply)")
+    vp.add_argument("--apply", action="store_true", help="write to Asana (complete subtasks, add the ALERT note)")
+    vp.add_argument("--grace-hours", type=float, default=DEFAULT_GRACE_HOURS,
+                    help="hours after the scheduled time before a not-public video is an ALERT (default 2)")
     pl = sub.add_parser("plan", help="list the clips missing from YouTube and their days and times; opens no browser")
     pl.add_argument("--start", required=True, help="first day, YYYY-MM-DD (today or later)")
     pl.add_argument("--first-time", default=DEFAULT_FIRST_TIME, help="first slot of each day, HH:MM Eastern")
@@ -905,4 +1065,6 @@ def run(args: Namespace) -> int:
         return _run_forget(args)
     if args.command == "reconcile":
         return _run_reconcile(args)
+    if args.command == "verify-public":
+        return _run_verify_public(args)
     return _run_upload(args) if args.command == "upload-clip" else _run_plan(args)

@@ -72,7 +72,8 @@ FACEBOOK_HOSTS = ("facebook.com", "fb.watch")
 FORBIDDEN_IN_SHEET = ("<sib-manifest", "</sib-manifest>",   # would forge a manifest block
                       "=== POSTING INFO", "=== END POSTING INFO")   # would forge a posting block
 URL_LINE_RE = re.compile(r"^URL: (\S+)\s*$", re.M)
-EVIDENCE_LINE_RE = re.compile(r"^Evidence: .*$", re.M)   # written by complete-step; apply keeps it
+# lines other tools write on a subtask and apply keeps: Evidence (complete-step), Scheduled / ALERT (youtube_clips)
+EVIDENCE_LINE_RE = re.compile(r"^(?:Evidence|Scheduled|ALERT): .*$", re.M)
 # written by the Mac (arm-clip) into the parent notes; apply must never remove it
 MANIFEST_RE = re.compile(r"<sib-manifest v1>.*?</sib-manifest>", re.S)
 # added to the notes in Asana (per-channel posting details); apply must never remove it
@@ -113,7 +114,11 @@ CLIP_SUBTASKS: tuple[SubSpec, ...] = (
     SubSpec("ig-v", "Schedule vertical Instagram Reel for E{ep} clip {n}", None, True, INSTAGRAM_HOSTS),
     SubSpec("fb-v", "Schedule vertical Facebook Reel for E{ep} clip {n}", None, True, FACEBOOK_HOSTS),
     SubSpec("verify", "Verify every post URL is recorded on its subtask", None, False, (), verify=True),
+    # LAST: completed only by `youtube_studio verify-public` once the scheduled YouTube video is publicly watchable
+    SubSpec("yt-verify", "Verify YouTube clip for E{ep} clip {n} is public", None, False),
 )
+YT_SLUGS = ("yt-v", "yt-h")
+YT_VERIFY = "yt-verify"
 
 # Required by verify only when the subtask exists: clips tracked before these were added have none (and apply adds
 # none under an approved parent), and a clip over a platform's limit gets none from clip_manifest.
@@ -721,7 +726,11 @@ def plan_actions(tasks: Sequence[Task], remote: Remote) -> tuple[list[str], list
         actions.append(_diff_action(t, existing, "parent", None, gid_to_name))
         for c in t.children:
             ce = remote.by_key.get(c.key)
-            if frozen:
+            if (frozen and ce is None and c.key == f"{t.key}/{YT_VERIFY}" and not existing.completed
+                    and any(f"{t.key}/{y}" in remote.by_key for y in YT_SLUGS)):
+                # approved before yt-verify existed: only this one NEW subtask is added; nothing existing is touched
+                actions.append(_diff_action(c, None, "subtask", t.key, gid_to_name))
+            elif frozen:
                 actions.append(Action("noop", c, "subtask", gid=ce.gid if ce else None, parent_key=t.key,
                                       reason=f"approved; not touched (parent {frozen})"))
             else:
@@ -855,7 +864,9 @@ def execute(client: AsanaClient, missing_sections: list[str], actions: list[Acti
 
 
 def record_url(client: Optional[AsanaClient], remote: Remote, key: str, url: str, *,
-               apply: bool) -> str:
+               apply: bool, complete: bool = True, note: Optional[str] = None) -> str:
+    """Write the `URL:` line and complete the subtask. `complete=False` (a video that is only SCHEDULED) records the URL
+    and an optional one-line `note` (e.g. `Scheduled: ...`) and leaves the subtask open. Idempotent."""
     spec = spec_for_key(key)
     if spec is None or not spec.needs_url:
         raise TrackingError(f"{key} is not a URL-bearing subtask (parents and non-post steps take no URL)")
@@ -873,17 +884,18 @@ def record_url(client: Optional[AsanaClient], remote: Remote, key: str, url: str
         raise TrackingError(f"{key} already has a different URL recorded (host "
                             f"{urlsplit(existing[-1]).hostname}); edit the notes by hand if it is wrong")
     changes: dict[str, Any] = {}
-    if not existing:
-        changes["notes"] = task.notes.rstrip() + f"\nURL: {url}"
-    if not task.completed:
+    add = ([] if existing else [f"URL: {url}"]) + ([note] if note and note not in task.notes.splitlines() else [])
+    if add:
+        changes["notes"] = "\n".join([task.notes.rstrip(), *add])
+    if complete and not task.completed:
         changes["completed"] = True
     if not changes:
-        return f"{key}: URL already recorded and subtask complete; nothing to do"
+        return f"{key}: URL already recorded" + (" and subtask complete" if complete else "") + "; nothing to do"
     if not apply:
         return f"{key}: DRY RUN would set {sorted(changes)} (host {urlsplit(url).hostname}); re-run with --apply"
     assert client is not None
     client.put(f"/tasks/{task.gid}", changes, op="record_url", key=key)
-    return f"{key}: recorded URL (host {urlsplit(url).hostname}) and completed the subtask"
+    return f"{key}: recorded URL (host {urlsplit(url).hostname})" + (" and completed the subtask" if complete else "")
 
 
 LEGACY_EVIDENCE = "superseded by the 11-step release order"
@@ -973,6 +985,8 @@ def verify_problems(remote: Remote, parent_key: str) -> list[str]:
             # V-only template: a platform that was already posted before tracking has no subtask, so only the
             # subtasks that exist are required (plus the verify subtask, checked below)
             required = [s for s in CLIP_SUBTASKS if s.verify or has(s.slug)]
+            if any(has(y) for y in YT_SLUGS) and not has(YT_VERIFY):
+                problems.append(f"{parent_key}/{YT_VERIFY}: subtask missing (run apply)")
     for s in required:
         if s.verify:
             continue
@@ -1151,6 +1165,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("record-url", help="record a post URL on its subtask and complete it")
     p.add_argument("--key", required=True)
     p.add_argument("--url", required=True)
+    p.add_argument("--no-complete", action="store_true",
+                   help="record the URL (and --note) but leave the subtask open: a video that is only scheduled")
+    p.add_argument("--note", help="one line appended to the subtask notes once, e.g. 'Scheduled: 2026-12-28T09:00:00-05:00'")
     p.add_argument("--apply", action="store_true")
     p = sub.add_parser("verify", help="complete a parent only if every subtask is done and has its URL")
     group = p.add_mutually_exclusive_group(required=True)
@@ -1220,7 +1237,8 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
             return 0
         if args.command == "record-url":
             remote = load_remote(client)
-            print(record_url(client, remote, args.key, args.url, apply=apply), file=out)
+            print(record_url(client, remote, args.key, args.url, apply=apply, complete=not args.no_complete,
+                             note=args.note), file=out)
             return 0
         if args.command == "complete-step":
             remote = load_remote(client)

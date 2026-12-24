@@ -241,7 +241,9 @@ def test_apply_creates_dated_tasks_in_needs_approval_without_double_post_or_pers
     assert subs("ep29/clip1") == ["drive", "fb-v", "ig-v", "verify"]
     assert section(tasks["ep29/clip1"]) == "Needs approval"
     # E50 clip 1 has no record anywhere: YouTube and LinkedIn are created but flagged, never assumed
-    assert subs("ep50/clip1") == ["drive", "fb-v", "ig-v", "li-co-v", "verify", "x-v", "yt-v"]
+    assert subs("ep50/clip1") == ["drive", "fb-v", "ig-v", "li-co-v", "verify", "x-v", "yt-v", "yt-verify"]
+    # a clip with no YouTube subtask (already posted there) needs no yt-verify; one with yt-v gets it, last
+    assert "yt-verify" not in subs("ep29/clip1") and "yt-verify" in subs("ep42/clip14")
     flagged = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep50/clip1/yt-v")
     assert cs.VERIFY_FLAG in flagged["notes"]
     assert "check Studio first" in tasks["ep50/clip1"]["notes"]          # Maggie hands that item to the owner
@@ -418,6 +420,19 @@ def test_a_reslot_clip_that_is_also_kept_gets_one_consistent_date(world, tmp_pat
     kids = [t for t in fake.tasks.values() if t["parent"] == parent["gid"]
             and at.marker_key(t["notes"]).split("/")[-1] in ("yt-v", "verify")]     # li-me-v is not ours: left as is
     assert kids and {t["due_at"] for t in kids} == {parent["due_at"]}
+
+
+def test_schedule_clips_creates_yt_verify_last_and_a_rerun_creates_nothing(world, tmp_path):
+    """Why: the YouTube clip is done only when public; yt-verify is the final subtask and is never duplicated."""
+    fake, _ = world
+    run(world, tmp_path, apply=True)
+    order = [at.marker_key(b["data"]["notes"].split("\n")[0] and b["data"]["notes"]).split("/")[-1]
+             for m, p, b in fake.writes() if m == "POST" and p.endswith("/subtasks")
+             and "[sib-key: ep50/clip1/" in b["data"]["notes"]]
+    assert order[-1] == "yt-verify" and order[-2] == "verify"
+    n = len(fake.writes())
+    run(world, tmp_path, apply=True)
+    assert len(fake.writes()) == n
 
 
 def test_a_linkedin_post_on_another_channel_does_not_mark_the_company_page_as_posted():
