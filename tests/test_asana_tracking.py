@@ -1297,3 +1297,66 @@ def test_a_v_only_clip_with_a_youtube_subtask_but_no_yt_verify_cannot_be_verifie
     complete_clip(fake, 12)
     code, out, _ = run(["verify", "--key", "ep42/clip12"], fake, episodes, tmp_path)
     assert code == 1 and "ep42/clip12/yt-verify: subtask missing (run apply)" in out
+
+
+# ---- review round 2: notes are validated, Scheduled replaces, both YouTube subtasks, no additions to Posted -------------
+
+URL_YT = "https://www.youtube.com/watch?v=AAAAAAAAAAA"
+
+
+@pytest.mark.parametrize("note", [
+    "Scheduled: 2026-12-28T09:00", "Scheduled: tomorrow", "Scheduled: 2026-12-28T09:00:00-05:00\nURL: https://x.example/y",
+    "Scheduled: 2026-12-28T09:00:00-05:00 [sib-key: ep1/clip1]", "URL: https://evil.example/x", "Evidence: ok",
+    "ALERT: x", "line one\nline two", "see [sib-key: ep42/clip11]", "<sib-manifest v1>", "=== POSTING INFO"])
+def test_record_url_refuses_a_note_that_is_not_one_plain_line(fake, episodes, tmp_path, note):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    client, remote = _remote(fake, tmp_path)
+    n = len(fake.writes())
+    with pytest.raises(at.TrackingError):
+        at.record_url(client, remote, "ep42/clip11/yt-v", URL_YT, apply=True, complete=False, note=note)
+    assert len(fake.writes()) == n
+
+
+def test_a_new_scheduled_note_replaces_the_old_scheduled_line(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    for when in ("2026-12-28T09:00:00-05:00", "2026-12-29T09:00:00-05:00", "2026-12-29T09:00:00-05:00"):
+        client, remote = _remote(fake, tmp_path)
+        at.record_url(client, remote, "ep42/clip11/yt-v", URL_YT, apply=True, complete=False, note=f"Scheduled: {when}")
+    lines = _task(fake, "ep42/clip11/yt-v")["notes"].splitlines()
+    assert [ln for ln in lines if ln.startswith("Scheduled:")] == ["Scheduled: 2026-12-29T09:00:00-05:00"]
+
+
+def test_apply_adds_yt_h_and_yt_verify_under_an_approved_parent_that_has_only_yt_v(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    gids, parent = _family_gids(fake, "ep42/clip14")
+    parent["memberships"][0]["section"] = {"gid": _section_gid(fake, "Scheduled")}
+    for slug in ("yt-h", "yt-verify"):
+        del fake.tasks[_task(fake, f"ep42/clip14/{slug}")["gid"]]
+    mark = len(fake.writes())
+    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+    assert [p.rsplit("/", 2)[-1] for m, p, _ in fake.writes()[mark:]] == ["subtasks", "subtasks"]
+    assert {"ep42/clip14/yt-h", "ep42/clip14/yt-verify"} <= {at.marker_key(t["notes"]) for t in fake.tasks.values()}
+
+
+def test_a_completed_or_posted_parent_gets_no_new_subtask(fake, episodes, tmp_path):
+    """Why: Posted/completed means done; adding an open yt-verify to it would reopen finished work."""
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    for n, how in ((15, "completed"), (16, "posted")):
+        gids, parent = _family_gids(fake, f"ep42/clip{n}")
+        if how == "completed":
+            parent["completed"] = True
+        else:
+            parent["memberships"][0]["section"] = {"gid": _section_gid(fake, "Posted")}
+        del fake.tasks[_task(fake, f"ep42/clip{n}/yt-verify")["gid"]]
+    mark = len(fake.writes())
+    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+    assert not any(p.endswith("/subtasks") for _, p, _ in fake.writes()[mark:])
+
+
+def test_verify_wants_both_youtube_subtasks_when_the_clip_has_any(fake, episodes, tmp_path):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    for slug in ("yt-h", "li-co-h"):
+        del fake.tasks[_task(fake, f"ep42/clip12/{slug}")["gid"]]
+    complete_clip(fake, 12)
+    code, out, _ = run(["verify", "--key", "ep42/clip12"], fake, episodes, tmp_path)
+    assert code == 1 and "ep42/clip12/yt-h: subtask missing (run apply)" in out

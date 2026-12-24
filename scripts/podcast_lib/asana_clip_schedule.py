@@ -65,6 +65,7 @@ NEW_SECTION = "Needs approval"
 V_SUBTASK_NAMES = {
     "drive": "Put SIB_E{ep}_clip{n}V (and the _90s/_140s cuts used) on the public media host, world-readable",
     "yt-v": "Schedule vertical YouTube video for E{ep} clip {n} (Short if 3 min or under)",
+    "yt-h": "Schedule horizontal YouTube video for E{ep} clip {n}",
     "li-co-v": "Schedule vertical LinkedIn post (company page) for E{ep} clip {n}",
     "x-v": "Schedule vertical X post for E{ep} clip {n}",
     "ig-v": "Schedule vertical Instagram Reel for E{ep} clip {n}",
@@ -696,7 +697,7 @@ def desired_tasks(plans: Sequence[ClipPlan], remote: at.Remote, hhmm: str, today
                 platform = next((q for q, s in SLUG.items() if s == slug), None)
                 pp = next((x for x in p.platforms if x.platform == platform), None)
                 wanted = slug in ("drive", "verify") or (pp is not None and pp.state in ("todo", "verify"))
-                if slug == "yt-verify":     # whenever the clip has a YouTube subtask (made now, or already there)
+                if slug in ("yt-h", "yt-verify"):   # whenever the clip has a YouTube subtask (made now, or already there)
                     wanted = (f"{key}/yt-v" in {c.key for c in children}
                               or any(f"{key}/{y}" in remote.by_key for y in at.YT_SLUGS))
                 if ce is not None:
@@ -727,6 +728,9 @@ def _sub_notes(ckey: str, pp: Optional[PlatformPlan], plan: ClipPlan) -> str:
             lines.append(f"{VERIFY_FLAG}: {pp.note}.")
         lines.append("Text, account and status are in the parent task notes (POSTING INFO). Not approved: nothing "
                      "posts until the owner moves the parent to Scheduled.")
+    elif ckey.endswith("/yt-h"):
+        lines.append("The horizontal video: scheduled by `youtube_studio upload-clip --orientation H`, which records its "
+                     "URL and `Scheduled:` time here. Left open until verify-public finds it public.")
     elif ckey.endswith("/yt-verify"):
         lines.append("Completed only by `youtube_studio verify-public` once the scheduled YouTube video is publicly "
                      "watchable (an unauthenticated check). Never complete it by hand before that.")

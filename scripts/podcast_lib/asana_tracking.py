@@ -118,6 +118,25 @@ CLIP_SUBTASKS: tuple[SubSpec, ...] = (
     SubSpec("yt-verify", "Verify YouTube clip for E{ep} clip {n} is public", None, False),
 )
 YT_SLUGS = ("yt-v", "yt-h")
+SCHEDULED_NOTE_RE = re.compile(r"Scheduled: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})")
+
+
+def check_note(note: str) -> str:
+    """A note is ONE plain line. A `Scheduled:` note must be `Scheduled: <ISO 8601 with an offset>`. Nothing that could
+    forge a URL, evidence, alert, key, manifest or posting block is accepted."""
+    if not note or note != note.strip() or "\n" in note or "\r" in note:
+        raise TrackingError("a note must be one non-empty line without surrounding whitespace")
+    if note.startswith(("URL:", "Evidence:", "ALERT:")) or any(
+            m in note for m in ("[sib-", "<sib-manifest", "</sib-manifest", "=== POSTING", "=== END POSTING")):
+        raise TrackingError("a note may not look like a URL, Evidence, ALERT, [sib-key] or manifest line")
+    if note.startswith("Scheduled:"):
+        if not SCHEDULED_NOTE_RE.fullmatch(note):
+            raise TrackingError("a Scheduled note must be `Scheduled: <ISO 8601 date-time with offset>`")
+        try:
+            datetime.fromisoformat(note.split(": ", 1)[1].replace("Z", "+00:00"))
+        except ValueError:
+            raise TrackingError("the Scheduled note is not a valid date-time") from None
+    return note
 YT_VERIFY = "yt-verify"
 
 # Required by verify only when the subtask exists: clips tracked before these were added have none (and apply adds
@@ -203,7 +222,7 @@ LEGACY_RELEASE_SUBTASKS: tuple[SubSpec, ...] = tuple(
         ("sync-assets", "sync_assets")))
 
 # a parent carrying any of these is a legacy-template clip task: verify keeps requiring the whole legacy set
-LEGACY_ONLY_CLIP_SLUGS = frozenset({"li-me-h", "li-me-v", "yt-h", "li-co-h"})
+LEGACY_ONLY_CLIP_SLUGS = frozenset({"li-me-h", "li-me-v", "li-co-h"})   # yt-h is now part of every clip
 
 CLIP_BY_SLUG = {s.slug: s for s in CLIP_SUBTASKS}
 RELEASE_BY_SLUG = {s.slug: s for s in RELEASE_SUBTASKS}
@@ -726,9 +745,10 @@ def plan_actions(tasks: Sequence[Task], remote: Remote) -> tuple[list[str], list
         actions.append(_diff_action(t, existing, "parent", None, gid_to_name))
         for c in t.children:
             ce = remote.by_key.get(c.key)
-            if (frozen and ce is None and c.key == f"{t.key}/{YT_VERIFY}" and not existing.completed
+            if (frozen == "in Scheduled" and ce is None and c.key.rsplit("/", 1)[-1] in (*YT_SLUGS, YT_VERIFY)
                     and any(f"{t.key}/{y}" in remote.by_key for y in YT_SLUGS)):
-                # approved before yt-verify existed: only this one NEW subtask is added; nothing existing is touched
+                # approved before yt-h / yt-verify existed: only these NEW subtasks are added; nothing existing is
+                # touched, and a completed or Posted parent gets nothing
                 actions.append(_diff_action(c, None, "subtask", t.key, gid_to_name))
             elif frozen:
                 actions.append(Action("noop", c, "subtask", gid=ce.gid if ce else None, parent_key=t.key,
@@ -884,9 +904,18 @@ def record_url(client: Optional[AsanaClient], remote: Remote, key: str, url: str
         raise TrackingError(f"{key} already has a different URL recorded (host "
                             f"{urlsplit(existing[-1]).hostname}); edit the notes by hand if it is wrong")
     changes: dict[str, Any] = {}
-    add = ([] if existing else [f"URL: {url}"]) + ([note] if note and note not in task.notes.splitlines() else [])
-    if add:
-        changes["notes"] = "\n".join([task.notes.rstrip(), *add])
+    if note is not None:
+        check_note(note)
+    lines = task.notes.rstrip().split("\n")
+    if not existing:
+        lines.append(f"URL: {url}")
+    if note is not None:
+        prefix = note.split(":", 1)[0] + ":" if ":" in note else None
+        same = [ln for ln in lines if (prefix and ln.startswith(prefix)) or ln == note]
+        if same != [note]:      # a new value REPLACES the old line (a resume or replace), never a second one
+            lines = [ln for ln in lines if ln not in same] + [note]
+    if "\n".join(lines) != task.notes.rstrip():
+        changes["notes"] = "\n".join(lines)
     if complete and not task.completed:
         changes["completed"] = True
     if not changes:
@@ -985,8 +1014,8 @@ def verify_problems(remote: Remote, parent_key: str) -> list[str]:
             # V-only template: a platform that was already posted before tracking has no subtask, so only the
             # subtasks that exist are required (plus the verify subtask, checked below)
             required = [s for s in CLIP_SUBTASKS if s.verify or has(s.slug)]
-            if any(has(y) for y in YT_SLUGS) and not has(YT_VERIFY):
-                problems.append(f"{parent_key}/{YT_VERIFY}: subtask missing (run apply)")
+            if any(has(y) for y in YT_SLUGS):   # a clip with any YouTube subtask has V, H and the final yt-verify
+                problems += [f"{parent_key}/{x}: subtask missing (run apply)" for x in (*YT_SLUGS, YT_VERIFY) if not has(x)]
     for s in required:
         if s.verify:
             continue
