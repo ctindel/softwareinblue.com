@@ -39,7 +39,7 @@ clips:
     posted_twitter: ''
 - number: 4
   description: Why he says cameras alone will not solve the self-driving problem.
-  overlay_text: Cameras will not solve the self-driving problem
+  overlay_text: It won't be camera only
   links:
     youtube: ''
     posted_tiktok: ''
@@ -55,7 +55,7 @@ clips:
     posted_twitter: ''
 - number: 6
   description: How a layoff from Cruise and a photo of his son's cross-country schedule led him to start his own company.
-  overlay_text: I've always known I'm going to run my own company
+  overlay_text: I was going to stop working for the man
   links:
     youtube: ''
     posted_tiktok: ''
