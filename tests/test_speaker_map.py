@@ -281,3 +281,30 @@ def test_m3_an_override_resolves_the_ambiguous_name_and_particles_and_initials_s
     assert sm.tab_name("La Toya Jackson", "La Toya Jackson") == "La Toya Jackson"
     assert sm.tab_name("Maria de la Cruz") == "Maria de la Cruz"
     assert sm.tab_name("Mrs. Jane Q. Doe") == "Jane Doe"
+
+
+# E45 clips burned "Roberta Lenger" (first + middle name) for Dr. Roberta Lenger Kang. Middle names are never guessed
+# (see the n4 tests above), so a guest with one needs an explicit `guest.tab_name` in the episode metadata. This reads
+# the real metadata files: a committed episode must never be left in a state where its tab cannot be resolved.
+EPISODES = Path(__file__).resolve().parent.parent / "episodes"
+
+
+def _real_meta(number: int) -> dict:
+    import yaml
+    return yaml.safe_load((EPISODES / f"Episode{number}" / f"SIB_E{number}_metadata.yaml").read_text())
+
+
+def test_e45_metadata_gives_the_guest_the_tab_roberta_kang_not_roberta_lenger() -> None:
+    tabs = sm.tab_names(_real_meta(45))
+    assert tabs["Dr. Roberta Lenger Kang"] == "Roberta Kang"
+    assert "Lenger" not in " ".join(tabs.values())
+
+
+def test_every_committed_episode_with_a_guest_resolves_its_tabs() -> None:
+    """A guest whose full name needs a decision (middle name) must carry the decision in the metadata."""
+    import yaml
+    for path in sorted(EPISODES.glob("Episode*/SIB_E*_metadata.yaml")):
+        meta = yaml.safe_load(path.read_text())
+        guest = ((meta or {}).get("episode") or {}).get("guest") or {}
+        if (guest.get("full_name") or "").strip():
+            sm.tab_names(meta)   # raises SpeakerError naming the person if the tab cannot be decided
