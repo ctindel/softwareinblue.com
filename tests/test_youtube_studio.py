@@ -3878,3 +3878,65 @@ def test_the_new_upload_reads_and_records_the_video_id_before_the_video_schedule
     spec = dataclasses.replace(_winter(paths), on_video_id=lambda v: events.append(("id", v)))
     assert ys.upload_video(spec, launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
     assert events == [("id", "AAAAAAAAAAA"), ("close", "Close")]
+
+
+# ---------------------------------------------------------------------------
+# Every SELECTORS entry must be a selector Playwright can parse (live bug: video_link's raw "/" ended the
+# regex literal early, `link[name=/youtu\.be/|.../i]`, so read-video-id died after a successful upload).
+# ---------------------------------------------------------------------------
+
+def _unescaped_slashes(pattern: str) -> list[int]:
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern[i] == "\\":
+            i += 2
+            continue
+        if pattern[i] == "/":
+            out.append(i)
+        i += 1
+    return out
+
+
+@pytest.mark.parametrize("key", sorted(SELECTORS))
+def test_a_selector_pattern_has_no_raw_slash_that_would_end_playwrights_regex_literal(key):
+    kind, pattern = SELECTORS[key]
+    if kind == "css":
+        return
+    assert _unescaped_slashes(pattern) == [], f"{key}: write \\/ for a slash in {pattern!r}"
+
+
+@pytest.mark.parametrize("key", sorted(k for k, v in SELECTORS.items() if v[0] not in ("css", "dropdown_trigger")))
+def test_the_selector_playwright_builds_for_an_entry_has_one_closed_regex_literal(key):
+    """Playwright's own serializer (no browser; the suite forbids starting one). A role selector reads
+    `role[name=/body/flags]`; the body must contain no raw slash, or the literal ends early and the rest of the
+    string is a parse error. Verified once by hand against headless chromium: the old video_link raised
+    InvalidSelectorError 'unexpected symbol |'."""
+    locator = pytest.importorskip("playwright._impl._locator")
+    kind, pattern = SELECTORS[key]
+    sel = locator.get_by_role_selector(kind, name=re.compile(pattern, re.IGNORECASE))
+    m = re.fullmatch(r"internal:role=\w+\[name=/((?:\\.|[^/\\])*)/(\w*)\]", sel)
+    assert m, f"{key}: not one closed regex literal: {sel}"
+
+
+@pytest.mark.parametrize("text", [
+    "https://youtu.be/AAAAAAAAAAA",
+    "https://youtube.com/watch?v=AAAAAAAAAAA",
+    "https://www.youtube.com/watch?v=AAAAAAAAAAA",
+    "https://www.youtube.com/shorts/AAAAAAAAAAA",
+    "https://www.youtube.com/video/AAAAAAAAAAA/edit",
+    "https://www.youtube.com/watch?feature=shared&v=AAAAAAAAAAA",
+])
+def test_the_video_link_selector_and_id_extraction_accept_every_share_link_form(text):
+    assert re.search(SELECTORS["video_link"][1], text, re.IGNORECASE)
+    assert ys.video_id_from_link(text) == "AAAAAAAAAAA"
+
+
+@pytest.mark.parametrize("text", [
+    "https://studio.youtube.com/channel/UCabcdefghijklmnopqrstuv",
+    "https://example.com/watch?v=AAAAAAAAAAA",
+    "https://www.youtube.com/@somechannel",
+    "Video link",
+])
+def test_the_video_link_selector_and_id_extraction_reject_unrelated_links(text):
+    assert not re.search(SELECTORS["video_link"][1], text, re.IGNORECASE)
+    assert ys.video_id_from_link(text) is None
