@@ -11,6 +11,7 @@ import os
 import re
 import stat
 import time
+import dataclasses
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -298,6 +299,9 @@ class FakePage:
         # The Visibility step's Schedule section (live 2026-12-23): default tomorrow 12:00 AM, the browser's zone.
         self.sched = {"date": "Dec 24, 2026", "time": "12:00\u202fAM", "zone": "(GMT-0500)", "buf": "",
                       "selected": False}
+        # what Studio shows after Schedule: "live" = 'Video scheduled' with the Visibility dialog still present (live
+        # 2026-12-23); "none" = nothing; a FakeDialog = that dialog instead of 'Video scheduled'
+        self.after_schedule: object = "live"
         self.sched_rejects: object = False  # True, "date" or "time": that input ignores Enter (nothing is committed)
 
     def schedule_text(self, key: str) -> str:
@@ -316,6 +320,15 @@ class FakePage:
         elif key == "schedule_date_trigger":  # the nested 'Select date' dialog with its Enter date box
             self.present.add("schedule_date_input")
             self.visible.add("schedule_date_input")
+        elif key == "schedule_button" and self.after_schedule != "none":
+            if isinstance(self.after_schedule, FakeDialog):
+                self.dialogs.append(self.after_schedule)
+            else:
+                when = datetime.strptime(f"{sc['date']} {sc['time'].replace(chr(8239), ' ')}", "%b %d, %Y %I:%M %p")
+                self.dialogs.append(FakeDialog("Video scheduled", f"Your video will be set to public on "
+                                               f"{when:%B} {when.day}, {when.year} at "
+                                               f"{when.hour % 12 or 12}:{when:%M} {when:%p}",
+                                               buttons=("Close", "Close")))
         elif key in ("schedule_date_input", "schedule_time_input"):
             self.focus = key
             sc["buf"] = sc["date"] if key == "schedule_date_input" else sc["time"]
@@ -3801,3 +3814,27 @@ def test_no_language_means_no_stored_language_check(paths):
     _edit_page_shows(page, visibility="Public", language="Select")
     ys.upload_video(_spec(paths, language=None), launch=_launch_with(page))
     assert page.clicks.count("show_more") == 0
+
+
+def test_a_scheduled_upload_closes_the_video_scheduled_dialog_after_reading_the_video_id(paths):
+    """Why: live 2026-12-23 the Video scheduled dialog (with the Video link) appears while the Visibility dialog stays
+    in the DOM; the new-upload path must accept it, read the id from the link first, then close it with Close only."""
+    page = _signed_in_studio()
+    page.on_click = lambda key: page.dialogs.append(FakeDialog(  # the Visibility dialog stays behind (live)
+        "Episode title", "Visibility\nChoose when to publish", buttons=("Back", "Schedule"))) if key == "schedule_button" else None
+    _edit_page_shows(page, schedule="Jan 2, 2031 at 3:30 PM")
+    assert ys.upload_video(_winter(paths), launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+    assert page.dialog_clicks == [("Video scheduled", "Close")]
+
+
+def test_a_scheduled_upload_whose_video_scheduled_dialog_shows_another_time_fails_with_the_id_recorded(paths):
+    """Why: a wrong time in the dialog must fail closed, and the ledger hook must already have the video id."""
+    page = _signed_in_studio()
+    page.after_schedule = FakeDialog("Video scheduled", "Your video will be set to public on January 2, 2031 at 4:30 PM",
+                                     buttons=("Close", "Close"))
+    _edit_page_shows(page, schedule="Jan 2, 2031 at 3:30 PM")
+    seen = []
+    spec = dataclasses.replace(_winter(paths), on_video_id=seen.append)
+    with pytest.raises(StudioError, match="Video scheduled"):
+        ys.upload_video(spec, launch=_launch_with(page))
+    assert seen == ["AAAAAAAAAAA"] and page.dialog_clicks == []

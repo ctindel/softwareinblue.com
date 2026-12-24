@@ -128,7 +128,15 @@ DRAFT_TEXT_RE = re.compile(r"this video is in a draft state", re.IGNORECASE)  # 
 SAVED_AS_PRIVATE_RE = re.compile(r"\bsaved as private\b", re.IGNORECASE)  # the Edit draft dialog's mark (live)
 SCHEDULED_WORD_RE = re.compile(r"\bscheduled\b", re.IGNORECASE)
 ZONE_NOTE_RE = re.compile(r"\(GMT([+-]\d{4})\)")  # "Default set to local time zone (GMT-0500)" (live)
-CONFIRM_BUTTONS = ("close", "done", "got it", "ok")  # a 'scheduled' confirmation dialog may be closed with one of these
+# The dialog Studio shows after Schedule (live 2026-12-23): heading "Video scheduled", text "Your video will be set to
+# public on December 28, 2026 at 9:00 AM", a header and a footer Close button. The Visibility dialog stays in the DOM
+# behind it with Back and Schedule greyed out.
+SCHEDULED_HEADING = "video scheduled"
+SCHEDULED_AT_RE = re.compile(r"will be set to public on\s+([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})\s+at\s+"
+                             r"(\d{1,2}):(\d{2})\s*(AM|PM)", re.IGNORECASE)
+SCHEDULED_CLOSE_BUTTONS = ("close", "done")  # the only buttons pressed on it: never schedule, publish or save
+FULL_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+               "November", "December")
 VISIBILITY_RE = re.compile(r"Visibility\s*\n\s*(Private|Unlisted|Public)\b", re.IGNORECASE)
 
 SETTLE_TIMEOUT_S = 60
@@ -924,6 +932,22 @@ def _studio_time(when: datetime) -> str:
     return f"{when.hour % 12 or 12}:{when.minute:02d} {'AM' if when.hour < 12 else 'PM'}"
 
 
+def _scheduled_dialog_time(text: str) -> Optional[datetime]:
+    """The instant a 'Video scheduled' dialog names ('... public on December 28, 2026 at 9:00 AM'), or None."""
+    m = SCHEDULED_AT_RE.search(_squash(text))
+    if not m:
+        return None
+    mon, day, year, hour, minute, ampm = m.groups()
+    names = [x.lower() for x in FULL_MONTHS]
+    if mon.lower() not in names:
+        return None
+    try:
+        return datetime(int(year), names.index(mon.lower()) + 1, int(day),
+                        int(hour) % 12 + (12 if ampm.upper() == "PM" else 0), int(minute))
+    except ValueError:
+        return None
+
+
 def _parse_schedule_text(match: re.Match) -> datetime:
     mon, day, year, hour, minute, ampm = match.groups()
     month = [m.lower() for m in MONTHS].index(mon.lower()) + 1
@@ -1669,9 +1693,12 @@ class StudioPage:
         else:
             _loc(p, "final_button").first.click()
 
+        scheduled_dialog = self._await_scheduled_dialog(spec.publish_at) if spec.publish_at is not None else None
+
         self.phase_to("read-video-id")
         video_id = self._read_new_video_id(spec)
         self._record_video_id(video_id, spec.on_video_id)  # before the thumbnail step: a later failure still names it
+        self._close_scheduled_dialog(scheduled_dialog)  # after the id: its Video link is the id's source
 
         self._set_thumbnail_on_edit_page(video_id, spec.thumbnail)
         self.verify_saved(video_id, spec)
@@ -1948,24 +1975,43 @@ class StudioPage:
             raise RuntimeError("the Schedule button is disabled; nothing was pressed")
         loc.first.click()
 
-    def _finish_schedule_dialog(self) -> None:
-        """After Schedule: wait for the wizard to close. A dialog that says 'scheduled' and offers exactly one of
-        CONFIRM_BUTTONS is closed (its wording was not seen live); any other dialog that stays is a failure."""
+    def _await_scheduled_dialog(self, when: datetime, video_id: str = "") -> Optional[_Dialog]:
+        """After Schedule: success is the 'Video scheduled' dialog whose text names exactly the requested instant (Eastern
+        wall clock). The Visibility dialog stays in the DOM behind it (live 2026-12-23), so that is not a failure.
+        Returns that dialog, not yet closed (a new upload still reads its Video link), or None if every dialog is gone.
+        A 'Video scheduled' dialog with another date or time fails at once; any other dialog that stays is waited for
+        and then fails with the 'still open' message."""
+        want = when.replace(tzinfo=None)
+        named = f" (video {video_id})" if video_id else ""
         deadline = _now() + UI_TIMEOUT_S
         while True:
             open_ = _dialogs(self.page)
             if not open_:
-                return
-            if len(open_) == 1 and SCHEDULED_WORD_RE.search(open_[0].text):
-                d = open_[0]
-                hits = [i for i, k in enumerate(d.keys) if k in CONFIRM_BUTTONS]
-                if len(hits) == 1 and not any(k in ("schedule", "publish", "save") for k in d.keys):
-                    d.shown[hits[0]].click()
-                    continue
+                return None
+            done = [d for d in open_ if _fold(d.heading) == SCHEDULED_HEADING]
+            if len(done) > 1:
+                raise self.fail(f"{len(done)} 'Video scheduled' dialogs are shown; nothing was clicked{named}")
+            if done and all(d is done[0] or "visibility" in _fold(d.text) or _is_upload_dialog(d) for d in open_):
+                if _scheduled_dialog_time(done[0].text) != want:
+                    raise self.fail(f"the 'Video scheduled' dialog says {redact(_squash(done[0].text))[:120]!r}, not "
+                                    f"{_studio_date(when)} at {_studio_time(when)} (Eastern); the video may be "
+                                    f"scheduled wrongly: check it in Studio{named}")
+                return done[0]
             if _now() >= deadline:
                 raise self.fail(f"the Visibility dialog is still open {UI_TIMEOUT_S}s after Schedule was pressed "
                                 f"(dialogs: {', '.join(repr(_first_line(d.text)[:60]) for d in open_)})")
             _sleep(POLL_S)
+
+    def _close_scheduled_dialog(self, d: Optional[_Dialog]) -> None:
+        """Close the 'Video scheduled' dialog with its Close (or Done) button. Nothing else is pressed."""
+        if d is None:
+            return
+        hits = [i for i, k in enumerate(d.keys) if k in SCHEDULED_CLOSE_BUTTONS]
+        if hits:
+            d.shown[hits[0]].click()
+
+    def _finish_schedule_dialog(self, when: datetime, video_id: str = "") -> None:
+        self._close_scheduled_dialog(self._await_scheduled_dialog(when, video_id))
 
     def schedule_draft(self, video_id: str, spec: UploadSpec) -> None:
         """Schedule an EXISTING private draft: open its edit page, check the id, the exact title and that it is a draft,
@@ -2018,7 +2064,7 @@ class StudioPage:
         self._set_schedule(spec.publish_at)
         self.phase_to("finish")
         self._press_schedule()
-        self._finish_schedule_dialog()
+        self._finish_schedule_dialog(spec.publish_at, video_id)
         self.verify_saved(video_id, spec)
 
     def adopt_private(self, video_id: str, spec: UploadSpec) -> None:

@@ -30,11 +30,18 @@ def _dialog(extra: str = "Saved as private") -> FakeDialog:
                       buttons=("Send Feedback", "Save and close", "Back", "Publish"))
 
 
+def _scheduled_dialog(text: str = "Your video will be set to public on December 28, 2026 at 9:00 AM",
+                      heading: str = "Video scheduled", buttons=("Close", "Close")) -> FakeDialog:
+    """What Studio shows after Schedule (live 2026-12-23, snapshot 20261223T223050-finish): this dialog, with the
+    Visibility dialog still in the DOM behind it."""
+    return FakeDialog(heading, text, buttons=buttons)
+
+
 class Draft:
     """The draft on a scripted page. thumbnail: a custom thumbnail is already saved. dialog_extra: what Edit draft opens."""
 
     def __init__(self, paths, *, thumbnail=True, dialog_extra="Saved as private", draft_text=True, title=TITLE,
-                 stored_schedule=SCHEDULED_BODY):
+                 stored_schedule=SCHEDULED_BODY, after_schedule="live"):
         self.page = page = _studio()
         page.url = f"https://studio.youtube.com/channel/{CHANNEL}"
         page.present |= {"edit_draft_button", "visibility_tab", "thumbnail_uploaded"}
@@ -44,6 +51,7 @@ class Draft:
             page.present.discard("thumbnail_uploaded")
         page.thumb_src = ("https://i9.ytimg.com/vi/E6ZFppoMKeM/mqdefault.jpg?v=6b180d60" if thumbnail
                           else "https://i9.ytimg.com/vi/E6ZFppoMKeM/mq2.jpg?sqp=auto")
+        page.after_schedule = "none"  # this class scripts what follows Schedule itself (below)
         self.scheduled = False
 
         def on_goto(url):
@@ -58,7 +66,12 @@ class Draft:
                 page.dialogs = [_dialog(dialog_extra)]
             if key == "schedule_button":
                 self.scheduled = True
-                page.dialogs = []
+                if after_schedule == "closed":  # the Visibility dialog went away and nothing replaced it
+                    page.dialogs = []
+                elif isinstance(after_schedule, FakeDialog):  # live: Visibility dialog stays, this one appears
+                    page.dialogs = [_dialog(dialog_extra), after_schedule]
+                else:
+                    page.dialogs = [_dialog(dialog_extra), _scheduled_dialog()]
         page.on_click = on_click
         self.spec = ys.UploadSpec(episode=42, video=paths["video"], thumbnail=paths["thumb"], title=TITLE,
                                   description="Line one.\n\nLine two.", visibility="public", publish_at=WHEN,
@@ -293,3 +306,71 @@ def test_the_schedule_section_that_expands_slowly_is_waited_for(paths, monkeypat
     monkeypatch.setattr(ys, "_sleep", sleep)
     d.run()
     assert "schedule_button" in d.page.clicks
+
+
+# --- the live finish (2026-12-23): 'Video scheduled' is shown while the Visibility dialog stays in the DOM ---
+
+def test_the_video_scheduled_dialog_with_the_visibility_dialog_still_present_is_success_and_is_closed(paths):
+    """Why: the live run failed with 'the Visibility dialog is still open' although the video WAS scheduled. Success
+    is the 'Video scheduled' dialog naming the requested instant; it is closed with Close, never with a button that
+    publishes."""
+    d = Draft(paths)
+    assert d.run().video_id == VID
+    p = d.page
+    assert p.dialog_clicks == [("Video scheduled", "Close")]
+    assert p.clicks.count("schedule_button") == 1 and "final_button" not in p.clicks
+
+
+def test_a_closed_visibility_dialog_without_a_scheduled_dialog_is_still_read_back_and_succeeds(paths):
+    d = Draft(paths, after_schedule="closed")
+    assert d.run().video_id == VID
+    assert d.page.dialog_clicks == []
+
+
+@pytest.mark.parametrize("text", [
+    "Your video will be set to public on December 28, 2026 at 10:00 AM",   # wrong hour
+    "Your video will be set to public on December 29, 2026 at 9:00 AM",    # wrong day
+    "Your video will be set to public on November 28, 2026 at 9:00 AM",    # wrong month
+    "Your video will be set to public on December 28, 2027 at 9:00 AM",    # wrong year
+    "Your video will be set to public on December 28, 2026 at 9:00 PM",    # AM/PM
+    "Your video is scheduled",                                             # no date at all
+])
+def test_a_wrong_or_missing_date_in_the_video_scheduled_dialog_fails_closed_and_closes_nothing(paths, text):
+    """Why: a video that goes public at the wrong time is the failure to avoid. The dialog's text is compared to the
+    requested instant; any difference fails with the id so a human checks Studio, and nothing is clicked."""
+    d = Draft(paths, after_schedule=_scheduled_dialog(text))
+    with pytest.raises(StudioError, match=VID) as e:
+        d.run()
+    assert "Video scheduled" in e.value.detail
+    assert d.page.dialog_clicks == []
+
+
+def test_an_unrelated_dialog_after_schedule_still_fails_closed_with_the_current_message(paths):
+    d = Draft(paths, after_schedule=_scheduled_dialog("Something else", heading="Discard changes?",
+                                                      buttons=("Cancel", "Discard")))
+    with pytest.raises(StudioError, match="the Visibility dialog is still open 120s after Schedule was pressed"):
+        d.run()
+    assert d.page.dialog_clicks == []
+
+
+def test_a_video_scheduled_dialog_next_to_an_unrelated_dialog_is_not_trusted(paths):
+    d = Draft(paths)
+    prior = d.page.on_click
+
+    def click(key):
+        prior(key)
+        if key == "schedule_button":
+            d.page.dialogs.append(FakeDialog("Discard changes?", "", buttons=("Cancel", "Discard")))
+    d.page.on_click = click
+    with pytest.raises(StudioError, match="still open"):
+        d.run()
+    assert d.page.dialog_clicks == []
+
+
+def test_the_video_scheduled_dialog_is_closed_with_close_or_done_only(paths):
+    d = Draft(paths, after_schedule=_scheduled_dialog(buttons=("Publish now", "Done")))
+    d.run()
+    assert d.page.dialog_clicks == [("Video scheduled", "Done")]
+    d = Draft(paths, after_schedule=_scheduled_dialog(buttons=("Publish now",)))
+    d.run()  # no Close control: nothing is pressed; the read-back decides
+    assert d.page.dialog_clicks == []
