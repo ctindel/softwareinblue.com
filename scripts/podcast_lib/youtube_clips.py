@@ -890,7 +890,7 @@ def _run_verify_public(args: Namespace) -> int:
                         ok[-1] = False
             missing = [f"{parent}/{y}" for y, t in subs.items() if t is None] + ([f"{parent}/yt-verify"] if ver is None else [])
             if missing and inflight:
-                print(f"{parent}: {', '.join(missing)} missing: run asana_tracking apply; yt-verify cannot be completed "
+                print(f"{parent}: {', '.join(missing)} missing: run asana_tracking apply --only-missing-subtasks yt-h,yt-verify (adds only these, changes nothing existing); yt-verify cannot be completed "
                       f"until both yt-v and yt-h exist and are public", file=sys.stderr)
                 bad += 1
             elif not missing and ver is not None and not ver.completed and all(ok):
