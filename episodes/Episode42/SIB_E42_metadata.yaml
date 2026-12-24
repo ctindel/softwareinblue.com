@@ -196,7 +196,7 @@ clips:
   quote_starts_with: One of the things I've been thinking about with MCP
   quote_ends_with: We still want that information to come through
   description: Tanya discusses whether MCP means people stop caring about where data lives or if people will still need to move their operational data to analytical data warehouses still.
-  overlay_text: It's a row-oriented database
+  overlay_text: You're scanning all the rows
   links:
     youtube: ''
     posted_tiktok: ''
