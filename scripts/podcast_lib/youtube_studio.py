@@ -337,6 +337,9 @@ class UploadSpec:
     refuse_if_title_exists: bool = False  # list the channel's videos first; an exact title match raises TitleExists
     video_sha256: Optional[str] = None  # the expected content hash; checked again just before the file is chosen
     title_tabs: tuple[str, ...] = CONTENT_TABS  # which Content tabs the title check reads; a clip reads its own only
+    # Ids that may share the title: the same clip's OTHER orientation, registered in the ledger or known-videos.json.
+    # A V and an H of one clip share one title on purpose; any other same-title row is still a duplicate.
+    title_ok_video_ids: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -1766,7 +1769,8 @@ class StudioPage:
                             "upload, so no list row can be taken as the new video; find it in Studio Content")
         deadline = _now() + ID_LOOKUP_TIMEOUT_S
         while True:
-            ids = self.title_video_ids(spec.channel, spec.title, spec.title_tabs)
+            ids = [i for i in self.title_video_ids(spec.channel, spec.title, spec.title_tabs)
+                   if i not in spec.title_ok_video_ids]
             self.phase = "read-video-id"
             if len(ids) > 1:
                 raise self.fail(f"the Content list now has {len(ids)} videos titled exactly {spec.title!r} "
@@ -2468,7 +2472,8 @@ def upload_video(spec: UploadSpec, *, launch: Optional[Callable[..., Any]] = Non
         studio = StudioPage(_first_page(ctx), f"Episode{spec.episode:02d}")
         studio.open(spec.channel)
         if spec.refuse_if_title_exists:
-            ids = studio.title_video_ids(spec.channel, spec.title, spec.title_tabs)
+            ids = [i for i in studio.title_video_ids(spec.channel, spec.title, spec.title_tabs)
+                   if i not in spec.title_ok_video_ids]
             if ids:
                 raise TitleExists(spec.title, ids)
         return studio.upload(spec, checked)
