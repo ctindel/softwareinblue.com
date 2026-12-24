@@ -162,3 +162,11 @@ def test_adopt_refuses_a_video_with_another_title_or_not_private_and_changes_not
     with pytest.raises(ys.StudioError, match="nothing was changed"):
         ys.adopt_video(s.spec, NEW, launch=_launch_with(s.page))
     assert s.page.thumb_uploads == [] and "edit_save" not in s.page.clicks
+
+
+def test_the_registered_other_orientation_with_the_same_title_is_not_mistaken_for_the_new_video(paths):
+    import dataclasses
+    s = Scene(paths)
+    s.shorts.append(_row(TITLE, "SIBSIBSIBSI"))  # the clip's V, same title on purpose, registered
+    s.spec = dataclasses.replace(s.spec, title_ok_video_ids=frozenset({"SIBSIBSIBSI"}))
+    assert s.run().video_id == NEW

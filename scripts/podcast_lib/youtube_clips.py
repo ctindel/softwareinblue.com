@@ -320,6 +320,20 @@ def load_known(path: Optional[Path] = None, *, allow_missing: bool = False) -> d
     return data
 
 
+def _sibling_video_ids(plan: ClipPlan, ledger: Ledger, known: dict[str, str]) -> frozenset[str]:
+    """Video ids of this clip's OTHER orientation (same title on purpose), from the ledger (scheduled/private) and
+    known-videos.json. An id that is also registered to any other key is left out. Unreadable files raise (refuse)."""
+    other = clip_key(plan.episode, plan.clip, "H" if plan.orientation == "V" else "V")
+    entries = ledger.entries()
+    ids = {known[other]} if other in known else set()
+    entry = entries.get(other)
+    if entry and entry.get("status") in ("scheduled", "private") and isinstance(entry.get("video_id"), str):
+        ids.add(entry["video_id"])
+    elsewhere = {v for k, v in known.items() if k != other}
+    elsewhere |= {e.get("video_id") for k, e in entries.items() if k != other and isinstance(e, dict)}
+    return frozenset(ids - elsewhere)
+
+
 @contextlib.contextmanager
 def keep_awake() -> Iterator[None]:
     """`caffeinate -i -w <this pid>` for as long as the block runs, so an idle Mac does not sleep mid-upload."""
@@ -610,6 +624,7 @@ def _run_upload(args: Namespace) -> int:
                                f"(known-videos.json); --replace does not override this")
         ledger = Ledger()
         entry = ledger.get(key)
+        sibling_ids = _sibling_video_ids(plan, ledger, known)
         resume = args.resume_video_id
         if resume:
             ys.check_resume_id(resume)
@@ -633,7 +648,7 @@ def _run_upload(args: Namespace) -> int:
             visibility="private" if private else "public", publish_at=when, channel=channel,
             clip_roots=tuple(roots), category=CATEGORY, language=CLIP_LANGUAGE, on_video_id=on_id, refuse_if_title_exists=True,
             title_tabs=("short",) if args.orientation == "V" else ("upload",),
-            video_sha256=plan.video_sha256)
+            video_sha256=plan.video_sha256, title_ok_video_ids=sibling_ids)
         ys.validate(spec)
     except (ys.SpecError, ClipError, KnownError, LedgerError, ManifestError, ValueError) as e:
         return _refuse(str(e))

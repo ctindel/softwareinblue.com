@@ -1132,3 +1132,56 @@ def test_upload_clip_refuses_a_clip_with_no_recorded_quote_and_uploads_nothing(e
 @pytest.mark.quote_gate
 def test_upload_clip_override_is_explicit(env):
     assert run(env, "--allow-missing-quote") == 0 and len(env.calls["upload"]) == 1
+
+
+# ---- the title check knows the clip's other orientation shares its title ---------------------------
+
+def _sibling_ids(env, *, orientation="H"):
+    assert run(env, orientation=orientation) == 0
+    return env.calls["upload"][-1].title_ok_video_ids
+
+
+def test_the_registered_other_orientation_is_passed_as_allowed_for_the_title_check(env):
+    write_known(env.cfg, {"E42/C14/V": "VVVVVVVVVVV"})
+    assert _sibling_ids(env) == frozenset({"VVVVVVVVVVV"})
+
+
+def test_a_scheduled_ledger_entry_of_the_other_orientation_counts_and_a_failed_one_does_not(env):
+    led = clips.Ledger()
+    led.reserve("E42/C14/V", {"video_id": "VVVVVVVVVVV"})
+    led.update("E42/C14/V", status="unknown")
+    assert _sibling_ids(env) == frozenset()
+    led.update("E42/C14/V", status="scheduled")
+    led.release("E42/C14/H")
+    assert _sibling_ids(env) == frozenset({"VVVVVVVVVVV"})
+
+
+def test_the_other_orientation_works_the_same_from_the_v_side(env):
+    write_known(env.cfg, {"E42/C14/H": "HHHHHHHHHHH"})
+    assert _sibling_ids(env, orientation="V") == frozenset({"HHHHHHHHHHH"})
+
+
+def test_an_id_also_registered_to_another_clip_or_to_this_orientation_is_not_allowed(env):
+    write_known(env.cfg, {"E42/C14/V": "VVVVVVVVVVV", "E42/C13/V": "VVVVVVVVVVV"})
+    assert _sibling_ids(env) == frozenset()
+    clips.Ledger().release("E42/C14/H")
+    clips.Ledger().reserve("E42/C14/H", {"video_id": "VVVVVVVVVVV"})
+    write_known(env.cfg, {"E42/C14/V": "VVVVVVVVVVV"})
+    assert run(env, "--replace", orientation="H") == 0
+    assert env.calls["upload"][-1].title_ok_video_ids == frozenset()
+
+
+def test_replace_does_not_widen_the_title_check(env):
+    write_known(env.cfg, {})
+    assert _sibling_ids(env) == frozenset()
+    clips.Ledger().update("E42/C14/H", status="scheduled", video_id="AAAAAAAAAAA")
+    assert run(env, "--replace", orientation="H") == 0
+    assert env.calls["upload"][-1].title_ok_video_ids == frozenset() and env.calls["upload"][-1].refuse_if_title_exists
+
+
+def test_an_unreadable_ledger_refuses_before_any_upload(env, capsys):
+    clips.Ledger().path.parent.mkdir(parents=True, exist_ok=True)
+    clips.Ledger().path.write_text("{not json")
+    os.chmod(clips.Ledger().path, 0o600)
+    assert run(env, orientation="H") == 2
+    assert env.calls["upload"] == []
