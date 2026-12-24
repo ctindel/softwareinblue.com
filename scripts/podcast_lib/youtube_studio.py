@@ -2086,6 +2086,9 @@ class StudioPage:
         before_id, before_v = _thumbnail_version(self.thumb_before)
         if before_id != vid:
             raise self.fail(f"the header image is for video id {before_id!r}, not {vid!r}; nothing was changed")
+        if before_v is None:  # no v= to compare with: any later v= would pass as a change, so nothing is proven
+            raise self.fail(f"the header image of video {vid} has no v= before the change, so a changed thumbnail "
+                            f"could not be told from the old one; nothing was changed")
         if before is not None:
             before(job)
         self.phase_to("thumbnail")

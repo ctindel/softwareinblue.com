@@ -1228,8 +1228,12 @@ def sync_rows(repo: Path, ledger: dict[str, dict], state: dict[str, dict], known
             vid = kv
         ep, clip, o = re.fullmatch(r"E(\d+)/C(\d+)/([VH])", key).groups()
         card = Path(repo) / thumbnail_relpath(int(ep), int(clip), o)
-        if card.is_symlink() or not card.is_file():
-            rows.append(SyncRow(key, vid, "skip", None, None, f"the card is missing: {card}"))
+        linked = next((q for q in (card, *card.parents) if q != Path(repo) and q.is_symlink()
+                       and Path(repo) in q.parents), None)
+        if linked is not None or not card.is_file() or card.stat().st_size == 0:
+            why = (f"the card path goes through a symlink: {linked}" if linked is not None
+                   else f"the card is missing or empty: {card}")
+            rows.append(SyncRow(key, vid, "skip", None, None, why))
             continue
         current = file_sha256(card)
         recorded = (entry or {}).get("thumbnail_sha256")
@@ -1285,7 +1289,14 @@ def _run_sync(args: Namespace) -> int:
         return 0
     if unknown:
         print(f"{len(unknown)} video(s) are 'unknown' (no recorded hash) and were left alone; see --baseline")
-    stale = [r for r in rows if r.state == "stale"]
+    stale = []
+    for r in (r for r in rows if r.state == "stale"):
+        try:  # the same gate upload-clip uses: an approved quote and both real PNG cards, per clip
+            clip_quote_gate.require([(int(r.key[1:].split("/")[0]), int(r.key.split("/")[1][1:]))], REPO_ROOT)
+        except clip_quote_gate.QuoteGateError as e:
+            print(f"skipped {r.key}: {' '.join(str(e).split())}")
+            continue
+        stale.append(r)
     if not stale:
         print("nothing to replace: no recorded thumbnail differs from its card")
         return 0
@@ -1305,7 +1316,7 @@ def _run_sync(args: Namespace) -> int:
         return _refuse(CHANNEL_HELP)
     headed = ys.resolve_headed(args.headed)
     targets = {r.key: r.current for r in todo}
-    current: dict[str, str] = {}
+    finished: set[str] = set()
     with keep_awake():
         code = ys.check_login(channel)
         if code != 0:
@@ -1314,7 +1325,6 @@ def _run_sync(args: Namespace) -> int:
             return code
 
         def before(job: Any) -> None:
-            current["key"] = job.key
             entry = ledger.get(job.key) or state.get(job.key) or {}
             n = int(entry.get("thumbnail_sync_count") or 0) if entry.get("thumbnail_sync_day") == today else 0
             _record_thumb(job.key, job.video_id, thumbnail_sync_state="pending", thumbnail_sync_target=targets[job.key],
@@ -1325,6 +1335,7 @@ def _run_sync(args: Namespace) -> int:
             # next run sees the difference and syncs again
             _record_thumb(job.key, job.video_id, thumbnail_sha256=targets[job.key], thumbnail_sync_state="done",
                           thumbnail_synced_at=_now_iso(), thumbnail_header_v=v)
+            finished.add(job.key)
             print(f"done: {job.key} ({job.video_id}) now shows thumbnail v={v}")
         jobs = [ys.ThumbnailJob(r.key, r.video_id, r.card.resolve()) for r in todo]
         try:
@@ -1338,10 +1349,13 @@ def _run_sync(args: Namespace) -> int:
         except Exception as e:
             detail = redact(f"{type(e).__name__}: {e}")
             print(f"FAILED: {detail}", file=sys.stderr)
-            if current.get("key"):  # an attempt began: the old hash stays, so the next run tries again
+            # the run stops at its first failure: that is the first job that did not finish (it may have been refused
+            # before its attempt began). The old hash stays, so the next run tries again
+            failed = next((r for r in todo if r.key not in finished), None)
+            if failed is not None:
                 try:
-                    vid = next(r.video_id for r in todo if r.key == current["key"])
-                    _record_thumb(current["key"], vid, thumbnail_sync_state="failed", thumbnail_sync_detail=detail[:500])
+                    _record_thumb(failed.key, failed.video_id, thumbnail_sync_state="failed",
+                                  thumbnail_sync_detail=detail[:500])
                 except Exception as le:
                     print(redact(f"the ledger could not be updated ({le})"), file=sys.stderr)
             return 1
@@ -1357,11 +1371,22 @@ def _run_mark_synced(args: Namespace) -> int:
         digest = args.sha256.strip().lower()
         if not SHA256_RE.fullmatch(digest):
             raise ys.SpecError("--sha256 must be 64 hexadecimal characters (shasum -a 256 <the uploaded file>)")
-        ledger, _ = _thumb_stores()
+        ledger, state = _thumb_stores()
         entry = ledger.get(args.key)
         vid = (entry or {}).get("video_id") or load_known(allow_missing=True).get(args.key)
         if not vid:
             raise ys.SpecError(f"{args.key} is in neither the ledger (with a video id) nor known-videos.json")
+        if entry is not None and entry.get("status") != "scheduled":  # 'scheduled' covers Scheduled and by now Public
+            raise ys.SpecError(f"{args.key} has ledger status {entry.get('status')!r}, not scheduled or public: "
+                               f"a private or unknown video's thumbnail is not recorded")
+        side = state.get(args.key)
+        old = (entry or {}).get("thumbnail_sha256") or (side if side and side.get("video_id") == vid else {}).get(
+            "thumbnail_sha256")
+        if old and old != digest and not args.force:
+            raise ys.SpecError(f"{args.key} already records thumbnail sha256 {old}; the new value is {digest}. "
+                               f"Overwriting it can hide a stale thumbnail: pass --force if you checked")
+        if old and old != digest:
+            print(f"overwriting the recorded sha256 of {args.key}: old {old}, new {digest}")
         _record_thumb(args.key, vid, thumbnail_sha256=digest, thumbnail_sync_state="done",
                       thumbnail_sha256_source="manual", thumbnail_synced_at=_now_iso())
     except (ys.SpecError, LedgerError, KnownError) as e:
@@ -1422,6 +1447,7 @@ def register(sub: Any) -> None:
     ms = sub.add_parser("thumbnail-mark-synced", help="record by hand the sha256 of the thumbnail a video already shows")
     ms.add_argument("--key", required=True, help="e.g. E42/C15/V")
     ms.add_argument("--sha256", required=True, help="sha256 of the card file that was uploaded")
+    ms.add_argument("--force", action="store_true", help="overwrite a different hash that is already recorded")
     pl = sub.add_parser("plan", help="list the clips missing from YouTube and their days and times; opens no browser")
     pl.add_argument("--start", required=True, help="first day, YYYY-MM-DD (today or later)")
     pl.add_argument("--first-time", default=DEFAULT_FIRST_TIME, help="first slot of each day, HH:MM Eastern")
