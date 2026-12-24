@@ -23,12 +23,12 @@ clips:
 - number: 3
   overlay_text: Chinese, there's no spaces between words
 - number: 4
-  overlay_text: Transformers for sure, 2018 became very obvious
+  overlay_text: Attention is all you need
 - number: 5
   overlay_text: Vectara is not a vector database
 - number: 6
   overlay_text: A result that was written in Japanese
 - number: 7
-  overlay_text: What tends to remain is hyper-specific terminology
+  overlay_text: It's an arms race
 - number: 8
   overlay_text: Produce software 60 to 90% slower

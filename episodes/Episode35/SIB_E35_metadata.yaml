@@ -16,7 +16,7 @@ clips:
 - number: 1
   overlay_text: Research isn't actually endless
 - number: 2
-  overlay_text: No one else is likely to be running the same analysis
+  overlay_text: 200 pages down to 60 pages
 - number: 3
   overlay_text: Generally don't write the best code
 - number: 4
