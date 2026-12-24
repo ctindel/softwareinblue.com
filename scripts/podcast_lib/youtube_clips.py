@@ -701,7 +701,7 @@ def _run_reconcile(args: Namespace) -> int:
 OEMBED_URL = "https://www.youtube.com/oembed"
 DEFAULT_GRACE_HOURS = 2.0
 YT_SUB_RE = re.compile(r"ep(\d+)/clip(\d+)/yt-([vh])")
-SCHEDULED_RE = re.compile(r"^Scheduled: (\S+)\s*$", re.M)
+SCHEDULED_RE = re.compile(r"^Scheduled(?: for| at)?: (\S+)\s*$", re.M)   # line-anchored, exactly one token
 ALERT_RE = re.compile(r"^ALERT: ", re.M)
 
 
@@ -798,13 +798,29 @@ def _run_verify_public(args: Namespace) -> int:
             print(redact(f"{t.key}: Asana could not be written: {e}"), file=sys.stderr)
             return False
 
-    def check(task: Any) -> bool:
+    quiet: set[str] = set()
+
+    def check(task: Any, parent: str, clip_due: Optional[datetime]) -> bool:
         """Is this subtask's video public AND due? Prints what it found. True only for a clean public and due video."""
         nonlocal bad
         key, urls = task.key, asana_tracking.recorded_urls(task.notes)
         if not urls:
-            print(f"UNKNOWN: {key} has no recorded URL, so nothing proves it is public; yt-verify stays open",
-                  file=sys.stderr)
+            when, source = scheduled_time(task)
+            if source != "line" and not task.completed:      # a COMPLETED subtask with no URL proves nothing
+                due = when if when is not None else (_aware(clip_due) if clip_due is not None else None)
+                if due is None or _now() <= due + grace:     # not scheduled yet: the normal state, not an error
+                    if parent not in quiet:
+                        quiet.add(parent)
+                        print(f"{parent}: not scheduled yet (no URL recorded, not overdue)")
+                    return False
+                print(f"UNKNOWN: {key} has no recorded URL and was due {due.isoformat()}; nothing proves it is "
+                      f"public; yt-verify stays open", file=sys.stderr)
+            elif task.completed:
+                print(f"UNKNOWN: {key} is completed but has no recorded URL, so nothing proves it is public; "
+                      f"yt-verify stays open", file=sys.stderr)
+            else:
+                print(f"UNKNOWN: {key} has a Scheduled: line but no recorded URL (the record is wrong); yt-verify "
+                      f"stays open", file=sys.stderr)
             bad += 1
             return False
         vid_m = YT_ID_RE.search(urls[-1])
@@ -854,18 +870,15 @@ def _run_verify_public(args: Namespace) -> int:
             subs = {y: remote.by_key.get(f"{parent}/{y}") for y in asana_tracking.YT_SLUGS}
             ver = remote.by_key.get(f"{parent}/{asana_tracking.YT_VERIFY}")
             have = [t for t in subs.values() if t is not None]
-            if not any(asana_tracking.recorded_urls(t.notes) for t in have):
-                print(f"UNKNOWN: {parent}: no YouTube subtask has a recorded URL (not scheduled yet, or recorded "
-                      f"wrongly); nothing can be verified", file=sys.stderr)
-                bad += 1
-                continue
             top = remote.by_key.get(parent)
             posted = remote.sections.get("Posted")
             if top is not None and (top.completed or (posted is not None and top.section_gid == posted)):
                 continue                    # a Posted parent is history (asana_tracking verify closed it)
+            inflight = any(asana_tracking.recorded_urls(t.notes) for t in have)
+            clip_due = top.due if top is not None else None
             ok = []
             for task in have:
-                public = check(task)        # a COMPLETED subtask is still checked: it may be old-convention or by hand
+                public = check(task, parent, clip_due)        # a COMPLETED subtask is still checked: it may be old-convention or by hand
                 ok.append(public)
                 if public and not task.completed:
                     if not args.apply:
@@ -876,11 +889,11 @@ def _run_verify_public(args: Namespace) -> int:
                         bad += 1
                         ok[-1] = False
             missing = [f"{parent}/{y}" for y, t in subs.items() if t is None] + ([f"{parent}/yt-verify"] if ver is None else [])
-            if missing:
+            if missing and inflight:
                 print(f"{parent}: {', '.join(missing)} missing: run asana_tracking apply; yt-verify cannot be completed "
                       f"until both yt-v and yt-h exist and are public", file=sys.stderr)
                 bad += 1
-            elif ver is not None and not ver.completed and all(ok):
+            elif not missing and ver is not None and not ver.completed and all(ok):
                 if not args.apply:
                     print(f"{parent}: both YouTube videos public; would complete {ver.key} (re-run with --apply)")
                 elif put(ver, {"completed": True}, "verify_public"):

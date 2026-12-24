@@ -73,7 +73,7 @@ FORBIDDEN_IN_SHEET = ("<sib-manifest", "</sib-manifest>",   # would forge a mani
                       "=== POSTING INFO", "=== END POSTING INFO")   # would forge a posting block
 URL_LINE_RE = re.compile(r"^URL: (\S+)\s*$", re.M)
 # lines other tools write on a subtask and apply keeps: Evidence (complete-step), Scheduled / ALERT (youtube_clips)
-EVIDENCE_LINE_RE = re.compile(r"^(?:Evidence|Scheduled|ALERT): .*$", re.M)
+EVIDENCE_LINE_RE = re.compile(r"^(?:Evidence|Scheduled(?: for| at)?|ALERT): .*$", re.M)
 # written by the Mac (arm-clip) into the parent notes; apply must never remove it
 MANIFEST_RE = re.compile(r"<sib-manifest v1>.*?</sib-manifest>", re.S)
 # added to the notes in Asana (per-channel posting details); apply must never remove it

@@ -1502,13 +1502,83 @@ def test_alert_dry_run_writes_nothing(env, vp):
     assert env.asana.writes() == []
 
 
-def test_a_clip_with_no_url_yet_is_a_loud_unknown_not_a_silent_skip(env, vp, capsys):
-    """Why: a non-Posted clip whose YouTube subtasks have no URL is either not scheduled yet or recorded wrongly; either
-    way a daily job must say so (exit 1) rather than look healthy."""
-    other = seed_asana(env.asana, "yt-v", clip=15)           # scheduled nowhere yet: no URL
-    assert ys.main(["verify-public"]) == 1 and not other["completed"]
+def _unscheduled_clip(env, clip=15, due=None, scheduled=None):
+    """A clip in Needs approval whose YouTube subtasks have no URL yet; returns (yt-v, yt-h)."""
+    v = seed_asana(env.asana, "yt-v", clip=clip)
+    gid = env.asana.new_gid()
+    h = env.asana.tasks[gid] = {"gid": gid, "name": "yt-h", "completed": False, "due_at": None, "parent": v["parent"],
+                                "memberships": [], "notes": f"[sib-key: ep42/clip{clip}/yt-h]"}
+    seed_verify(env.asana, clip=clip)
+    for t in (v, h):
+        if due is not None:
+            t["due_at"] = due.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        if scheduled:
+            t["notes"] += f"\nScheduled: {scheduled}"
+    return v, h
+
+
+def test_a_clip_with_no_url_yet_is_left_alone_when_it_is_not_due(env, vp, capsys):
+    """Why: a clip that is simply not scheduled yet is the normal state; the daily job must stay green and quiet."""
+    _unscheduled_clip(env, due=NOW + timedelta(days=5))
+    _unscheduled_clip(env, clip=16)                                   # no due date at all
+    assert ys.main(["verify-public"]) == 0
+    cap = capsys.readouterr()
+    assert "UNKNOWN" not in cap.err and cap.out.count("clip15: not scheduled yet") == 1
+    assert cap.out.count("clip16: not scheduled yet") == 1            # one quiet line per clip, not per subtask
+
+
+def test_a_clip_with_no_url_whose_due_date_and_grace_have_passed_is_a_loud_unknown(env, vp, capsys):
+    _unscheduled_clip(env, due=NOW - timedelta(hours=3))
+    assert ys.main(["verify-public"]) == 1
     assert "UNKNOWN" in capsys.readouterr().err
-    assert ID_V in vp.state["calls"] and all(c in (ID_V, ID_H) for c in vp.state["calls"])
+
+
+def test_a_clip_with_no_url_inside_the_grace_is_still_only_waiting(env, vp):
+    _unscheduled_clip(env, due=NOW - timedelta(hours=1))
+    assert ys.main(["verify-public"]) == 0
+
+
+def test_a_scheduled_line_without_a_url_is_a_loud_unknown_even_before_it_is_due(env, vp, capsys):
+    """Why: a Scheduled: line says the video was scheduled; no URL beside it means the record is wrong (Maggie: no_url)."""
+    _unscheduled_clip(env, scheduled=(NOW + timedelta(days=5)).isoformat())
+    assert ys.main(["verify-public"]) == 1
+    assert "UNKNOWN" in capsys.readouterr().err
+
+
+def test_a_half_scheduled_clip_is_silent_for_the_missing_half_until_it_is_overdue(env, vp, capsys):
+    vp.h["notes"] = "[sib-key: ep42/clip14/yt-h]"                    # yt-v has a URL, yt-h does not
+    vp.h["due_at"] = (NOW + timedelta(days=2)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert "UNKNOWN" not in capsys.readouterr().err and vp.sub["completed"] and not vp.ver["completed"]
+    vp.h["due_at"] = (NOW - timedelta(hours=4)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert "ep42/clip14/yt-h" in capsys.readouterr().err
+
+
+def test_the_clips_due_date_is_the_fallback_when_the_subtask_has_none(env, vp):
+    v, h = _unscheduled_clip(env)
+    parent = env.asana.tasks[v["parent"]]
+    parent["due_at"] = (NOW - timedelta(hours=5)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    assert ys.main(["verify-public"]) == 1
+
+
+def test_a_posted_clip_with_no_url_is_skipped_before_the_no_url_check(env, vp):
+    v, h = _unscheduled_clip(env, due=NOW - timedelta(days=9))
+    env.asana.tasks[v["parent"]]["completed"] = True
+    assert ys.main(["verify-public"]) == 0
+
+
+@pytest.mark.parametrize("line,parses", [
+    ("Scheduled: 2026-12-28T09:00:00-05:00", True), ("Scheduled for: 2026-12-28T09:00:00-05:00", True),
+    ("Scheduled at: 2026-12-28T09:00:00-05:00", True),
+    ("x Scheduled: 2026-12-28T09:00:00-05:00", False), ("Scheduled: 2026-12-28T09:00:00-05:00 extra", False),
+    ("Scheduled: 2026-12-28T09:00:00-05:00 URL: https://evil.example/x", False), ("scheduled: 2026-12-28", False),
+    ("Scheduled by: 2026-12-28T09:00:00-05:00", False), (" Scheduled: 2026-12-28T09:00:00-05:00", False)])
+def test_the_scheduled_line_is_line_anchored_and_takes_no_extra_tokens(line, parses):
+    class T:
+        notes, due = f"[sib-key: x]\n{line}", None
+    when, source = clips.scheduled_time(T)
+    assert (source == "line") is parses
 
 
 def test_verify_public_keeps_the_pat_out_of_its_output(env, vp, capsys):
@@ -1722,7 +1792,8 @@ def test_a_hand_completed_clip_without_a_url_is_unknown(env, vp, capsys):
         t["completed"] = True
     vp.h["notes"] = "[sib-key: ep42/clip14/yt-h]"
     assert ys.main(["verify-public", "--apply"]) == 1
-    assert "UNKNOWN" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "UNKNOWN" in err and "completed but has no recorded URL" in err
 
 
 def test_a_posted_parent_is_history_and_is_not_asked_again(env, vp):
@@ -1839,3 +1910,10 @@ def test_the_scheduled_time_helper_is_always_timezone_aware(monkeypatch):
 def test_writing_still_requires_iso_with_offset(env):
     assert clips.scheduled_line("2026-12-28") is None and clips.scheduled_line("2026-12-28T09:00") is None
     assert clips.scheduled_line("2026-12-28T09:00:00-05:00") == "Scheduled: 2026-12-28T09:00:00-05:00"
+
+
+def test_an_unscheduled_clip_that_still_lacks_yt_h_is_quiet_until_it_is_in_flight(env, vp, capsys):
+    """Why: 'run apply' for a missing sibling matters once the clip is scheduled; before that it is not an alarm."""
+    v = seed_asana(env.asana, "yt-v", clip=17)
+    assert ys.main(["verify-public"]) == 0
+    assert "run asana_tracking apply" not in capsys.readouterr().err
