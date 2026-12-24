@@ -133,6 +133,8 @@ SIDEBAR_SCHEDULED_RE = re.compile(r"Visibility\s*\n\s*Scheduled\b", re.IGNORECAS
 LIST_DATE_RE = re.compile(r"\b([A-Za-z]{3}) (\d{1,2}), (\d{4})\b")
 ROW_NOT_SCHEDULED_RE = re.compile(r"\b(?:public|unlisted|private|draft)\b", re.IGNORECASE)
 THUMBNAIL_LABEL_TIMEOUT_S = 60  # 'Uploaded thumbnail' renders a moment after the page loads (live 2026-12-23)
+THUMBNAIL_PROPAGATION_S = 120  # sync-thumbnails: how long a saved replacement may take to show as a new header image v=
+THUMBNAIL_PROPAGATION_POLL_S = 15
 ROW_READBACK_TIMEOUT_S = 60  # the scheduled video's Content-list row may lag the edit page
 ROW_READBACK_POLL_S = 10
 ROW_READBACK_MIN_PASSES = 3  # a pass is a full reload of the lists; a slow walk must not use up the wait in one pass
@@ -231,6 +233,9 @@ SELECTORS: dict[str, tuple[str, str]] = {
     # anchored name cannot match another upload control; the driver also requires exactly one match (_unique).
     "thumbnail_button": ("button", r"^upload file$"),  # opens a file chooser
     "thumbnail_uploaded": ("button", r"^uploaded thumbnail$"),  # the section after a custom thumbnail is set
+    # Live (2026-12-24, sync-thumbnails): hovering the `Uploaded thumbnail` tile shows an `Options` icon button; its menu
+    # has the item `Change`, which opens a file chooser. The new image is a preview until the edit page's Save.
+    "thumbnail_change": ("menuitem", r"^\s*change\s*$"),
     "not_made_for_kids": ("radio", r"no, it.?s not made for kids"),
     # Live (2026-12-23), read from the draft's edit page: the button's TEXT is "Show more" but its aria-label, which is
     # its accessible name, is "Show advanced settings" (`<button aria-label="Show advanced settings">Show more`).
@@ -1064,6 +1069,41 @@ THUMBNAIL_IDENTITY_JS = """() => {
   const i = document.querySelector('img[alt^="Video thumbnail"]');
   return i ? i.src : null;
 }"""
+
+# sync-thumbnails: the tile of a saved custom thumbnail, scrolled into view; a point inside it to hover (the `Options`
+# button only exists while the pointer is over the tile), then the tile's Options button (the left column, below the
+# page header). None when there is not exactly one tile / no such button.
+THUMBNAIL_TILE_JS = """() => {
+  const t = [...document.querySelectorAll('button[aria-label="Uploaded thumbnail"]')];
+  if (t.length !== 1) return null;
+  t[0].scrollIntoView({block: 'center'});
+  const r = t[0].getBoundingClientRect();
+  return [r.left + 40, r.top + 40];
+}"""
+THUMBNAIL_OPTIONS_JS = """() => {
+  const b = [...document.querySelectorAll('button[aria-label="Options"]')]
+    .find(x => x.getBoundingClientRect().left < 700 && x.getBoundingClientRect().top > 300);
+  if (!b) return null;
+  const r = b.getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+}"""
+
+
+@dataclass(frozen=True)
+class ThumbnailJob:
+    """One thumbnail replacement: the clip's ledger key, the existing video and the card file to put on it."""
+    key: str
+    video_id: str
+    thumbnail: Path
+
+
+def edit_page_visibility(body: str) -> Optional[str]:
+    """'Scheduled', 'Public', 'Unlisted' or 'Private' as the edit page's sidebar shows it, else None."""
+    if SIDEBAR_SCHEDULED_RE.search(body) or SCHEDULE_RE.search(body):
+        return "Scheduled"
+    m = VISIBILITY_RE.search(body)
+    return m.group(1).capitalize() if m else None
+
 
 def _thumbnail_version(src: str) -> tuple[Optional[str], Optional[str]]:
     """(video id, v= value) of a header image src like .../vi/<id>/mqdefault.jpg?v=<hash>&sqp=...; the signed sqp= and
@@ -2022,6 +2062,103 @@ class StudioPage:
         self._choose_thumbnail(thumbnail)
         self._save_edit_page()
 
+    def replace_thumbnail(self, job: ThumbnailJob, before: Optional[Callable[[ThumbnailJob], None]] = None) -> str:
+        """Replace the thumbnail of an existing Scheduled or Public video, and nothing else. Opens the edit page, refuses
+        any other visibility before a click, calls `before(job)` (the caller's crash-safe record of the attempt), gives
+        the new card to the thumbnail section (Options > Change when a custom thumbnail exists, `Upload file` when none
+        does), clicks Save, then reloads until the header image's v= differs from the one seen before. Returns the new
+        v=. A change that never shows is a StudioError: the caller must not record the new hash then."""
+        p, vid = self.page, job.video_id
+        self.phase_to("open-video")
+        try:
+            p.goto(f"{STUDIO_URL}/video/{vid}/edit", wait_until="domcontentloaded")
+            _wait_visible(p, "title_box", UI_TIMEOUT_S)
+        except Exception as e:
+            raise self.fail(f"video {vid} could not be opened on its Studio page ({type(e).__name__}: {e})") from e
+        shown = edit_page_visibility(p.inner_text("body"))
+        if shown not in ("Scheduled", "Public"):
+            raise self.fail(f"video {vid} is shown as {shown or 'an unreadable visibility'}; only a Scheduled or Public "
+                            f"video's thumbnail is replaced here; nothing was changed")
+        self.thumb_before = self._wait_thumbnail_identity()
+        if self.thumb_before is None:
+            raise self.fail(f"the header image of video {vid} could not be read, so a changed thumbnail could not be "
+                            f"told from the old one; nothing was changed")
+        before_id, before_v = _thumbnail_version(self.thumb_before)
+        if before_id != vid:
+            raise self.fail(f"the header image is for video id {before_id!r}, not {vid!r}; nothing was changed")
+        if before is not None:
+            before(job)
+        self.phase_to("thumbnail")
+        if _loc(p, "thumbnail_uploaded").count() == 1:
+            self._change_uploaded_thumbnail(job.thumbnail)
+        elif _loc(p, "thumbnail_button").count() == 1:
+            self._choose_thumbnail(job.thumbnail)
+        else:
+            raise self.fail("the thumbnail section shows neither an 'Uploaded thumbnail' tile nor an 'Upload file' "
+                            "control exactly once; nothing was changed")
+        self.thumb_chosen = True
+        self._save_edit_page()
+        return self._await_new_thumbnail(vid, before_v)
+
+    def _change_uploaded_thumbnail(self, thumbnail: Path) -> None:
+        """Hover the saved tile, open its Options menu, Change > file chooser; wait for the preview (Save enabled)."""
+        p = self.page
+        tile = p.evaluate(THUMBNAIL_TILE_JS)
+        if not tile:
+            raise self.fail("the 'Uploaded thumbnail' tile was not found exactly once; nothing was changed")
+        p.mouse.move(tile[0], tile[1])
+        _sleep(1)
+        options = p.evaluate(THUMBNAIL_OPTIONS_JS)
+        if not options:
+            raise self.fail("the thumbnail tile's Options button did not appear on hover; nothing was changed")
+        p.mouse.move(options[0], options[1])
+        p.mouse.click(options[0], options[1])
+        _sleep(1)
+        item = self._unique("thumbnail_change", "the thumbnail menu's 'Change' item")
+        self.file_chosen = True
+        with p.expect_file_chooser() as chooser:
+            item.click()
+        chooser.value.set_files(str(thumbnail))
+        deadline = _now() + UI_TIMEOUT_S
+        while True:
+            if THUMBNAIL_LIMIT_RE.search(p.inner_text("body")):
+                raise self.fail("Studio refused the thumbnail: Daily custom thumbnail limit reached; the video keeps "
+                                "its old thumbnail. Retry after the limit resets")
+            if _loc(p, "edit_save").first.is_enabled():
+                return
+            if _now() >= deadline:
+                raise self.fail(f"Studio did not accept the thumbnail: Save is still disabled {UI_TIMEOUT_S}s after the "
+                                f"file was chosen (nothing was saved)")
+            _sleep(POLL_S)
+
+    def _await_new_thumbnail(self, video_id: str, before_v: Optional[str]) -> str:
+        """After Save: reload the edit page until the header image of THIS video has a v= other than `before_v`.
+        YouTube may serve the old image for a minute or more, so an unchanged read is not a verdict until the wait
+        (THUMBNAIL_PROPAGATION_S) is spent."""
+        p = self.page
+        self.phase_to("verify-thumbnail")
+        deadline = _now() + THUMBNAIL_PROPAGATION_S
+        seen: Optional[str] = None
+        while True:
+            try:
+                p.goto(f"{STUDIO_URL}/video/{video_id}/edit", wait_until="domcontentloaded")
+                _wait_visible(p, "title_box", UI_TIMEOUT_S)
+            except Exception as e:
+                raise self.fail(f"video {video_id} could not be reloaded to check its thumbnail "
+                                f"({type(e).__name__}: {e})") from e
+            src = self._wait_thumbnail_identity()
+            if src is not None:
+                now_id, now_v = _thumbnail_version(src)
+                if now_id != video_id:
+                    raise self.fail(f"the header image is for video id {now_id!r}, not {video_id!r}")
+                seen = now_v
+                if now_v is not None and now_v != before_v:
+                    return now_v
+            if _now() >= deadline:
+                raise self.fail(f"the thumbnail image did not change (header image v= is {seen!r}, was {before_v!r}) "
+                                f"{THUMBNAIL_PROPAGATION_S}s after Save; the new hash is not recorded")
+            _sleep(THUMBNAIL_PROPAGATION_POLL_S)
+
     def _type_over(self, loc: Any, text: str, what: str) -> None:
         """Replace what a schedule input holds with `text` and press Enter. The input is clicked, then the KEYBOARD does
         the rest: select all, Backspace, the text, Enter (live 2026-12-23: Playwright's per-locator press did nothing in
@@ -2628,6 +2765,38 @@ def schedule_existing(spec: UploadSpec, video_id: str, *, launch: Optional[Calla
         except Exception as e:
             raise studio.fail(f"{type(e).__name__}: {e}") from e
         return UploadResult(video_id=video_id, skipped=tuple(studio.skipped))
+    finally:
+        ctx.close()
+
+
+def replace_thumbnails(jobs: list[ThumbnailJob], *, channel: Optional[str],
+                       before: Optional[Callable[[ThumbnailJob], None]] = None,
+                       after: Optional[Callable[[ThumbnailJob, str], None]] = None,
+                       launch: Optional[Callable[..., Any]] = None, headed: bool = False) -> None:
+    """Replace the thumbnail of each existing Scheduled or Public video, one after another, in one browser.
+
+    `before(job)` runs once the video is confirmed Scheduled or Public and before anything is clicked; `after(job, v)`
+    only after the new image was seen on a fresh load. The first failure stops the run (the remaining videos are not
+    touched): SpecError before a browser is opened; NotSignedIn / ChannelChoice / StudioError after."""
+    for job in jobs:
+        check_resume_id(job.video_id)
+        _check_plan("x", "x", job.thumbnail, "private", None)
+    if headed:
+        _say(HEADED_LOG, err=True)
+    ctx = _open_context(headless=not headed, launch=launch)
+    try:
+        studio = StudioPage(_first_page(ctx), "thumbnail-sync")
+        studio.open(channel)
+        for job in jobs:
+            studio.thumb_chosen = False
+            try:
+                v = studio.replace_thumbnail(job, before)
+            except (StudioError, NotSignedIn, ChannelChoice):
+                raise
+            except Exception as e:
+                raise studio.fail(f"{type(e).__name__}: {e}") from e
+            if after is not None:
+                after(job, v)
     finally:
         ctx.close()
 
