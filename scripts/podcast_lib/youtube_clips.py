@@ -830,6 +830,13 @@ def _run_verify_public(args: Namespace) -> int:
             return False
         when, source = scheduled_time(task)
         status = public_status(vid_m.group(1))
+        if status == "public" and task.completed:
+            return True         # already completed with a URL (by hand or earlier): nothing to complete, no time needed
+        if status == "not-public" and task.completed and when is None:
+            bad += 1            # a completed subtask is a claim that it is public; no schedule time is needed to alert
+            print(f"ALERT: {key} ({urls[-1]}) is completed but is {NOT_PUBLIC}. Nothing was changed on YouTube.",
+                  file=sys.stderr)
+            return False
         if status == "public":
             if source != "line":
                 print(f"UNKNOWN: {key} ({urls[-1]}) is public but has no Scheduled: line or due date"

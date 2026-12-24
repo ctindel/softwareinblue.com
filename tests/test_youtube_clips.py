@@ -1620,6 +1620,47 @@ def test_a_subtask_completed_without_a_url_cannot_vouch_for_yt_verify(env, vp, c
     assert vp.ver["completed"] is False and "ep42/clip14/yt-h" in capsys.readouterr().err
 
 
+# ---- backfilled by hand: completed + URL + public needs no Scheduled: line --------------------------------------
+
+def _backfilled(vp, completed=True):
+    """Both YouTube subtasks hold a URL but no Scheduled: line (recorded by hand, videos public for days)."""
+    for t in (vp.sub, vp.h):
+        t["notes"] = "\n".join(l for l in t["notes"].splitlines() if not l.startswith("Scheduled:"))
+        t["completed"] = completed
+
+
+def test_completed_public_subtasks_without_scheduled_lines_let_yt_verify_close(env, vp, capsys):
+    """Why: hand-backfilled clips would otherwise stay red forever; there is nothing left to complete on the subtask."""
+    _backfilled(vp)
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert vp.ver["completed"] is True and "UNKNOWN" not in capsys.readouterr().err
+    assert [w for w in puts(env.asana) if w[1].endswith(f"/tasks/{vp.sub['gid']}")] == []
+
+
+def test_completed_subtask_that_is_not_public_still_alerts_without_a_scheduled_line(env, vp, capsys):
+    """Why: a completed subtask is still checked; a 404 must block yt-verify even when no schedule time is known."""
+    _backfilled(vp)
+    vp.state["by_id"][ID_H] = (404, "")
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert vp.ver["completed"] is False and "ALERT" in capsys.readouterr().err
+
+
+def test_open_public_subtask_without_scheduled_line_stays_unknown_and_open(env, vp, capsys):
+    """Why: A1, an open public video with no Scheduled: line may be early or unlisted; a guess must not close it."""
+    _backfilled(vp, completed=False)
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert vp.sub["completed"] is False and vp.h["completed"] is False and vp.ver["completed"] is False
+    assert "UNKNOWN" in capsys.readouterr().err
+
+
+def test_completed_without_url_and_open_sibling_without_scheduled_stay_unknown(env, vp, capsys):
+    """Why: only a completed subtask WITH a URL that is public vouches; a mixed clip stays open."""
+    _backfilled(vp)
+    vp.h["notes"] = "[sib-key: ep42/clip14/yt-h]"
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert vp.ver["completed"] is False and "UNKNOWN" in capsys.readouterr().err
+
+
 # ---- F2: yt-verify needs BOTH yt-v and yt-h -----------------------------------------------------------------
 
 def test_yt_verify_stays_open_and_asks_for_apply_when_the_sibling_subtask_is_missing(env, vp, capsys):
