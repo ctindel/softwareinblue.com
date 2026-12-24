@@ -1922,7 +1922,8 @@ class StudioPage:
         got = _squash(box.input_value())
         if got != time_text:
             raise RuntimeError(f"schedule time reads {got!r}, expected {time_text!r}")
-        m = ZONE_NOTE_RE.search(self._unique("schedule_zone", "the time zone note").inner_text())
+        # the note is an icon: its text is empty and the zone is in its aria-label (live 2026-12-23)
+        m = ZONE_NOTE_RE.search(self._unique("schedule_zone", "the time zone note").get_attribute("aria-label") or "")
         off = when.utcoffset() or timedelta(0)
         minutes = int(off.total_seconds() // 60)
         want = f"{'+' if minutes >= 0 else '-'}{abs(minutes) // 60:02d}{abs(minutes) % 60:02d}"

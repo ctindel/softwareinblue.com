@@ -155,3 +155,26 @@ def test_a_schedule_without_a_time_is_refused_before_a_browser_opens(paths, monk
     monkeypatch.setattr(ys, "_open_context", no_browser)
     with pytest.raises(ys.SpecError, match="schedule"):
         ys.schedule_existing(spec, VID)
+
+
+def test_a_thumbnail_that_does_not_read_back_stops_the_run_before_any_schedule_click(paths):
+    """Why: the schedule must not be set on a draft whose custom thumbnail did not stick."""
+    d = Draft(paths, thumbnail=False)
+    d.page.save_commits = False  # Save is clicked but the thumbnail is not stored
+    with pytest.raises(StudioError, match="nothing was scheduled|Uploaded thumbnail"):
+        d.run()
+    assert not {"edit_draft_button", "schedule_expander", "schedule_button"} & set(d.page.clicks)
+
+
+def test_the_thumbnail_readback_failure_says_nothing_was_scheduled(paths):
+    d = Draft(paths, thumbnail=False)
+
+    prior = d.page.on_goto
+
+    def on_goto(url):
+        prior(url)
+        d.page.present.discard("thumbnail_uploaded")  # the fresh load shows no saved thumbnail
+    d.page.on_goto = on_goto
+    with pytest.raises(StudioError, match="nothing was scheduled"):
+        d.run()
+    assert "schedule_button" not in d.page.clicks

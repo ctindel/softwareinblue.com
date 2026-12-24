@@ -103,10 +103,14 @@ class FakeLocator:
         return self.page.readback.get(self.key, self.page.values.get(self.key, ""))
 
     def get_attribute(self, name: str):
+        if self.key == "schedule_zone" and name == "aria-label":  # the note is an icon's label (live), with trailing space
+            return self.page.schedule_text(self.key) + " "
         return self.page.attrs.get((self.key, name))
 
     def inner_text(self) -> str:
-        if self.key in SCHEDULE_FIELDS or self.key == "schedule_zone":
+        if self.key == "schedule_zone":
+            return ""  # live: the note is a yt-icon with an aria-label and no text
+        if self.key in SCHEDULE_FIELDS:
             return self.page.schedule_text(self.key)
         if self.key == "language_box":  # the real trigger's text: its heading, then the shown value ("Select" if unset)
             return f"Title and description language\n{self.page.values.get(self.key) or 'Select'}"
@@ -783,6 +787,46 @@ def test_without_a_schedule_button_nothing_final_is_pressed(paths):
     with pytest.raises(StudioError, match="Schedule button"):
         ys.upload_video(_winter(paths), launch=_launch_with(page))
     assert "final_button" not in page.clicks and "schedule_button" not in page.clicks
+
+
+def test_the_schedule_button_pattern_matches_only_the_exact_name_schedule():
+    """Why: Publish goes live at once. The pattern that picks the final button must never match it, nor a longer name."""
+    pat = re.compile(SELECTORS["schedule_button"][1], re.IGNORECASE)
+    assert pat.fullmatch("Schedule") and pat.fullmatch("schedule")
+    for name in ("Publish", "Save", "Done", "Schedule as public", "Scheduled", "Reschedule", " Schedule"):
+        assert not pat.search(name), name
+
+
+@pytest.mark.parametrize("how", ["two buttons", "no button", "disabled"])
+def test_the_schedule_button_is_pressed_only_when_it_is_exactly_one_and_enabled(paths, how):
+    page = _signed_in_studio()
+    _edit_page_shows(page, schedule="Jan 2, 2031 at 3:30 PM")
+    if how == "two buttons":
+        page.counts["schedule_button"] = 2
+    elif how == "no button":
+        page.on_click = lambda key: page.present.discard("schedule_button") if key == "schedule_expander" else None
+    else:
+        page.on_click = lambda key: page.enabled.discard("schedule_button") if key == "schedule_expander" else None
+    with pytest.raises(StudioError):
+        ys.upload_video(_winter(paths), launch=_launch_with(page))
+    assert "schedule_button" not in page.clicks and "final_button" not in page.clicks
+
+
+def test_two_date_buttons_are_refused_not_guessed(paths):
+    page = _signed_in_studio()
+    page.counts["schedule_date_trigger"] = 2
+    with pytest.raises(StudioError, match="not exactly one"):
+        ys.upload_video(_winter(paths), launch=_launch_with(page))
+    assert "schedule_button" not in page.clicks and page.keys == []
+
+
+def test_no_key_is_sent_when_the_schedule_input_does_not_have_focus(paths):
+    """Why: the keyboard writes wherever focus is; a lost focus must stop the run, not type into another field."""
+    page = _signed_in_studio()
+    page.focus_lost_after_keys = 0
+    with pytest.raises(StudioError, match="does not have focus"):
+        ys.upload_video(_winter(paths), launch=_launch_with(page))
+    assert page.keys == [] and "schedule_button" not in page.clicks
 
 
 def test_two_expanders_are_refused_not_guessed(paths):
