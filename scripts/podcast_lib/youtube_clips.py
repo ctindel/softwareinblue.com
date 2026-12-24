@@ -789,7 +789,13 @@ def _run_verify_public(args: Namespace) -> int:
         when = scheduled_time(task)
         status = public_status(vid_m.group(1))
         if status == "public":
-            if when is not None and _now() < when:
+            if when is None:
+                print(f"UNKNOWN: {key} ({urls[-1]}) is public but has no Scheduled: line or due date, so it cannot be "
+                      f"told from a video that went public early or is unlisted (low confidence); not completing. "
+                      f"Set a Scheduled: line.", file=sys.stderr)
+                bad += 1
+                return False
+            if _now() < when:
                 print(f"{key}: oEmbed says public but its scheduled time {when.isoformat()} is still in the future; "
                       f"not completing")
                 return False
@@ -821,13 +827,12 @@ def _run_verify_public(args: Namespace) -> int:
             have = [t for t in subs.values() if t is not None]
             if not any(asana_tracking.recorded_urls(t.notes) for t in have):
                 continue                    # nothing scheduled yet for this clip
-            if ver is not None and ver.completed and all(t.completed for t in have):
-                continue                    # done and confirmed earlier
+            top = remote.by_key.get(parent)
+            posted = remote.sections.get("Posted")
+            if top is not None and (top.completed or (posted is not None and top.section_gid == posted)):
+                continue                    # a Posted parent is history (asana_tracking verify closed it)
             ok = []
             for task in have:
-                if task.completed and ver is not None and ver.completed:
-                    ok.append(True)
-                    continue
                 public = check(task)        # a COMPLETED subtask is still checked: it may be old-convention or by hand
                 ok.append(public)
                 if public and not task.completed:

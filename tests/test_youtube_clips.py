@@ -1502,11 +1502,10 @@ def test_alert_dry_run_writes_nothing(env, vp):
     assert env.asana.writes() == []
 
 
-def test_everything_closed_is_not_checked_and_a_clip_with_no_url_yet_is_left_alone(env, vp):
-    for t in (vp.sub, vp.h, vp.ver):
-        t["completed"] = True
+def test_a_clip_with_no_url_yet_is_left_alone(env, vp):
     other = seed_asana(env.asana, "yt-v", clip=15)           # scheduled nowhere yet: no URL
-    assert ys.main(["verify-public", "--apply"]) == 0 and vp.state["calls"] == [] and not other["completed"]
+    assert ys.main(["verify-public"]) == 0 and not other["completed"]
+    assert ID_V in vp.state["calls"] and all(c in (ID_V, ID_H) for c in vp.state["calls"])
 
 
 def test_verify_public_keeps_the_pat_out_of_its_output(env, vp, capsys):
@@ -1676,3 +1675,55 @@ def test_an_invalid_ledger_scheduled_time_is_never_written_but_the_url_still_is(
     assert ys.main(["reconcile", "--apply"]) == 0
     assert "evil" not in sub["notes"] and f"URL: {WATCH_URL}" in sub["notes"] and "Scheduled:" not in sub["notes"]
     assert "no valid scheduled time" in capsys.readouterr().err.lower()
+
+
+# ---- round 3 review ------------------------------------------------------------------------------------------
+
+def _strip_times(vp):
+    for t in (vp.sub, vp.h):
+        t["notes"] = "\n".join(ln for ln in t["notes"].splitlines() if not ln.startswith("Scheduled:"))
+        t["due_at"] = None
+
+
+def test_a_public_video_with_no_scheduled_line_and_no_due_date_completes_nothing(env, vp, capsys):
+    """Why: without a time the tool cannot tell a video that went public on schedule from one that was public early
+    (or unlisted); it must not close a task on that, it must say so loudly."""
+    _strip_times(vp)
+    assert ys.main(["verify-public", "--apply"]) == 1
+    err = capsys.readouterr().err
+    assert "UNKNOWN" in err and "no Scheduled: line or due date" in err
+    assert not vp.sub["completed"] and not vp.h["completed"] and not vp.ver["completed"] and env.asana.writes() == []
+
+
+def test_everything_hand_completed_is_still_checked_against_youtube(env, vp, capsys):
+    """Why: a clip closed by hand (yt-v, yt-h and yt-verify all complete) gets no free pass; anything not public past the
+    grace is an ALERT, and nothing is re-opened."""
+    for t in (vp.sub, vp.h, vp.ver):
+        t["completed"] = True
+    vp.state["answer"] = (404, "")
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert ID_V in vp.state["calls"] and ID_H in vp.state["calls"]
+    assert "ALERT" in capsys.readouterr().err
+    assert vp.sub["completed"] and vp.h["completed"] and vp.ver["completed"]
+
+
+def test_everything_hand_completed_and_really_public_is_quiet_and_writes_nothing(env, vp, capsys):
+    for t in (vp.sub, vp.h, vp.ver):
+        t["completed"] = True
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert vp.state["calls"] and env.asana.writes() == [] and "ALERT" not in capsys.readouterr().err
+
+
+def test_a_hand_completed_clip_without_a_url_is_unknown(env, vp, capsys):
+    for t in (vp.sub, vp.h, vp.ver):
+        t["completed"] = True
+    vp.h["notes"] = "[sib-key: ep42/clip14/yt-h]"
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert "UNKNOWN" in capsys.readouterr().err
+
+
+def test_a_posted_parent_is_history_and_is_not_asked_again(env, vp):
+    vp.parent["completed"] = True
+    for t in (vp.sub, vp.h, vp.ver):
+        t["completed"] = True
+    assert ys.main(["verify-public", "--apply"]) == 0 and vp.state["calls"] == []

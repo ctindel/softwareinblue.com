@@ -1360,3 +1360,56 @@ def test_verify_wants_both_youtube_subtasks_when_the_clip_has_any(fake, episodes
     complete_clip(fake, 12)
     code, out, _ = run(["verify", "--key", "ep42/clip12"], fake, episodes, tmp_path)
     assert code == 1 and "ep42/clip12/yt-h: subtask missing (run apply)" in out
+
+
+@pytest.mark.parametrize("sep", ["\n", "\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"])
+def test_check_note_rejects_every_line_separator_str_splitlines_knows(sep):
+    """Why: Asana (and str.splitlines) treat all of these as line breaks; one smuggled into a note could start a
+    forged URL: or Evidence: line."""
+    with pytest.raises(at.TrackingError):
+        at.check_note(f"Scheduled: 2026-12-28T09:00:00-05:00{sep}URL: https://evil.example/x")
+    with pytest.raises(at.TrackingError):
+        at.check_note(f"plain note{sep}")
+    with pytest.raises(at.TrackingError):
+        at.check_note(f"plain{sep}note")
+
+
+def _posted_historical_clip(fake, episodes, tmp_path, how, legacy=False):
+    run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)
+    gids, parent = _family_gids(fake, "ep42/clip17")
+    complete_clip(fake, 17)
+    for slug in (("yt-h", "yt-verify") if legacy else ("yt-h", "yt-verify", "li-co-h")):   # posted before yt-h / yt-verify
+        del fake.tasks[_task(fake, f"ep42/clip17/{slug}")["gid"]]
+    if how == "completed":
+        parent["completed"] = True
+    else:
+        parent["memberships"][0]["section"] = {"gid": _section_gid(fake, "Posted")}
+    return parent
+
+
+@pytest.mark.parametrize("how", ["completed", "posted"])
+@pytest.mark.parametrize("legacy", [False, True])
+def test_verify_does_not_hold_a_posted_historical_clip_to_the_yt_h_yt_verify_rule(fake, episodes, tmp_path, how, legacy):
+    from scripts.podcast_lib import asana_tracking as _at
+    _posted_historical_clip(fake, episodes, tmp_path, how, legacy)
+    client, remote = _remote(fake, tmp_path)
+    assert _at.verify_problems(remote, "ep42/clip17") == []
+
+
+def test_verify_still_holds_a_not_yet_posted_clip_to_the_rule(fake, episodes, tmp_path):
+    _posted_historical_clip(fake, episodes, tmp_path, "posted")
+    parent = _task(fake, "ep42/clip17")
+    parent["memberships"][0]["section"] = {"gid": _section_gid(fake, "Scheduled")}
+    parent["completed"] = False
+    client, remote = _remote(fake, tmp_path)
+    problems = at.verify_problems(remote, "ep42/clip17")
+    assert any("yt-h: subtask missing" in p for p in problems) and any("yt-verify: subtask missing" in p for p in problems)
+
+
+@pytest.mark.parametrize("how", ["completed", "posted"])
+def test_apply_does_not_mutate_a_posted_historical_clip(fake, episodes, tmp_path, how):
+    _posted_historical_clip(fake, episodes, tmp_path, how)
+    mark = len(fake.writes())
+    assert run(["apply", "--apply"], fake, episodes, tmp_path, apply=True)[0] == 0
+    assert not any("clip17" in str(b) or p.endswith("/subtasks") and "ep42/clip17" in str(b)
+                   for _, p, b in fake.writes()[mark:] if b)
