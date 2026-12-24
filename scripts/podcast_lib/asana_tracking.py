@@ -72,7 +72,8 @@ FACEBOOK_HOSTS = ("facebook.com", "fb.watch")
 FORBIDDEN_IN_SHEET = ("<sib-manifest", "</sib-manifest>",   # would forge a manifest block
                       "=== POSTING INFO", "=== END POSTING INFO")   # would forge a posting block
 URL_LINE_RE = re.compile(r"^URL: (\S+)\s*$", re.M)
-EVIDENCE_LINE_RE = re.compile(r"^Evidence: .*$", re.M)   # written by complete-step; apply keeps it
+# lines other tools write on a subtask and apply keeps: Evidence (complete-step), Scheduled / ALERT (youtube_clips)
+EVIDENCE_LINE_RE = re.compile(r"^(?:Evidence|Scheduled(?: for| at)?|ALERT): .*$", re.M)
 # written by the Mac (arm-clip) into the parent notes; apply must never remove it
 MANIFEST_RE = re.compile(r"<sib-manifest v1>.*?</sib-manifest>", re.S)
 # added to the notes in Asana (per-channel posting details); apply must never remove it
@@ -113,7 +114,32 @@ CLIP_SUBTASKS: tuple[SubSpec, ...] = (
     SubSpec("ig-v", "Schedule vertical Instagram Reel for E{ep} clip {n}", None, True, INSTAGRAM_HOSTS),
     SubSpec("fb-v", "Schedule vertical Facebook Reel for E{ep} clip {n}", None, True, FACEBOOK_HOSTS),
     SubSpec("verify", "Verify every post URL is recorded on its subtask", None, False, (), verify=True),
+    # LAST: completed only by `youtube_studio verify-public` once the scheduled YouTube video is publicly watchable
+    SubSpec("yt-verify", "Verify YouTube clip for E{ep} clip {n} is public", None, False),
 )
+YT_SLUGS = ("yt-v", "yt-h")
+SCHEDULED_NOTE_RE = re.compile(r"Scheduled: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})")
+
+
+def check_note(note: str) -> str:
+    """A note is ONE plain line. A `Scheduled:` note must be `Scheduled: <ISO 8601 with an offset>`. Nothing that could
+    forge a URL, evidence, alert, key, manifest or posting block is accepted."""
+    if (not note or note != note.strip() or len(note.splitlines()) != 1
+            or any(c in LINE_BREAKS for c in note)):
+        raise TrackingError("a note must be one non-empty line without surrounding whitespace")
+    if note.startswith(("URL:", "Evidence:", "ALERT:")) or any(
+            m in note for m in ("[sib-", "<sib-manifest", "</sib-manifest", "=== POSTING", "=== END POSTING")):
+        raise TrackingError("a note may not look like a URL, Evidence, ALERT, [sib-key] or manifest line")
+    if note.startswith("Scheduled:"):
+        if not SCHEDULED_NOTE_RE.fullmatch(note):
+            raise TrackingError("a Scheduled note must be `Scheduled: <ISO 8601 date-time with offset>`")
+        try:
+            datetime.fromisoformat(note.split(": ", 1)[1].replace("Z", "+00:00"))
+        except ValueError:
+            raise TrackingError("the Scheduled note is not a valid date-time") from None
+    return note
+YT_VERIFY = "yt-verify"
+LINE_BREAKS = frozenset("\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")   # every character str.splitlines splits on
 
 # Required by verify only when the subtask exists: clips tracked before these were added have none (and apply adds
 # none under an approved parent), and a clip over a platform's limit gets none from clip_manifest.
@@ -198,7 +224,7 @@ LEGACY_RELEASE_SUBTASKS: tuple[SubSpec, ...] = tuple(
         ("sync-assets", "sync_assets")))
 
 # a parent carrying any of these is a legacy-template clip task: verify keeps requiring the whole legacy set
-LEGACY_ONLY_CLIP_SLUGS = frozenset({"li-me-h", "li-me-v", "yt-h", "li-co-h"})
+LEGACY_ONLY_CLIP_SLUGS = frozenset({"li-me-h", "li-me-v", "li-co-h"})   # yt-h is now part of every clip
 
 CLIP_BY_SLUG = {s.slug: s for s in CLIP_SUBTASKS}
 RELEASE_BY_SLUG = {s.slug: s for s in RELEASE_SUBTASKS}
@@ -721,7 +747,12 @@ def plan_actions(tasks: Sequence[Task], remote: Remote) -> tuple[list[str], list
         actions.append(_diff_action(t, existing, "parent", None, gid_to_name))
         for c in t.children:
             ce = remote.by_key.get(c.key)
-            if frozen:
+            if (frozen == "in Scheduled" and ce is None and c.key.rsplit("/", 1)[-1] in (*YT_SLUGS, YT_VERIFY)
+                    and any(f"{t.key}/{y}" in remote.by_key for y in YT_SLUGS)):
+                # approved before yt-h / yt-verify existed: only these NEW subtasks are added; nothing existing is
+                # touched, and a completed or Posted parent gets nothing
+                actions.append(_diff_action(c, None, "subtask", t.key, gid_to_name))
+            elif frozen:
                 actions.append(Action("noop", c, "subtask", gid=ce.gid if ce else None, parent_key=t.key,
                                       reason=f"approved; not touched (parent {frozen})"))
             else:
@@ -855,7 +886,9 @@ def execute(client: AsanaClient, missing_sections: list[str], actions: list[Acti
 
 
 def record_url(client: Optional[AsanaClient], remote: Remote, key: str, url: str, *,
-               apply: bool) -> str:
+               apply: bool, complete: bool = True, note: Optional[str] = None) -> str:
+    """Write the `URL:` line and complete the subtask. `complete=False` (a video that is only SCHEDULED) records the URL
+    and an optional one-line `note` (e.g. `Scheduled: ...`) and leaves the subtask open. Idempotent."""
     spec = spec_for_key(key)
     if spec is None or not spec.needs_url:
         raise TrackingError(f"{key} is not a URL-bearing subtask (parents and non-post steps take no URL)")
@@ -873,17 +906,27 @@ def record_url(client: Optional[AsanaClient], remote: Remote, key: str, url: str
         raise TrackingError(f"{key} already has a different URL recorded (host "
                             f"{urlsplit(existing[-1]).hostname}); edit the notes by hand if it is wrong")
     changes: dict[str, Any] = {}
+    if note is not None:
+        check_note(note)
+    lines = task.notes.rstrip().split("\n")
     if not existing:
-        changes["notes"] = task.notes.rstrip() + f"\nURL: {url}"
-    if not task.completed:
+        lines.append(f"URL: {url}")
+    if note is not None:
+        prefix = note.split(":", 1)[0] + ":" if ":" in note else None
+        same = [ln for ln in lines if (prefix and ln.startswith(prefix)) or ln == note]
+        if same != [note]:      # a new value REPLACES the old line (a resume or replace), never a second one
+            lines = [ln for ln in lines if ln not in same] + [note]
+    if "\n".join(lines) != task.notes.rstrip():
+        changes["notes"] = "\n".join(lines)
+    if complete and not task.completed:
         changes["completed"] = True
     if not changes:
-        return f"{key}: URL already recorded and subtask complete; nothing to do"
+        return f"{key}: URL already recorded" + (" and subtask complete" if complete else "") + "; nothing to do"
     if not apply:
         return f"{key}: DRY RUN would set {sorted(changes)} (host {urlsplit(url).hostname}); re-run with --apply"
     assert client is not None
     client.put(f"/tasks/{task.gid}", changes, op="record_url", key=key)
-    return f"{key}: recorded URL (host {urlsplit(url).hostname}) and completed the subtask"
+    return f"{key}: recorded URL (host {urlsplit(url).hostname})" + (" and completed the subtask" if complete else "")
 
 
 LEGACY_EVIDENCE = "superseded by the 11-step release order"
@@ -966,6 +1009,9 @@ def verify_problems(remote: Remote, parent_key: str) -> list[str]:
         return [f"no Asana parent task with marker {parent_key}"]
     problems: list[str] = []
     required = list(templates)
+    # a clip already Posted (or completed) was done before yt-h / yt-verify existed: it is history, not held to them
+    done_before = (parent.completed or ("Posted" in remote.sections and parent.section_gid == remote.sections["Posted"])
+                   ) and CLIP_PARENT_RE.fullmatch(parent_key) is not None
     if CLIP_PARENT_RE.fullmatch(parent_key):
         has = lambda slug: f"{parent_key}/{slug}" in remote.by_key  # noqa: E731
         legacy = any(has(slug) for slug in LEGACY_ONLY_CLIP_SLUGS)
@@ -973,13 +1019,15 @@ def verify_problems(remote: Remote, parent_key: str) -> list[str]:
             # V-only template: a platform that was already posted before tracking has no subtask, so only the
             # subtasks that exist are required (plus the verify subtask, checked below)
             required = [s for s in CLIP_SUBTASKS if s.verify or has(s.slug)]
+            if not done_before and any(has(y) for y in YT_SLUGS):   # a clip with any YouTube subtask has V, H and the final yt-verify
+                problems += [f"{parent_key}/{x}: subtask missing (run apply)" for x in (*YT_SLUGS, YT_VERIFY) if not has(x)]
     for s in required:
         if s.verify:
             continue
         key = f"{parent_key}/{s.slug}"
         child = remote.by_key.get(key)
         if child is None:
-            if s.slug not in OPTIONAL_IF_ABSENT:
+            if s.slug not in OPTIONAL_IF_ABSENT and not (done_before and s.slug in (*YT_SLUGS, YT_VERIFY)):
                 problems.append(f"{key}: subtask missing (run apply)")
             continue
         if not child.completed:
@@ -1151,6 +1199,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("record-url", help="record a post URL on its subtask and complete it")
     p.add_argument("--key", required=True)
     p.add_argument("--url", required=True)
+    p.add_argument("--no-complete", action="store_true",
+                   help="record the URL (and --note) but leave the subtask open: a video that is only scheduled")
+    p.add_argument("--note", help="one line appended to the subtask notes once, e.g. 'Scheduled: 2026-12-28T09:00:00-05:00'")
     p.add_argument("--apply", action="store_true")
     p = sub.add_parser("verify", help="complete a parent only if every subtask is done and has its URL")
     group = p.add_mutually_exclusive_group(required=True)
@@ -1220,7 +1271,8 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
             return 0
         if args.command == "record-url":
             remote = load_remote(client)
-            print(record_url(client, remote, args.key, args.url, apply=apply), file=out)
+            print(record_url(client, remote, args.key, args.url, apply=apply, complete=not args.no_complete,
+                             note=args.note), file=out)
             return 0
         if args.command == "complete-step":
             remote = load_remote(client)

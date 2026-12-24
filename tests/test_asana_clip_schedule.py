@@ -241,7 +241,9 @@ def test_apply_creates_dated_tasks_in_needs_approval_without_double_post_or_pers
     assert subs("ep29/clip1") == ["drive", "fb-v", "ig-v", "verify"]
     assert section(tasks["ep29/clip1"]) == "Needs approval"
     # E50 clip 1 has no record anywhere: YouTube and LinkedIn are created but flagged, never assumed
-    assert subs("ep50/clip1") == ["drive", "fb-v", "ig-v", "li-co-v", "verify", "x-v", "yt-v"]
+    assert subs("ep50/clip1") == ["drive", "fb-v", "ig-v", "li-co-v", "verify", "x-v", "yt-h", "yt-v", "yt-verify"]
+    # a clip with no YouTube subtask (already posted there) needs no yt-verify; one with yt-v gets it, last
+    assert "yt-verify" not in subs("ep29/clip1") and "yt-verify" in subs("ep42/clip14")
     flagged = next(t for t in fake.tasks.values() if at.marker_key(t["notes"]) == "ep50/clip1/yt-v")
     assert cs.VERIFY_FLAG in flagged["notes"]
     assert "check Studio first" in tasks["ep50/clip1"]["notes"]          # Maggie hands that item to the owner
@@ -307,7 +309,7 @@ def test_verify_accepts_a_v_only_clip_without_the_platforms_that_were_already_po
     assert not any("yt-v" in p or "li-co-v" in p or "li-me" in p for p in problems)   # no subtask, so not required
     assert any("ig-v" in p and "not complete" in p for p in problems)                 # the ones that exist are
     legacy = at.verify_problems(remote, "ep42/clip14")
-    assert any("yt-h" in p and "missing" in p for p in legacy)                          # legacy tasks keep the whole-set rule (personal LinkedIn is no longer a clip target)
+    assert any("li-co-h" in p and "missing" in p for p in legacy)                          # legacy tasks keep the whole-set rule (personal LinkedIn is no longer a clip target)
     client.close()
 
 
@@ -418,6 +420,19 @@ def test_a_reslot_clip_that_is_also_kept_gets_one_consistent_date(world, tmp_pat
     kids = [t for t in fake.tasks.values() if t["parent"] == parent["gid"]
             and at.marker_key(t["notes"]).split("/")[-1] in ("yt-v", "verify")]     # li-me-v is not ours: left as is
     assert kids and {t["due_at"] for t in kids} == {parent["due_at"]}
+
+
+def test_schedule_clips_creates_yt_verify_last_and_a_rerun_creates_nothing(world, tmp_path):
+    """Why: the YouTube clip is done only when public; yt-verify is the final subtask and is never duplicated."""
+    fake, _ = world
+    run(world, tmp_path, apply=True)
+    order = [at.marker_key(b["data"]["notes"].split("\n")[0] and b["data"]["notes"]).split("/")[-1]
+             for m, p, b in fake.writes() if m == "POST" and p.endswith("/subtasks")
+             and "[sib-key: ep50/clip1/" in b["data"]["notes"]]
+    assert order[-1] == "yt-verify" and order[-2] == "verify"
+    n = len(fake.writes())
+    run(world, tmp_path, apply=True)
+    assert len(fake.writes()) == n
 
 
 def test_a_linkedin_post_on_another_channel_does_not_mark_the_company_page_as_posted():
@@ -566,3 +581,14 @@ def test_schedule_clips_refuses_every_clip_without_a_quote_and_lists_them(world,
                        today=TODAY, out=io.StringIO())
     assert code == 1 and "E29 clip 1" in err.getvalue() and "E42 clip 14" in err.getvalue()
     assert not fake.writes()
+
+
+def test_schedule_clips_creates_both_youtube_subtasks_before_yt_verify(world, tmp_path):
+    """Why: yt-verify closes only when BOTH the V and the H video exist and are complete."""
+    fake, _ = world
+    run(world, tmp_path, apply=True)
+    tasks = by_key(fake)
+    assert "ep50/clip1/yt-h" in tasks and "ep42/clip14/yt-h" in tasks     # new clip, and one that only had yt-v
+    order = [at.marker_key(b["data"]["notes"]).split("/")[-1] for m, p, b in fake.writes()
+             if m == "POST" and p.endswith("/subtasks") and "[sib-key: ep50/clip1/" in b["data"]["notes"]]
+    assert order.index("yt-h") < order.index("yt-verify") == len(order) - 1

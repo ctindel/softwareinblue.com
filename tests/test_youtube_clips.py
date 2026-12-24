@@ -9,20 +9,24 @@ import hashlib
 import json
 import os
 import stat
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from scripts.podcast_lib import asana_tracking as at
 from scripts.podcast_lib import clip_manifest, human_gate, outbound
 from scripts.podcast_lib import youtube_clips as clips
 from scripts.podcast_lib import youtube_studio as ys
+from scripts.podcast_lib.asana_client import AsanaClient, AsanaError
+from tests.asana_fakes import FakeAsana
 from tests.thumbs import png_bytes
 
 ET = ZoneInfo("America/New_York")
 CHANNEL = "UC8qfPUKO_rPmtvuB4nV87rg"
 MIB = 1024 * 1024
+ASANA_SENTINEL = "PAT-SENTINEL-0123456789abcdef"
 TEXT = ("In this short clip, Tanya Bragin, VP of Product and Marketing at ClickHouse, joins Chad Tindel and "
         "Steve Mayzak to discuss the ClickHouse MCP server.\n\nView the full episode here:\n\n"
         "https://youtu.be/OTHbF9IeQnw\n\nSubscribe to us on your favorite social media platforms to get notified "
@@ -130,9 +134,21 @@ def env(tmp_path, monkeypatch):
             raise human_gate.HumanGateError("no person at the terminal")
     monkeypatch.setattr(outbound, "require_approval", gate)
 
+    # Asana: always a fake (never the network). Tests flip env.asana_down, or seed tasks with seed_asana().
+    fake = FakeAsana()
+
+    def asana_session(writes):
+        if env.asana_down:
+            raise AsanaError("fake: Asana unreachable")
+        client = AsanaClient(ASANA_SENTINEL, writes_enabled=writes, transport=fake.transport(),
+                             log_path=tmp_path / "asana-writes.jsonl", sleep=lambda s: None)
+        return client, at.load_remote(client)
+    monkeypatch.setattr(clips, "_asana_session", asana_session)
+
     class Env:
         pass
     env = Env()
+    env.asana, env.asana_down = fake, False
     env.root, env.repo, env.cfg, env.manifest, env.calls = root, repo, cfg, manifest, calls
     env.login_code, env.upload_hook, env.gate_refuses = 0, None, False
     env.card_v = card / "short-tiktok-1080x1920-blue.png"
@@ -1134,6 +1150,659 @@ def test_upload_clip_override_is_explicit(env):
     assert run(env, "--allow-missing-quote") == 0 and len(env.calls["upload"]) == 1
 
 
+# ---------------------------------------------------------------------------
+# Asana is the system of record for what is scheduled; the ledger is only the crash-safe in-progress lock
+# ---------------------------------------------------------------------------
+
+WATCH_URL = "https://www.youtube.com/watch?v=AAAAAAAAAAA"
+
+
+def seed_asana(fake, slug="yt-v", ep=42, clip=14, notes_extra="", completed=False):
+    """A clip parent task in the SIB project with one YouTube subtask; returns the subtask's task dict."""
+    parent = fake.new_gid()
+    fake.tasks[parent] = {"gid": parent, "name": f"Post Episode {ep} clip {clip}", "completed": False,
+                          "notes": f"[sib-key: ep{ep}/clip{clip}]", "due_at": None, "parent": None,
+                          "memberships": [{"project": {"gid": at.PROJECT_GID}, "section": None}]}
+    sub = fake.new_gid()
+    fake.tasks[sub] = {"gid": sub, "name": f"Schedule YouTube for E{ep} clip {clip}", "completed": completed,
+                       "notes": f"[sib-key: ep{ep}/clip{clip}/{slug}]\nbody{notes_extra}", "due_at": None,
+                       "parent": parent, "memberships": []}
+    return fake.tasks[sub]
+
+
+def seed_verify(fake, ep=42, clip=14, completed=False):
+    parent = next(t for t in fake.tasks.values() if t["notes"].startswith(f"[sib-key: ep{ep}/clip{clip}]"))
+    gid = fake.new_gid()
+    fake.tasks[gid] = {"gid": gid, "name": "Verify YouTube clip is public", "completed": completed,
+                       "notes": f"[sib-key: ep{ep}/clip{clip}/yt-verify]", "due_at": None,
+                       "parent": parent["gid"], "memberships": []}
+    return fake.tasks[gid]
+
+
+def puts(fake):
+    return [w for w in fake.writes() if w[0] == "PUT"]
+
+
+def test_a_scheduled_clip_records_its_watch_url_and_time_but_the_subtask_stays_open(env):
+    """Why (owner, 2026-12-23): scheduled is not done. The task is completed only when the video is PUBLIC, by
+    verify-public; until then Asana holds the URL and the scheduled time and the subtask stays open."""
+    sub = seed_asana(env.asana, "yt-v")
+    assert run(env) == 0
+    assert f"URL: {WATCH_URL}" in sub["notes"] and sub["completed"] is False
+    assert f"Scheduled: {env.future.replace(tzinfo=ET).isoformat()}" in sub["notes"].splitlines()
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is False
+
+
+def test_a_horizontal_clip_records_a_watch_url_on_the_yt_h_subtask(env):
+    sub = seed_asana(env.asana, "yt-h")
+    assert run(env, orientation="H") == 0
+    assert f"URL: {WATCH_URL}" in sub["notes"] and sub["completed"] is False
+
+
+def test_recording_twice_writes_nothing_the_second_time_and_never_duplicates_the_url(env):
+    """Why: a rerun (or a reconcile after a lost reply) must not add a second URL line or a second write."""
+    sub = seed_asana(env.asana)
+    assert run(env) == 0
+    n = len(puts(env.asana))
+    assert clips.record_clip_in_asana("E42/C14/V", "AAAAAAAAAAA") is True
+    assert len(puts(env.asana)) == n and sub["notes"].count("URL:") == 1
+
+
+def test_an_asana_outage_never_fails_or_undoes_the_upload_and_prints_the_exact_command(env, capsys):
+    """Why: the video exists on YouTube; failing the run would make a human re-upload it."""
+    env.asana_down = True
+    assert run(env) == 0
+    e = clips.Ledger().get("E42/C14/V")
+    assert e["status"] == "scheduled" and e["video_id"] == "AAAAAAAAAAA" and e["asana_pending"] is True
+    err = capsys.readouterr().err
+    assert ("python3 -m scripts.podcast_lib.asana_tracking record-url --key ep42/clip14/yt-v "
+            f"--url {WATCH_URL} --no-complete --note \"Scheduled: {env.future.replace(tzinfo=ET).isoformat()}\" --apply") in err
+    assert "WARNING" in err and "Asana" in err
+
+
+def test_an_asana_write_failure_after_a_good_read_is_also_only_a_warning_and_leaks_no_token(env, capsys):
+    sub = seed_asana(env.asana)
+    env.asana.fail("PUT", f"/tasks/{sub['gid']}", "500")
+    assert run(env) == 0
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is True and not sub["completed"]
+    out, err = capsys.readouterr()
+    assert ASANA_SENTINEL not in out + err and "asana_tracking record-url --key ep42/clip14/yt-v" in err
+
+
+def test_a_missing_asana_subtask_is_a_warning_with_the_command_not_a_failed_upload(env, capsys):
+    assert run(env) == 0
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is True
+    assert "record-url --key ep42/clip14/yt-v" in capsys.readouterr().err
+
+
+def test_a_private_test_upload_never_touches_asana(env):
+    env.asana_down = True  # any session attempt would be a loud warning; a test upload makes none
+    assert run(env, "--visibility", "private", schedule=False) == 0
+    assert "asana_pending" not in clips.Ledger().get("E42/C14/V#test")
+    assert env.asana.requests == []
+
+
+def test_resume_with_schedule_records_in_asana_too(env, scheduled_existing):
+    _unknown_real_entry(env)
+    sub = seed_asana(env.asana)
+    assert run(env, "--resume-video-id", SCHED_ID) == 0
+    assert f"URL: https://www.youtube.com/watch?v={SCHED_ID}" in sub["notes"]
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is False
+
+
+# ---- reconcile ---------------------------------------------------------------------------------
+
+def _pending_entry(env, key="E42/C14/V", video="AAAAAAAAAAA", **fields):
+    clips.Ledger().reserve(key, {"title": "t", "orientation": key[-1], "scheduled_at": "x"})
+    clips.Ledger().update(key, status="scheduled", video_id=video, **fields)
+
+
+def test_reconcile_dry_run_writes_nothing_and_apply_records_and_clears_the_flag(env, capsys):
+    sub = seed_asana(env.asana)
+    _pending_entry(env, asana_pending=True)
+    assert ys.main(["reconcile"]) == 0
+    assert puts(env.asana) == [] and clips.Ledger().get("E42/C14/V")["asana_pending"] is True
+    assert "would record" in capsys.readouterr().out
+    assert ys.main(["reconcile", "--apply"]) == 0
+    assert f"URL: {WATCH_URL}" in sub["notes"] and sub["completed"] is False
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is False
+
+
+def test_reconcile_is_idempotent_a_second_run_makes_no_asana_request(env):
+    seed_asana(env.asana)
+    _pending_entry(env, asana_pending=True)
+    assert ys.main(["reconcile", "--apply"]) == 0
+    before = len(env.asana.requests)
+    assert ys.main(["reconcile", "--apply"]) == 0
+    assert len(env.asana.requests) == before
+
+
+def test_reconcile_picks_up_scheduled_entries_that_predate_the_flag_but_never_tests_or_unknown(env):
+    sub = seed_asana(env.asana)
+    _pending_entry(env)                                           # scheduled, no flag: made before this feature
+    clips.Ledger().reserve("E42/C14/H", {"title": "t", "orientation": "H"})   # pending: no video yet
+    clips.Ledger().reserve("E42/C14/V#test", {"title": "[TEST] t", "orientation": "V"})
+    clips.Ledger().update("E42/C14/V#test", status="scheduled", video_id="BBBBBBBBBBB")
+    assert ys.main(["reconcile", "--apply"]) == 0
+    assert sub["notes"].count("URL:") == 1 and "BBBBBBBBBBB" not in sub["notes"]
+    assert "asana_pending" not in clips.Ledger().get("E42/C14/H")
+
+
+def test_reconcile_reports_a_failed_entry_exits_1_and_keeps_the_flag(env, capsys):
+    _pending_entry(env, asana_pending=True)          # no subtask in Asana
+    assert ys.main(["reconcile", "--apply"]) == 1
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is True
+    assert "record-url --key ep42/clip14/yt-v" in capsys.readouterr().err
+
+
+def test_reconcile_with_asana_down_changes_nothing_and_exits_1(env):
+    env.asana_down = True
+    _pending_entry(env, asana_pending=True)
+    assert ys.main(["reconcile", "--apply"]) == 1
+    assert clips.Ledger().get("E42/C14/V")["asana_pending"] is True
+
+
+# ---- the duplicate guard consults Asana ------------------------------------------------------
+
+def test_a_url_already_recorded_in_asana_refuses_the_upload_even_with_replace(env, capsys):
+    """Why: Asana is the record of what is scheduled; known-videos.json is only a local cache of it."""
+    seed_asana(env.asana, notes_extra="\nURL: https://www.youtube.com/shorts/ZZZZZZZZZZZ", completed=True)
+    assert run(env) == 2 and env.calls["upload"] == []
+    assert run(env, "--replace") == 2 and env.calls["upload"] == []
+    err = capsys.readouterr().err
+    assert "ZZZZZZZZZZZ" in err
+    # the way out of a stale or wrong URL is named in the refusal itself
+    assert "delete the URL: line" in err and "un-complete" in err
+
+
+def test_an_asana_subtask_without_a_url_does_not_block_the_upload(env):
+    seed_asana(env.asana)
+    assert run(env) == 0 and len(env.calls["upload"]) == 1
+
+
+def test_with_asana_unreachable_the_guard_is_skipped_loudly_and_known_videos_still_applies(env, capsys):
+    env.asana_down = True
+    assert run(env) == 0
+    assert "guard skipped" in capsys.readouterr().err
+
+
+def test_a_private_test_ignores_the_asana_guard(env):
+    seed_asana(env.asana, notes_extra="\nURL: https://www.youtube.com/shorts/ZZZZZZZZZZZ")
+    assert run(env, "--visibility", "private", schedule=False) == 0
+
+
+# ---- review round 1 -------------------------------------------------------------------------------------------
+
+def test_dry_run_makes_zero_asana_requests(env):
+    """Why: --dry-run opens nothing; a read of Asana is still a request, so it is not made."""
+    seed_asana(env.asana, notes_extra="\nURL: https://www.youtube.com/watch?v=ZZZZZZZZZZZ")
+    assert run(env, "--dry-run") == 0
+    assert env.asana.requests == []
+
+
+def test_dry_run_note_names_the_skipped_asana_guard(env, capsys):
+    run(env, "--dry-run")
+    assert "Asana guard skipped" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("url", ["https://www.youtube.com/watch?v=E6ZFppoMKeM", "https://youtu.be/E6ZFppoMKeM",
+                                 "https://www.youtube.com/shorts/E6ZFppoMKeM"])
+def test_resume_of_the_very_video_asana_records_is_allowed_in_any_url_form(env, scheduled_existing, url):
+    _unknown_real_entry(env)
+    seed_asana(env.asana, notes_extra=f"\nURL: {url}")
+    assert run(env, "--resume-video-id", SCHED_ID) == 0
+
+
+def test_resume_of_a_different_video_than_asana_records_is_refused(env, scheduled_existing, capsys):
+    _unknown_real_entry(env)
+    seed_asana(env.asana, notes_extra="\nURL: https://www.youtube.com/watch?v=ZZZZZZZZZZZ")
+    assert run(env, "--resume-video-id", SCHED_ID) == 2
+    assert scheduled_existing == [] and "ZZZZZZZZZZZ" in capsys.readouterr().err
+
+
+def test_the_asana_client_is_closed_even_when_the_read_fails(monkeypatch):
+    closed = []
+
+    class C:
+        def close(self):
+            closed.append(1)
+    monkeypatch.setattr(clips, "AsanaClient", lambda *a, **k: C())
+    monkeypatch.setattr(clips, "load_token", lambda: "t")
+    monkeypatch.setattr(at, "load_remote", lambda c: (_ for _ in ()).throw(AsanaError("read failed")))
+    with pytest.raises(AsanaError):
+        clips._asana_session(False)
+    assert closed == [1]
+
+
+# ---- verify-public: the follower that completes the Asana tasks once the video is really public ---------------
+
+NOW = datetime(2026, 12, 28, 15, 0, tzinfo=ET)          # 6 h after the 09:00 slot
+PUBLISH = datetime(2026, 12, 28, 9, 0, tzinfo=ET)
+PUBLIC = "public"                                      # sentinel: a clean 200 that embeds the id asked for
+ID_V, ID_H = "AAAAAAAAAAA", "BBBBBBBBBBB"
+
+
+def embed(video_id):
+    return (200, json.dumps({"title": "t", "html": f'<iframe src="https://www.youtube.com/embed/{video_id}?feature=oembed">'}))
+
+
+@pytest.fixture
+def vp(env, monkeypatch):
+    """A scheduled clip in Asana: yt-v and yt-h (URL + Scheduled line each, open) and an open yt-verify, a fake public
+    check and a fake clock."""
+    sub = seed_asana(env.asana, notes_extra=f"\nURL: {WATCH_URL}\nScheduled: {PUBLISH.isoformat()}")
+    gid = env.asana.new_gid()
+    h = env.asana.tasks[gid] = {
+        "gid": gid, "name": "yt-h", "completed": False, "due_at": None, "parent": sub["parent"], "memberships": [],
+        "notes": f"[sib-key: ep42/clip14/yt-h]\nURL: https://www.youtube.com/watch?v={ID_H}\nScheduled: {PUBLISH.isoformat()}"}
+    ver = seed_verify(env.asana)
+    state = {"now": NOW, "answer": PUBLIC, "by_id": {}, "calls": []}
+
+    def fetch(video_id):
+        state["calls"].append(video_id)
+        a = state["by_id"].get(video_id, state["answer"])
+        if isinstance(a, Exception):
+            raise a
+        return embed(video_id) if a == PUBLIC else a
+    monkeypatch.setattr(clips, "_oembed_fetch", fetch)
+    monkeypatch.setattr(clips, "_now", lambda: state["now"])
+
+    class V:
+        pass
+    v = V()
+    v.sub, v.h, v.ver, v.state, v.parent = sub, h, ver, state, env.asana.tasks[sub["parent"]]
+    return v
+
+
+def test_public_videos_complete_both_youtube_subtasks_then_yt_verify_but_never_the_parent(env, vp):
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert vp.sub["completed"] and vp.h["completed"] and vp.ver["completed"]
+    assert vp.parent["completed"] is False                  # only asana_tracking verify closes a parent
+
+
+def test_verify_public_dry_run_writes_nothing(env, vp, capsys):
+    assert ys.main(["verify-public"]) == 0
+    assert env.asana.writes() == [] and vp.sub["completed"] is False
+    assert "would complete" in capsys.readouterr().out
+
+
+def test_verify_public_twice_makes_no_second_write(env, vp):
+    assert ys.main(["verify-public", "--apply"]) == 0
+    n = len(env.asana.writes())
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert len(env.asana.writes()) == n
+
+
+@pytest.mark.parametrize("answer", [(401, ""), (403, ""), (404, "")])
+def test_a_not_public_video_completes_nothing_and_before_its_time_is_only_pending(env, vp, answer, capsys):
+    vp.state["answer"] = answer
+    vp.state["now"] = PUBLISH - timedelta(hours=1)
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert not vp.sub["completed"] and not vp.ver["completed"] and env.asana.writes() == []
+    out = capsys.readouterr().out
+    assert "pending" in out and "2026-12-28" in out
+
+
+@pytest.mark.parametrize("answer", [
+    (429, ""), (500, ""), (503, ""), (301, ""), (302, ""), (200, "not json"),
+    (200, json.dumps({"title": "t", "html": "<iframe src='https://www.youtube.com/embed/OTHEROTHER1'>"})),
+    # F4: a redirect or any non-200 that CARRIES a body embedding the id is still unknown, never public
+    (301, embed(ID_V)[1]), (302, embed(ID_V)[1]), (206, embed(ID_V)[1]), (204, embed(ID_V)[1]),
+    ConnectionError("network down"), TimeoutError("slow")])
+def test_anything_unclear_is_unknown_and_never_completes(env, vp, answer):
+    """Why: only a clean 200 for THIS video is public. A rate limit, a redirect, a bad body, a timeout or a lost
+    network is 'unknown', and unknown must never close a task."""
+    vp.state["answer"] = answer
+    vp.state["by_id"][ID_V] = vp.state["by_id"][ID_H] = answer
+    vp.state["now"] = PUBLISH + timedelta(hours=1)          # due, inside the grace: unknown is only a wait, and
+    #                                                         a (wrong) 'public' would complete the tasks
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert not vp.sub["completed"] and not vp.h["completed"] and not vp.ver["completed"]
+
+
+def test_overdue_and_not_public_alerts_once_in_asana_and_exits_1_each_run(env, vp, capsys):
+    vp.state["answer"] = (404, "")
+    vp.state["now"] = PUBLISH + timedelta(hours=3)           # past the 2 h grace
+    assert ys.main(["verify-public", "--apply"]) == 1
+    err = capsys.readouterr().err
+    # a 401/403/404 is not proof the video is private: embedding may be off, or it may be age-restricted
+    assert "ALERT" in err and "not publicly embeddable or visible" in err and "check in Studio" in err
+    assert sum(1 for ln in vp.sub["notes"].splitlines() if ln.startswith("ALERT: ")) == 1
+    n = len(env.asana.writes())
+    assert ys.main(["verify-public", "--apply"]) == 1       # still wrong: still exit 1 and still loud ...
+    assert "ALERT" in capsys.readouterr().err
+    assert len(env.asana.writes()) == n                      # ... but the Asana note is written only once
+    assert not vp.sub["completed"]
+
+
+def test_within_the_grace_it_is_only_pending(env, vp, capsys):
+    vp.state["answer"] = (404, "")
+    vp.state["now"] = PUBLISH + timedelta(hours=1)
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert "ALERT" not in capsys.readouterr().err and env.asana.writes() == []
+
+
+def test_the_grace_is_configurable(env, vp):
+    vp.state["answer"] = (404, "")
+    vp.state["now"] = PUBLISH + timedelta(hours=1)
+    assert ys.main(["verify-public", "--apply", "--grace-hours", "0.5"]) == 1
+
+
+def test_overdue_and_unknown_exits_1_without_an_asana_alert_note(env, vp, capsys):
+    vp.state["answer"] = TimeoutError("slow")
+    vp.state["now"] = PUBLISH + timedelta(hours=5)
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert "UNKNOWN" in capsys.readouterr().err and env.asana.writes() == []
+
+
+def test_alert_dry_run_writes_nothing(env, vp):
+    vp.state["answer"] = (404, "")
+    vp.state["now"] = PUBLISH + timedelta(hours=3)
+    assert ys.main(["verify-public"]) == 1
+    assert env.asana.writes() == []
+
+
+def _unscheduled_clip(env, clip=15, due=None, scheduled=None):
+    """A clip in Needs approval whose YouTube subtasks have no URL yet; returns (yt-v, yt-h)."""
+    v = seed_asana(env.asana, "yt-v", clip=clip)
+    gid = env.asana.new_gid()
+    h = env.asana.tasks[gid] = {"gid": gid, "name": "yt-h", "completed": False, "due_at": None, "parent": v["parent"],
+                                "memberships": [], "notes": f"[sib-key: ep42/clip{clip}/yt-h]"}
+    seed_verify(env.asana, clip=clip)
+    for t in (v, h):
+        if due is not None:
+            t["due_at"] = due.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        if scheduled:
+            t["notes"] += f"\nScheduled: {scheduled}"
+    return v, h
+
+
+def test_a_clip_with_no_url_yet_is_left_alone_when_it_is_not_due(env, vp, capsys):
+    """Why: a clip that is simply not scheduled yet is the normal state; the daily job must stay green and quiet."""
+    _unscheduled_clip(env, due=NOW + timedelta(days=5))
+    _unscheduled_clip(env, clip=16)                                   # no due date at all
+    assert ys.main(["verify-public"]) == 0
+    cap = capsys.readouterr()
+    assert "UNKNOWN" not in cap.err and cap.out.count("clip15: not scheduled yet") == 1
+    assert cap.out.count("clip16: not scheduled yet") == 1            # one quiet line per clip, not per subtask
+
+
+def test_a_clip_with_no_url_whose_due_date_and_grace_have_passed_is_a_loud_unknown(env, vp, capsys):
+    _unscheduled_clip(env, due=NOW - timedelta(hours=3))
+    assert ys.main(["verify-public"]) == 1
+    assert "UNKNOWN" in capsys.readouterr().err
+
+
+def test_a_clip_with_no_url_inside_the_grace_is_still_only_waiting(env, vp):
+    _unscheduled_clip(env, due=NOW - timedelta(hours=1))
+    assert ys.main(["verify-public"]) == 0
+
+
+def test_a_scheduled_line_without_a_url_is_a_loud_unknown_even_before_it_is_due(env, vp, capsys):
+    """Why: a Scheduled: line says the video was scheduled; no URL beside it means the record is wrong (Maggie: no_url)."""
+    _unscheduled_clip(env, scheduled=(NOW + timedelta(days=5)).isoformat())
+    assert ys.main(["verify-public"]) == 1
+    assert "UNKNOWN" in capsys.readouterr().err
+
+
+def test_a_half_scheduled_clip_is_silent_for_the_missing_half_until_it_is_overdue(env, vp, capsys):
+    vp.h["notes"] = "[sib-key: ep42/clip14/yt-h]"                    # yt-v has a URL, yt-h does not
+    vp.h["due_at"] = (NOW + timedelta(days=2)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert "UNKNOWN" not in capsys.readouterr().err and vp.sub["completed"] and not vp.ver["completed"]
+    vp.h["due_at"] = (NOW - timedelta(hours=4)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert "ep42/clip14/yt-h" in capsys.readouterr().err
+
+
+def test_the_clips_due_date_is_the_fallback_when_the_subtask_has_none(env, vp):
+    v, h = _unscheduled_clip(env)
+    parent = env.asana.tasks[v["parent"]]
+    parent["due_at"] = (NOW - timedelta(hours=5)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    assert ys.main(["verify-public"]) == 1
+
+
+def test_a_posted_clip_with_no_url_is_skipped_before_the_no_url_check(env, vp):
+    v, h = _unscheduled_clip(env, due=NOW - timedelta(days=9))
+    env.asana.tasks[v["parent"]]["completed"] = True
+    assert ys.main(["verify-public"]) == 0
+
+
+@pytest.mark.parametrize("line,parses", [
+    ("Scheduled: 2026-12-28T09:00:00-05:00", True), ("Scheduled for: 2026-12-28T09:00:00-05:00", True),
+    ("Scheduled at: 2026-12-28T09:00:00-05:00", True),
+    ("x Scheduled: 2026-12-28T09:00:00-05:00", False), ("Scheduled: 2026-12-28T09:00:00-05:00 extra", False),
+    ("Scheduled: 2026-12-28T09:00:00-05:00 URL: https://evil.example/x", False), ("scheduled: 2026-12-28", False),
+    ("Scheduled by: 2026-12-28T09:00:00-05:00", False), (" Scheduled: 2026-12-28T09:00:00-05:00", False)])
+def test_the_scheduled_line_is_line_anchored_and_takes_no_extra_tokens(line, parses):
+    class T:
+        notes, due = f"[sib-key: x]\n{line}", None
+    when, source = clips.scheduled_time(T)
+    assert (source == "line") is parses
+
+
+def test_verify_public_keeps_the_pat_out_of_its_output(env, vp, capsys):
+    vp.state["answer"] = (404, "")
+    vp.state["now"] = PUBLISH + timedelta(hours=3)
+    ys.main(["verify-public", "--apply"])
+    out, err = capsys.readouterr()
+    assert ASANA_SENTINEL not in out + err
+
+
+def test_verify_public_with_asana_down_fails_loud_and_changes_nothing(env, vp, capsys):
+    env.asana_down = True
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert "Asana" in capsys.readouterr().err
+
+
+# ---- F1: a completed YouTube subtask is never taken as proof the video is public ---------------------------------
+
+def test_yt_verify_never_closes_on_the_strength_of_subtasks_completed_by_hand_or_the_old_convention(env, vp, capsys):
+    """Why: clips completed under the old convention (or by hand) were never checked; yt-verify must still ask YouTube."""
+    vp.sub["completed"] = vp.h["completed"] = True
+    vp.state["answer"] = (404, "")
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert vp.ver["completed"] is False and "ALERT" in capsys.readouterr().err
+    assert ID_V in vp.state["calls"] and ID_H in vp.state["calls"]
+
+
+def test_completed_subtasks_that_really_are_public_let_yt_verify_close_without_touching_them(env, vp):
+    vp.sub["completed"] = vp.h["completed"] = True
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert vp.ver["completed"] is True
+    assert [w for w in puts(env.asana) if w[1].endswith(f"/tasks/{vp.sub['gid']}")] == []
+
+
+def test_a_subtask_completed_without_a_url_cannot_vouch_for_yt_verify(env, vp, capsys):
+    vp.h["completed"] = True
+    vp.h["notes"] = "[sib-key: ep42/clip14/yt-h]"
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert vp.ver["completed"] is False and "ep42/clip14/yt-h" in capsys.readouterr().err
+
+
+# ---- F2: yt-verify needs BOTH yt-v and yt-h -----------------------------------------------------------------
+
+def test_yt_verify_stays_open_and_asks_for_apply_when_the_sibling_subtask_is_missing(env, vp, capsys):
+    del env.asana.tasks[vp.h["gid"]]
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert vp.sub["completed"] is True and vp.ver["completed"] is False   # the video itself is still closed
+    assert "run asana_tracking apply" in capsys.readouterr().err
+
+
+# ---- F3: the Scheduled: line ------------------------------------------------------------------------------
+
+def test_the_last_scheduled_line_wins(env, vp):
+    future = (NOW + timedelta(days=9)).isoformat()
+    vp.sub["notes"] = vp.sub["notes"].replace(f"Scheduled: {PUBLISH.isoformat()}",
+                                              f"Scheduled: {future}\nScheduled: {PUBLISH.isoformat()}")
+    assert ys.main(["verify-public", "--apply"]) == 0 and vp.sub["completed"] is True
+    vp.sub["completed"] = vp.ver["completed"] = vp.h["completed"] = False
+    vp.sub["notes"] += f"\nScheduled: {future}"
+    assert ys.main(["verify-public", "--apply"]) == 0 and vp.sub["completed"] is False   # now the last is future
+
+
+def test_public_before_its_scheduled_time_is_not_completed(env, vp, capsys):
+    """Why: oEmbed says public for an unlisted or early-published video; the schedule says it is not due yet."""
+    vp.state["now"] = PUBLISH - timedelta(hours=2)
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert not vp.sub["completed"] and not vp.ver["completed"] and env.asana.writes() == []
+    assert "still in the future" in capsys.readouterr().out
+
+
+def test_recording_a_new_scheduled_time_replaces_the_old_line_instead_of_adding_one(env):
+    sub = seed_asana(env.asana)
+    clips.record_clip_in_asana("E42/C14/V", ID_V, "2026-12-28T09:00:00-05:00")
+    clips.record_clip_in_asana("E42/C14/V", ID_V, "2026-12-29T09:00:00-05:00")
+    lines = sub["notes"].splitlines()
+    assert [ln for ln in lines if ln.startswith("Scheduled:")] == ["Scheduled: 2026-12-29T09:00:00-05:00"]
+    assert sum(1 for ln in lines if ln.startswith("URL:")) == 1
+
+
+# ---- F8: no Scheduled: line ---------------------------------------------------------------------------------
+
+def test_without_a_scheduled_line_it_falls_back_to_the_task_due_date(env, vp, capsys):
+    for t in (vp.sub, vp.h):
+        t["notes"] = "\n".join(ln for ln in t["notes"].splitlines() if not ln.startswith("Scheduled:"))
+        t["due_at"] = PUBLISH.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    vp.state["answer"] = (404, "")
+    vp.state["now"] = PUBLISH + timedelta(hours=3)
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert "ALERT" in capsys.readouterr().err
+
+
+def test_without_any_time_a_not_public_video_is_a_loud_low_confidence_unknown_never_silent(env, vp, capsys):
+    for t in (vp.sub, vp.h):
+        t["notes"] = "\n".join(ln for ln in t["notes"].splitlines() if not ln.startswith("Scheduled:"))
+    vp.state["answer"] = (404, "")
+    assert ys.main(["verify-public", "--apply"]) == 1
+    err = capsys.readouterr().err
+    assert "UNKNOWN" in err and "no Scheduled" in err and not vp.sub["completed"]
+
+
+# ---- F3d: the oEmbed response is capped ---------------------------------------------------------------------
+
+class _Resp:
+    def __init__(self, status, chunks):
+        self.status_code, self._chunks = status, chunks
+
+    def iter_bytes(self):
+        yield from self._chunks
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _client(resp, seen=None):
+    class C:
+        def __init__(self, **kw):
+            if seen is not None:
+                seen["init"] = kw
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def stream(self, method, url, params=None, **kw):
+            if seen is not None:
+                seen.update(method=method, url=url, params=params, kw=kw)
+            return resp
+    return C
+
+
+def test_public_check_asks_only_youtube_oembed_with_no_credentials(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(clips.httpx, "Client", _client(_Resp(200, [b"{}"]), seen))
+    assert clips._oembed_fetch(ID_V) == (200, "{}")
+    assert seen["method"] == "GET" and seen["url"] == "https://www.youtube.com/oembed"
+    assert seen["params"]["url"] == WATCH_URL.replace("AAAAAAAAAAA", ID_V) and seen["params"]["format"] == "json"
+    assert seen["init"].get("follow_redirects") is False and not seen["init"].get("cookies")
+    assert seen["init"].get("timeout") == 15.0
+
+
+def test_an_oversized_oembed_body_is_unknown_not_public(monkeypatch):
+    big = [b"x" * 40_000, b"x" * 40_000]
+    monkeypatch.setattr(clips.httpx, "Client", _client(_Resp(200, big)))
+    with pytest.raises(Exception):
+        clips._oembed_fetch(ID_V)
+    assert clips.public_status(ID_V) == "unknown"
+
+
+def test_a_slow_oembed_body_is_cut_off_at_15_seconds_total(monkeypatch):
+    ticks = iter([0.0, 0.0, 16.0, 16.0, 16.0])
+    monkeypatch.setattr(clips, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(clips.httpx, "Client", _client(_Resp(200, [b"a", b"b", b"c"])))
+    with pytest.raises(Exception):
+        clips._oembed_fetch(ID_V)
+
+
+# ---- F6: nothing free-form reaches the notes unchecked -----------------------------------------------------------
+
+def test_an_invalid_ledger_scheduled_time_is_never_written_but_the_url_still_is(env, capsys):
+    sub = seed_asana(env.asana)
+    _pending_entry(env, asana_pending=True, scheduled_at="2026-12-28T09:00\nURL: https://evil.example/x")
+    assert ys.main(["reconcile", "--apply"]) == 0
+    assert "evil" not in sub["notes"] and f"URL: {WATCH_URL}" in sub["notes"] and "Scheduled:" not in sub["notes"]
+    assert "no valid scheduled time" in capsys.readouterr().err.lower()
+
+
+# ---- round 3 review ------------------------------------------------------------------------------------------
+
+def _strip_times(vp):
+    for t in (vp.sub, vp.h):
+        t["notes"] = "\n".join(ln for ln in t["notes"].splitlines() if not ln.startswith("Scheduled:"))
+        t["due_at"] = None
+
+
+def test_a_public_video_with_no_scheduled_line_and_no_due_date_completes_nothing(env, vp, capsys):
+    """Why: without a time the tool cannot tell a video that went public on schedule from one that was public early
+    (or unlisted); it must not close a task on that, it must say so loudly."""
+    _strip_times(vp)
+    assert ys.main(["verify-public", "--apply"]) == 1
+    err = capsys.readouterr().err
+    assert "UNKNOWN" in err and "no Scheduled: line or due date" in err
+    assert not vp.sub["completed"] and not vp.h["completed"] and not vp.ver["completed"] and env.asana.writes() == []
+
+
+def test_everything_hand_completed_is_still_checked_against_youtube(env, vp, capsys):
+    """Why: a clip closed by hand (yt-v, yt-h and yt-verify all complete) gets no free pass; anything not public past the
+    grace is an ALERT, and nothing is re-opened."""
+    for t in (vp.sub, vp.h, vp.ver):
+        t["completed"] = True
+    vp.state["answer"] = (404, "")
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert ID_V in vp.state["calls"] and ID_H in vp.state["calls"]
+    assert "ALERT" in capsys.readouterr().err
+    assert vp.sub["completed"] and vp.h["completed"] and vp.ver["completed"]
+
+
+def test_everything_hand_completed_and_really_public_is_quiet_and_writes_nothing(env, vp, capsys):
+    for t in (vp.sub, vp.h, vp.ver):
+        t["completed"] = True
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert vp.state["calls"] and env.asana.writes() == [] and "ALERT" not in capsys.readouterr().err
+
+
+def test_a_hand_completed_clip_without_a_url_is_unknown(env, vp, capsys):
+    for t in (vp.sub, vp.h, vp.ver):
+        t["completed"] = True
+    vp.h["notes"] = "[sib-key: ep42/clip14/yt-h]"
+    assert ys.main(["verify-public", "--apply"]) == 1
+    err = capsys.readouterr().err
+    assert "UNKNOWN" in err and "completed but has no recorded URL" in err
+
+
+def test_a_posted_parent_is_history_and_is_not_asked_again(env, vp):
+    vp.parent["completed"] = True
+    for t in (vp.sub, vp.h, vp.ver):
+        t["completed"] = True
+    assert ys.main(["verify-public", "--apply"]) == 0 and vp.state["calls"] == []
+
+
 # ---- the title check knows the clip's other orientation shares its title ---------------------------
 
 def _sibling_ids(env, *, orientation="H"):
@@ -1185,3 +1854,66 @@ def test_an_unreadable_ledger_refuses_before_any_upload(env, capsys):
     os.chmod(clips.Ledger().path, 0o600)
     assert run(env, orientation="H") == 2
     assert env.calls["upload"] == []
+
+
+# ---- round 4 review ------------------------------------------------------------------------------------------
+
+def _due_only(vp, due):
+    for t in (vp.sub, vp.h):
+        t["notes"] = "\n".join(ln for ln in t["notes"].splitlines() if not ln.startswith("Scheduled:"))
+        t["due_at"] = due.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def test_a_due_date_may_judge_overdue_but_never_lets_a_public_video_complete(env, vp, capsys):
+    """Why: the due date is a planning date, not the time the video was scheduled for; public + due date only is
+    low-confidence, exactly like no time at all."""
+    _due_only(vp, PUBLISH)                                   # long past at NOW
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert "UNKNOWN" in capsys.readouterr().err
+    assert not vp.sub["completed"] and not vp.h["completed"] and not vp.ver["completed"] and env.asana.writes() == []
+
+
+def test_a_due_date_still_decides_alert_for_a_video_that_is_not_public(env, vp, capsys):
+    _due_only(vp, PUBLISH)
+    vp.state["answer"] = (404, "")
+    assert ys.main(["verify-public", "--apply"]) == 1
+    assert "ALERT" in capsys.readouterr().err
+
+
+def test_a_date_only_scheduled_line_is_read_as_the_end_of_that_day_in_new_york(env, vp):
+    for t in (vp.sub, vp.h):
+        t["notes"] = t["notes"].replace(f"Scheduled: {PUBLISH.isoformat()}", "Scheduled: 2026-12-28")
+    vp.state["now"] = datetime(2026, 12, 28, 23, 0, tzinfo=ET)          # before 23:59:59 ET: not due yet
+    assert ys.main(["verify-public", "--apply"]) == 0
+    assert not vp.sub["completed"] and env.asana.writes() == []
+    vp.state["now"] = datetime(2026, 12, 29, 0, 30, tzinfo=ET)          # after the end of the day
+    assert ys.main(["verify-public", "--apply"]) == 0 and vp.sub["completed"] and vp.h["completed"] and vp.ver["completed"]
+
+
+def test_a_naive_scheduled_time_is_read_as_the_end_of_that_day_in_new_york_not_a_crash(env, vp):
+    for t in (vp.sub, vp.h):
+        t["notes"] = t["notes"].replace(f"Scheduled: {PUBLISH.isoformat()}", "Scheduled: 2026-12-28T09:00")
+    vp.state["now"] = datetime(2026, 12, 28, 15, 0, tzinfo=ET)          # a naive 09:00 would be past; end of day is not
+    assert ys.main(["verify-public", "--apply"]) == 0 and not vp.sub["completed"]
+
+
+def test_the_scheduled_time_helper_is_always_timezone_aware(monkeypatch):
+    class T:
+        notes, due = "Scheduled: 2026-12-28", datetime(2026, 12, 28, 9, 0)      # naive due date too
+    when, source = clips.scheduled_time(T)
+    assert when.tzinfo is not None and (when.hour, when.minute) == (23, 59) and source == "line"
+    T.notes = "no line"
+    when, source = clips.scheduled_time(T)
+    assert when.tzinfo is not None and source == "due" and (when.hour, when.minute) == (23, 59)
+
+
+def test_writing_still_requires_iso_with_offset(env):
+    assert clips.scheduled_line("2026-12-28") is None and clips.scheduled_line("2026-12-28T09:00") is None
+    assert clips.scheduled_line("2026-12-28T09:00:00-05:00") == "Scheduled: 2026-12-28T09:00:00-05:00"
+
+
+def test_an_unscheduled_clip_that_still_lacks_yt_h_is_quiet_until_it_is_in_flight(env, vp, capsys):
+    """Why: 'run apply' for a missing sibling matters once the clip is scheduled; before that it is not an alarm."""
+    v = seed_asana(env.asana, "yt-v", clip=17)
+    assert ys.main(["verify-public"]) == 0
+    assert "run asana_tracking apply" not in capsys.readouterr().err
