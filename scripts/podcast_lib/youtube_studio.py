@@ -135,6 +135,7 @@ ROW_NOT_SCHEDULED_RE = re.compile(r"\b(?:public|unlisted|private|draft)\b", re.I
 THUMBNAIL_LABEL_TIMEOUT_S = 60  # 'Uploaded thumbnail' renders a moment after the page loads (live 2026-12-23)
 ROW_READBACK_TIMEOUT_S = 60  # the scheduled video's Content-list row may lag the edit page
 ROW_READBACK_POLL_S = 10
+ROW_READBACK_MIN_PASSES = 3  # a pass is a full reload of the lists; a slow walk must not use up the wait in one pass
 ZONE_NOTE_RE = re.compile(r"\(GMT([+-]\d{4})\)")  # "Default set to local time zone (GMT-0500)" (live)
 # The dialog Studio shows after Schedule (live 2026-12-23): heading "Video scheduled", text "Your video will be set to
 # public on December 28, 2026 at 9:00 AM", a header and a footer Close button. The Visibility dialog stays in the DOM
@@ -344,7 +345,7 @@ class UploadSpec:
     on_video_id: Optional[Callable[[str], None]] = None  # called with the id the moment it is read, before the read-back
     refuse_if_title_exists: bool = False  # list the channel's videos first; an exact title match raises TitleExists
     video_sha256: Optional[str] = None  # the expected content hash; checked again just before the file is chosen
-    title_tabs: tuple[str, ...] = CONTENT_TABS  # which Content tabs the title check reads; a clip reads its own only
+    title_tabs: tuple[str, ...] = CONTENT_TABS  # which Content tabs the title check and the id lookup read; a clip reads the tabs its orientation and length can be on
     # Ids that may share the title: the same clip's OTHER orientation, registered in the ledger or known-videos.json.
     # A V and an H of one clip share one title on purpose; any other same-title row is still a duplicate.
     title_ok_video_ids: frozenset[str] = frozenset()
@@ -1288,6 +1289,7 @@ class StudioPage:
         self.skipped: list[str] = []  # optional steps this page did not offer; reported with the result
         self.on_video_id: Optional[Callable[[str], None]] = None  # the upload's id hook (set by _upload)
         self.recorded_id: Optional[str] = None  # the id the hook has been given from the dialog's Video link
+        self.stop_after_page = False  # _iter_list_rows: set by the caller to end the walk after the current page
         self.thumb_chosen = False  # a thumbnail file was chosen on this page: the read-back must see a changed image
         self.thumb_before: Optional[str] = None  # the header image's src just before the file was chosen
 
@@ -1534,7 +1536,7 @@ class StudioPage:
             if _now() >= deadline:
                 raise self.fail(f"the Content list did not change within {LIST_TIMEOUT_S}s after Next page; the "
                                 f"title lookup was not completed")
-            if (again is not None and before_range is not None and retries < NEXT_RETRIES
+            if (again is not None and retries < NEXT_RETRIES
                     and _now() - started >= NEXT_RETRY_S * (retries + 1) and now == before_range):
                 retries += 1
                 _say(f"[youtube] Next page was ignored; clicking it again ({retries} of {NEXT_RETRIES})", err=True)
@@ -1547,6 +1549,7 @@ class StudioPage:
         before asking for the next one). A tab that cannot be read (wrong channel, no rows, a page that does not
         change, no paginator) is a failure. phase_prefix None leaves the driver's phase alone."""
         p = self.page
+        self.stop_after_page = False
         for tab in tabs:
             if phase_prefix:
                 self.phase_to(f"{phase_prefix}-{tab}")
@@ -1559,6 +1562,8 @@ class StudioPage:
             for _page in range(MAX_LIST_PAGES):
                 for i in range(rows.count()):
                     yield tab, rows.nth(i)
+                if self.stop_after_page:  # the caller has what it wanted on this page: no more tabs or pages
+                    return
                 nxt = _loc(p, "next_page").first
                 if nxt.count() == 0:  # no paginator at all is NOT the last page: the selector may be wrong
                     raise self.fail(_paginator_problem(tab, rows))
@@ -1856,22 +1861,38 @@ class StudioPage:
             return ("no channel id, so the Content list cannot be read to confirm the date" if need_row else None)
         want = _studio_date(spec.publish_at)
         deadline = _now() + ROW_READBACK_TIMEOUT_S
+        passes = 0
         while True:
             problem, found = self._scheduled_row_once(video_id, spec, want)
-            if found or _now() >= deadline:
+            passes += 1
+            if found or (passes >= ROW_READBACK_MIN_PASSES and _now() >= deadline):
                 return problem
             _sleep(ROW_READBACK_POLL_S)
 
     def _scheduled_row_once(self, video_id: str, spec: Any, want: str) -> tuple[Optional[str], bool]:
+        """One fresh pass over the Content lists. BOTH tabs are searched for the exact id, whatever orientation the
+        clip is: Studio files a video by its length, so a vertical clip over 3 minutes is on the Videos tab, not on
+        Shorts (E42 clip 17 V, 5:16). The spec's own tabs go first. The walk stops after the page that has the row."""
+        own = tuple(getattr(spec, "title_tabs", CONTENT_TABS))
+        tabs = own + tuple(t for t in CONTENT_TABS if t not in own)
         linking = []
-        for _tab, row in self._iter_list_rows(spec.channel, getattr(spec, "title_tabs", CONTENT_TABS), phase_prefix=None,
-                                              purpose="the schedule read-back"):
-            hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
-            if any(_is_target_href(h, video_id) for h in hrefs):
-                cells = row.get_by_role("cell")
-                linking.append([cells.nth(j).inner_text() for j in range(cells.count())])
+        unreadable = []
+        for tab in tabs:
+            try:  # one tab that fails to load on this pass (empty, no paginator, a page that does not change) is no match
+                for _tab, row in self._iter_list_rows(spec.channel, (tab,), phase_prefix=None,
+                                                      purpose="the schedule read-back"):
+                    hrefs = row.locator("a[href]").evaluate_all("els => els.map(e => e.getAttribute('href') || '')")
+                    if any(_is_target_href(h, video_id) for h in hrefs):
+                        cells = row.get_by_role("cell")
+                        linking.append([cells.nth(j).inner_text() for j in range(cells.count())])
+                        self.stop_after_page = True  # finish this page (a second link would be refused), read no more
+            except StudioError as e:
+                unreadable.append(f"the {tab} tab: {e.detail}")
+            if linking:
+                break
         if not linking:
-            return f"no Content-list row links to video {video_id}", False
+            seen = f" ({'; '.join(unreadable)})" if unreadable else ""
+            return f"no Content-list row links to video {video_id}{seen}", False
         if len(linking) > 1:
             return f"{len(linking)} Content-list rows link to video {video_id}; refusing to guess", True
         texts = linking[0]

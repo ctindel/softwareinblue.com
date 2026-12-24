@@ -136,6 +136,7 @@ class ClipPlan:
     video_name: str
     video_bytes: int
     video_sha256: str
+    video_duration_s: Optional[float] = None  # the manifest's duration_s of this file; None = not known
 
     @property
     def key(self) -> str:
@@ -158,7 +159,22 @@ def build_plan(manifest: dict, clip: int, orientation: str) -> ClipPlan:
     f = entry["files"][orientation]
     copy = entry["copy"]["youtube"]
     return ClipPlan(manifest["episode"], clip, orientation, copy["title"], copy["text"], f["name"], f["bytes"],
-                    f["sha256"])
+                    f["sha256"], f.get("duration_s"))
+
+
+SHORTS_MAX_S = 180  # Studio lists a video of 3 minutes or more on the Videos tab, whatever its shape
+
+
+def title_tabs_for(plan: ClipPlan) -> tuple[str, ...]:
+    """The Content tabs the duplicate-title check and the new-id lookup read. H is a regular video. V is a Short only
+    while it is under 3 minutes; from the manifest's duration_s on (or when that is unknown) it can be on either tab,
+    so both are read (fail closed)."""
+    if plan.orientation != "V":
+        return ("upload",)
+    d = plan.video_duration_s
+    if isinstance(d, (int, float)) and not isinstance(d, bool) and d < SHORTS_MAX_S:
+        return ("short",)
+    return ("short", "upload")
 
 
 def thumbnail_relpath(episode: int, clip: int, orientation: str) -> str:
@@ -1034,7 +1050,7 @@ def _run_upload(args: Namespace) -> int:
             episode=args.episode, video=video, thumbnail=thumb, title=title, description=plan.description,
             visibility="private" if private else "public", publish_at=when, channel=channel,
             clip_roots=tuple(roots), category=CATEGORY, language=CLIP_LANGUAGE, on_video_id=on_id, refuse_if_title_exists=True,
-            title_tabs=("short",) if args.orientation == "V" else ("upload",),
+            title_tabs=title_tabs_for(plan),
             video_sha256=plan.video_sha256, title_ok_video_ids=sibling_ids)
         ys.validate(spec)
     except (ys.SpecError, ClipError, KnownError, LedgerError, ManifestError, ValueError) as e:
