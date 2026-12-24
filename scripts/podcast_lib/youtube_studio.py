@@ -136,6 +136,10 @@ UI_TIMEOUT_S = 120
 UPLOAD_TIMEOUT_S = 2 * 3600  # Studio's checks on a long video can take a long time; the release step caps at 3 h
 LOGIN_TIMEOUT_S = 15 * 60
 POLL_S = 15
+# The Edit draft dialog opens before it has rendered (live 2026-12-23: blank panel, progress bar, empty tab list, Next
+# disabled), so the lookups that follow wait this long, polling this often, for what they need to exist.
+DIALOG_LOAD_TIMEOUT_S = 60
+DIALOG_POLL_S = 1
 LIST_TIMEOUT_S = 60  # resume: the Content list must show its rows within this
 LIST_POLL_S = 2
 ID_LOOKUP_TIMEOUT_S = 120  # after Finish: how long the new video's row may take to show in the Content list
@@ -1902,7 +1906,7 @@ class StudioPage:
         mismatch. Pressing Schedule is the caller's step (_press_schedule). No visibility radio is ever clicked."""
         p = self.page
         if not _visible(p, "schedule_date_trigger"):
-            self._unique("schedule_expander", "the Schedule section's 'Click to expand' button").click()
+            self._wait_unique("schedule_expander", "the Schedule section's 'Click to expand' button").click()
             try:
                 _wait_visible(p, "schedule_date_trigger", UI_TIMEOUT_S)
             except Exception as e:
@@ -1998,10 +2002,16 @@ class StudioPage:
                 raise self.fail(f"video {video_id}: {problem}; nothing was scheduled")
 
         self.phase_to("schedule")
-        self._unique("edit_draft_button", "the 'Edit draft' button").click()
-        self._unique("visibility_tab", "the dialog's Visibility tab").click()
-        dialogs = _dialogs(p)
-        text = " ".join(d.text for d in dialogs)
+        self._wait_unique("edit_draft_button", "the 'Edit draft' button").click()
+        self._wait_unique("visibility_tab", "the dialog's Visibility tab").click()
+        deadline = _now() + DIALOG_LOAD_TIMEOUT_S  # the dialog's text loads too: wait for the mark, never for a bad one
+        while True:
+            dialogs = _dialogs(p)
+            text = " ".join(d.text for d in dialogs)
+            if (len(dialogs) == 1 and SAVED_AS_PRIVATE_RE.search(text)) or SCHEDULED_WORD_RE.search(text) \
+                    or _now() >= deadline:
+                break
+            _sleep(DIALOG_POLL_S)
         if len(dialogs) != 1 or not SAVED_AS_PRIVATE_RE.search(text) or SCHEDULED_WORD_RE.search(text):
             raise self.fail(f"the dialog of video {video_id} does not read 'Saved as private' and unscheduled "
                             f"({len(dialogs)} dialog(s)); nothing was changed")
@@ -2059,6 +2069,14 @@ class StudioPage:
         if n != 1:
             raise self.fail(f"{what} matches {n} elements on the page, not exactly one; nothing was changed for it")
         return loc.first
+
+    def _wait_unique(self, key: str, what: str, timeout_s: int = DIALOG_LOAD_TIMEOUT_S) -> Any:
+        """Like _unique, for an element of a dialog that may still be loading: zero matches are polled for up to
+        timeout_s, then refused; more than one match is refused at once (never `.first`)."""
+        deadline = _now() + timeout_s
+        while _loc(self.page, key).count() == 0 and _now() < deadline:
+            _sleep(DIALOG_POLL_S)
+        return self._unique(key, what)
 
     def _unique_checked(self, key: str, what: str) -> None:
         loc = self._unique(key, what)

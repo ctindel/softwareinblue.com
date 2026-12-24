@@ -178,3 +178,118 @@ def test_the_thumbnail_readback_failure_says_nothing_was_scheduled(paths):
     with pytest.raises(StudioError, match="nothing was scheduled"):
         d.run()
     assert "schedule_button" not in d.page.clicks
+
+
+# --- the Edit draft dialog opens before it has rendered (live 2026-12-23, Episode 42 snapshot 20261223T221312) -------
+# Why: the dialog showed a blank panel, a progress bar, an empty tab list and a disabled Next, so the Visibility tab
+# matched 0 elements and the run failed closed. The driver must wait (bounded) for the tab, never guess at it.
+
+
+def _render_later(d: Draft, monkeypatch, polls: int, *keys: str) -> None:
+    """Edit draft opens a dialog whose `keys` elements appear only after `polls` sleeps (the fake clock ticks per sleep)."""
+    page = d.page
+    prior_click, sleeps = page.on_click, {"n": 0}
+
+    def on_click(key):
+        prior_click(key)
+        if key == "edit_draft_button":
+            for k in keys:
+                page.present.discard(k)
+                page.visible.discard(k)
+                page.enabled.discard(k)
+            sleeps["n"] = 0
+    page.on_click = on_click
+    tick = ys._sleep
+
+    def sleep(seconds):
+        tick(seconds)
+        sleeps["n"] += 1
+        if sleeps["n"] == polls:
+            for k in keys:
+                page.present.add(k)
+                page.visible.add(k)
+                page.enabled.add(k)
+    monkeypatch.setattr(ys, "_sleep", sleep)
+
+
+def test_a_visibility_tab_that_renders_after_a_few_polls_is_waited_for_then_scheduled(paths, monkeypatch):
+    d = Draft(paths)
+    _render_later(d, monkeypatch, 5, "visibility_tab")
+    d.run()
+    c = d.page.clicks
+    assert c.index("edit_draft_button") < c.index("visibility_tab") < c.index("schedule_button")
+
+
+def test_a_visibility_tab_that_never_renders_fails_closed_after_the_timeout_and_presses_nothing_more(paths, monkeypatch):
+    d = Draft(paths)
+    _render_later(d, monkeypatch, 10**9, "visibility_tab")
+    with pytest.raises(StudioError, match="Visibility tab"):
+        d.run()
+    assert not {"visibility_tab", "schedule_expander", "schedule_button"} & set(d.page.clicks)
+    assert ys._now() >= ys.DIALOG_LOAD_TIMEOUT_S  # it did wait the whole bound before giving up
+
+
+def test_two_visibility_tabs_still_fail_closed_at_once_without_waiting_or_clicking_the_first(paths):
+    d = Draft(paths)
+    d.page.counts["visibility_tab"] = 2
+    with pytest.raises(StudioError, match="2 elements"):
+        d.run()
+    assert "visibility_tab" not in d.page.clicks
+    assert ys._now() == 0 or ys._now() < ys.DIALOG_LOAD_TIMEOUT_S
+
+
+def test_a_dialog_text_that_loads_after_the_tab_click_is_waited_for(paths, monkeypatch):
+    """Why: the 'Saved as private' mark is part of the loading dialog too; reading it at once would refuse a good draft."""
+    d = Draft(paths)
+    page = d.page
+    prior, n = page.on_click, {"polls": 0}
+
+    def on_click(key):
+        prior(key)
+        if key == "visibility_tab":
+            page.dialogs = [_dialog("")]
+            n["polls"] = 0
+    page.on_click = on_click
+    tick = ys._sleep
+
+    def sleep(seconds):
+        tick(seconds)
+        n["polls"] += 1
+        if n["polls"] == 3 and page.dialogs:
+            page.dialogs = [_dialog("Saved as private")]
+    monkeypatch.setattr(ys, "_sleep", sleep)
+    d.run()
+    assert "schedule_button" in d.page.clicks
+
+
+def test_a_dialog_that_never_says_saved_as_private_still_fails_closed(paths, monkeypatch):
+    d = Draft(paths, dialog_extra="Saved as public")
+    with pytest.raises(StudioError, match="Saved as private"):
+        d.run()
+    assert not {"schedule_expander", "schedule_button"} & set(d.page.clicks)
+
+
+def test_the_schedule_section_that_expands_slowly_is_waited_for(paths, monkeypatch):
+    d = Draft(paths)
+    page = d.page
+    prior, n = page.on_click, {"polls": 0}
+    page.present.add("schedule_expander")
+    page.visible.add("schedule_expander")
+
+    def on_click(key):
+        prior(key)
+        if key == "visibility_tab":
+            page.present.discard("schedule_expander")
+            n["polls"] = 0
+    page.on_click = on_click
+    tick = ys._sleep
+
+    def sleep(seconds):
+        tick(seconds)
+        n["polls"] += 1
+        if n["polls"] == 4:
+            page.present.add("schedule_expander")
+            page.visible.add("schedule_expander")
+    monkeypatch.setattr(ys, "_sleep", sleep)
+    d.run()
+    assert "schedule_button" in d.page.clicks
