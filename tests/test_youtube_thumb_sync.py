@@ -35,11 +35,13 @@ def sync(env, monkeypatch):
     env.card15_v, env.card15_h = d / "short-tiktok-1080x1920-blue.png", d / "thumbnail-youtube-1920x1080-blue.png"
     env.card15_v.write_bytes(png_bytes(1080, 1920, 700))
     env.card15_h.write_bytes(png_bytes(1920, 1080, 800))
-    env.replaced, env.replace_error = [], None
+    env.replaced, env.replace_error, env.refuse_before = [], None, {}
 
     def replace_thumbnails(jobs, *, channel, before=None, after=None, launch=None, headed=False):
         for job in jobs:
             env.replaced.append(job)
+            if job.key in env.refuse_before:  # refused on its page before `before` runs (e.g. not Scheduled)
+                raise env.refuse_before[job.key]
             if before:
                 before(job)
             if env.replace_error:
@@ -314,3 +316,138 @@ def test_mark_synced_updates_the_ledger_entry_when_the_clip_has_one(sync):
     digest = sha(sync.card_v)
     assert sync_cmd_mark("E42/C14/V", digest) == 0
     assert clips.Ledger().get("E42/C14/V")["thumbnail_sha256"] == digest
+
+
+# ---------------------------------------------------------------------------
+# Review round 1 (PR #95): the quote gate, unusable cards, mark-synced guards, failure on the right job
+# ---------------------------------------------------------------------------
+
+def write_metadata(env, clip_numbers=(14, 15), quote="Cameras will not solve it"):
+    d = env.repo / "episodes/Episode42"
+    d.mkdir(parents=True, exist_ok=True)
+    rows = "".join(f"  - number: {n}\n    overlay_text: {quote!r}\n" for n in clip_numbers)
+    (d / "SIB_E42_metadata.yaml").write_text("clips:\n" + rows)
+
+
+@pytest.mark.quote_gate
+def test_a_stale_card_whose_clip_passes_the_quote_gate_is_replaced(sync):
+    """Why: the gate must not block a clip that has an approved quote and both cards."""
+    write_metadata(sync)
+    seed(sync)
+    sync.card_v.write_bytes(png_bytes(1080, 1920, 999))
+    assert sync_cmd() == 0
+    assert [j.key for j in sync.replaced] == ["E42/C14/V"]
+
+
+@pytest.mark.quote_gate
+def test_a_stale_card_of_a_clip_without_an_approved_quote_is_skipped_with_the_reason_and_the_run_continues(sync, capsys):
+    """Why: upload-clip refuses a clip with no approved quote (S1); a card that changed since must not reach the live
+    channel through sync-thumbnails either, and one ungated clip must not stop the other clips."""
+    write_metadata(sync, clip_numbers=(15,))  # clip 14 has no quote in the metadata
+    seed(sync)
+    seed(sync, key="E42/C15/V", vid=V15)
+    sync.card_v.write_bytes(png_bytes(1080, 1920, 999))
+    sync.card15_v.write_bytes(png_bytes(1080, 1920, 998))
+    assert sync_cmd() == 0
+    out = capsys.readouterr().out
+    assert [j.key for j in sync.replaced] == ["E42/C15/V"]
+    assert "skipped E42/C14/V" in out and "quote" in out
+    assert clips.Ledger().get("E42/C14/V")["thumbnail_sha256"] != sha(sync.card_v)  # not recorded as synced
+
+
+@pytest.mark.quote_gate
+def test_a_stale_card_that_is_not_a_png_is_skipped_by_the_gate(sync, capsys):
+    write_metadata(sync)
+    seed(sync)
+    sync.card_v.write_bytes(b"not a png at all")
+    assert sync_cmd() == 0
+    assert sync.replaced == [] and "skipped E42/C14/V" in capsys.readouterr().out
+
+
+def test_a_symlinked_card_is_skipped_with_a_reason_and_the_other_rows_still_sync(sync, tmp_path, capsys):
+    """Why: a symlink could point the live thumbnail at any file; it is skipped, never followed, never fatal."""
+    seed(sync)
+    seed(sync, key="E42/C15/V", vid=V15)
+    target = tmp_path / "elsewhere.png"
+    target.write_bytes(png_bytes(1080, 1920, 1))
+    sync.card_v.unlink()
+    sync.card_v.symlink_to(target)
+    sync.card15_v.write_bytes(png_bytes(1080, 1920, 998))
+    assert sync_cmd() == 0
+    out = capsys.readouterr().out
+    assert [j.key for j in sync.replaced] == ["E42/C15/V"]
+    assert "E42/C14/V" in out and "skip" in out and "card" in out
+
+
+def test_an_empty_card_is_skipped_with_a_reason_and_the_other_rows_still_sync(sync, capsys):
+    """Why: an empty file made replace_thumbnails raise SpecError and abort the whole run."""
+    seed(sync)
+    seed(sync, key="E42/C15/V", vid=V15)
+    sync.card_v.write_bytes(b"")
+    sync.card15_v.write_bytes(png_bytes(1080, 1920, 998))
+    assert sync_cmd() == 0
+    assert [j.key for j in sync.replaced] == ["E42/C15/V"]
+    assert "E42/C14/V" in capsys.readouterr().out
+
+
+def test_a_card_in_a_symlinked_directory_is_skipped(sync, tmp_path, capsys):
+    seed(sync)
+    seed(sync, key="E42/C15/V", vid=V15)
+    real = tmp_path / "real_d2"
+    sync.card_dir14 = sync.card_v.parent
+    sync.card_v.parent.rename(real)
+    sync.card_dir14.symlink_to(real)
+    (real / "short-tiktok-1080x1920-blue.png").write_bytes(png_bytes(1080, 1920, 999))
+    sync.card15_v.write_bytes(png_bytes(1080, 1920, 998))
+    assert sync_cmd() == 0
+    assert [j.key for j in sync.replaced] == ["E42/C15/V"]
+    assert "E42/C14/V" in capsys.readouterr().out
+
+
+def test_mark_synced_refuses_to_overwrite_a_recorded_hash_without_force_and_says_old_and_new(sync, capsys):
+    """Why: a silently replaced hash can hide real drift (S3)."""
+    seed(sync)
+    old = clips.Ledger().get("E42/C14/V")["thumbnail_sha256"]
+    new = "b" * 64
+    assert sync_cmd_mark("E42/C14/V", new) == 2
+    err = capsys.readouterr().err
+    assert old in err and new in err and "--force" in err
+    assert clips.Ledger().get("E42/C14/V")["thumbnail_sha256"] == old
+
+
+def test_mark_synced_with_force_overwrites_and_prints_old_and_new(sync, capsys):
+    seed(sync)
+    old = clips.Ledger().get("E42/C14/V")["thumbnail_sha256"]
+    new = "b" * 64
+    assert ys.main(["thumbnail-mark-synced", "--key", "E42/C14/V", "--sha256", new, "--force"]) == 0
+    out = capsys.readouterr().out
+    assert old in out and new in out
+    assert clips.Ledger().get("E42/C14/V")["thumbnail_sha256"] == new
+
+
+@pytest.mark.parametrize("status", ["private", "unknown", "pending"])
+def test_mark_synced_refuses_a_video_that_is_not_scheduled_or_public(sync, status):
+    seed(sync, status=status, digest=None)
+    assert sync_cmd_mark("E42/C14/V", "c" * 64) == 2
+    assert "thumbnail_sha256" not in clips.Ledger().get("E42/C14/V")
+
+
+def test_mark_synced_refuses_to_overwrite_a_sidecar_hash_without_force(sync):
+    write_known(sync.cfg, {"E42/C15/V": V15})
+    assert sync_cmd_mark("E42/C15/V", "a" * 64) == 0
+    assert sync_cmd_mark("E42/C15/V", "d" * 64) == 2
+    assert clips.Ledger(sync.cfg / clips.THUMB_STATE_NAME).get("E42/C15/V")["thumbnail_sha256"] == "a" * 64
+
+
+def test_a_job_refused_before_its_attempt_began_is_failed_not_the_previous_successful_job(sync):
+    """Why: the handler used the key of the last job that reached before(), so job 2's refusal marked job 1 failed
+    and left job 2 with no record (C1)."""
+    seed(sync)
+    seed(sync, key="E42/C15/V", vid=V15)
+    sync.card_v.write_bytes(png_bytes(1080, 1920, 999))
+    sync.card15_v.write_bytes(png_bytes(1080, 1920, 998))
+    sync.refuse_before["E42/C15/V"] = ys.StudioError("open-video", "video is shown as Private")
+    assert sync_cmd() == 1
+    first, second = clips.Ledger().get("E42/C14/V"), clips.Ledger().get("E42/C15/V")
+    assert first["thumbnail_sync_state"] == "done" and first["thumbnail_sha256"] == sha(sync.card_v)
+    assert second["thumbnail_sync_state"] == "failed" and "Private" in second["thumbnail_sync_detail"]

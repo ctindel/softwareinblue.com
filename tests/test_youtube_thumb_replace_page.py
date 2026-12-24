@@ -187,7 +187,7 @@ def test_studios_daily_thumbnail_limit_is_a_named_failure(paths, card):
 def test_a_video_without_a_custom_thumbnail_uses_the_upload_file_control(paths, card):
     page = ReplacePage(custom=False)
     page.present.add("thumbnail_button")
-    page.thumb_src = f"https://i9.ytimg.com/vi/{VID}/mq2.jpg?sqp=auto"
+    page.thumb_src = f"https://i9.ytimg.com/vi/{VID}/mq2.jpg?v=auto0001&sqp=auto"
     page.old_src = page.thumb_src
     events, _ = _run(paths, page, card)
     assert "thumbnail_button" in page.clicks and "thumbnail_change" not in page.clicks
@@ -201,3 +201,16 @@ def test_the_header_image_of_another_video_is_not_accepted_as_proof(paths, card)
     with pytest.raises(ys.StudioError, match="header image"):
         ys.replace_thumbnails([ys.ThumbnailJob("E42/C15/V", VID, card)], channel=None, launch=_launch_with(page))
     assert page.thumb_uploads == []
+
+
+def test_a_header_image_with_no_v_before_the_change_is_unverifiable_and_nothing_is_touched(paths, card):
+    """Why: with no v= to compare, ANY later v= would pass as 'changed' (C2). Fail closed: no click, no hash."""
+    page = ReplacePage()
+    page.thumb_src = f"https://i9.ytimg.com/vi/{VID}/mqdefault.jpg?sqp=x"
+    page.old_src = page.thumb_src
+    events = []
+    with pytest.raises(ys.StudioError, match="no v="):
+        ys.replace_thumbnails([ys.ThumbnailJob("E42/C15/V", VID, card)], channel=None,
+                              before=lambda j: events.append("before"), after=lambda j, v: events.append("after"),
+                              launch=_launch_with(page))
+    assert events == [] and page.thumb_uploads == [] and page.clicks == []
