@@ -344,3 +344,40 @@ def test_the_rehash_refuses_when_the_descriptors_identity_changes_while_hashing(
     with pytest.raises(ys.StudioError, match="changed"):
         ys.recheck_video(checked)
     assert calls["n"] >= 2  # looked before and after
+
+
+# ---- orientation-aware title check: a clip's V and H share one title on purpose ------------------
+
+def _sibling_run(paths, rows, ok):
+    page = _channel_page(rows)
+    _edit_page_shows(page, visibility="Public")
+    spec = _spec_checked(paths, title_ok_video_ids=frozenset(ok))
+    return page, spec
+
+
+def test_a_same_title_row_that_is_the_registered_other_orientation_does_not_block(paths):
+    page, spec = _sibling_run(paths, [_row("Episode 46 | Jenny White", "VVVVVVVVVVV")], {"VVVVVVVVVVV"})
+    assert ys.upload_video(spec, launch=_launch_with(page)).video_id == "AAAAAAAAAAA"
+
+
+def test_a_same_title_row_with_an_unregistered_id_still_blocks(paths):
+    page, spec = _sibling_run(paths, [_row("Episode 46 | Jenny White", "UUUUUUUUUUU")], {"VVVVVVVVVVV"})
+    with pytest.raises(ys.TitleExists) as e:
+        ys.upload_video(spec, launch=_launch_with(page))
+    assert e.value.video_ids == ["UUUUUUUUUUU"] and page.uploads == []
+
+
+def test_two_same_title_rows_with_only_one_registered_still_block(paths):
+    page, spec = _sibling_run(paths, [_row("Episode 46 | Jenny White", "VVVVVVVVVVV"),
+                                      _row("Episode 46 | Jenny White", "UUUUUUUUUUU")], {"VVVVVVVVVVV"})
+    with pytest.raises(ys.TitleExists) as e:
+        ys.upload_video(spec, launch=_launch_with(page))
+    assert e.value.video_ids == ["UUUUUUUUUUU"] and page.uploads == []
+
+
+def test_a_row_whose_id_cannot_be_read_still_blocks_even_with_a_registered_sibling(paths):
+    row = FakeRow(hrefs=[], cells=["Episode 46 | Jenny White\nAdd description", "Public", "Dec 1, 2026"])
+    page, spec = _sibling_run(paths, [row], {"VVVVVVVVVVV"})
+    with pytest.raises(ys.TitleExists) as e:
+        ys.upload_video(spec, launch=_launch_with(page))
+    assert e.value.video_ids == ["unknown-id"]
