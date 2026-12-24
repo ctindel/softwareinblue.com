@@ -1074,6 +1074,20 @@ def test_resume_with_schedule_schedules_the_existing_draft_and_records_it_in_the
     assert e["status"] == "scheduled" and e["video_id"] == SCHED_ID and e["scheduled_at"] == env.future.isoformat()
 
 
+def test_a_scheduled_resume_that_fails_closed_leaves_the_entry_unknown_with_the_id(env, monkeypatch, capsys):
+    """Why: when the 'Video scheduled' dialog does not match (or never shows), a human must check Studio: the ledger
+    stays 'unknown' WITH the video id and the run exits 1, never 0."""
+    _unknown_real_entry(env)
+
+    def boom(spec, video_id, *, launch=None, headed=False):
+        raise ys.StudioError("finish", "the Visibility dialog is still open 120s after Schedule was pressed")
+    monkeypatch.setattr(ys, "schedule_existing", boom)
+    assert run(env, "--resume-video-id", SCHED_ID) == 1
+    e = clips.Ledger().get("E42/C14/V")
+    assert e["status"] == "unknown" and e["video_id"] == SCHED_ID
+    assert "still open" in capsys.readouterr().err
+
+
 def test_resume_with_schedule_still_needs_yes_and_does_nothing_without_it(env, scheduled_existing, capsys):
     """Why: a scheduled upload is permission-gated; resuming must not be a way around --yes."""
     _unknown_real_entry(env)
