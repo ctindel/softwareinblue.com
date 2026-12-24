@@ -117,7 +117,7 @@ VIDEO_ROOT_MIN_PARTS = 3  # named path components, not counting the leading /
 VISIBILITIES = ("public", "unlisted", "private")
 CHANNEL_ID_RE = re.compile(r"UC[A-Za-z0-9_-]{22}")
 VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
-LINK_ID_RE = re.compile(r"(?:youtu\.be/|youtube\.com/(?:watch\?v=|video/|shorts/))([A-Za-z0-9_-]{11})")
+LINK_ID_RE = re.compile(r"(?:youtu\.be/|youtube\.com/(?:watch\?(?:[^\s#]*&)?v=|video/|shorts/))([A-Za-z0-9_-]{11})")
 SIGN_IN_HOSTS = frozenset({"accounts.google.com", "accounts.youtube.com"})
 # "Scheduled for Dec 8, 2026 at 7:00 AM" (Studio's wording on the edit page is unverified; the match is the check).
 # Tolerant of the other layouts it may use: a line break after "Scheduled", "Dec 8, 2026, 7:00 AM", a narrow no-break
@@ -265,7 +265,7 @@ SELECTORS: dict[str, tuple[str, str]] = {
     "schedule_button": ("button", r"^schedule$"),
     "final_button": ("button", r"^(done|publish|save|schedule)$"),  # last button of the dialog
     "edit_save": ("button", r"^save$"),  # the edit page's Save (resume mode); not a publish
-    "video_link": ("link", r"youtu\.be/|youtube\.com/(watch|video|shorts)"),  # "Video link", inside upload_dialog
+    "video_link": ("link", r"youtu\.be\/|youtube\.com\/(watch|video|shorts)"),  # "Video link", inside upload_dialog; \/ not /: a raw slash ends Playwright's regex literal
     # inside upload_dialog: its href has udvid=<the new video's id>. UNVERIFIED selector (seen in earlier live runs only)
     "edit_draft_link": ("link", r"edit draft"),
     "channel_chooser": ("heading", r"choose a channel|select a channel|channel chooser"),

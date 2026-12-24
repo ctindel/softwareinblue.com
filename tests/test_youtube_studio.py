@@ -3905,23 +3905,17 @@ def test_a_selector_pattern_has_no_raw_slash_that_would_end_playwrights_regex_li
     assert _unescaped_slashes(pattern) == [], f"{key}: write \\/ for a slash in {pattern!r}"
 
 
-def test_every_selector_entry_is_parsed_by_a_real_playwright_locator():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    try:
-        pw = sync_api.sync_playwright().start()
-        browser = pw.chromium.launch()
-    except Exception as e:  # no browser installed here: the pure-python slash check above still runs
-        pytest.skip(f"no headless chromium: {type(e).__name__}")
-    try:
-        page = browser.new_page()
-        page.set_content("<dialog open><a href='https://youtu.be/AAAAAAAAAAA'>https://youtu.be/AAAAAAAAAAA</a></dialog>")
-        for key in SELECTORS:
-            ys._loc(page, key).count()  # InvalidSelectorError on a bad entry
-        # the lookup the live run used: inside the dialog, then .first
-        assert ys._share_link(page).get_attribute("href") == "https://youtu.be/AAAAAAAAAAA"
-    finally:
-        browser.close()
-        pw.stop()
+@pytest.mark.parametrize("key", sorted(k for k, v in SELECTORS.items() if v[0] not in ("css", "dropdown_trigger")))
+def test_the_selector_playwright_builds_for_an_entry_has_one_closed_regex_literal(key):
+    """Playwright's own serializer (no browser; the suite forbids starting one). A role selector reads
+    `role[name=/body/flags]`; the body must contain no raw slash, or the literal ends early and the rest of the
+    string is a parse error. Verified once by hand against headless chromium: the old video_link raised
+    InvalidSelectorError 'unexpected symbol |'."""
+    locator = pytest.importorskip("playwright._impl._locator")
+    kind, pattern = SELECTORS[key]
+    sel = locator.get_by_role_selector(kind, name=re.compile(pattern, re.IGNORECASE))
+    m = re.fullmatch(r"internal:role=\w+\[name=/((?:\\.|[^/\\])*)/(\w*)\]", sel)
+    assert m, f"{key}: not one closed regex literal: {sel}"
 
 
 @pytest.mark.parametrize("text", [
