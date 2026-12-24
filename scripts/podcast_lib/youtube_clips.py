@@ -1287,7 +1287,7 @@ def _run_sync(args: Namespace) -> int:
         print(f"{len(unknown)} video(s) are 'unknown' (no recorded hash) and were left alone; see --baseline")
     stale = [r for r in rows if r.state == "stale"]
     if not stale:
-        print("nothing to sync: every recorded thumbnail matches its card")
+        print("nothing to replace: no recorded thumbnail differs from its card")
         return 0
     if args.dry_run:
         print(f"dry run: {len(stale)} thumbnail(s) would be replaced; nothing was opened or written")
