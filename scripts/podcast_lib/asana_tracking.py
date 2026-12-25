@@ -1387,7 +1387,7 @@ def plan_missing_subtasks(remote: Remote, slugs: Sequence[str], episode: Optiona
         if gid_to_name.get(parent.section_gid or "") == "Posted":
             notes.append(f"{key}: skipped (Posted)")
             continue
-        if not any(f"{key}/{y}" in remote.by_key for y in YT_SLUGS):
+        if "yt-v" not in slugs and not any(f"{key}/{y}" in remote.by_key for y in YT_SLUGS):   # yt-v starts the set
             notes.append(f"{key}: skipped (no YouTube subtask)")
             continue
         yt_v = remote.by_key.get(f"{key}/yt-v")
