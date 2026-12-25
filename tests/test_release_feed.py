@@ -194,3 +194,53 @@ def test_video_id_is_parsed_from_real_urls_only():
 def test_the_feed_parser_skips_a_channel_entry_with_a_malformed_video_id():
     bad = YT.replace("FULL46_abcd", "bad id!")
     assert feed.find_youtube_video(bad, "Episode 46 | Jenny White | CRO at Televerde") is None
+
+
+# ---- transcript tag in the Podtrac feed ---------------------------------------------------------
+
+TR_URL = "https://www.softwareinblue.com/transcripts/episode46.vtt"
+
+
+def _with_tag(items, url=TR_URL):
+    return [{**it, "transcript": url} if it["guid"] == "guid-46" else it for it in items]
+
+
+def test_parse_reads_the_transcript_urls_of_an_item():
+    items = feed.parse_feed(rss(_with_tag(anchor_items(2, newest=46))))
+    assert items[0].transcripts == (TR_URL,) and items[1].transcripts == ()
+
+
+def test_verification_requires_the_expected_transcript_tag_on_the_new_episode():
+    a = anchor_items(BASE, newest=46)
+    ok = _verify(a, _with_tag(podtrac(a)), expect_transcript_url=TR_URL)
+    assert ok.ok, ok.message
+    missing = _verify(a, podtrac(a), expect_transcript_url=TR_URL)
+    assert not missing.ok and "transcript" in missing.message
+    wrong = _verify(a, _with_tag(podtrac(a), "https://elsewhere/x.vtt"), expect_transcript_url=TR_URL)
+    assert not wrong.ok
+
+
+def test_a_missing_tag_is_blamed_on_the_build_when_the_local_transform_has_it_and_on_xsltproc_when_not():
+    a = anchor_items(BASE, newest=46)
+    local_has = rss(_with_tag(podtrac(a)))
+    v = _verify(a, podtrac(a), expect_transcript_url=TR_URL, local_transform_xml=local_has)
+    assert v.broken_link is BrokenLink.AMPLIFY_BUILD
+    v = _verify(a, podtrac(a), expect_transcript_url=TR_URL, local_transform_xml=rss(podtrac(a)))
+    assert v.broken_link is BrokenLink.XSLTPROC
+
+
+def test_without_an_expected_transcript_the_check_is_unchanged():
+    a = anchor_items(BASE, newest=46)
+    assert _verify(a, podtrac(a)).ok
+
+
+def test_verification_requires_every_listed_transcript_not_only_the_new_episode():
+    """Why: if transcripts.xml is malformed at build time the feed is still valid but all earlier tags vanish (S2)."""
+    a = anchor_items(BASE, newest=46)
+    old = "https://www.softwareinblue.com/transcripts/episode1003.vtt"
+    expect = {"guid-46": TR_URL, "guid-old-3": old}
+    only_new = _verify(a, _with_tag(podtrac(a)), expect_transcripts=expect)
+    assert not only_new.ok and "guid-old-3" in only_new.message and old in only_new.message
+    both = [{**it, "transcript": old} if it["guid"] == "guid-old-3" else it for it in _with_tag(podtrac(a))]
+    assert _verify(a, both, expect_transcripts=expect).ok
+    assert _verify(a, podtrac(a), expect_transcripts={}).ok

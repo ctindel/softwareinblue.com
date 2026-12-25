@@ -1,5 +1,6 @@
 <xsl:stylesheet
     xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:podcast="https://podcastindex.org/namespace/1.0"
     version="1.0">
 
     <xsl:output method="xml" indent="yes"/>
@@ -24,9 +25,28 @@
       </xsl:choose>
     </xsl:template>
 
+    <!-- Published transcripts: static/transcripts/transcripts.xml lists one <transcript guid file type language/>
+         per episode whose VTT is committed (written by the release step publish_transcript). The URL base is the
+         www host because the apex redirects. A missing manifest is an empty node-set: no tags, build still works. -->
+    <xsl:variable name="transcripts" select="document('static/transcripts/transcripts.xml')/transcripts"/>
+    <xsl:variable name="transcript-base" select="'https://www.softwareinblue.com/transcripts/'"/>
+
     <xsl:template match="node()|@*">
         <xsl:copy>
             <xsl:apply-templates select="node()|@*"/>
+        </xsl:copy>
+    </xsl:template>
+
+    <!-- Copy the item, then add the tag unless the host feed already carries one (never two competing tags). -->
+    <xsl:template match="/rss/channel/item">
+        <xsl:variable name="guid" select="normalize-space(guid)"/>
+        <xsl:copy>
+            <xsl:apply-templates select="node()|@*"/>
+            <xsl:if test="not(podcast:transcript)">
+                <xsl:for-each select="$transcripts/transcript[@guid = $guid]">
+                    <podcast:transcript url="{concat($transcript-base, @file)}" type="{@type}" language="{@language}"/>
+                </xsl:for-each>
+            </xsl:if>
         </xsl:copy>
     </xsl:template>
 

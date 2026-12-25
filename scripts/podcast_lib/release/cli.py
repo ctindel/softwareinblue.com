@@ -541,12 +541,16 @@ SETTABLE: dict[str, Callable[[str], Any]] = {
     "baseline_guids": lambda v: [_token(x.strip()) for x in v.split(",") if x.strip()] or _bad("expected a list"),
     "anchor_guid": _token,
     "amplify_job_id": lambda v: v if re.fullmatch(r"\d{1,12}", v) else _bad("expected digits"),
+    "transcript_flags_ack": lambda v: v if re.fullmatch(r"[0-9a-f]{64}", v) else _bad("expected the 64-hex sha256 the step printed"),
+    "transcript_backfill": lambda v: v if v == "1" else _bad("expected 1"),
     "transcribe_backend": lambda v: v if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,30}", v) else _bad("expected a backend name"),
 }
 # Settable only by a human: they steer the feed-before-deploy gate, point at a build, or name the video
 # the site and the announcement will link to (`youtube_id`; the metadata links come in through `answer`
 # and appear in the preview of the steps that publish them).
-HUMAN_ONLY = ("baseline_item_count", "baseline_guids", "anchor_guid", "amplify_job_id", "youtube_id")
+# transcript_flags_ack: the content scan blocked a public transcript; only a person may wave it through.
+HUMAN_ONLY = ("baseline_item_count", "baseline_guids", "anchor_guid", "amplify_job_id", "youtube_id",
+              "transcript_flags_ack")
 
 
 @app.command("set")

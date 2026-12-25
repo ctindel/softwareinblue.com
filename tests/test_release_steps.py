@@ -794,7 +794,7 @@ def test_a_bad_guest_slug_never_reaches_git(io, slug):
     meta = copy.deepcopy(__import__("tests.release_fakes", fromlist=["META"]).META)
     meta["episode"]["guest"]["slug"] = slug
     write_meta(io, meta)
-    state = new_state(io, done=("episode_page", "wait_anchor_feed", "publish_site_assets"), youtube_id="FULL46_abcd",
+    state = new_state(io, done=("episode_page", "wait_anchor_feed", "publish_site_assets", "publish_transcript"), youtube_id="FULL46_abcd",
                       anchor_ready_at=T0.isoformat())
     _git_script(io)
     r = advance(state, STEPS, io.ctx, only=["site_deploy"], go=["site_deploy"])
@@ -975,7 +975,7 @@ def test_a_crashed_push_does_not_lead_to_a_duplicate_amplify_build(io):
 
 def test_pushed_sha_survives_an_amplify_error_after_a_successful_push(io):
     state = _deploy_state(io)
-    for dep in ("episode_page", "wait_anchor_feed", "publish_site_assets"):
+    for dep in ("episode_page", "wait_anchor_feed", "publish_site_assets", "publish_transcript"):
         state.transition(dep, "done", T0)
     _git_script(io)
     io.run_results["list-jobs"] = RunResult(255, "", "ExpiredToken")
@@ -1433,7 +1433,7 @@ def test_a_failed_sync_holds_neither_the_deploy_nor_the_other_steps_and_stays_in
     record_sync(monkeypatch, raises=asset_sync.SyncFailed("drive_upload:d2/thumbnail-youtube-1920x1080-blue.png",
                                                           "400 bad request"))
     state = _deploy_state(io)
-    for name in ("thumbnails", "episode_page", "wait_anchor_feed", "publish_site_assets"):
+    for name in ("thumbnails", "episode_page", "wait_anchor_feed", "publish_site_assets", "publish_transcript"):
         state.transition(name, "done", T0)
     state.save()
     _git_script(io)
