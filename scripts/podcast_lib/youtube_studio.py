@@ -249,6 +249,9 @@ SELECTORS: dict[str, tuple[str, str]] = {
     # itself, found by its heading text. Options are by exact label.
     "language_box": ("dropdown_trigger", LANGUAGE_BOX_HEADING),
     "category_box": ("combobox", r"^category"),  # under Show more (clips only); UNVERIFIED, skipped loudly if absent
+    # Live (2026-12-24/25, the edit page with the advanced section open): the stored category is
+    # <ytcp-form-select id="category"> whose text is the label ("Science & Technology"); the upload dialog has no box.
+    "category_stored": ("css", "ytcp-form-select#category"),
     # The Content list's paginator (title lookup). Live (2026-12-22): ytcp-icon-button named "Navigate to the next page",
     # below the first screen (the list is ~2800 px tall), next to "...first page", "...previous page", "...last page".
     # The alternatives also take "Go to next page" / "Next page"; "Next" alone (the wizard's button) is not matched.
@@ -1885,6 +1888,7 @@ class StudioPage:
             results.append(("visibility", None if m and m.group(1).lower() == spec.visibility
                             else f"visibility text is missing or is not {spec.visibility}"))
         results.append(("thumbnail", self._thumbnail_problem()))
+        self._confirm_stored_category(getattr(spec, "category", None))
         if spec.language is not None:  # no language: _set_language already said so; nothing is stored to check
             results.append(("language", self._stored_language_problem(studio_language_label(spec.language))))
         if schedule_at >= 0 and results[schedule_at][1] is None:
@@ -1972,6 +1976,24 @@ class StudioPage:
                 return (f"the thumbnail image did not change (header image v= is {now_v!r}, was {before_v!r}; "
                         f"only a new v= counts)")
         return None
+
+    def _confirm_stored_category(self, label: Optional[str]) -> None:
+        """The dialog may offer no Category box (it is then listed in self.skipped as 'not set'), yet Studio stores the
+        channel's default category. On the fresh edit page, with the advanced section open (a toggle, not a save), read
+        the stored value: when it equals the label the note was wrong and is dropped. Any other value, or a page that
+        shows no single category control, leaves the note in place. Never a failure, never a click on the control
+        (enforced by tests/test_youtube_studio_clips.py::test_confirming_the_stored_category_never_fails_or_clicks_it_when_no_note_was_added
+        and ::test_a_stored_category_that_cannot_be_read_as_one_value_keeps_the_note)."""
+        if label is None or "category" not in self.skipped:
+            return
+        p = self.page
+        if not _visible(p, "category_stored") and _visible(p, "show_more"):
+            self._unique("show_more", "the 'Show advanced settings' button").click()
+        loc = _loc(p, "category_stored")
+        if loc.count() != 1 or _squash(loc.first.inner_text()) != label:
+            return
+        self.skipped.remove("category")
+        _say(f"[youtube] category is {label!r} (read back on the edit page); the earlier 'NOT set' note does not apply", err=True)
 
     def _stored_language_problem(self, label: str) -> Optional[str]:
         """On the freshly loaded edit page the advanced section is collapsed: open it (a toggle, not a save), read the

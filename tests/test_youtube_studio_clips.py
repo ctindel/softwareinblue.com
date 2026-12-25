@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -91,6 +92,82 @@ def test_no_category_box_means_the_category_is_skipped_and_reported_not_guessed(
     assert res.skipped == ("category",)
     assert "category NOT set" in capsys.readouterr().err
     assert "category_box" not in page.values
+
+
+def _edit_page_stores_category(page: ClipPage, label: str) -> None:
+    """The fresh edit page: the stored category sits in ytcp-form-select#category behind 'Show advanced settings'."""
+    on_goto, on_click = page.on_goto, page.on_click
+
+    def goto(url: str) -> None:
+        on_goto(url)
+        if "/edit" in url:
+            page.present.add("category_stored")
+            page.values["category_stored"] = label
+            page.visible.discard("category_stored")
+
+    def click(key: str) -> None:
+        on_click(key)
+        if key == "show_more":
+            page.visible.add("category_stored")
+    page.on_goto, page.on_click = goto, click
+
+
+def test_a_category_that_the_edit_page_stores_is_not_reported_as_skipped(paths, capsys):
+    """Why: Studio's upload dialog offers no Category box, but the video still gets the category (the channel
+    default). Reporting 'NOT set' sent the owner to fix 25 videos by hand that were already right (Episode 42, then
+    E29-E33 on 2026-12-24); the read back on the edit page is the evidence, so it decides."""
+    page = _studio(category_box=False)
+    _edit_page_shows(page, visibility="Public")
+    _edit_page_stores_category(page, CATEGORY)
+    res = ys.upload_video(_spec(paths, category=CATEGORY), launch=_launch_with(page))
+    assert res.skipped == ()
+    assert "read back on the edit page" in capsys.readouterr().err
+
+
+def test_a_different_stored_category_stays_reported_as_skipped(paths):
+    """Why: only a stored value equal to the wanted label clears the note; any other value is still 'not set'."""
+    page = _studio(category_box=False)
+    _edit_page_shows(page, visibility="Public")
+    _edit_page_stores_category(page, "Entertainment")
+    res = ys.upload_video(_spec(paths, category=CATEGORY), launch=_launch_with(page))
+    assert res.skipped == ("category",)
+
+
+def test_a_stored_category_that_cannot_be_read_as_one_value_keeps_the_note(paths, capsys):
+    """Why: the note may only be dropped on evidence. An empty read, no category control, or several controls
+    (which one is the video's?) are not evidence, so each keeps 'category NOT set' for the owner to check."""
+    cases = {"empty text": lambda pg: pg.values.__setitem__("category_stored", ""),
+             "missing selector": lambda pg: (pg.present.discard("category_stored"),
+                                             pg.visible.discard("category_stored")),
+             "multiple matches": lambda pg: pg.counts.__setitem__("category_stored", 2)}
+    for name, break_page in cases.items():
+        page = _studio(category_box=False)
+        _edit_page_shows(page, visibility="Public")
+        _edit_page_stores_category(page, CATEGORY)
+        on_click = page.on_click
+
+        def click(key, on_click=on_click, page=page, break_page=break_page):
+            on_click(key)
+            if key == "show_more":
+                break_page(page)
+        page.on_click = click
+        res = ys.upload_video(_spec(paths, category=CATEGORY), launch=_launch_with(page))
+        assert res.skipped == ("category",), name
+        assert "category NOT set" in capsys.readouterr().err, name
+
+
+def test_confirming_the_stored_category_never_fails_or_clicks_it_when_no_note_was_added():
+    """Why: enforces the guarantee in StudioPage._confirm_stored_category ('never a failure, never a click on the
+    control'). With a label set but 'category' not in skipped (the box existed and was set), a matching stored
+    value must neither raise (list.remove on a missing item) nor change skipped nor click the control."""
+    page = _studio()
+    page.present.add("category_stored")
+    page.visible.add("category_stored")
+    page.values["category_stored"] = CATEGORY
+    driver = SimpleNamespace(page=page, skipped=[])
+    ys.StudioPage._confirm_stored_category(driver, CATEGORY)
+    assert driver.skipped == []
+    assert page.clicks == []
 
 
 def test_a_category_option_that_is_not_there_stops_the_run_with_a_snapshot(paths):
