@@ -1554,13 +1554,19 @@ def test_only_missing_creates_yt_v_where_the_parent_has_none(older_tree, tmp_pat
     video id and the Scheduled: line could not be recorded in Asana."""
     code, out, _ = _only(older_tree, tmp_path, "--episode", "42", apply=True, slugs="yt-v")
     assert code == 0
-    for n in CREATING:
+    for n in CREATING + [17]:   # 17 has no YouTube subtask at all: yt-v IS the first one (E29-E33 parents are like it)
         v = _task(older_tree, f"ep42/clip{n}/yt-v")
         assert v["name"] == f"Schedule vertical YouTube video for E42 clip {n} (Short if 3 min or under)"
         assert v["due_at"] == _task(older_tree, f"ep42/clip{n}")["due_at"]   # no sibling: the parent's date
         assert at.marker_key(v["notes"]) == f"ep42/clip{n}/yt-v"
-    for n in (15, 16, 17):
+    for n in (15, 16):   # Posted and completed parents are history
         assert not _has(older_tree, f"ep42/clip{n}/yt-v")
+
+
+def test_only_missing_yt_h_and_yt_verify_still_skip_a_parent_with_no_youtube_subtask(older_tree, tmp_path):
+    """Why: only yt-v starts a clip's YouTube subtasks; the other two just complete a set that exists."""
+    _, out, _ = _only(older_tree, tmp_path, "--episode", "42", apply=True, slugs="yt-h,yt-verify")
+    assert "ep42/clip17: skipped (no YouTube subtask)" in out and not _has(older_tree, "ep42/clip17/yt-h")
 
 
 def test_only_missing_yt_v_needs_an_episode_so_it_can_never_sweep_every_parent(older_tree, tmp_path):
@@ -1574,7 +1580,7 @@ def test_only_missing_yt_v_is_idempotent_and_touches_nothing_existing(older_tree
     before = copy.deepcopy(older_tree.tasks)
     _only(older_tree, tmp_path, "--episode", "42", apply=True, slugs="yt-v")
     created = [g for g in older_tree.tasks if g not in before]
-    assert len(created) == len(CREATING) and all(older_tree.tasks[g] == before[g] for g in before)
+    assert len(created) == len(CREATING) + 1 and all(older_tree.tasks[g] == before[g] for g in before)
     mark = len(older_tree.writes())
     code, out, _ = _only(older_tree, tmp_path, "--episode", "42", apply=True, slugs="yt-v")
     assert code == 0 and len(older_tree.writes()) == mark and "Nothing to create" in out
