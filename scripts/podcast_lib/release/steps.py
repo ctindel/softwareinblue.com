@@ -626,7 +626,7 @@ def _transcript_facts(ctx: Context) -> dict:
 
 
 def publish_transcript(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
-    """Render the speaker-labelled VTT into the site folder and list it in the manifest the feed transform reads.
+    """Render the speaker-labeled VTT into the site folder and list it in the manifest the feed transform reads.
 
     Local repo files only; the deploy that commits and pushes them is the gated step.
     """

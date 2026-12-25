@@ -1,16 +1,20 @@
-"""Publish a speaker-labelled WebVTT transcript for the podcast:transcript tag of the Podtrac feed.
+"""Publish a speaker-labeled WebVTT transcript for the podcast:transcript tag of the Podtrac feed.
 
 Chain: transcript.json + speakers.json (the transcribe run) -> hugosite/static/transcripts/episode<N>.vtt
 and one entry in hugosite/static/transcripts/transcripts.xml (keyed by the Anchor item guid) -> the XSL
 (hugosite/anchor-podtrac-rss-transform.xsl) adds <podcast:transcript> for each listed guid at build time.
 
 Nothing is published unless every speaker has a real name and the file is under Spotify's 5 MB limit, because
-Apple Podcasts silently drops transcripts that fail its quality checks. Writes are atomic and never follow a
-symlink: the release commits whatever ends up in the site folder.
+Apple Podcasts silently drops transcripts that fail its quality checks. Writes are atomic (mkstemp + os.replace)
+and never follow a symlink: the release commits whatever ends up in the site folder. Enforced by
+tests/test_release_transcripts.py::test_publishing_refuses_to_write_through_a_symlinked_site_folder (symlinks),
+::test_a_failed_gate_writes_nothing (gates before any write) and
+::test_a_write_that_fails_midway_leaves_the_old_file_and_no_temp_file (atomic replace).
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import stat
@@ -33,7 +37,8 @@ URL_BASE = "https://www.softwareinblue.com/transcripts"
 MAX_BYTES = 5 * 1024 * 1024  # Spotify for Creators' upload limit; a sane ceiling for every app
 MIME = "text/vtt"
 LANGUAGE = "en"
-_UNNAMED = re.compile(r"^SPEAKER_", re.I)
+# A name that is still a placeholder: the generic whisperx label, "Unknown", "Speaker 2", "Guest". Case-insensitive.
+_UNNAMED = re.compile(r"^(speaker_.*|speaker[\s-]*\d*|unknown([\s_-]*speaker)?[\s_-]*\d*|guest[\s_-]*\d*)$", re.I)
 _ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 
 
@@ -68,26 +73,109 @@ def _ts(seconds: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}.{milli:03d}"
 
 
+def _unnamed(name: object) -> bool:
+    """True when a speaker has no real name. Enforced by tests/test_release_transcripts.py (placeholder names)."""
+    return not isinstance(name, str) or not name.strip() or bool(_UNNAMED.match(name.strip()))
+
+
 def _text(value: str) -> str:
     return escape(" ".join(str(value).split()))  # & < > only: nothing in the text can open a cue tag
 
 
+_FIX = "; re-run the transcribe step to regenerate transcript.json"
+
+
+def _bad(msg: str) -> TranscriptError:
+    return TranscriptError(msg + _FIX)
+
+
+def _number(value: object, where: str, field: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise _bad(f"transcript.json {where}: {field} must be a finite number, found {str(value)[:30]!r}")
+    return float(value)
+
+
+def _label(value: object, where: str) -> Optional[str]:
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise _bad(f"transcript.json {where}: speaker must be text, found {str(value)[:30]!r}")
+    return value
+
+
+@dataclass(frozen=True)
+class _Cue:
+    start: float
+    end: float
+    label: str
+    text: str
+
+
+def _cues(transcript: object) -> list[_Cue]:
+    """Validate transcript.json and turn it into cues. Every malformed shape raises TranscriptError."""
+    if not isinstance(transcript, dict):
+        raise _bad("transcript.json must be a JSON object with a `segments` list")
+    segments = transcript.get("segments", [])
+    if not isinstance(segments, list):
+        raise _bad("transcript.json: `segments` must be a list")
+    cues: list[_Cue] = []
+    prev_start = -math.inf
+    for i, seg in enumerate(segments):
+        where = f"segment {i}"
+        if not isinstance(seg, dict):
+            raise _bad(f"transcript.json {where} is not an object")
+        start, end = _number(seg.get("start"), where, "start"), _number(seg.get("end"), where, "end")
+        if start < prev_start:
+            raise _bad(f"transcript.json {where} starts at {start:g} s, earlier than the segment before it "
+                       f"({prev_start:g} s)")
+        prev_start = start
+        raw_text = seg.get("text", "")
+        if not isinstance(raw_text, str):
+            raise _bad(f"transcript.json {where}: text must be a string")
+        seg_label = _label(seg.get("speaker"), where) or "SPEAKER_??"
+        words = seg.get("words")
+        if words is not None and not isinstance(words, list):
+            raise _bad(f"transcript.json {where}: words must be a list")
+        runs: list[list] = []  # [label, start, end, [word texts]]: consecutive words of one speaker
+        for j, w in enumerate(words or []):
+            if not isinstance(w, dict) or not isinstance(w.get("word", ""), str):
+                raise _bad(f"transcript.json {where} word {j} is malformed")
+            ws = _number(w["start"], f"{where} word {j}", "start") if w.get("start") is not None else start
+            we = _number(w["end"], f"{where} word {j}", "end") if w.get("end") is not None else end
+            label = _label(w.get("speaker"), f"{where} word {j}") or seg_label
+            token = w.get("word", "").strip()
+            if not token:
+                continue
+            if runs and runs[-1][0] == label:
+                runs[-1][2] = we
+                runs[-1][3].append(token)
+            else:
+                runs.append([label, ws, we, [token]])
+        if not raw_text.strip():
+            continue
+        if len(runs) > 1:  # another speaker inside the segment: one cue per run, never a mislabeled whole
+            for label, ws, we, tokens in runs:
+                ws = max(ws, cues[-1].start if cues else 0.0)
+                cues.append(_Cue(ws, max(we, ws + 0.001), label, " ".join(tokens)))
+        else:
+            label = runs[0][0] if runs else seg_label
+            cues.append(_Cue(start, max(end, start + 0.001), label, raw_text))
+    return cues
+
+
 def render_vtt(transcript: dict, speakers: dict[str, str]) -> str:
-    """One cue per non-empty segment, `<v Name>` voice tag so Apple shows who speaks."""
-    segments = [s for s in transcript.get("segments", []) if str(s.get("text", "")).strip()]
-    if not segments:
+    """One cue per non-empty segment (more when words inside it carry another speaker); `<v Name>` so Apple shows who speaks."""
+    cues = _cues(transcript)
+    if not cues:
         raise TranscriptError("the transcript has no text")
-    unnamed = sorted({s.get("speaker", "SPEAKER_??") for s in segments
-                      if not speakers.get(s.get("speaker", "")) or _UNNAMED.match(speakers[s["speaker"]])})
+    unnamed = sorted({c.label for c in cues if _unnamed(speakers.get(c.label))})
     if unnamed:
         raise TranscriptError("speakers without a real name: " + ", ".join(unnamed) +
                               "; name them first with `python3 podcast.py label <episode> " +
                               " ".join(f"{u}=Name" for u in unnamed) + "`")
     out = ["WEBVTT", ""]
-    for seg in segments:
-        start = float(seg["start"])
-        end = max(float(seg["end"]), start + 0.001)
-        out += [f"{_ts(start)} --> {_ts(end)}", f"<v {_text(speakers[seg['speaker']])}>{_text(seg['text'])}", ""]
+    for c in cues:
+        out += [f"{_ts(c.start)} --> {_ts(c.end)}", f"<v {_text(speakers[c.label])}>{_text(c.text)}", ""]
     vtt = "\n".join(out)
     if len(vtt.encode("utf-8")) > MAX_BYTES:
         raise TranscriptError("the VTT is over 5 MB (Spotify's upload limit); not publishing it")
@@ -102,7 +190,14 @@ def render_from_run(run_dir: Path) -> str:
         raise TranscriptError(f"{tj} does not exist; run the transcribe step first") from None
     except ValueError as e:
         raise TranscriptError(f"{tj} is not valid JSON: {e}") from None
-    return render_vtt(transcript, load_speakers(run_dir / config.SPEAKERS_JSON))
+    try:
+        speakers = load_speakers(run_dir / config.SPEAKERS_JSON)
+    except ValueError as e:
+        raise TranscriptError(f"speakers.json is not valid JSON: {e}; fix it with `python3 podcast.py label`") from None
+    if not isinstance(speakers, dict):
+        raise TranscriptError("speakers.json must be an object like {\"SPEAKER_00\": \"Name\"}; "
+                              "fix it with `python3 podcast.py label <episode> SPEAKER_00=Name`")
+    return render_vtt(transcript, speakers)
 
 
 # ---- manifest ----------------------------------------------------------------------------------

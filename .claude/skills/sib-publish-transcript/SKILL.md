@@ -1,6 +1,6 @@
 ---
 name: sib-publish-transcript
-description: SIB atomic step: render the episode's speaker-labelled WebVTT transcript into the site folder and list it in the manifest that adds the podcast:transcript tag to the Podtrac feed. Use when only the transcript publish of a release should run or be checked, or after fixing speaker names.
+description: SIB atomic step: render the episode's speaker-labeled WebVTT transcript into the site folder and list it in the manifest that adds the podcast:transcript tag to the Podtrac feed. Use when only the transcript publish of a release should run or be checked, or after fixing speaker names.
 ---
 
 # sib-publish-transcript

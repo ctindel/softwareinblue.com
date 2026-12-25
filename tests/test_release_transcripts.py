@@ -1,4 +1,4 @@
-"""Publishing a speaker-labelled WebVTT transcript for the podcast:transcript feed tag.
+"""Publishing a speaker-labeled WebVTT transcript for the podcast:transcript feed tag.
 
 Why it matters: Apple Podcasts shows a transcript you provide only when it is VTT/SRT and passes its quality
 checks, and a VTT with real speaker names is the only way Apple shows who is talking. A transcript with
@@ -269,3 +269,24 @@ def test_a_malformed_transcript_file_on_disk_is_a_transcript_error_and_writes_no
     (run / "speakers.json").write_text("[1]")
     with pytest.raises(transcripts.TranscriptError, match="speakers"):
         transcripts.publish(46, repo, run, GUID)
+
+
+def test_a_write_that_fails_midway_leaves_the_old_file_and_no_temp_file(tmp_path, monkeypatch):
+    """Why: the release commits whatever is in the site folder; a half-written VTT must never be there."""
+    repo = tmp_path / "repo"
+    transcripts.publish(46, repo, _run_dir(tmp_path), GUID)
+    vtt = repo / "hugosite/static/transcripts/episode46.vtt"
+    before = vtt.read_text()
+    run2 = tmp_path / "run2"
+    run2.mkdir()
+    (run2 / "transcript.json").write_text(json.dumps(
+        {"segments": [{"start": 0, "end": 1, "text": "New.", "speaker": "SPEAKER_00"}]}))
+    (run2 / "speakers.json").write_text(json.dumps(SPEAKERS))
+
+    def boom(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "replace", boom)
+    with pytest.raises(OSError):
+        transcripts.publish(46, repo, run2, GUID)
+    assert vtt.read_text() == before
+    assert [p.name for p in vtt.parent.iterdir() if p.name.endswith(".tmp")] == []
