@@ -93,6 +93,45 @@ def test_no_category_box_means_the_category_is_skipped_and_reported_not_guessed(
     assert "category_box" not in page.values
 
 
+def _edit_page_stores_category(page: ClipPage, label: str) -> None:
+    """The fresh edit page: the stored category sits in ytcp-form-select#category behind 'Show advanced settings'."""
+    on_goto, on_click = page.on_goto, page.on_click
+
+    def goto(url: str) -> None:
+        on_goto(url)
+        if "/edit" in url:
+            page.present.add("category_stored")
+            page.values["category_stored"] = label
+            page.visible.discard("category_stored")
+
+    def click(key: str) -> None:
+        on_click(key)
+        if key == "show_more":
+            page.visible.add("category_stored")
+    page.on_goto, page.on_click = goto, click
+
+
+def test_a_category_that_the_edit_page_stores_is_not_reported_as_skipped(paths, capsys):
+    """Why: Studio's upload dialog offers no Category box, but the video still gets the category (the channel
+    default). Reporting 'NOT set' sent the owner to fix 25 videos by hand that were already right (Episode 42, then
+    E29-E33 on 2026-12-24); the read back on the edit page is the evidence, so it decides."""
+    page = _studio(category_box=False)
+    _edit_page_shows(page, visibility="Public")
+    _edit_page_stores_category(page, CATEGORY)
+    res = ys.upload_video(_spec(paths, category=CATEGORY), launch=_launch_with(page))
+    assert res.skipped == ()
+    assert "read back on the edit page" in capsys.readouterr().err
+
+
+def test_a_different_stored_category_stays_reported_as_skipped(paths):
+    """Why: only a stored value equal to the wanted label clears the note; any other value is still 'not set'."""
+    page = _studio(category_box=False)
+    _edit_page_shows(page, visibility="Public")
+    _edit_page_stores_category(page, "Entertainment")
+    res = ys.upload_video(_spec(paths, category=CATEGORY), launch=_launch_with(page))
+    assert res.skipped == ("category",)
+
+
 def test_a_category_option_that_is_not_there_stops_the_run_with_a_snapshot(paths):
     page = _studio()
     page.language_options.remove(CATEGORY)
