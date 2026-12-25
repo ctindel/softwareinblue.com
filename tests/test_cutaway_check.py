@@ -456,3 +456,112 @@ def test_the_safety_net_is_what_catches_unforeseen_errors(world, tmp_path, monke
     monkeypatch.setattr(cc, "check", boom)
     assert _cli(tmp_path, world, []) == 2
     assert "FAIL bad input" in capsys.readouterr().out
+
+
+# ---- the archive manifest is the NEWEST copy: add-only means a changed manifest is saved under a dated name next to
+# the old one (Ep 46: old-schema cutaways-manifest.csv plus a corrected cutaways-manifest.20261225-0253.csv) ----
+
+_OLD_SCHEMA = b"file,sha256\nc1/cut_C1_01.png,abc\n"
+
+
+def test_newest_dated_archive_manifest_wins_over_an_old_schema_plain_one(world):
+    arc, nas, p = world
+    d = arc / CUT
+    good = (d / cc.MANIFEST_NAME).read_bytes()
+    (d / cc.MANIFEST_NAME).write_bytes(_OLD_SCHEMA)
+    (d / "cutaways-manifest.20261225-0253.csv").write_bytes(good)
+    (nas / CUT / "cutaways-manifest.20261225-0253.csv").write_bytes(good)
+    assert cc.check(46, [str(p)], arc, nas_root=nas) == []
+
+
+def test_plain_name_alone_is_still_the_archive_manifest(world):
+    arc, nas, p = world
+    assert [f.name for f in (arc / CUT).glob("cutaways-manifest*")] == [cc.MANIFEST_NAME]
+    assert cc.check(46, [str(p)], arc, nas_root=nas) == []
+
+
+def test_bad_newest_archive_manifest_fails_naming_it_even_if_an_older_one_is_good(world):
+    arc, nas, p = world
+    (arc / CUT / "cutaways-manifest.20261225.csv").write_bytes(_OLD_SCHEMA)
+    problems = cc.check(46, [str(p)], arc, nas_root=nas)
+    assert any("cutaways-manifest.20261225.csv" in x and "lacks columns" in x for x in problems)
+
+
+# oldest first; the last name is the newest.
+_ORDERS = [
+    ["cutaways-manifest.csv", "cutaways-manifest.20261225.csv"],
+    ["cutaways-manifest.20261224-2359.csv", "cutaways-manifest.20261225.csv"],
+    ["cutaways-manifest.20261225.csv", "cutaways-manifest.20261225-2.csv"],
+    ["cutaways-manifest.20261225-2.csv", "cutaways-manifest.20261225-10.csv"],  # numeric, not lexical
+    ["cutaways-manifest.20261225-2.csv", "cutaways-manifest.20261225-0253.csv"],
+    ["cutaways-manifest.20261225-0253.csv", "cutaways-manifest.20261225-1430.csv"],
+    ["cutaways-manifest.20261225-0900.csv", "cutaways-manifest.20261226.csv"],
+]
+
+
+@pytest.mark.parametrize("order", _ORDERS)
+def test_dated_ordering_newest_good_older_bad_passes(world, order):
+    arc, nas, p = world
+    d = arc / CUT
+    good = (d / cc.MANIFEST_NAME).read_bytes()
+    (d / cc.MANIFEST_NAME).unlink()
+    for name in order[:-1]:
+        (d / name).write_bytes(_OLD_SCHEMA)
+    (d / order[-1]).write_bytes(good)
+    (nas / CUT / order[-1]).write_bytes(good)
+    assert cc.check(46, [str(p)], arc, nas_root=nas) == []
+
+
+@pytest.mark.parametrize("order", _ORDERS)
+def test_dated_ordering_newest_bad_older_good_fails_naming_the_newest(world, order):
+    arc, nas, p = world
+    d = arc / CUT
+    good = (d / cc.MANIFEST_NAME).read_bytes()
+    (d / cc.MANIFEST_NAME).unlink()
+    for name in order[:-1]:
+        (d / name).write_bytes(good)
+    (d / order[-1]).write_bytes(_OLD_SCHEMA)
+    problems = cc.check(46, [str(p)], arc, nas_root=nas)
+    assert any(order[-1] in x and "lacks columns" in x for x in problems)
+
+
+def test_nas_must_match_the_newest_archive_manifest_not_the_plain_one(world):
+    arc, nas, p = world
+    d = arc / CUT
+    newer = (d / cc.MANIFEST_NAME).read_bytes() + b"\n"  # same rows, different bytes -> different sha256
+    (d / "cutaways-manifest.20261225.csv").write_bytes(newer)
+    # the NAS still holds only the plain-name copy of the OLD manifest: stale against the newest
+    assert any("manifest" in x and "NAS" in x for x in cc.check(46, [str(p)], arc, nas_root=nas))
+    (nas / CUT / "cutaways-manifest.20261225.csv").write_bytes(newer)
+    assert cc.check(46, [str(p)], arc, nas_root=nas) == []
+
+
+def test_nas_and_drive_copy_of_the_newest_under_plain_or_dated_name_passes(world, tmp_path):
+    arc, nas, p = world
+    d = arc / CUT
+    newer = (d / cc.MANIFEST_NAME).read_bytes() + b"\n"
+    (d / "cutaways-manifest.20261225-0253.csv").write_bytes(newer)
+    drive = tmp_path / "drive"
+    _make(drive, 46, "c1/cut_C1_01.png")
+    (nas / CUT / cc.MANIFEST_NAME).write_bytes(newer)
+    (drive / CUT / "cutaways-manifest.20261225.csv").write_bytes(newer)
+    assert cc.check(46, [str(p)], arc, nas_root=nas, drive_root=drive) == []
+
+
+def test_symlinked_newest_archive_manifest_is_bad_input(world, tmp_path):
+    arc, nas, p = world
+    real = tmp_path / "real.csv"
+    real.write_bytes((arc / CUT / cc.MANIFEST_NAME).read_bytes())
+    (arc / CUT / "cutaways-manifest.20261225.csv").symlink_to(real)
+    with pytest.raises(cc.BadInput, match="symlink"):
+        cc.check(46, [str(p)], arc, nas_root=nas)
+
+
+def test_loader_rows_are_checked_against_the_newest_manifest(world):
+    arc, nas, p = world
+    d = arc / CUT
+    # the newest lists the PNG with a wrong hash: the old plain manifest must not rescue it
+    new = d / "cutaways-manifest.20261225.csv"
+    new.write_text(",".join(cc.MANIFEST_COLUMNS) + f"\n1,c1/cut_C1_01.png,1,3,{'0' * 64},3,generated,p\n")
+    (nas / CUT / new.name).write_bytes(new.read_bytes())
+    assert any("sha256 differs" in x for x in cc.check(46, [str(p)], arc, nas_root=nas))
