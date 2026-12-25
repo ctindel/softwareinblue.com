@@ -8,6 +8,7 @@ from scripts.podcast_lib.release.context import Context, RunResult
 
 T0 = datetime(2026, 12, 5, 15, 0, 0, tzinfo=timezone.utc)
 ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd"
+PODCAST_NS = "https://podcastindex.org/namespace/1.0"
 
 
 class Clock:
@@ -22,16 +23,17 @@ class Clock:
 
 
 def rss(items: list[dict]) -> str:
-    """Minimal Anchor-shaped feed. item keys: title, guid, url, episode (optional)."""
+    """Minimal Anchor-shaped feed. item keys: title, guid, url, episode and transcript (optional)."""
     body = ""
     for it in items:
         ep = f"<itunes:episode>{it['episode']}</itunes:episode>" if it.get("episode") else ""
+        tr = f'<podcast:transcript url="{it["transcript"]}" type="text/vtt"/>' if it.get("transcript") else ""
         body += (
             f"<item><title><![CDATA[{it['title']}]]></title><guid>{it['guid']}</guid>"
-            f"<enclosure url=\"{it['url']}\" length=\"1\" type=\"audio/mpeg\"/>{ep}</item>"
+            f"<enclosure url=\"{it['url']}\" length=\"1\" type=\"audio/mpeg\"/>{ep}{tr}</item>"
         )
     return (
-        f'<?xml version="1.0"?><rss xmlns:itunes="{ITUNES}" version="2.0">'
+        f'<?xml version="1.0"?><rss xmlns:itunes="{ITUNES}" xmlns:podcast="{PODCAST_NS}" version="2.0">'
         f"<channel><title>SIB</title>{body}</channel></rss>"
     )
 
