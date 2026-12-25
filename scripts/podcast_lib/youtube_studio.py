@@ -1981,7 +1981,9 @@ class StudioPage:
         """The dialog may offer no Category box (it is then listed in self.skipped as 'not set'), yet Studio stores the
         channel's default category. On the fresh edit page, with the advanced section open (a toggle, not a save), read
         the stored value: when it equals the label the note was wrong and is dropped. Any other value, or a page that
-        shows no single category control, leaves the note in place. Never a failure, never a click on the control."""
+        shows no single category control, leaves the note in place. Never a failure, never a click on the control
+        (enforced by tests/test_youtube_studio_clips.py::test_confirming_the_stored_category_never_fails_or_clicks_it_when_no_note_was_added
+        and ::test_a_stored_category_that_cannot_be_read_as_one_value_keeps_the_note)."""
         if label is None or "category" not in self.skipped:
             return
         p = self.page
