@@ -17,23 +17,60 @@ def words_from_alignment(segments: list[dict]) -> list[dict]:
     return out
 
 
+import math  # noqa: E402
 from collections import namedtuple  # noqa: E402
 
-# Measured on the delivered Episode 46 clip 7 (V and H), see SKILL.md.
+
+class PipelineError(Exception):
+    """A named, user-facing failure (bad input, refused overwrite, tool failure). Scripts exit 2 on it."""
+
+
+# Values read off the finished Episode 46 clip 7 V and H during the rebuild (the numbers are the
+# measurements, not guarantees). Each is pinned by a test in tests/test_viral_post_resolve.py so a
+# change shows up there: LINGER test_events_linger_after_the_last_word_then_clear, GAP_BREAK
+# test_chunk_breaks_on_a_pause, MAX_WORDS test_chunk_takes_at_most_three_words, BOX_BOTTOM_INSET
+# test_box_bottom_is_the_renderer_bottom_minus_8, LINE_H_PER_FS test_box_is_centred_on_cx_and_hugs_the_text_with_the_padding
+# and test_box_height_scales_with_the_font_size_for_h, VIDEO_KBPS the encode-spec tests.
 LINGER = 0.25            # a block stays this long after its last word, unless the next block starts
 GAP_BREAK = 0.35         # a pause longer than this starts a new block
 MAX_WORDS = 3
 BOX_BOTTOM_INSET = 8     # layout "bottom_*" is the renderer's text bottom; the drawn box ends 8 px higher
 LINE_H_PER_FS = 1.17     # box interior height per font px (V 64 -> 75, H 50 -> 58)
-DESCENT_PER_FS = 0.175   # baseline sits this far above the box interior bottom (V 11 px, H 9 px)
+DESCENT_PER_FS = 0.175   # baseline sits this far above the box interior bottom (V 11 px, H 9 px);
+                         # pinned by test_rendered_box_matches_the_delivered_7v_box_and_highlight (box bottom only)
 VIDEO_KBPS = {"V": 2700, "H": 2430}
+
+
+def validate_words(words):
+    """Return `words` if it is a non-empty list of {word,start,end} with finite, ordered times."""
+    if not isinstance(words, list):
+        raise PipelineError("words JSON must be a list of {word,start,end} objects")
+    if not words:
+        raise PipelineError("words JSON is empty: nothing to caption and no last word to fade the audio from")
+    prev = 0.0
+    for i, w in enumerate(words):
+        where = f"words[{i}]"
+        if not isinstance(w, dict) or not isinstance(w.get("word"), str) or not w["word"].strip():
+            raise PipelineError(f"{where}: needs a non-empty string 'word'")
+        for k in ("start", "end"):
+            v = w.get(k)
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                raise PipelineError(f"{where}: '{k}' must be a number")
+            if not math.isfinite(v) or v < 0:
+                raise PipelineError(f"{where}: '{k}' must be finite and not negative (got {v})")
+        if w["end"] < w["start"]:
+            raise PipelineError(f"{where}: ends ({w['end']}) before it starts ({w['start']})")
+        if w["start"] < prev:
+            raise PipelineError(f"{where}: starts at {w['start']}, before the previous word ({prev}); times must not go back")
+        prev = w["start"]
+    return words
 SENTENCE_END = (",", ".", "?", "!")
 
 Event = namedtuple("Event", "start end block word")   # frames, end exclusive
 
 
 def frame_of(t: float, fps: int) -> int:
-    """Frame index of a time, rounding half up (matches the delivered clips)."""
+    """Frame index of a time, rounding half up (pinned by test_frame_of_rounds_half_up_like_the_delivered_clips)."""
     return int(t * fps + 0.5)
 
 
@@ -133,6 +170,12 @@ def total_duration(body_frames, fps, card_dur):
     return body_frames / fps + card_dur
 
 
+def _arg(p):
+    """A path as an ffmpeg argument: one starting with '-' would be read as an option."""
+    p = str(p)
+    return "./" + p if p.startswith("-") else p
+
+
 def _f(x):
     return f"{x:.3f}".rstrip("0").rstrip(".")
 
@@ -144,18 +187,19 @@ def build_ffmpeg_cmd(*, body, out, fmt, body_frames, fps=30, overlay_pattern=Non
     overlay_pattern: image sequence of RGBA band images (one per body frame), placed at overlay_y.
     card: full-frame PNG that dissolves in (card_fade s) over the held last body frame and
           stays card_dur s in total. The dissolve starts on the last body frame (alpha 0), so
-          the first card-mixed frame is alpha 1/9 (measured on the delivered 7V). fade: (start, duration) of the audio fade-out.
+          the first card-mixed frame is alpha 1/9 (read off the delivered 7V; pinned by
+          test_command_dissolves_the_card_over_the_held_last_frame). fade: (start, duration) of the audio fade-out.
     """
     body_dur = body_frames / fps
     total = total_duration(body_frames, fps, card_dur) if card else body_dur
-    cmd = ["ffmpeg", "-hide_banner", "-y", "-i", str(body)]
+    cmd = ["ffmpeg", "-hide_banner", "-n", "-i", _arg(body)]
     n_in = 1
     ov_idx = card_idx = None
     if overlay_pattern:
-        cmd += ["-framerate", str(fps), "-i", str(overlay_pattern)]
+        cmd += ["-framerate", str(fps), "-i", _arg(overlay_pattern)]
         ov_idx, n_in = n_in, n_in + 1
     if card:
-        cmd += ["-loop", "1", "-framerate", str(fps), "-t", _f(card_dur + 0.2), "-i", str(card)]
+        cmd += ["-loop", "1", "-framerate", str(fps), "-t", _f(card_dur + 0.2), "-i", _arg(card)]
         card_idx, n_in = n_in, n_in + 1
 
     v = ["[0:v]setsar=1[v0]"]
@@ -188,5 +232,5 @@ def build_ffmpeg_cmd(*, body, out, fmt, body_frames, fps=30, overlay_pattern=Non
             "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
             "-movflags", "+faststart", "-write_tmcd", "0", "-map_metadata", "-1",
             "-frames:v", str(body_frames + (round(card_dur * fps) if card else 0)),
-            "-t", _f(total), str(out)]
+            "-t", _f(total), _arg(out)]
     return cmd

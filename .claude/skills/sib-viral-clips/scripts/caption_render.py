@@ -16,21 +16,38 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import caption_logic as cl
 
 WHITE = (255, 255, 255, 255)
-YELLOW = (255, 225, 15, 255)      # delivered 7V reads (252,224,18) after the encode
-NAVY = (12, 20, 48, 255)          # delivered 7V stroke reads (11,19,46)
+YELLOW = (255, 225, 15, 255)      # the delivered 7V reads (252,224,18) after its encode (colour not test-pinned)
+NAVY = (12, 20, 48, 255)          # the delivered 7V stroke reads (11,19,46) (colour not test-pinned)
 BOX_RGBA = (30, 30, 30, 191)      # rgba(30,30,30,0.75)
 STROKE = 5
 RADIUS = 14
 MARGIN = 12                       # band padding above/below the box positions
-SHADOW_OFFSET = (2, 3)            # soft drop shadow under the text, as in the delivered clips
+SHADOW_OFFSET = (2, 3)            # soft drop shadow, matched by eye to the delivered clips (not test-pinned)
 SHADOW_BLUR = 2
 SHADOW_ALPHA = 0.55
 SS = 4                            # supersampling for the rounded box edge
 
 
+def _no_constant(name):
+    raise cl.PipelineError(f"words JSON contains {name}, which is not a time")
+
+
 def load_words(path) -> list[dict]:
-    data = json.loads(Path(path).read_text())
-    return [w for w in data if w.get("word")]
+    """Read and validate a words JSON (clip_words.py output). Raises cl.PipelineError with the cause."""
+    p = Path(path)
+    if "path/to/" in str(path):
+        raise cl.PipelineError(f"words_json is still the template placeholder ({path}); point it at the clip's words JSON")
+    try:
+        text = p.read_text()
+    except FileNotFoundError:
+        raise cl.PipelineError(f"words JSON not found: {path}") from None
+    except OSError as e:
+        raise cl.PipelineError(f"cannot read words JSON {path}: {e.strerror}") from None
+    try:
+        data = json.loads(text, parse_constant=_no_constant)
+    except ValueError as e:
+        raise cl.PipelineError(f"words JSON {path} is not valid JSON: {e}") from None
+    return cl.validate_words(data)
 
 
 def band_geometry(cap, cutaway_windows, frame_h, fmt_h):

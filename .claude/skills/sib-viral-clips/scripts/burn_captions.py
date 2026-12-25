@@ -23,7 +23,7 @@ def main(argv=None) -> int:
     ap.add_argument("--loudnorm", action="store_true", help="also normalise audio to about -14 LUFS")
     a = ap.parse_args(argv)
     a.card = None
-    return _pipeline.finish(a, captions=True, card=False, loudnorm=a.loudnorm)
+    return _pipeline.guarded(lambda: _pipeline.finish(a, captions=True, card=False, loudnorm=a.loudnorm))
 
 
 if __name__ == "__main__":

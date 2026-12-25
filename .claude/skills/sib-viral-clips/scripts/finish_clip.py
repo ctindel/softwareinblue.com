@@ -24,7 +24,7 @@ def main(argv=None) -> int:
     ap.add_argument("--card")
     ap.add_argument("--no-loudnorm", action="store_true")
     a = ap.parse_args(argv)
-    return _pipeline.finish(a, captions=True, card=True, loudnorm=not a.no_loudnorm)
+    return _pipeline.guarded(lambda: _pipeline.finish(a, captions=True, card=True, loudnorm=not a.no_loudnorm))
 
 
 if __name__ == "__main__":
