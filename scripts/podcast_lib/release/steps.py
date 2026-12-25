@@ -634,6 +634,15 @@ def publish_transcript(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     if not guid:
         return Outcome("failed", "publish_transcript: fact anchor_guid is missing (wait_anchor_feed records it); "
                                  f"rerun `{CMD} advance {ctx.episode} --only wait_anchor_feed`")
+    deployed = state.status("site_deploy") == "done"
+    if deployed and state.facts.get("transcript_backfill") != "1":
+        # A run that started before this step existed: files written now would sit uncommitted and the feed
+        # would not change until an unrelated deploy. Skipped unless the owner opts in (tests/test_release_transcript_step.py).
+        return Outcome("done", "skipped: this run's site_deploy finished before publish_transcript existed, so no "
+                               "transcript is published for it. To publish one anyway: "
+                               f"`{CMD} set {ctx.episode} transcript_backfill=1`, then "
+                               f"`{CMD} retry {ctx.episode} publish_transcript --force`, then "
+                               f"`{CMD} retry {ctx.episode} site_deploy --force`")
     try:
         run_dir = config.latest_run_dir(ctx.episode)
     except config.ArtifactsBaseError as e:
@@ -642,10 +651,17 @@ def publish_transcript(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
         return Outcome("failed", f"publish_transcript: no transcribe run found for episode {ctx.episode}; "
                                  f"run `{CMD} advance {ctx.episode} --only transcribe`")
     try:
-        status = transcripts.publish(ctx.episode, ctx.repo, run_dir, guid)
+        status = transcripts.publish(ctx.episode, ctx.repo, run_dir, guid,
+                                     ack=str(state.facts.get("transcript_flags_ack") or ""))
+    except transcripts.TranscriptFlagged as e:
+        return Outcome("blocked_on_user", f"publish_transcript: {e}; record it with "
+                       f"`{CMD} set {ctx.episode} transcript_flags_ack={e.sha256}`",
+                       fields={"needs": ["transcript_flags_ack"]})
     except transcripts.TranscriptError as e:
         return Outcome("failed", f"publish_transcript: {e}")
-    return Outcome("done", f"transcript {status}: {transcripts.transcript_url(ctx.episode)}",
+    redo = (f"; site_deploy is already done: redeploy with `{CMD} retry {ctx.episode} site_deploy --force`"
+            if deployed else "")
+    return Outcome("done", f"transcript {status}: {transcripts.transcript_url(ctx.episode)}{redo}",
                    facts=_transcript_facts(ctx))
 
 
@@ -896,6 +912,10 @@ def verify_podtrac_feed(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
             return Outcome("failed", f"Podtrac feed: could not read the feeds {n} times in a row ({statuses})")
         return Outcome("waiting", f"cannot read a feed right now ({statuses}); attempt {n}/{MAX_CONSECUTIVE_ERRORS}",
                        facts={"verify_http_errors": n}, next_check_in=120)
+    try:  # every transcript committed in the manifest must be on the live feed, not only the new episode's
+        listed = {e["guid"]: f"{transcripts.URL_BASE}/{e['file']}" for e in transcripts.read_manifest(ctx.repo)}
+    except transcripts.TranscriptError as e:
+        return Outcome("failed", f"verify_podtrac_feed: the transcript manifest cannot be read: {e}")
     local = _local_transform(ctx, anchor_xml)
     base = f.get("baseline_guids")
     common = dict(
@@ -904,7 +924,7 @@ def verify_podtrac_feed(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
         spotify_published=state.status("spotify_publish") == "done", local_transform_xml=local,
         build_started_at=parse_when(f["amplify_job_started_at"]) if f.get("amplify_job_started_at") else None,
         anchor_ready_at=parse_when(f["anchor_ready_at"]) if f.get("anchor_ready_at") else None,
-        expect_transcript_url=f.get("transcript_url"))
+        expect_transcript_url=f.get("transcript_url"), expect_transcripts=listed)
     fresh = feed.verify_podtrac(podtrac_xml=pod_xml, **common)
     v = fresh if not fresh.ok else feed.verify_podtrac(podtrac_xml=canon_xml, **common)
     if v.ok and f.get("transcript_url"):  # the tag is live; the file it points at must be served too

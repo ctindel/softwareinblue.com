@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Collection, Optional
+from typing import Collection, Mapping, Optional
 
 ANCHOR_RSS_URL = "https://anchor.fm/s/554c0a2c/podcast/rss"
 PODTRAC_RSS_URL = "https://www.softwareinblue.com/anchor_podtrac_rss.xml"
@@ -136,6 +136,7 @@ def verify_podtrac(
     anchor_ready_at: Optional[datetime] = None,
     baseline_guids: Optional[Collection[str]] = None,
     expect_transcript_url: Optional[str] = None,
+    expect_transcripts: Optional[Mapping[str, str]] = None,
 ) -> Verification:
     """Does the live Podtrac feed contain the new episode? If not, which link broke.
 
@@ -205,6 +206,17 @@ def verify_podtrac(
         return _fail(BrokenLink.AMPLIFY_BUILD,
                      f"live Podtrac feed has no podcast:transcript {expect_transcript_url} on episode {episode} "
                      f"(found: {have}); build artifact stale or CloudFront cache")
+    missing = [(g, u) for g, u in sorted((expect_transcripts or {}).items())
+               if not any(it.guid == g and u in it.transcripts for it in pod)]
+    if missing:  # a malformed manifest at build time ships a valid feed with the earlier tags gone
+        names = ", ".join(f"{g} ({u})" for g, u in missing)
+        if local is not None and any(it.guid == g and u in it.transcripts for it in local for g, u in missing):
+            return _fail(BrokenLink.AMPLIFY_BUILD,
+                         f"live Podtrac feed lacks the podcast:transcript tag for {len(missing)} listed episode(s): "
+                         f"{names}; build artifact stale or CloudFront cache")
+        return _fail(BrokenLink.XSLTPROC,
+                     f"the feed is missing the podcast:transcript tag for {len(missing)} episode(s) listed in "
+                     f"transcripts.xml: {names}; check the manifest is well-formed XML and the guids match")
     return Verification(True, None,
                         f"live Podtrac feed has episode {episode} ('{p.title}'), {len(pod)} items, Podtrac enclosure")
 

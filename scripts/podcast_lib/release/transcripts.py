@@ -13,6 +13,7 @@ tests/test_release_transcripts.py::test_publishing_refuses_to_write_through_a_sy
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -28,6 +29,7 @@ from typing import Optional
 from xml.sax.saxutils import escape, quoteattr
 
 from .. import config
+from . import transcript_flags
 from ..speakers import load_speakers
 
 SITE_ROOT = ("hugosite", "static", "transcripts")
@@ -44,6 +46,18 @@ _ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 
 class TranscriptError(RuntimeError):
     """The transcript cannot be published (nothing was written)."""
+
+
+class TranscriptFlagged(TranscriptError):
+    """The content scan found something (nothing was written). `sha256` is what an explicit ack must name."""
+
+    def __init__(self, flags: list, sha256: str):
+        self.flags, self.sha256 = flags, sha256
+        super().__init__(f"the content scan flagged {len(flags)} line(s) of the transcript:\n"
+                         + transcript_flags.format_flags(flags)
+                         + "\nIf they are fine to publish, a human records the ack for exactly this file: "
+                           f"transcript_flags_ack={sha256} (any change to the transcript voids it); "
+                           "otherwise fix the transcript and re-run the transcribe step")
 
 
 def file_name(episode: object) -> str:
@@ -285,12 +299,17 @@ def _read_if_file(path: Path) -> Optional[str]:
     return path.read_text(encoding="utf-8")
 
 
-def publish(episode: object, repo: Path, run_dir: Path, guid: str) -> str:
-    """Write the VTT and the manifest entry. Returns "written" or "unchanged". Gates run before any write."""
+def publish(episode: object, repo: Path, run_dir: Path, guid: str, ack: str = "") -> str:
+    """Write the VTT and the manifest entry. Returns "written" or "unchanged". Gates (speakers, size, the content
+    scan unless `ack` is the sha256 of exactly this VTT) run before any write."""
     if not guid:
         raise TranscriptError("no Anchor item guid to key the transcript on")
     _no_links(repo)
     vtt = render_from_run(run_dir)
+    sha = hashlib.sha256(vtt.encode("utf-8")).hexdigest()
+    flags = transcript_flags.scan(vtt)
+    if flags and ack != sha:
+        raise TranscriptFlagged(flags, sha)
     manifest = render_manifest(_upsert(read_manifest(repo), _entry(episode, guid)))
     targets = [(repo / p, data) for p, data in zip(site_paths(episode), (vtt, manifest))]
     changed = [(p, d) for p, d in targets if _read_if_file(p) != d]
