@@ -97,6 +97,10 @@ Render to `~/Downloads` as `SIB_E<N>_beta<K>.mp4`, starting at `beta0`, with the
 
 Before rendering, check that V2.. are disabled and A1 is muted. Report the path, duration, audio source per person, cuts made, and anything not done.
 
+## Cutaway art
+
+Any cutaway or overlay image a timeline uses lives permanently in `Episode<N>/editor/source/cutaways/` (with its manifest, synced add-only to the NAS and Drive), and Resolve and Fusion Loaders reference that path, never `/tmp` or a scratchpad. The rule, the sync and the check are in `sib-viral-clips` ("Cutaway art is permanent").
+
 ## Open questions
 
 Not decided yet. Ask the owner before the first beta; do not choose.

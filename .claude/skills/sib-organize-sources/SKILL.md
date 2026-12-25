@@ -16,6 +16,8 @@ Root: `/Users/ctindel/Documents/Business/Software_in_Blue/Episode<N>/editor/sour
 | StreamYard local audio | `streamyard/local/SIB_E<N>_sy_local_<first-name>_audio.wav` |
 | QuickTime backup | `quicktime/SIB_E<N>_<who>_qt.<ext>` |
 
+`cutaways/` (art for clips, with `cutaways-manifest.csv`) also lives in `editor/source/`; it is made later by `sib-viral-clips` and must be left alone here.
+
 `<first-name>` and `<who>` are lowercase first names, except that Chad is `ctindel` in `quicktime/` only (he stays `chad` in `streamyard/local/`).
 
 ## Expected per episode
