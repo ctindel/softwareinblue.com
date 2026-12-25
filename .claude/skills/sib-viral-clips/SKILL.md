@@ -11,7 +11,28 @@ Every clip is exported in **both** aspect ratios from the same timeline and edit
 
 ## Disk rule
 
-Disk is tight. Never copy the source video. Reference sources in place. Write intermediates (cut audio, frames, generated PNGs) to a scratch folder and delete them when the clip is done. Keep only the final render and the clip log.
+Disk is tight. Never copy the source video. Reference sources in place. Write intermediates (cut audio, frames) to a scratch folder and delete them when the clip is done. Keep only the final render, the clip log and the **cutaway art, which is never scratch** (see "Cutaway art is permanent" below).
+
+## Cutaway art is permanent
+
+Owner rule: **the cutaway art is always saved so clips can be re-rendered in the future.** Ep 46 lost 146 cutaway PNGs that sat in a deleted scratchpad, and its clip timelines now render black. Cutaway art is re-render source material, not temp work, so it is keep-forever content: it belongs in `Documents/Business/Software_in_Blue` under the archive-folder rule (that folder is for keep-forever files only), and the disk rule's scratch cleanup never applies to it.
+
+1. **Location.** Write every cutaway image (generated, keyed, exported from Fusion, or sourced) directly to `~/Documents/Business/Software_in_Blue/Episode<N>/editor/source/cutaways/c<clip>/` (`<clip>` is the clip number). It is a subfolder of the episode's source directory, next to `quicktime/` and `streamyard/`. Never write it to `/tmp`, a scratchpad, `/var/folders` or any session-specific path, even "for now", and never copy it there from somewhere else later: a path that is not the final path is how the art gets lost.
+2. **Manifest.** Keep `Episode<N>/editor/source/cutaways/cutaways-manifest.csv` current as files are added, with columns `clip,file,start_s,end_s,sha256,size,how_produced,prompt_or_source`. `file` is relative to the cutaways folder (`c1/cut_C1_03.png`); `start_s` and `end_s` are the cutaway's start and end in the clip; `how_produced` is `generated`, `keyed`, `fusion-export` or `sourced`; `prompt_or_source` is the image prompt (generated) or the origin URL or file (sourced).
+3. **Loaders.** Every Fusion Loader and every media-pool image in the clip timelines references the archive path above, never a copy. Import and wire the art only after it is in the archive folder.
+4. **NAS and Drive sync (required step, before the clip build is done).** Add-only: never overwrite, never delete, never change Drive sharing (copies stay private). A changed file gets a new name, not an overwrite.
+   - NAS (`/Volumes/Public/Backup/Chad/Business/Software_in_Blue/Episode<N>/editor/source/cutaways/`): `rsync -a --ignore-existing --exclude cutaways-manifest.csv ~/Documents/Business/Software_in_Blue/Episode<N>/editor/source/cutaways/ /Volumes/Public/Backup/Chad/Business/Software_in_Blue/Episode<N>/editor/source/cutaways/`. No `--delete`. `--ignore-existing` never overwrites, so the manifest is refreshed by hand under a dated name: if the NAS copy of `cutaways-manifest.csv` is missing, copy it as is; if it differs from the archive's, copy the archive's next to it as `cutaways-manifest.<YYYYMMDD>.csv` (`cp -n`); if that dated name already exists from earlier the same day (`cp -n` would skip it), use `cutaways-manifest.<YYYYMMDD>-<HHMM>.csv` or a `-2` counter instead.
+   - Drive (`Software_in_Blue/Episode<N>/editor/source/cutaways/`, same layout, owner's Elastic account like earlier clip syncs). `gws` takes `--upload` only for a file inside its working directory, so `cd` to the file's folder and pass `./name`. Create a missing folder, then upload, one file at a time, only after listing the target folder shows the name is absent (otherwise skip it, or upload under a new name):
+     ```
+     export GOOGLE_WORKSPACE_CLI_CONFIG_DIR=~/.config/gws-elastic-ctindel
+     gws drive files list --params '{"q":"'\''<PARENT_ID>'\'' in parents and trashed=false","fields":"files(id,name,size,md5Checksum)"}'
+     gws drive files create --json '{"name":"c1","mimeType":"application/vnd.google-apps.folder","parents":["<PARENT_ID>"]}' --params '{"fields":"id"}'
+     cd ~/Documents/Business/Software_in_Blue/Episode<N>/editor/source/cutaways/c1
+     gws drive files create --json '{"name":"cut_C1_03.png","parents":["<C1_FOLDER_ID>"]}' --upload ./cut_C1_03.png --upload-content-type image/png --params '{"fields":"id,name,size,md5Checksum"}'
+     ```
+     Only `files list` and `files create` are allowed here: never `files update`, `delete`, `trash`, `emptyTrash`, or any `permissions` command, and do not use `podcast_lib.asset_sync` for this (it updates changed files in place). The manifest goes up as a `cutaways-manifest.<YYYYMMDD>.csv` copy when Drive's differs (make the dated copy in a temp folder, upload from there).
+   - Verify by sha256 (NAS) and by size plus md5 (Drive), not by "the command exited 0". If the NAS is not mounted, say so and leave the step open; do not call the build done.
+5. **Done-check (before declaring a clip build done, with section f).** Export the Loader paths with `scripts/resolve_loader_paths.py`: copy it, set its two constants `EXPECTED_PROJECT` (exact project name, e.g. `SIB_E49`) and `EPISODE` (int) at the top, and run the copy through `run_script`, passing the edited file's full text as the `script` argument (no argv exists there, so the constants are the guard). Per the tool description the sandbox has no `sys` or `os`, `resolve` is pre-injected, and the value of the variable `result` is what comes back (print is captured too). The script therefore sets `result` to the list of `{"timeline", "path"}` dicts, or to `{"error": "REFUSED: ..."}` on a refusal (it never calls `sys.exit`); if `result` is a dict with `error`, stop and fix the constants or the open project. **Before relying on it, do ONE safe trial run in a non-owner project** (a throwaway project you created, never `SIB_E49` or any project the owner has open) with the constants set to that project's name, and confirm that `result` and the printed JSON come back as described and that a deliberately wrong `EXPECTED_PROJECT` returns the `REFUSED` error value; record the outcome in the clip log. It refuses, reading nothing, if a constant is still the placeholder, no project is open, or the open project's name is not exactly `EXPECTED_PROJECT`; it never guesses the episode, and it only calls Resolve `Get*` methods. Do not point it at a project the owner is working in. Save its `result` as `loaders.json` and run `python3 -m scripts.podcast_lib.cutaway_check --episode <N> --loaders loaders.json`. Exit 0 means every Loader path is a real file under the archive cutaways folder, listed in the manifest with matching sha256, size and `c<clip>` folder, and present with the same hash on the NAS; the archive manifest itself must also be on the NAS with the same hash, under its own name or a `cutaways-manifest.<YYYYMMDD>.csv` name (when the manifest changed twice in one day, add a time or counter to the dated name: `cutaways-manifest.<YYYYMMDD>-<HHMM>.csv` or `cutaways-manifest.<YYYYMMDD>-2.csv`; the check accepts both). Exit 1 lists problems (any `/tmp`, scratchpad or other outside path, a missing file, a missing, unreadable, non-UTF-8, malformed or stale manifest, an unreadable loader file, an empty path list). Exit 2 is bad input (malformed `loaders.json`, a null byte, a symlinked cutaways folder or a symlinked archive manifest); the checker never prints a traceback. The manifest is read-only hashed and must be a real file: a symlinked archive manifest is refused (exit 2) and a symlinked NAS or Drive manifest copy does not count as a copy. The Drive copy and Drive manifest are checked too when `--drive-root` points at a Drive for desktop mount of `Software_in_Blue`; without a mount, check Drive by listing `Episode<N>/editor/source/cutaways` with `gws` and comparing names, sizes and md5 to the manifest, and record the result in the clip log.
 
 ## Brand frame
 
@@ -228,7 +249,7 @@ Whimsical balloon-cartoon caricature in the style of the SIB podcast cover: low 
 
 For guests as characters in style B, follow `design/balloon-prompt.md` (attach the cover and the guest's background-removed headshot, keep the short explicit "don't change the hosts, low detail" wording). In marker-style art, characters are simple and generic; never a likeness of a real person.
 
-Generation goes through chatgpt.com in the owner's signed-in Chrome (see `claude-in-chrome`), the same way the balloon images are made. Save each result under a scratch folder, not the repo, until the owner approves the set.
+Generation goes through chatgpt.com in the owner's signed-in Chrome (see `claude-in-chrome`), the same way the balloon images are made. Save each result straight into the permanent cutaway folder (see "Cutaway art is permanent"), not the repo and never a scratch folder; the owner approving the set only decides which ones the edit keeps.
 
 **Test transparent-PNG support first** (V-21): generate one layer and check the alpha channel. `gpt-image-1` with `background=transparent` and PNG output is documented to return alpha (a prompt-only "transparent" is unreliable and "transparent backdrop" can draw a fake checkerboard); gpt-image-2 transparency is conflicting in the docs, so check the current model page. The ChatGPT app route in Chrome may not expose that parameter: if no alpha comes back, either ask the owner whether to use the API, or regenerate each layer on a flat `#00FF00` background and key it (or remove the background with `rembg`). Check edges against dark and light frames.
 
@@ -324,6 +345,8 @@ Check against the table before handing over:
 - [ ] Verbatim hook quote matches the transcript
 - [ ] Hook quote and card quote score at least 5 of 8 on the section b2 checklist (card text at most 45 characters, highlight picked by the b2 rules)
 
+- [ ] **Cutaway art saved (owner rule).** `python3 -m scripts.podcast_lib.cutaway_check` exits 0 for this episode's clip timelines: every Loader path is under `Episode<N>/editor/source/cutaways/`, in the manifest, and synced to the NAS (and Drive) by hash; nothing points at `/tmp` or a scratchpad
+
 Any failure: fix it, re-render, re-check. Do not hand over with an open item; if one stays open, list it.
 
 ## g. Outputs
@@ -334,7 +357,7 @@ Any failure: fix it, re-render, re-check. Do not hand over with an open item; if
 - Write the filler cut list and duration report to `Episode<N>/editor/output/viral/` (section c2); these working files are not final files.
 - Write a short clip log there too: chosen moment and timestamps, offsets, V-rules and style used, caption approach, any QA exceptions. `sib-viral-trends` uses these logs to compare results by rule.
 - Never publish or schedule; the owner decides, then `sib-publish-clips` and `sib-social` apply.
-- Delete scratch intermediates (see Disk rule).
+- Delete scratch intermediates (see Disk rule), but never the cutaway art, the manifest or their NAS and Drive copies.
 
 ## h. Hand off (last step)
 
