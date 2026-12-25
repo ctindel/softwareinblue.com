@@ -5,7 +5,13 @@ agent edits them; see SKILL.md "Cutaway art is permanent"), then run the copy th
 (`run_script`; no argv exists there) or as `python3 copy.py` with Resolve running. The shipped values are
 placeholders on purpose: an unedited script refuses to run.
 
-It refuses (prints a message, exits non-zero, reads nothing) when a constant is unset, when no project is open, and when
+run_script contract (from the tool description): the script runs in a sandbox without `sys`, `os` or `pathlib`, `resolve`
+is pre-injected, a variable named `result` is what the tool returns, and print output is captured too. So the script
+imports neither `sys` nor `os`, sets `result` to the list of {"timeline", "path"} dicts on success and to
+{"error": "REFUSED: ..."} on a refusal, and also prints the same JSON. The sandbox's own exit handling is undocumented,
+so nothing here calls sys.exit; run from a command line (`python3 copy.py`) a refusal ends with exit status 1.
+
+It refuses (returns the error value, reads nothing) when a constant is unset, when no project is open, and when
 the open project's name is not exactly EXPECTED_PROJECT. It never guesses the episode from the project name.
 
 Read-only: only Resolve Get* methods are called. Enforced by tests/test_resolve_loader_paths.py
@@ -17,7 +23,6 @@ still/video items placed on the timelines (their "File Path"). Timelines conside
 Then: python3 -m scripts.podcast_lib.cutaway_check --episode N --loaders loaders.json
 """
 import json
-import sys
 
 EXPECTED_PROJECT = "REPLACE_WITH_PROJECT_NAME"  # exact Resolve project name, e.g. "SIB_E49"
 EPISODE = None  # episode number as an int, e.g. 49
@@ -75,15 +80,23 @@ def render(project, expected_project, episode):
 
 
 def _run():
+    global result
     try:
         app = resolve  # provided by run_script
+        in_run_script = True
     except NameError:
         import DaVinciResolveScript as dvr
         app = dvr.scriptapp("Resolve")
+        in_run_script = False
     try:
-        print(render(app.GetProjectManager().GetCurrentProject(), EXPECTED_PROJECT, EPISODE))
+        _check_constants(EXPECTED_PROJECT, EPISODE)  # before any call into Resolve
+        result = collect(app.GetProjectManager().GetCurrentProject(), EXPECTED_PROJECT, EPISODE)
+        print(json.dumps(result, indent=1))
     except Refused as e:
-        sys.exit(f"REFUSED: {e}")
+        result = {"error": f"REFUSED: {e}"}
+        print(json.dumps(result))
+        if not in_run_script:
+            raise SystemExit(1)
 
 
 # Nothing runs at import (tests import this module); run_script defines `resolve`, a command line sets __main__.

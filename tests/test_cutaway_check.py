@@ -308,3 +308,112 @@ def test_drive_manifest_is_hashed_too(world, tmp_path):
     assert any("manifest" in x and "Drive" in x for x in cc.check(46, [str(p)], arc, nas_root=nas, drive_root=drive))
     _sync_manifest(arc, drive, "cutaways-manifest.20261225.csv")
     assert cc.check(46, [str(p)], arc, nas_root=nas, drive_root=drive) == []
+
+
+# ---- never a traceback: odd manifests and unreadable files end in a FAIL line and exit 1 or 2 ----
+
+CUT = "Episode46/editor/source/cutaways"
+
+
+def _raw_manifest(arc, data: bytes):
+    (arc / CUT / cc.MANIFEST_NAME).write_bytes(data)
+
+
+def _fails(world, capsys=None):
+    arc, nas, p = world
+    return cc.check(46, [str(p)], arc, nas_root=nas)
+
+
+def test_short_manifest_row_is_a_failure_not_a_traceback(world):
+    arc, nas, p = world
+    _raw_manifest(arc, (",".join(cc.MANIFEST_COLUMNS) + "\n1,c1/cut_C1_01.png\n").encode())
+    assert any("manifest" in x.lower() or "size" in x for x in _fails(world))
+
+
+def test_non_utf8_manifest_is_a_failure_not_a_traceback(world):
+    arc, nas, p = world
+    _raw_manifest(arc, b"clip,file\n\xff\xfe\x80\n")
+    assert any("manifest" in x for x in _fails(world))
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file modes")
+def test_unreadable_loader_file_is_a_failure_not_a_traceback(world):
+    arc, nas, p = world
+    p.chmod(0)
+    try:
+        assert any("unreadable" in x for x in _fails(world))
+    finally:
+        p.chmod(0o644)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file modes")
+def test_unreadable_manifest_is_a_failure_not_a_traceback(world):
+    arc, nas, p = world
+    m = arc / CUT / cc.MANIFEST_NAME
+    m.chmod(0)
+    try:
+        assert any("manifest" in x for x in _fails(world))
+    finally:
+        m.chmod(0o644)
+
+
+def test_bom_and_crlf_manifest_still_passes(world):
+    arc, nas, p = world
+    m = arc / CUT / cc.MANIFEST_NAME
+    m.write_bytes(b"\xef\xbb\xbf" + m.read_bytes().replace(b"\n", b"\r\n"))
+    _sync_manifest(arc, nas)
+    assert cc.check(46, [str(p)], arc, nas_root=nas) == []
+
+
+_HDR = ",".join(cc.MANIFEST_COLUMNS)
+_FUZZ = [
+    b"", b"\n", _HDR.encode(), (_HDR + "\n").encode(),
+    (_HDR + "\n1\n").encode(), (_HDR + "\n1,c1/cut_C1_01.png\n").encode(),
+    (_HDR + "\n1,c1/cut_C1_01.png,1,3,abc,3,g,p,extra,extra\n").encode(),
+    (_HDR + "\n,,,,,,,\n").encode(),
+    b"\xef\xbb\xbf" + (_HDR + "\r\n1,c1/cut_C1_01.png,1,3,x,3,g,p\r\n").encode(),
+    (_HDR + "\n1,c1/cut_C1_01.png,1,3,x,3,g," + "a" * 300000 + "\n").encode(),
+    (_HDR + '\n1,"c1/cut_C1_01.png,1,3\n').encode(),
+    b"\x00\x00\x00", b"\xff\xfe", (_HDR + "\n1,c1/cut_C1_01.png,1,3,x,\x00,g,p\n").encode(),
+]
+
+
+@pytest.mark.parametrize("data", _FUZZ, ids=range(len(_FUZZ)))
+def test_fuzzed_manifests_never_raise_and_exit_in_0_1_2(world, tmp_path, capsys, data):
+    arc, nas, p = world
+    _raw_manifest(arc, data)
+    assert _cli(tmp_path, world, [str(p)]) in (0, 1, 2)
+    assert "Traceback" not in capsys.readouterr().out
+
+
+# ---- symlinked manifests are refused ----
+
+def test_symlinked_archive_manifest_is_bad_input(world, tmp_path):
+    arc, nas, p = world
+    m = arc / CUT / cc.MANIFEST_NAME
+    real = tmp_path / "real.csv"
+    real.write_bytes(m.read_bytes())
+    m.unlink()
+    m.symlink_to(real)
+    with pytest.raises(cc.BadInput, match="symlink"):
+        cc.check(46, [str(p)], arc, nas_root=nas)
+
+
+def test_symlinked_nas_manifest_copy_is_not_accepted(world, tmp_path):
+    arc, nas, p = world
+    m = _nas_manifest(nas)
+    real = tmp_path / "real.csv"
+    real.write_bytes(m.read_bytes())
+    m.unlink()
+    m.symlink_to(real)
+    assert any("manifest" in x and "NAS" in x for x in cc.check(46, [str(p)], arc, nas_root=nas))
+
+
+# ---- a manifest changed twice in one day gets a dated name with a suffix ----
+
+@pytest.mark.parametrize("name", ["cutaways-manifest.20261225-1430.csv", "cutaways-manifest.20261225-2.csv"])
+def test_dated_copy_with_time_or_counter_suffix_is_accepted(world, name):
+    arc, nas, p = world
+    _nas_manifest(nas).write_text("old\n")
+    _sync_manifest(arc, nas, name)
+    assert cc.check(46, [str(p)], arc, nas_root=nas) == []

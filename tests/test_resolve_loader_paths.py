@@ -108,3 +108,43 @@ def test_only_getters_are_called_on_resolve():
 def test_output_is_json_for_cutaway_check():
     mod, log = _load(), []
     assert json.loads(mod.render(_project(log), "SIB_E49", 49))[0]["timeline"] == "SIB_E49_clip1V"
+
+
+# ---- run_script contract: the sandbox has no `sys`/`os`, the script hands its answer back by setting `result`
+# (print is captured too), and a refusal must be a returned value, never sys.exit ----
+
+def _run_like_run_script(project_name_open, expected="SIB_E49", episode="49"):
+    """exec the script source the way run_script does: a namespace holding only `resolve`, constants edited in."""
+    src = SCRIPT.read_text().replace('"REPLACE_WITH_PROJECT_NAME"  # exact', f'"{expected}"  # exact', 1)
+    src = src.replace("EPISODE = None", f"EPISODE = {episode}", 1)
+    log = []
+    proj = _project(log, name=project_name_open)
+    resolve = Fake(log, "resolve", {"GetProjectManager": Fake(log, "pm", {"GetCurrentProject": proj})})
+    ns = {"resolve": resolve}
+    exec(compile(src, str(SCRIPT), "exec"), ns)
+    return ns
+
+
+def test_script_does_not_import_sys_or_os_which_the_run_script_sandbox_blocks():
+    import ast
+    names = {a.name for n in ast.walk(ast.parse(SCRIPT.read_text())) if isinstance(n, ast.Import) for a in n.names}
+    assert not names & {"sys", "os", "pathlib", "shutil", "subprocess"}, names
+
+
+def test_success_is_returned_in_result_as_the_loader_list():
+    ns = _run_like_run_script("SIB_E49")
+    assert ns["result"] == [{"timeline": "SIB_E49_clip1V", "path": "/a/c1/x.png"},
+                            {"timeline": "SIB_E49_clip1V", "path": "/a/c1/y.png"}]
+
+
+def test_refusal_is_a_returned_error_value_not_sys_exit(capsys):
+    ns = _run_like_run_script("SIB_E48")
+    assert isinstance(ns["result"], dict) and ns["result"]["error"].startswith("REFUSED:")
+    assert "REFUSED" in capsys.readouterr().out
+
+
+def test_unedited_constants_refuse_through_result():
+    src = SCRIPT.read_text()
+    ns = {"resolve": Fake([], "resolve")}
+    exec(compile(src, str(SCRIPT), "exec"), ns)
+    assert "EXPECTED_PROJECT" in ns["result"]["error"]
