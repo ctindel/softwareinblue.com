@@ -1201,7 +1201,7 @@ def build_parser() -> argparse.ArgumentParser:
         _add_plan_args(p, required=name == "plan")
         if name == "apply":
             p.add_argument("--apply", action="store_true", help="perform the writes")
-            p.add_argument("--only-missing-subtasks", default=None, metavar="yt-h,yt-verify",
+            p.add_argument("--only-missing-subtasks", default=None, metavar="yt-h,yt-v,yt-verify",
                            help="instead of the full apply: add ONLY these missing subtasks (allowlist: "
                                 f"{', '.join(MISSING_SUBTASK_ALLOWLIST)}) to existing open clip parents; --episode and "
                                 "--clips only narrow it; nothing existing is updated")
@@ -1334,7 +1334,8 @@ def main(argv: Optional[Sequence[str]] = None, *, client: Optional[AsanaClient] 
 
 # ---- apply --only-missing-subtasks ------------------------------------------
 
-MISSING_SUBTASK_ALLOWLIST = ("yt-h", YT_VERIFY)    # in template order: yt-verify is created last
+MISSING_SUBTASK_ALLOWLIST = ("yt-h", "yt-v", YT_VERIFY)    # in template order: yt-verify is created last
+EPISODE_REQUIRED_SLUGS = ("yt-v",)   # a slug that may only be added one episode at a time
 
 
 def _parse_only_missing(args: argparse.Namespace) -> list[str]:
@@ -1350,6 +1351,9 @@ def _parse_only_missing(args: argparse.Namespace) -> list[str]:
                             + ", ".join("--" + g.replace("_", "-") for g in given))
     if args.clips and not args.episode:
         raise TrackingError("--clips needs --episode")
+    if not args.episode and any(w in EPISODE_REQUIRED_SLUGS for w in wanted):
+        raise TrackingError(f"--only-missing-subtasks {', '.join(EPISODE_REQUIRED_SLUGS)} needs --episode N "
+                            "(it adds subtasks to one episode's parents only)")
     if args.clips:
         _parse_clips(args.clips)
     return [s for s in MISSING_SUBTASK_ALLOWLIST if s in wanted]

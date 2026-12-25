@@ -1558,7 +1558,7 @@ def test_only_missing_creates_yt_v_where_the_parent_has_none(older_tree, tmp_pat
         v = _task(older_tree, f"ep42/clip{n}/yt-v")
         assert v["name"] == f"Schedule vertical YouTube video for E42 clip {n} (Short if 3 min or under)"
         assert v["due_at"] == _task(older_tree, f"ep42/clip{n}")["due_at"]   # no sibling: the parent's date
-        assert "--orientation V" in v["notes"]
+        assert at.marker_key(v["notes"]) == f"ep42/clip{n}/yt-v"
     for n in (15, 16, 17):
         assert not _has(older_tree, f"ep42/clip{n}/yt-v")
 
@@ -1583,7 +1583,7 @@ def test_only_missing_yt_v_is_idempotent_and_touches_nothing_existing(older_tree
 def test_only_missing_creates_yt_v_before_yt_verify_in_one_run(older_tree, tmp_path):
     """Why: yt-verify must stay the last subtask of a clip, and it is appended, so yt-v has to be created first."""
     del older_tree.tasks[_task(older_tree, "ep42/clip14/yt-verify")["gid"]]
-    _only(older_tree, tmp_path, "--episode", "42", "--clips", "14", apply=True, slugs="yt-verify,yt-v")
+    _only(older_tree, tmp_path, "--episode", "42", "--clips", "14-14", apply=True, slugs="yt-verify,yt-v")
     order = [t["gid"] for t in older_tree.tasks.values() if t["parent"] == _task(older_tree, "ep42/clip14")["gid"]]
     keys = [at.marker_key(older_tree.tasks[g]["notes"]).rsplit("/", 1)[1] for g in order]
     assert keys[-2:] == ["yt-v", "yt-verify"]
