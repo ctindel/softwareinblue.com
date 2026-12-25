@@ -11,7 +11,7 @@ loaders.json is a list of paths or of {"timeline": ..., "path": ...}; the Resolv
 .claude/skills/sib-viral-clips/scripts/resolve_loader_paths.py prints it.
 Exit codes: 0 all clear; 1 problems found (FAIL lines); 2 bad input, also a FAIL line, never a traceback: unreadable or
 malformed loaders.json (not a list, an entry without a string "path"), a path over 4000 characters or with a null byte,
-a symlinked cutaways folder or manifest, bad usage. A manifest that is unreadable, not UTF-8 or malformed (short rows
+a symlinked cutaways folder or manifest, JSON nested too deeply, bad usage. A manifest that is unreadable, not UTF-8 or malformed (short rows
 included) and an unreadable loader file are FAIL lines with exit 1. A symlinked NAS or Drive manifest copy is not a copy. Enforced by tests/test_cutaway_check.py (test_malformed_loaders_exit_2_*,
 test_symlinked_cutaways_dir_*, test_symlinked_*_manifest_*, test_fuzzed_manifests_*, test_missing_loaders_file_exits_2, test_cli_exit_codes_and_loader_json_shapes).
 Read-only: it never copies, writes or deletes; enforced by test_check_never_changes_the_archive_nas_or_drive. The
@@ -181,6 +181,11 @@ def check(episode: int, paths: list, archive_root: Path, nas_root: Path | None =
     return problems
 
 
+def _say(line: str) -> None:
+    """print() that cannot raise on a lone surrogate or other unencodable text from a loader path."""
+    print(line.encode("utf-8", "backslashreplace").decode("utf-8"))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--episode", type=int, required=True)
@@ -191,20 +196,20 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     try:
         paths = json.loads(Path(a.loaders).read_text())
-    except (OSError, ValueError) as e:
-        print(f"FAIL bad input: cannot read loaders: {e}")
+    except (OSError, ValueError, RecursionError) as e:
+        _say(f"FAIL bad input: cannot read loaders: {type(e).__name__}")
         return 2
     try:
         problems = check(a.episode, paths, a.archive_root, a.nas_root, a.drive_root)
     except BadInput as e:
-        print(f"FAIL bad input: {e}")
+        _say(f"FAIL bad input: {e}")
         return 2
-    except (OSError, UnicodeError, ValueError, TypeError) as e:  # safety net: unforeseen input is exit 2, no traceback
-        print(f"FAIL bad input: {type(e).__name__} while checking")
+    except (OSError, UnicodeError, ValueError, TypeError, RecursionError) as e:  # safety net: unforeseen input is exit 2, no traceback
+        _say(f"FAIL bad input: {type(e).__name__} while checking")
         return 2
     for x in problems:
-        print("FAIL", x)
-    print(f"{len(paths)} loader path(s), {len(problems)} problem(s)")
+        _say(f"FAIL {x}")
+    _say(f"{len(paths)} loader path(s), {len(problems)} problem(s)")
     return 1 if problems else 0
 
 

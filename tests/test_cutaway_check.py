@@ -417,3 +417,42 @@ def test_dated_copy_with_time_or_counter_suffix_is_accepted(world, name):
     _nas_manifest(nas).write_text("old\n")
     _sync_manifest(arc, nas, name)
     assert cc.check(46, [str(p)], arc, nas_root=nas) == []
+
+
+# ---- main() never raises: deep JSON nesting and lone surrogates (round 4) ----
+
+class _AsciiOut:
+    """A stdout that, like a C-locale terminal, cannot encode a lone surrogate."""
+    def __init__(self):
+        self.text = ""
+
+    def write(self, s):
+        s.encode("utf-8")
+        self.text += s
+        return len(s)
+
+    def flush(self):
+        pass
+
+
+@pytest.mark.parametrize("content", [
+    "[" * 100000,
+    "[" * 100000 + "]" * 100000,
+    '["\\ud800/x"]',
+    '[{"timeline": "\\udc00", "path": "/tmp/\\ud800/x"}]',
+    '["' + "\\ud800" * 3 + '"]',
+])
+def test_deep_nesting_and_lone_surrogates_reach_main_and_exit_in_1_or_2(world, tmp_path, monkeypatch, content):
+    out = _AsciiOut()
+    monkeypatch.setattr("sys.stdout", out)
+    assert _cli(tmp_path, world, content) in (1, 2)
+    assert "FAIL" in out.text
+
+
+def test_the_safety_net_is_what_catches_unforeseen_errors(world, tmp_path, monkeypatch, capsys):
+    """If check() ever raises something unforeseen, main still ends with exit 2 and a FAIL line; remove the net and this fails."""
+    def boom(*a, **k):
+        raise RecursionError("deep")
+    monkeypatch.setattr(cc, "check", boom)
+    assert _cli(tmp_path, world, []) == 2
+    assert "FAIL bad input" in capsys.readouterr().out
