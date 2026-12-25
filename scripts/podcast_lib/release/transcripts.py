@@ -39,8 +39,12 @@ URL_BASE = "https://www.softwareinblue.com/transcripts"
 MAX_BYTES = 5 * 1024 * 1024  # Spotify for Creators' upload limit; a sane ceiling for every app
 MIME = "text/vtt"
 LANGUAGE = "en"
-# A name that is still a placeholder: the generic whisperx label, "Unknown", "Speaker 2", "Guest". Case-insensitive.
-_UNNAMED = re.compile(r"^(speaker_.*|speaker[\s-]*\d*|unknown([\s_-]*speaker)?[\s_-]*\d*|guest[\s_-]*\d*)$", re.I)
+# A name that is still a placeholder: the generic whisperx label, "Unknown", "Speaker 2/A", "Host", "SPK_1", "Narrator",
+# "Person 1", "Interviewer/Interviewee", "Guest 2". Case-insensitive; real names that merely start alike pass.
+_UNNAMED = re.compile(
+    r"^(?:speaker_.*|(?:speaker|spk|host|co[\s_-]?host|narrator|interviewer|interviewee|guest|person|participant|"
+    r"unknown(?:[\s_-]*speaker)?|anonymous|moderator|presenter|panelist|caller|announcer)(?:[\s_-]*\d+|[\s_-]+[a-z])?)$",
+    re.I)
 _ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 
 

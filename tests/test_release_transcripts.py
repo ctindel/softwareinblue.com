@@ -177,13 +177,18 @@ def test_a_speaker_mapped_to_a_speaker_nn_name_is_still_unnamed():
 
 
 @pytest.mark.parametrize("name", ["Unknown", "unknown", "UNKNOWN SPEAKER", "Speaker 1", "speaker 12", "Speaker",
-                                  "Guest", "guest 2", "  Guest  ", ""])
+                                  "Guest", "guest 2", "  Guest  ", "",
+                                  "Speaker A", "speaker b", "Speaker_A", "Host", "host", "Host 2", "Co-Host", "SPK_1",
+                                  "spk 02", "Narrator", "Person 1", "person 12", "Interviewer", "Interviewee 2",
+                                  "Guest 3", "Guest A", "Participant 4", "Anonymous", "Moderator"])
 def test_placeholder_names_are_refused_case_insensitively(name):
     with pytest.raises(transcripts.TranscriptError, match="SPEAKER_00"):
         _one({"SPEAKER_00": name})
 
 
-@pytest.mark.parametrize("name", ["Chad Tindel", "Guest Lecturer Jane Roe", "Unknowna Smith", "Speakeasy Sam"])
+@pytest.mark.parametrize("name", ["Chad Tindel", "Guest Lecturer Jane Roe", "Unknowna Smith", "Speakeasy Sam",
+                                  "Hosta Lee", "Personal Pat", "Narrator Nina Roe", "Hostetler Jo", "Spkr Smith",
+                                  "Guest Lecturer Jane Roe", "Anon Ymous", "Interviewer Ian Fry"])
 def test_real_names_that_merely_start_like_a_placeholder_are_accepted(name):
     assert f"<v {name}>" in _one({"SPEAKER_00": name})
 
