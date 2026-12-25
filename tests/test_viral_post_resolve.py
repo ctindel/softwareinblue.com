@@ -183,7 +183,10 @@ def test_command_dissolves_the_card_over_the_held_last_frame():
     assert "tpad=stop_mode=clone:stop_duration=2.5" in fg
     assert "fade=t=in:st=0:d=0.3:alpha=1" in fg       # 0.3 s fade in
     assert "overlay" in fg
-    assert "-loop" in cmd and cmd[cmd.index("-t", cmd.index("-loop")) + 1] == "2.5"
+    # the dissolve starts ON the last body frame (delivered 7V: alpha 0, 1/9, 2/9 ...), so the
+    # card input is one frame longer and shifted one frame earlier than the body end
+    assert cmd[cmd.index("-t", cmd.index("-loop")) + 1] == "2.7"
+    assert "setpts=PTS+45.333333/TB" in fg
 
 
 def test_command_fades_audio_pads_to_the_full_length_and_normalises_loudness():

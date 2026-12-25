@@ -143,7 +143,8 @@ def build_ffmpeg_cmd(*, body, out, fmt, body_frames, fps=30, overlay_pattern=Non
 
     overlay_pattern: image sequence of RGBA band images (one per body frame), placed at overlay_y.
     card: full-frame PNG that dissolves in (card_fade s) over the held last body frame and
-          stays card_dur s in total. fade: (start, duration) of the audio fade-out.
+          stays card_dur s in total. The dissolve starts on the last body frame (alpha 0), so
+          the first card-mixed frame is alpha 1/9 (measured on the delivered 7V). fade: (start, duration) of the audio fade-out.
     """
     body_dur = body_frames / fps
     total = total_duration(body_frames, fps, card_dur) if card else body_dur
@@ -154,7 +155,7 @@ def build_ffmpeg_cmd(*, body, out, fmt, body_frames, fps=30, overlay_pattern=Non
         cmd += ["-framerate", str(fps), "-i", str(overlay_pattern)]
         ov_idx, n_in = n_in, n_in + 1
     if card:
-        cmd += ["-loop", "1", "-framerate", str(fps), "-t", _f(card_dur), "-i", str(card)]
+        cmd += ["-loop", "1", "-framerate", str(fps), "-t", _f(card_dur + 0.2), "-i", str(card)]
         card_idx, n_in = n_in, n_in + 1
 
     v = ["[0:v]setsar=1[v0]"]
@@ -165,7 +166,7 @@ def build_ffmpeg_cmd(*, body, out, fmt, body_frames, fps=30, overlay_pattern=Non
     if card:
         v.append(f"[{last}]tpad=stop_mode=clone:stop_duration={_f(card_dur)}[v2]")
         v.append(f"[{card_idx}:v]format=rgba,fade=t=in:st=0:d={_f(card_fade)}:alpha=1,"
-                 f"setpts=PTS+{body_dur:.6f}/TB[cd]")
+                 f"setpts=PTS+{body_dur - 1 / fps:.6f}/TB[cd]")
         v.append("[v2][cd]overlay=0:0:format=auto[v3]")
         last = "v3"
     v.append(f"[{last}]format=yuv420p[v]")
@@ -186,5 +187,6 @@ def build_ffmpeg_cmd(*, body, out, fmt, body_frames, fps=30, overlay_pattern=Non
             "-b:v", f"{VIDEO_KBPS[fmt]}k",
             "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
             "-movflags", "+faststart", "-write_tmcd", "0", "-map_metadata", "-1",
+            "-frames:v", str(body_frames + (round(card_dur * fps) if card else 0)),
             "-t", _f(total), str(out)]
     return cmd
