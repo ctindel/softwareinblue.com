@@ -164,6 +164,14 @@
           "duration_s": 79.333,
           "width": 1080,
           "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E44_clip3V_140s.mp4",
+          "bytes": 119510936,
+          "sha256": "d8dd00384a16dd137d1d71ffffbe4979d3660edac73cd850dc26fe1ba0482e66",
+          "duration_s": 135.5,
+          "width": 1080,
+          "height": 1920
         }
       }
     },
@@ -213,6 +221,14 @@
           "bytes": 74646710,
           "sha256": "031b6fee4cd3f5fa17a63ca774ab88b1776452d75b7cbde2c366df3f3e36e272",
           "duration_s": 82.933,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E44_clip4V_140s.mp4",
+          "bytes": 114719637,
+          "sha256": "3c5d899a470f64d4fb96fbf15242f071f306fe53e9b03d56ec5d8fdc76bfd4d2",
+          "duration_s": 130.2,
           "width": 1080,
           "height": 1920
         }
@@ -317,6 +333,14 @@
           "duration_s": 77.233,
           "width": 1080,
           "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E44_clip6V_140s.mp4",
+          "bytes": 122525022,
+          "sha256": "336296be2307e3111734ef203ac5797655fa2e4f4639ff650397968921e04c74",
+          "duration_s": 139.1,
+          "width": 1080,
+          "height": 1920
         }
       }
     },
@@ -368,6 +392,14 @@
           "duration_s": 82.4,
           "width": 1080,
           "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E44_clip7V_140s.mp4",
+          "bytes": 103170195,
+          "sha256": "2f639c09a23caf505af1315adc13232a3ac6c1646cbcd27beabd7f5085d5a086",
+          "duration_s": 117.2,
+          "width": 1080,
+          "height": 1920
         }
       }
     },
@@ -417,6 +449,14 @@
           "bytes": 68139533,
           "sha256": "6624c260df2d7f18c042c7ffaa8fb3caa2192032941db2590fc8c842f5cb8798",
           "duration_s": 75.433,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E44_clip8V_140s.mp4",
+          "bytes": 81242936,
+          "sha256": "d6797f0c473ab86b8f8e1039220f84e2563bc6fbec1c5db917d0ccf562d2c60b",
+          "duration_s": 92.967,
           "width": 1080,
           "height": 1920
         }

@@ -97,6 +97,14 @@
           "duration_s": 89.133,
           "width": 1080,
           "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E36_clip2V_140s.mp4",
+          "bytes": 117736456,
+          "sha256": "9a07e076100f83e579a559b2931483f7ef17a5f598c4d4fbb78b54c03e61e699",
+          "duration_s": 134.067,
+          "width": 1080,
+          "height": 1920
         }
       }
     },
@@ -323,6 +331,14 @@
           "bytes": 68666092,
           "sha256": "a5402f0cfe159f588793a63aff0543e6efa4a7251679b6b8fd066dea8aadc843",
           "duration_s": 88.5,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E36_clip6V_140s.mp4",
+          "bytes": 125228144,
+          "sha256": "25fe3536f31a7a9fc1abb9b2333f3aba02c350aef501a0b04bcf4a913dfd88fc",
+          "duration_s": 139.2,
           "width": 1080,
           "height": 1920
         }

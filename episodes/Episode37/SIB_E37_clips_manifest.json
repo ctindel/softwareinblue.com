@@ -54,6 +54,14 @@
           "duration_s": 88.9,
           "width": 1080,
           "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E37_clip1V_140s.mp4",
+          "bytes": 119073635,
+          "sha256": "f1d8fe62712fdeddb9061fd3e23aec0561cd6a6ec7862be0c0a57887ccd04858",
+          "duration_s": 137.7,
+          "width": 1080,
+          "height": 1920
         }
       }
     },
@@ -164,6 +172,14 @@
           "duration_s": 73.5,
           "width": 1080,
           "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E37_clip3V_140s.mp4",
+          "bytes": 107393079,
+          "sha256": "82fbf896812372d0774481bbb6fcd3a71f46df09ec0800127b8a4931976e9a1c",
+          "duration_s": 125.3,
+          "width": 1080,
+          "height": 1920
         }
       }
     },
@@ -272,6 +288,14 @@
           "bytes": 54771521,
           "sha256": "40750dfd72e4cbf4fbd17d954056e80c6db268b3ef69398122df5430624df683",
           "duration_s": 58.8,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E37_clip5V_140s.mp4",
+          "bytes": 119726165,
+          "sha256": "50c502e2274e030a3cd6bb110de120d5c7b3d1a5c146ae9553fc937d84ce2c25",
+          "duration_s": 139.2,
           "width": 1080,
           "height": 1920
         }
@@ -441,6 +465,14 @@
           "bytes": 72795697,
           "sha256": "dc5957abdc4be8506965964982c0020baa59fdcaee7cc090c7b1e1df5fda6834",
           "duration_s": 79.4,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E37_clip8V_140s.mp4",
+          "bytes": 116022163,
+          "sha256": "06b8277db381acf686a3423487a5f5ede746f7cdf9f30d4b6f24f4db87495090",
+          "duration_s": 129.5,
           "width": 1080,
           "height": 1920
         }

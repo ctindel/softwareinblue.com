@@ -54,6 +54,14 @@
           "duration_s": 82.792,
           "width": 1080,
           "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E32_clip1V_140s.mp4",
+          "bytes": 114394442,
+          "sha256": "7ae31020a81c8182cb31be1971b50923d974829168273918e302cd9ac79e8b9e",
+          "duration_s": 131.625,
+          "width": 1080,
+          "height": 1920
         }
       }
     },
@@ -282,6 +290,14 @@
           "duration_s": 79.958,
           "width": 1080,
           "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E32_clip5V_140s.mp4",
+          "bytes": 116248953,
+          "sha256": "5b31bd9804a268e0507f50b1224d87146f9ab4cfedc155a38fd208a179b8effc",
+          "duration_s": 132.708,
+          "width": 1080,
+          "height": 1920
         }
       }
     },
@@ -333,6 +349,14 @@
           "duration_s": 86.25,
           "width": 1080,
           "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E32_clip6V_140s.mp4",
+          "bytes": 112593240,
+          "sha256": "0e9b6bf27445c9fcbecfd92c46a59c53702318afbfede9654d0c95c107b1ed20",
+          "duration_s": 128.792,
+          "width": 1080,
+          "height": 1920
         }
       }
     },
@@ -382,6 +406,14 @@
           "bytes": 69347999,
           "sha256": "d80fe4d4e2dba47ff040101dd9686d5c068b257046139bd44b0f83957ba77a5e",
           "duration_s": 77.958,
+          "width": 1080,
+          "height": 1920
+        },
+        "V_140s": {
+          "name": "SIB_E32_clip7V_140s.mp4",
+          "bytes": 117137012,
+          "sha256": "ad3fb10fcbf670ab0a5e672da05f4f7cd5bad04c15ff5d95d07fb127784d4c0f",
+          "duration_s": 134.083,
           "width": 1080,
           "height": 1920
         }

@@ -172,6 +172,14 @@
           "duration_s": 77.7,
           "width": 1080,
           "height": 1920
+        },
+        "V_140s": {
+          "name": "E30_clip3V_140s.mp4",
+          "bytes": 122625096,
+          "sha256": "6b8baf0de75cd806361a7bd1ca2c4368a6499d3562890564458eda0b4848e476",
+          "duration_s": 137.733,
+          "width": 1080,
+          "height": 1920
         }
       }
     },
