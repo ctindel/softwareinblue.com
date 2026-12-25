@@ -71,7 +71,7 @@ def test_the_probe_still_says_done_after_the_temporary_run_folder_is_gone(io):
     assert steps._transcript_published(io.ctx, state).status == "done"
 
 
-def test_unlabelled_speakers_fail_loudly_naming_the_fix(io):
+def test_unlabeled_speakers_fail_loudly_naming_the_fix(io):
     _make_run(io, speakers={})
     state = new_state(io, done=("transcribe", "wait_anchor_feed"), anchor_guid=GUID)
     out = steps.publish_transcript(io.ctx, state, True)

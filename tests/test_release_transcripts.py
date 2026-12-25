@@ -60,7 +60,7 @@ def test_vtt_skips_blank_segments():
     assert vtt.count(" --> ") == 3
 
 
-def test_unlabelled_speakers_are_refused_by_name():
+def test_unlabeled_speakers_are_refused_by_name():
     with pytest.raises(transcripts.TranscriptError, match="SPEAKER_01.*podcast.py label"):
         transcripts.render_vtt(TRANSCRIPT, {"SPEAKER_00": "Chad Tindel"})
 
@@ -158,3 +158,114 @@ def test_backfill_plan_lists_every_feed_item_without_a_manifest_entry(tmp_path):
     transcripts.publish(46, repo, _run_dir(tmp_path), GUID)
     todo = transcripts.backfill_todo(items, repo)
     assert [i.guid for i in todo] == ["g1"]
+
+
+# ---- review round 1 fixes (PR #98): placeholder names, word-level speakers, malformed input -----------------
+
+def _one(speaker_map, speaker="SPEAKER_00"):
+    return transcripts.render_vtt(
+        {"segments": [{"start": 0, "end": 1, "text": "Hi.", "speaker": speaker}]}, speaker_map)
+
+
+def test_a_speaker_mapped_to_a_speaker_nn_name_is_still_unnamed():
+    """Why: `label SPEAKER_00=SPEAKER_00` must not publish a transcript that shows the generic label (C1/S3).
+    Kills the mutant that drops the _UNNAMED check on the mapped name."""
+    with pytest.raises(transcripts.TranscriptError, match="SPEAKER_00"):
+        _one({"SPEAKER_00": "SPEAKER_00"})
+    with pytest.raises(transcripts.TranscriptError, match="SPEAKER_00"):
+        _one({"SPEAKER_00": "speaker_07"})
+
+
+@pytest.mark.parametrize("name", ["Unknown", "unknown", "UNKNOWN SPEAKER", "Speaker 1", "speaker 12", "Speaker",
+                                  "Guest", "guest 2", "  Guest  ", ""])
+def test_placeholder_names_are_refused_case_insensitively(name):
+    with pytest.raises(transcripts.TranscriptError, match="SPEAKER_00"):
+        _one({"SPEAKER_00": name})
+
+
+@pytest.mark.parametrize("name", ["Chad Tindel", "Guest Lecturer Jane Roe", "Unknowna Smith", "Speakeasy Sam"])
+def test_real_names_that_merely_start_like_a_placeholder_are_accepted(name):
+    assert f"<v {name}>" in _one({"SPEAKER_00": name})
+
+
+WORDS_SEGMENT = {"segments": [{
+    "start": 10.0, "end": 16.0, "speaker": "SPEAKER_00", "text": " So what do you think? Honestly I agree. Great.",
+    "words": [
+        {"word": " So", "start": 10.0, "end": 10.2, "speaker": "SPEAKER_00"},
+        {"word": " what", "start": 10.2, "end": 10.4, "speaker": "SPEAKER_00"},
+        {"word": " do", "start": 10.4, "end": 10.5},  # no word speaker: inherits the segment's
+        {"word": " you", "start": 10.5, "end": 10.6, "speaker": "SPEAKER_00"},
+        {"word": " think?", "start": 10.6, "end": 11.0, "speaker": "SPEAKER_00"},
+        {"word": " Honestly", "start": 11.5, "end": 12.0, "speaker": "SPEAKER_01"},
+        {"word": " I", "start": 12.0, "end": 12.1, "speaker": "SPEAKER_01"},
+        {"word": " agree.", "start": 12.1, "end": 12.8, "speaker": "SPEAKER_01"},
+        {"word": " Great.", "start": 13.0, "end": 13.5, "speaker": "SPEAKER_00"},
+    ]}]}
+
+
+def test_words_that_carry_another_speaker_split_the_cue_so_nobody_is_misattributed():
+    """Why: whisperx labels each word; attributing the whole segment to seg['speaker'] puts the guest's answer
+    under the host's name on a public transcript (C2). Kills the mutant that ignores word speakers."""
+    lines = transcripts.render_vtt(WORDS_SEGMENT, SPEAKERS).splitlines()
+    assert "00:00:10.000 --> 00:00:11.000" in lines
+    assert "<v Chad Tindel>So what do you think?" in lines
+    assert "00:00:11.500 --> 00:00:12.800" in lines
+    assert "<v Jenny White>Honestly I agree." in lines
+    assert "00:00:13.000 --> 00:00:13.500" in lines
+    assert "<v Chad Tindel>Great." in lines
+    assert sum(" --> " in line for line in lines) == 3  # consecutive same-speaker words are ONE cue, not one per word
+
+
+def test_a_segment_whose_words_all_agree_keeps_one_cue_with_the_segment_text():
+    seg = {"segments": [{"start": 1, "end": 4, "speaker": "SPEAKER_00", "text": "Hello, there.",
+                         "words": [{"word": "Hello,", "start": 1, "end": 2, "speaker": "SPEAKER_00"},
+                                   {"word": "there.", "start": 2, "end": 4, "speaker": "SPEAKER_00"}]}]}
+    vtt = transcripts.render_vtt(seg, SPEAKERS)
+    assert vtt.count(" --> ") == 1 and "<v Chad Tindel>Hello, there." in vtt
+
+
+def test_a_word_speaker_without_a_real_name_is_refused_too():
+    with pytest.raises(transcripts.TranscriptError, match="SPEAKER_01"):
+        transcripts.render_vtt(WORDS_SEGMENT, {"SPEAKER_00": "Chad Tindel"})
+
+
+@pytest.mark.parametrize("bad, why", [
+    ([], "JSON object"),
+    ("text", "JSON object"),
+    ({"segments": "x"}, "segments"),
+    ({"segments": [3]}, "segment 0"),
+    ({"segments": [{"text": "a", "speaker": "SPEAKER_00", "end": 1}]}, "segment 0.*start"),
+    ({"segments": [{"text": "a", "speaker": "SPEAKER_00", "start": None, "end": 1}]}, "segment 0.*start"),
+    ({"segments": [{"text": "a", "speaker": "SPEAKER_00", "start": 0}]}, "segment 0.*end"),
+    ({"segments": [{"text": "a", "speaker": "SPEAKER_00", "start": 0, "end": float("nan")}]}, "segment 0.*end"),
+    ({"segments": [{"text": "a", "speaker": "SPEAKER_00", "start": float("inf"), "end": 1}]}, "segment 0.*start"),
+    ({"segments": [{"text": "a", "speaker": "SPEAKER_00", "start": "0", "end": 1}]}, "segment 0.*start"),
+    ({"segments": [{"text": "a", "speaker": "SPEAKER_00", "start": True, "end": 1}]}, "segment 0.*start"),
+    ({"segments": [{"text": ["a"], "speaker": "SPEAKER_00", "start": 0, "end": 1}]}, "segment 0.*text"),
+    ({"segments": [{"text": "a", "speaker": 7, "start": 0, "end": 1}]}, "segment 0.*speaker"),
+    ({"segments": [{"text": "a", "speaker": "SPEAKER_00", "start": 5, "end": 6},
+                   {"text": "b", "speaker": "SPEAKER_00", "start": 4, "end": 7}]}, "segment 1.*earlier"),
+    ({"segments": [{"text": "a", "speaker": "SPEAKER_00", "start": 0, "end": 1, "words": "x"}]}, "segment 0.*words"),
+    ({"segments": [{"text": "a", "speaker": "SPEAKER_00", "start": 0, "end": 1, "words": [{"word": "a", "start": "z"}]}]},
+     "segment 0.*word"),
+])
+def test_malformed_transcript_json_raises_transcript_error_naming_the_fix(bad, why):
+    """Why: a KeyError/TypeError would crash the step instead of failing it with a named fix (C3/S4)."""
+    with pytest.raises(transcripts.TranscriptError, match=why) as e:
+        transcripts.render_vtt(bad, {"SPEAKER_00": "Chad Tindel"})
+    assert "transcribe" in str(e.value)  # names the fix: re-run the transcribe step
+
+
+def test_a_malformed_transcript_file_on_disk_is_a_transcript_error_and_writes_nothing(tmp_path):
+    repo = tmp_path / "repo"
+    run = _run_dir(tmp_path, transcript=[1, 2])
+    with pytest.raises(transcripts.TranscriptError, match="JSON object"):
+        transcripts.publish(46, repo, run, GUID)
+    assert not (repo / "hugosite").exists()
+    (run / "transcript.json").write_text("NaN")
+    with pytest.raises(transcripts.TranscriptError):
+        transcripts.publish(46, repo, run, GUID)
+    (run / "transcript.json").write_text(json.dumps(TRANSCRIPT))
+    (run / "speakers.json").write_text("[1]")
+    with pytest.raises(transcripts.TranscriptError, match="speakers"):
+        transcripts.publish(46, repo, run, GUID)
