@@ -1,7 +1,7 @@
 """Done-check for clip builds: every Fusion Loader path in the clip timelines is permanent cutaway art.
 
 Cutaway art is re-render source material. It lives in the archive at
-~/Documents/Business/Software_in_Blue/Episode<N>/editor/source/cutaways/c<clip>/ with a cutaways-manifest.csv, and is
+~/Documents/Business/Software_in_Blue/Episode<N>/editor/source/cutaways/c<clip>/ with a cutaways-manifest.csv (the NEWEST copy, cutaways-manifest.YYYYMMDD[-N|-HHMM].csv, when it changed), and is
 synced add-only to the NAS and Drive under the same layout. A Loader that points anywhere else (a scratchpad, /tmp)
 renders black once that folder is cleaned.
 
@@ -62,8 +62,28 @@ def _cell(row: dict, key: str) -> str:
     return v.strip() if isinstance(v, str) else ""
 
 
-def _manifest(arc_dir: Path) -> tuple[dict[str, dict], list[str]]:
-    m = arc_dir / MANIFEST_NAME
+_DATED_MANIFEST = re.compile(r"cutaways-manifest\.(\d{8})(?:-(\d{1,6}))?\.csv")
+
+
+def _newest_manifest(d: Path) -> Path:
+    """The archive manifest is add-only: a changed one is saved under a dated name, never overwritten. The newest copy is
+    the manifest: the plain name is the oldest, dated names order by date, then by the -N counter or -HHMM suffix as a
+    number (no suffix first). Returns the plain path when there is no copy at all, so the caller reports it as missing."""
+    best, best_key = d / MANIFEST_NAME, (0, 0, "")
+    try:
+        names = sorted(f.name for f in d.iterdir()) if d.is_dir() else []
+    except OSError:
+        names = []
+    for n in names:
+        m = _DATED_MANIFEST.fullmatch(n)
+        if m:
+            key = (int(m.group(1)), int(m.group(2) or 0), n)
+            if key > best_key:
+                best, best_key = d / n, key
+    return best
+
+
+def _manifest(m: Path) -> tuple[dict[str, dict], list[str]]:
     if m.is_symlink():
         raise BadInput(f"{m} is a symlink: the manifest must be a real file")
     if not m.is_file():
@@ -98,19 +118,16 @@ def parse_loaders(raw) -> list[tuple[str, str]]:
     return items
 
 
-_DATED_MANIFEST = re.compile(r"cutaways-manifest\.\d{8}(-\d{1,6})?\.csv")
-
-
-def _manifest_copy_problem(label: str, root: Path, episode: int, want: str) -> str | None:
+def _manifest_copy_problem(label: str, root: Path, episode: int, want: str, newest_name: str) -> str | None:
     """NAS and Drive keep the archive manifest add-only: the original name, or a dated name cutaways-manifest.YYYYMMDD.csv
     once it changed (cutaways-manifest.YYYYMMDD-HHMM.csv or -N when it changed more than once that day). One real file
-    (a symlink is not a copy) with the archive manifest's sha256 is enough."""
+    (a symlink is not a copy) with the sha256 of the archive's NEWEST manifest, under the plain or any dated name, is enough."""
     d = cutaways_dir(root, episode)
     names = [MANIFEST_NAME] + (sorted(f.name for f in d.iterdir() if _DATED_MANIFEST.fullmatch(f.name))
                                if d.is_dir() else [])
     if any((d / n).is_file() and not (d / n).is_symlink() and _sha(d / n) == want for n in names):
         return None
-    return f"{label} has no copy of {MANIFEST_NAME} with the archive's hash (original or dated name) in {d}"
+    return f"{label} has no copy of the newest archive manifest with the archive's hash (original or dated name) in {d}; the archive's newest is {newest_name}"
 
 
 def check(episode: int, paths: list, archive_root: Path, nas_root: Path | None = None,
@@ -124,15 +141,17 @@ def check(episode: int, paths: list, archive_root: Path, nas_root: Path | None =
     if arc_dir.is_symlink():
         raise BadInput(f"{arc_dir} is a symlink: the cutaways folder must be a real folder")
     ep_dir = Path(archive_root) / f"Episode{episode}"
-    manifest, problems = _manifest(arc_dir)
+    newest = _newest_manifest(arc_dir)
+    mname = newest.name
+    manifest, problems = _manifest(newest)
     if not problems:
-        want = _sha(arc_dir / MANIFEST_NAME)
+        want = _sha(newest)
         if want is None:
-            problems.append(f"manifest {arc_dir / MANIFEST_NAME} cannot be read")
+            problems.append(f"manifest {newest} cannot be read")
         else:
             for label, root in (("NAS", nas_root), ("Drive", drive_root)):
                 if root is not None:
-                    bad = _manifest_copy_problem(label, Path(root), episode, want)
+                    bad = _manifest_copy_problem(label, Path(root), episode, want, mname)
                     if bad:
                         problems.append(bad)
     for tl, raw in items:
@@ -157,16 +176,16 @@ def check(episode: int, paths: list, archive_root: Path, nas_root: Path | None =
             continue
         row = manifest.get(rel_to_arc.as_posix())
         if row is None:
-            problems.append(f"{tag}: not listed in {MANIFEST_NAME}")
+            problems.append(f"{tag}: not listed in {mname}")
         else:
             if _cell(row, "sha256").lower() != p_sha:
-                problems.append(f"{tag}: sha256 differs from {MANIFEST_NAME}")
+                problems.append(f"{tag}: sha256 differs from {mname}")
             try:
                 size_ok = int(_cell(row, "size")) == p.stat().st_size
             except (ValueError, OSError):
                 size_ok = False
             if not size_ok:
-                problems.append(f"{tag}: size differs from {MANIFEST_NAME} ({row.get('size')!r})")
+                problems.append(f"{tag}: size differs from {mname} ({row.get('size')!r})")
             if rel_to_arc.parts[0] != f"c{_cell(row, 'clip')}":
                 problems.append(f"{tag}: manifest clip {row.get('clip')!r} does not match folder {rel_to_arc.parts[0]}")
         rel = Path("editor/source/cutaways") / rel_to_arc
