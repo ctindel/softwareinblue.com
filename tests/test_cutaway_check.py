@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 
 import pytest
 
@@ -31,12 +32,20 @@ def _manifest(root, ep, rows):
     (d / cc.MANIFEST_NAME).write_text("\n".join(lines) + "\n")
 
 
+def _sync_manifest(arc, nas, name=None):
+    src = arc / "Episode46/editor/source/cutaways" / cc.MANIFEST_NAME
+    dst = nas / "Episode46/editor/source/cutaways" / (name or cc.MANIFEST_NAME)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(src.read_bytes())
+
+
 @pytest.fixture
 def world(tmp_path):
     arc, nas = tmp_path / "arc", tmp_path / "nas"
     p = _make(arc, 46, "c1/cut_C1_01.png")
     _make(nas, 46, "c1/cut_C1_01.png")
     _manifest(arc, 46, [(1, "c1/cut_C1_01.png", b"png")])
+    _sync_manifest(arc, nas)
     return arc, nas, p
 
 
@@ -129,3 +138,173 @@ def test_cli_exit_codes_and_loader_json_shapes(world, tmp_path, capsys):
     f.write_text(json.dumps([{"timeline": "SIB_E46_clip1V", "path": "/tmp/x.png"}]))
     assert cc.main(args) == 1
     assert "SIB_E46_clip1V" in capsys.readouterr().out
+
+
+# ---- path handling: pins the resolve()-based prefix check and the read-only claim in cutaway_check.py ----
+
+CUT = "Episode46/editor/source/cutaways"
+
+
+def test_symlink_inside_cutaways_pointing_outside_fails(world, tmp_path):
+    arc, nas, _ = world
+    outside = tmp_path / "secret.png"
+    outside.write_bytes(b"png")
+    link = arc / CUT / "c1" / "evil.png"
+    link.symlink_to(outside)
+    assert any("not under" in x for x in cc.check(46, [str(link)], arc, nas_root=nas))
+
+
+def test_dotdot_escape_fails(world, tmp_path):
+    arc, nas, _ = world
+    outside = arc / "Episode46" / "editor" / "source" / "other.png"
+    outside.write_bytes(b"png")
+    sneaky = str(arc / CUT / "c1" / ".." / ".." / "other.png")
+    assert any("not under" in x for x in cc.check(46, [sneaky], arc, nas_root=nas))
+
+
+def test_dotdot_that_stays_inside_passes(world):
+    arc, nas, _ = world
+    inside = str(arc / CUT / "c1" / ".." / "c1" / "cut_C1_01.png")
+    assert cc.check(46, [inside], arc, nas_root=nas) == []
+
+
+def test_symlinked_cutaways_dir_is_bad_input(world, tmp_path):
+    arc, nas, _ = world
+    real = tmp_path / "real_cutaways"
+    (arc / CUT).rename(real)
+    (arc / CUT).symlink_to(real)
+    with pytest.raises(cc.BadInput, match="symlink"):
+        cc.check(46, [str(arc / CUT / "c1" / "cut_C1_01.png")], arc, nas_root=nas)
+
+
+def _snapshot(root):
+    out = {}
+    for dp, dn, fn in os.walk(root):
+        for n in dn + fn:
+            p = os.path.join(dp, n)
+            st = os.lstat(p)
+            body = open(p, "rb").read() if os.path.isfile(p) and not os.path.islink(p) else os.readlink(p) if os.path.islink(p) else None
+            out[os.path.relpath(p, root)] = (st.st_mtime_ns, st.st_size, body)
+    return out
+
+
+def test_check_never_changes_the_archive_nas_or_drive(world, tmp_path):
+    arc, nas, p = world
+    drive = tmp_path / "drive"
+    _make(drive, 46, "c1/cut_C1_01.png")
+    _sync_manifest(arc, drive)
+    extra = _make(arc, 46, "c1/extra.png")  # unlisted, so a failure path runs too
+    before = [_snapshot(r) for r in (arc, nas, drive)]
+    assert cc.check(46, [str(p)], arc, nas_root=nas, drive_root=drive) == []
+    assert cc.check(46, [str(extra), "/tmp/x.png"], arc, nas_root=nas, drive_root=drive)
+    assert [_snapshot(r) for r in (arc, nas, drive)] == before
+
+
+# ---- bad input fails closed with exit 2 (documented in the module docstring) ----
+
+def _cli(tmp_path, world, content):
+    arc, nas, _ = world
+    f = tmp_path / "l.json"
+    f.write_text(content if isinstance(content, str) else json.dumps(content))
+    return cc.main(["--episode", "46", "--loaders", str(f), "--archive-root", str(arc), "--nas-root", str(nas)])
+
+
+@pytest.mark.parametrize("content", [
+    "null", '{"path": "/x"}', '"just a string"', "42",
+    '[{"timeline": "t"}]', "[null]", "[42]", '[{"path": 5}]', '[{"path": ""}]',
+    '["' + "a" * 5000 + '"]',
+    '["/x\u0000y"]',
+    "not json",
+])
+def test_malformed_loaders_exit_2_with_a_fail_line_and_no_traceback(world, tmp_path, capsys, content):
+    assert _cli(tmp_path, world, content) == 2
+    assert "FAIL" in capsys.readouterr().out
+
+
+def test_missing_loaders_file_exits_2(world, tmp_path, capsys):
+    arc, nas, _ = world
+    assert cc.main(["--episode", "46", "--loaders", str(tmp_path / "nope.json"), "--archive-root", str(arc)]) == 2
+
+
+def test_symlinked_cutaways_dir_exits_2_from_the_cli(world, tmp_path, capsys):
+    arc, nas, p = world
+    real = tmp_path / "real_cutaways"
+    (arc / CUT).rename(real)
+    (arc / CUT).symlink_to(real)
+    assert _cli(tmp_path, world, [str(p)]) == 2
+    assert "FAIL" in capsys.readouterr().out
+
+
+# ---- manifest size, clip folder, hash case ----
+
+def _custom_manifest(arc, file, clip, sha, size):
+    d = arc / CUT
+    (d / cc.MANIFEST_NAME).write_text(
+        ",".join(cc.MANIFEST_COLUMNS) + f"\n{clip},{file},1,3,{sha},{size},generated,p\n")
+
+
+def test_manifest_size_mismatch_fails(world):
+    arc, nas, p = world
+    _custom_manifest(arc, "c1/cut_C1_01.png", 1, _sha(b"png"), 999)
+    assert any("size" in x for x in cc.check(46, [str(p)], arc, nas_root=nas))
+
+
+def test_manifest_size_not_a_number_fails(world):
+    arc, nas, p = world
+    _custom_manifest(arc, "c1/cut_C1_01.png", 1, _sha(b"png"), "big")
+    assert any("size" in x for x in cc.check(46, [str(p)], arc, nas_root=nas))
+
+
+def test_manifest_clip_must_match_the_c_folder(world):
+    arc, nas, p = world
+    _custom_manifest(arc, "c1/cut_C1_01.png", 2, _sha(b"png"), 3)
+    assert any("clip" in x for x in cc.check(46, [str(p)], arc, nas_root=nas))
+
+
+def test_uppercase_sha256_in_the_manifest_is_accepted(world):
+    arc, nas, p = world
+    _custom_manifest(arc, "c1/cut_C1_01.png", 1, _sha(b"png").upper(), 3)
+    _sync_manifest(arc, nas)
+    assert cc.check(46, [str(p)], arc, nas_root=nas) == []
+
+
+# ---- the manifest itself is hashed on the NAS and Drive: rsync --ignore-existing never refreshes it, so a newer
+# manifest is added under a dated name next to the old one ----
+
+def _nas_manifest(nas, name=cc.MANIFEST_NAME):
+    return nas / CUT / name
+
+
+def test_missing_nas_manifest_fails(world):
+    arc, nas, p = world
+    _nas_manifest(nas).unlink()
+    assert any("manifest" in x and "NAS" in x for x in cc.check(46, [str(p)], arc, nas_root=nas))
+
+
+def test_stale_nas_manifest_fails(world):
+    arc, nas, p = world
+    _nas_manifest(nas).write_text("old\n")
+    assert any("manifest" in x and "NAS" in x for x in cc.check(46, [str(p)], arc, nas_root=nas))
+
+
+def test_dated_nas_manifest_matching_the_archive_passes_beside_a_stale_one(world):
+    arc, nas, p = world
+    _nas_manifest(nas).write_text("old\n")
+    _sync_manifest(arc, nas, "cutaways-manifest.20261225.csv")
+    assert cc.check(46, [str(p)], arc, nas_root=nas) == []
+
+
+def test_other_dated_name_pattern_is_not_a_manifest_copy(world):
+    arc, nas, p = world
+    _nas_manifest(nas).write_text("old\n")
+    _sync_manifest(arc, nas, "cutaways-manifest-copy.csv")
+    assert any("manifest" in x and "NAS" in x for x in cc.check(46, [str(p)], arc, nas_root=nas))
+
+
+def test_drive_manifest_is_hashed_too(world, tmp_path):
+    arc, nas, p = world
+    drive = tmp_path / "drive"
+    _make(drive, 46, "c1/cut_C1_01.png")
+    assert any("manifest" in x and "Drive" in x for x in cc.check(46, [str(p)], arc, nas_root=nas, drive_root=drive))
+    _sync_manifest(arc, drive, "cutaways-manifest.20261225.csv")
+    assert cc.check(46, [str(p)], arc, nas_root=nas, drive_root=drive) == []

@@ -8,8 +8,14 @@ renders black once that folder is cleaned.
 usage: python3 -m scripts.podcast_lib.cutaway_check --episode N --loaders loaders.json [--nas-root DIR] [--drive-root DIR]
 
 loaders.json is a list of paths or of {"timeline": ..., "path": ...}; the Resolve snippet
-.claude/skills/sib-viral-clips/scripts/resolve_loader_paths.py prints it. Exit 0 all clear; 1 a problem; 2 bad usage.
-Read-only: it never copies, writes or deletes. An empty loader list is a failure, not a pass.
+.claude/skills/sib-viral-clips/scripts/resolve_loader_paths.py prints it.
+Exit codes: 0 all clear; 1 problems found (FAIL lines); 2 bad input, also a FAIL line, never a traceback: unreadable or
+malformed loaders.json (not a list, an entry without a string "path"), a path over 4000 characters or with a null byte,
+a symlinked cutaways folder, bad usage. Enforced by tests/test_cutaway_check.py (test_malformed_loaders_exit_2_*,
+test_symlinked_cutaways_dir_*, test_missing_loaders_file_exits_2, test_cli_exit_codes_and_loader_json_shapes).
+Read-only: it never copies, writes or deletes; enforced by test_check_never_changes_the_archive_nas_or_drive. The
+prefix check resolves symlinks and ".."; enforced by test_symlink_inside_cutaways_pointing_outside_fails,
+test_dotdot_escape_fails, test_dotdot_that_stays_inside_passes. An empty loader list is a failure, not a pass.
 """
 from __future__ import annotations
 
@@ -17,6 +23,7 @@ import argparse
 import csv
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -24,7 +31,12 @@ DEFAULT_ARCHIVE = Path.home() / "Documents/Business/Software_in_Blue"
 DEFAULT_NAS = Path("/Volumes/Public/Backup/Chad/Business/Software_in_Blue")
 MANIFEST_NAME = "cutaways-manifest.csv"
 MANIFEST_COLUMNS = ["clip", "file", "start_s", "end_s", "sha256", "size", "how_produced", "prompt_or_source"]
+MAX_PATH_CHARS = 4000
 _TEMP_MARKS = ("/tmp/", "/private/tmp/", "/var/folders/", "scratchpad", "/claude-501/")
+
+
+class BadInput(Exception):
+    """The input cannot be checked at all (exit 2), as opposed to a check that found problems (exit 1)."""
 
 
 def cutaways_dir(root: Path, episode: int) -> Path:
@@ -51,20 +63,65 @@ def _manifest(arc_dir: Path) -> tuple[dict[str, dict], list[str]]:
         return {r["file"]: r for r in reader}, []
 
 
+def parse_loaders(raw) -> list[tuple[str, str]]:
+    """(timeline, path) pairs from decoded loaders.json; BadInput for anything that is not a list of paths."""
+    if not isinstance(raw, list):
+        raise BadInput(f"loaders must be a JSON list, got {type(raw).__name__}")
+    items = []
+    for n, p in enumerate(raw):
+        tl, path = ("?", p)
+        if isinstance(p, dict):
+            tl, path = str(p.get("timeline", "?")), p.get("path")
+        if not isinstance(path, str) or not path:
+            raise BadInput(f"loader entry {n} has no string path")
+        if len(path) > MAX_PATH_CHARS:
+            raise BadInput(f"loader entry {n}: path is over {MAX_PATH_CHARS} characters")
+        if "\x00" in path:
+            raise BadInput(f"loader entry {n}: path contains a null byte")
+        items.append((tl, path))
+    return items
+
+
+_DATED_MANIFEST = re.compile(r"cutaways-manifest\.\d{8}\.csv")
+
+
+def _manifest_copy_problem(label: str, root: Path, episode: int, want: str) -> str | None:
+    """NAS and Drive keep the archive manifest add-only: the original name, or a dated name cutaways-manifest.YYYYMMDD.csv
+    once it changed. One copy with the archive manifest's sha256 is enough."""
+    d = cutaways_dir(root, episode)
+    names = [MANIFEST_NAME] + (sorted(f.name for f in d.iterdir() if _DATED_MANIFEST.fullmatch(f.name))
+                               if d.is_dir() else [])
+    if any((d / n).is_file() and _sha(d / n) == want for n in names):
+        return None
+    return f"{label} has no copy of {MANIFEST_NAME} with the archive's hash (original or dated name) in {d}"
+
+
 def check(episode: int, paths: list, archive_root: Path, nas_root: Path | None = None,
           drive_root: Path | None = None) -> list[str]:
-    """Return one problem string per failure; an empty list means the clip build may be declared done."""
-    items = [(p.get("timeline", "?"), p["path"]) if isinstance(p, dict) else ("?", p) for p in paths]
+    """Return one problem string per failure; an empty list means the clip build may be declared done.
+    Raises BadInput when the input cannot be checked (see the module docstring)."""
+    items = parse_loaders(paths)
     if not items:
         return ["no Loader paths given: nothing was checked"]
     arc_dir = cutaways_dir(archive_root, episode)
+    if arc_dir.is_symlink():
+        raise BadInput(f"{arc_dir} is a symlink: the cutaways folder must be a real folder")
     ep_dir = Path(archive_root) / f"Episode{episode}"
     manifest, problems = _manifest(arc_dir)
+    if not problems:
+        want = _sha(arc_dir / MANIFEST_NAME)
+        for label, root in (("NAS", nas_root), ("Drive", drive_root)):
+            if root is not None:
+                bad = _manifest_copy_problem(label, Path(root), episode, want)
+                if bad:
+                    problems.append(bad)
     for tl, raw in items:
         path = str(raw)
         tag = f"{tl}: {path}"
         try:
             rel_to_arc = Path(path).resolve().relative_to(arc_dir.resolve())
+        except (OSError, RuntimeError) as e:
+            raise BadInput(f"{tag}: cannot resolve path ({type(e).__name__})") from e
         except ValueError:
             temp = any(m in path.lower() + "/" for m in _TEMP_MARKS)
             problems.append(f"{tag}: temp or scratchpad path, not under {arc_dir}" if temp
@@ -77,9 +134,18 @@ def check(episode: int, paths: list, archive_root: Path, nas_root: Path | None =
         row = manifest.get(rel_to_arc.as_posix())
         if row is None:
             problems.append(f"{tag}: not listed in {MANIFEST_NAME}")
-        elif row["sha256"] != _sha(p):
-            problems.append(f"{tag}: sha256 differs from {MANIFEST_NAME}")
-        rel = p.resolve().relative_to(ep_dir.resolve())
+        else:
+            if (row["sha256"] or "").strip().lower() != _sha(p):
+                problems.append(f"{tag}: sha256 differs from {MANIFEST_NAME}")
+            try:
+                size_ok = int(row["size"]) == p.stat().st_size
+            except ValueError:
+                size_ok = False
+            if not size_ok:
+                problems.append(f"{tag}: size differs from {MANIFEST_NAME} ({row['size']!r})")
+            if rel_to_arc.parts[0] != f"c{(row['clip'] or '').strip()}":
+                problems.append(f"{tag}: manifest clip {row['clip']!r} does not match folder {rel_to_arc.parts[0]}")
+        rel = Path("editor/source/cutaways") / rel_to_arc
         for label, root in (("NAS", nas_root), ("Drive", drive_root)):
             if root is None:
                 continue
@@ -102,9 +168,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         paths = json.loads(Path(a.loaders).read_text())
     except (OSError, ValueError) as e:
-        print(f"cannot read loaders: {e}", file=sys.stderr)
+        print(f"FAIL bad input: cannot read loaders: {e}")
         return 2
-    problems = check(a.episode, paths, a.archive_root, a.nas_root, a.drive_root)
+    try:
+        problems = check(a.episode, paths, a.archive_root, a.nas_root, a.drive_root)
+    except BadInput as e:
+        print(f"FAIL bad input: {e}")
+        return 2
     for x in problems:
         print("FAIL", x)
     print(f"{len(paths)} loader path(s), {len(problems)} problem(s)")
