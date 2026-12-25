@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import asset_sync, config, episode_schema, outbound, render_names, spotify_profile_lock, youtube_studio
-from . import amplify, feed, pages, site_assets
+from . import amplify, feed, pages, site_assets, transcripts
 from .advance import NotReadyToApprove, Outcome, Step
 from .context import Context
 from .private import open_private, private_dir
@@ -604,10 +604,56 @@ def episode_page(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
     return Outcome("done", f"wrote {rel}")
 
 
+def _transcript_published(ctx: Context, state: ReleaseState) -> Optional[Outcome]:
+    """Done when the committed VTT and manifest entry exist for the Anchor guid (and match the run folder if it still exists)."""
+    guid = state.facts.get("anchor_guid")
+    if not guid:
+        return None
+    try:
+        run_dir = config.latest_run_dir(ctx.episode)
+    except config.ArtifactsBaseError:
+        run_dir = None
+    if transcripts.is_published(ctx.episode, ctx.repo, guid, run_dir):
+        return Outcome("done", f"transcript {transcripts.transcript_url(ctx.episode)} is in the site folder",
+                       facts=_transcript_facts(ctx))
+    return None
+
+
+def _transcript_facts(ctx: Context) -> dict:
+    text = (ctx.repo / transcripts.site_paths(ctx.episode)[0]).read_bytes()
+    return {"transcript_url": transcripts.transcript_url(ctx.episode),
+            "transcript_sha256": hashlib.sha256(text).hexdigest()}
+
+
+def publish_transcript(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
+    """Render the speaker-labelled VTT into the site folder and list it in the manifest the feed transform reads.
+
+    Local repo files only; the deploy that commits and pushes them is the gated step.
+    """
+    guid = state.facts.get("anchor_guid")
+    if not guid:
+        return Outcome("failed", "publish_transcript: fact anchor_guid is missing (wait_anchor_feed records it); "
+                                 f"rerun `{CMD} advance {ctx.episode} --only wait_anchor_feed`")
+    try:
+        run_dir = config.latest_run_dir(ctx.episode)
+    except config.ArtifactsBaseError as e:
+        return Outcome("failed", f"publish_transcript: the artifacts folder is not safe to use: {e}")
+    if run_dir is None:
+        return Outcome("failed", f"publish_transcript: no transcribe run found for episode {ctx.episode}; "
+                                 f"run `{CMD} advance {ctx.episode} --only transcribe`")
+    try:
+        status = transcripts.publish(ctx.episode, ctx.repo, run_dir, guid)
+    except transcripts.TranscriptError as e:
+        return Outcome("failed", f"publish_transcript: {e}")
+    return Outcome("done", f"transcript {status}: {transcripts.transcript_url(ctx.episode)}",
+                   facts=_transcript_facts(ctx))
+
+
 def _site_paths(ctx: Context) -> list[str]:
     slug = yget(load_meta(ctx), "episode.guest.slug") or ""
     candidates = [pages.episode_page_path(ctx.episode), pages.guest_page_path(slug),  # PageError on a bad slug
-                  *site_assets.site_image_paths(ctx.episode)]  # the two images only, never the episode folder
+                  *site_assets.site_image_paths(ctx.episode),  # the two images only, never the episode folder
+                  *transcripts.site_paths(ctx.episode)]  # the VTT and the manifest the feed transform reads
     candidates += [p.relative_to(ctx.repo).as_posix()
                    for p in (ctx.repo / "hugosite" / "static" / "img" / "guest").glob(f"{slug}.*")]
     paths = [c for c in candidates if (ctx.repo / c).exists()]
@@ -857,9 +903,16 @@ def verify_podtrac_feed(ctx: Context, state: ReleaseState, go: bool) -> Outcome:
         guest_name=_guest_name(ctx) if base is not None else None, baseline_guids=base,
         spotify_published=state.status("spotify_publish") == "done", local_transform_xml=local,
         build_started_at=parse_when(f["amplify_job_started_at"]) if f.get("amplify_job_started_at") else None,
-        anchor_ready_at=parse_when(f["anchor_ready_at"]) if f.get("anchor_ready_at") else None)
+        anchor_ready_at=parse_when(f["anchor_ready_at"]) if f.get("anchor_ready_at") else None,
+        expect_transcript_url=f.get("transcript_url"))
     fresh = feed.verify_podtrac(podtrac_xml=pod_xml, **common)
     v = fresh if not fresh.ok else feed.verify_podtrac(podtrac_xml=canon_xml, **common)
+    if v.ok and f.get("transcript_url"):  # the tag is live; the file it points at must be served too
+        t_status, _ = ctx.http_get(f["transcript_url"])
+        if t_status != 200:
+            v = feed.Verification(False, feed.BrokenLink.AMPLIFY_BUILD,
+                                  f"Amplify build: {f['transcript_url']} answers HTTP {t_status}, not 200 "
+                                  "(file not deployed or CloudFront cache)")
     if v.ok:
         return Outcome("done", v.message, facts={"verify_http_errors": 0})
     ended = f.get("amplify_job_ended_at")
@@ -961,7 +1014,10 @@ def build_steps() -> list[Step]:
         Step("publish_site_assets", S, publish_site_assets, deps=("thumbnails",), probe=_assets_done,
              link="site images"),
         Step("episode_page", S, episode_page, deps=("guest_page", "youtube_wait_public"), link="episode page"),
-        Step("site_deploy", S, site_deploy, deps=("episode_page", "wait_anchor_feed", "publish_site_assets"),
+        Step("publish_transcript", S, publish_transcript, deps=("transcribe", "wait_anchor_feed"),
+             probe=_transcript_published, link="transcript"),
+        Step("site_deploy", S, site_deploy,
+             deps=("episode_page", "wait_anchor_feed", "publish_site_assets", "publish_transcript"),
              external=True,
              probe=_deploy_done, timeout_s=1800, poll_s=60, link="Amplify trigger",
              approval=_deploy_inputs),

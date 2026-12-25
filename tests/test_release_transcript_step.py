@@ -35,6 +35,7 @@ def io(tmp_path, monkeypatch):
 def _make_run(io, speakers=None, segments=SEGMENTS):
     run = config.ARTIFACTS_BASE / "Episode46" / "20261201-10:00:00"
     run.mkdir(parents=True)
+    config.ARTIFACTS_BASE.chmod(0o700)  # the engine refuses an artifacts base that is not owner-only
     (run / "transcript.json").write_text(json.dumps(segments))
     (run / "speakers.json").write_text(json.dumps({"SPEAKER_00": "Chad Tindel"} if speakers is None else speakers))
     return run
@@ -57,7 +58,7 @@ def test_the_step_writes_the_files_records_the_url_and_is_then_done(io):
     assert out.facts["transcript_url"] == "https://www.softwareinblue.com/transcripts/episode46.vtt"
     assert len(out.facts["transcript_sha256"]) == 64
     state.facts.update(out.facts)
-    assert steps._transcript_done(io.ctx, state).status == "done"
+    assert steps._transcript_published(io.ctx, state).status == "done"
 
 
 def test_the_probe_still_says_done_after_the_temporary_run_folder_is_gone(io):
@@ -67,7 +68,7 @@ def test_the_probe_still_says_done_after_the_temporary_run_folder_is_gone(io):
     state = new_state(io, done=("transcribe", "wait_anchor_feed"), anchor_guid=GUID)
     state.facts.update(steps.publish_transcript(io.ctx, state, True).facts)
     shutil.rmtree(run.parent)
-    assert steps._transcript_done(io.ctx, state).status == "done"
+    assert steps._transcript_published(io.ctx, state).status == "done"
 
 
 def test_unlabelled_speakers_fail_loudly_naming_the_fix(io):

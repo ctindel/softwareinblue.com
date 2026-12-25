@@ -15,7 +15,7 @@ python3 -m scripts.podcast_lib.release advance <EPISODE> --only verify_podtrac_f
 
 ## What it does
 
-Compares `https://www.softwareinblue.com/anchor_podtrac_rss.xml` with the Anchor feed: item count is baseline + 1, the new episode's title matches, its enclosure is a `dts.podtrac.com` redirect. Re-checks for 15 minutes after the build (CloudFront). On failure the message starts with the broken link: `Spotify publish`, `Anchor feed`, `Amplify build` or `xsltproc`.
+Compares `https://www.softwareinblue.com/anchor_podtrac_rss.xml` with the Anchor feed: item count is baseline + 1, the new episode's title matches, its enclosure is a `dts.podtrac.com` redirect, and (when `publish_transcript` ran) it carries the `<podcast:transcript>` tag for the published .vtt and that URL answers 200. Re-checks for 15 minutes after the build (CloudFront). On failure the message starts with the broken link: `Spotify publish`, `Anchor feed`, `Amplify build` or `xsltproc`.
 
 
 ## Exit codes

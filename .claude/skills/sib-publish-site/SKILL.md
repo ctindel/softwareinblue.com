@@ -7,7 +7,7 @@ description: SIB sub-workflow: write the episode page, push, build the website o
 
 All logic lives in `scripts/podcast_lib/release/`. This skill never reimplements it, never edits the metadata YAML or the state file by hand, and relays command output verbatim.
 
-Groups the atomic skills `sib-site-deploy`, `sib-verify-podtrac-feed`. Each can also be run alone.
+Groups the atomic skills `sib-publish-transcript`, `sib-site-deploy`, `sib-verify-podtrac-feed`. Each can also be run alone.
 
 ## Steps
 

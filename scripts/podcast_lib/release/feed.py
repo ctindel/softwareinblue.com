@@ -24,6 +24,7 @@ PODTRAC_PREFIX = "https://dts.podtrac.com/redirect"
 _ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 _ATOM = "{http://www.w3.org/2005/Atom}"
 _YT = "{http://www.youtube.com/xml/schemas/2015}"
+_PODCAST = "{https://podcastindex.org/namespace/1.0}"
 
 
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
@@ -63,6 +64,7 @@ class FeedItem:
     guid: str
     enclosure_url: str
     episode: Optional[str]
+    transcripts: tuple[str, ...] = ()  # urls of the item's <podcast:transcript> tags
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,7 @@ def parse_feed(xml_text: str) -> list[FeedItem]:
             guid=(it.findtext("guid") or "").strip(),
             enclosure_url=enc.get("url", "") if enc is not None else "",
             episode=(it.findtext(_ITUNES + "episode") or "").strip() or None,
+            transcripts=tuple(t.get("url", "") for t in it.findall(_PODCAST + "transcript")),
         ))
     return items
 
@@ -132,6 +135,7 @@ def verify_podtrac(
     build_started_at: Optional[datetime] = None,
     anchor_ready_at: Optional[datetime] = None,
     baseline_guids: Optional[Collection[str]] = None,
+    expect_transcript_url: Optional[str] = None,
 ) -> Verification:
     """Does the live Podtrac feed contain the new episode? If not, which link broke.
 
@@ -192,6 +196,15 @@ def verify_podtrac(
         return _fail(BrokenLink.XSLTPROC,
                      f"enclosure of episode {episode} is not a dts.podtrac.com redirect to the Anchor file: "
                      f"{p.enclosure_url}")
+    if expect_transcript_url and expect_transcript_url not in p.transcripts:
+        have = ", ".join(p.transcripts) or "none"
+        if local is not None and all(expect_transcript_url not in it.transcripts for it in local if it.guid == a.guid):
+            return _fail(BrokenLink.XSLTPROC,
+                         f"the transform adds no podcast:transcript {expect_transcript_url} to episode {episode} "
+                         f"(manifest not committed or guid mismatch)")
+        return _fail(BrokenLink.AMPLIFY_BUILD,
+                     f"live Podtrac feed has no podcast:transcript {expect_transcript_url} on episode {episode} "
+                     f"(found: {have}); build artifact stale or CloudFront cache")
     return Verification(True, None,
                         f"live Podtrac feed has episode {episode} ('{p.title}'), {len(pod)} items, Podtrac enclosure")
 

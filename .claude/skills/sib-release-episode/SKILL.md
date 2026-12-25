@@ -15,7 +15,7 @@ MANDATORY: whenever a draft is ready for the owner's click, the assistant MUST p
 
 ## Order (the engine checks dependencies; listed for orientation)
 
-`sib-intake` -> `sib-prepare-content` (transcribe, clips, social drafts, thumbnails, guest page) -> `sib-publish-episode` (YouTube, wait public, Spotify, wait Anchor feed) -> `sib-publish-site` (episode page, deploy, Amplify build, Podtrac feed check) -> `sib-retrospective`.
+`sib-intake` -> `sib-prepare-content` (transcribe, clips, social drafts, thumbnails, guest page) -> `sib-publish-episode` (YouTube, wait public, Spotify, wait Anchor feed) -> `sib-publish-site` (episode page, transcript files, deploy, Amplify build, Podtrac feed check) -> `sib-retrospective`.
 
 The site is deployed only after the Anchor RSS has the episode, because the site build copies that feed into `https://www.softwareinblue.com/anchor_podtrac_rss.xml`, which Apple Podcasts and others poll.
 
